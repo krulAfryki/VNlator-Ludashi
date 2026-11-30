@@ -382,14 +382,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         execEnvVars.put("PREFIX", rootDir.getPath() + "/usr");
         execEnvVars.put("DISPLAY", ":0");
         execEnvVars.put("WINE_DISABLE_FULLSCREEN_HACK", "1");
-        // Visual-novel video compat: the Wine media path only needs software (CPU) raw decoders/converters.
-        // Logs showed winegstreamer autoplugging GL elements (glupload/glcolorconvert/glvideoflip) over a
-        // GLX/freedreno context, which failed negotiation and left the DirectShow graph spinning on audio.
-        // Rank 0 = never autoplugged. Overridable per container/shortcut with GST_PLUGIN_FEATURE_RANK.
-        execEnvVars.put("GST_PLUGIN_FEATURE_RANK", "ximagesink:3000,"
-                + "glupload:0,gluploadelement:0,glcolorconvert:0,glcolorbalance:0,glvideoflip:0,"
-                + "gltransformation:0,glimagesink:0,glimagesinkelement:0,glsinkbin:0,glfilterbin:0,"
-                + "gldownload:0,gldeinterlace:0,glvideomixer:0,glalpha:0");
+        execEnvVars.put("GST_PLUGIN_FEATURE_RANK", "ximagesink:3000");
         execEnvVars.put("ALSA_CONFIG_PATH", rootDir.getPath() + "/usr/share/alsa/alsa.conf" + ":" + rootDir.getPath() + "/usr/etc/alsa/conf.d/android_alsa.conf");
         execEnvVars.put("ALSA_PLUGIN_DIR", rootDir.getPath() + "/usr/lib/alsa-lib");
         execEnvVars.put("OPENSSL_CONF", rootDir.getPath() + "/usr/etc/tls/openssl.cnf");
