@@ -1,0 +1,42 @@
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index 611a125..322dceb 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -338,8 +338,18 @@ static HRESULT vmr_render(struct strmbase_renderer *iface, IMediaSample *sample)
+     return IVMRImagePresenter9_PresentImage(filter->presenter, filter->cookie, &info);
+ }
+ 
++static BOOL vmr_mixer_output_is_rgb(const GUID *subtype)
++{
++    return IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB1555) || IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB32)
++            || IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB4444) || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB24)
++            || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB32) || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB555)
++            || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB565);
++}
++
+ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_TYPE *mt)
+ {
++    struct quartz_vmr *filter = impl_from_IBaseFilter(&iface->filter.IBaseFilter_iface);
++
+     if (!IsEqualIID(&mt->majortype, &MEDIATYPE_Video) || !mt->pbFormat)
+         return S_FALSE;
+ 
+@@ -347,6 +357,18 @@ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_
+             && !IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2))
+         return S_FALSE;
+ 
++    /* In mixing mode (SetNumberOfStreams() was called) native composites the
++     * stream and hands the allocator-presenter RGB texture surfaces. Wine has no
++     * mixer, so refuse YUV input there; the decoder then outputs RGB instead.
++     * Custom presenters (e.g. KiriKiri krmovie) otherwise receive YUV textures
++     * that they sample as RGB, which shows up as a black video. */
++    if (filter->stream_count && filter->mode == VMR9Mode_Renderless
++            && !vmr_mixer_output_is_rgb(&mt->subtype))
++    {
++        TRACE("Rejecting non-RGB subtype %s in mixing mode.\n", debugstr_guid(&mt->subtype));
++        return S_FALSE;
++    }
++
+     return S_OK;
+ }
+ 

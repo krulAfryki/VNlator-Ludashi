@@ -19,3 +19,4 @@ app/src/main/assets/proton-9.0-x86_64.txz
 app/src/main/assets/imagefs.tar.zst
 app/src/main/assets/wine-*.tar.xz
 app/src/main/assets/proton-*.tar.zst
+app/src/main/assets/wine_patches/

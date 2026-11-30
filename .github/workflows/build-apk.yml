@@ -46,6 +46,20 @@ jobs:
       - name: Verify bundled Steam launcher
         run: bash .github/scripts/prepare-steam-launcher.sh
 
+      - name: Build patched Wine DLLs (wine-patches/)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q gcc-mingw-w64-i686 flex bison
+          bash .github/scripts/build-wine-patches.sh
+
+      - name: Upload patched Wine DLLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-patches-${{ github.run_number }}
+          path: app/src/main/assets/wine_patches/
+          if-no-files-found: error
+          retention-days: 30
+
       - name: Download verified Gradle distribution with fallback
         run: bash .github/scripts/prepare-gradle.sh
 
