@@ -43,14 +43,15 @@ tasks.register("downloadImageFS") {
     }
 }
 
-tasks.register("downloadProton") {
+// Bundled default runtime: vanilla Wine 11.9 arm64ec. Vanilla Wine is used instead of Proton
+// because Proton's media stack hangs in the Windows Media reader that many visual novels use
+// for movies. The .wcp is an XZ tar; it is bundled as-is and installed with the XZ fallback.
+tasks.register("downloadBundledWine") {
     def assetDir = new File(project.rootDir, ["app","src","main","assets"].join(File.separator))
-    File protonARM64EC = new File(assetDir, "proton-11.0-7-arm64ec.tar.zst")
-    File staleProtonARM64EC = new File(assetDir, "proton-9.0-arm64ec.tar.zst")
-    // The .wcp release is a Zstandard tar archive. Keep the bundled name aligned with wine_entries.
-    String protonURL = "https://github.com/Other-backup/winlator-imagefs-v2/releases/download/pnew2/proton-wine-11.0-7-arm64ec.wcp"
-    String protonSHA256 = "1ef0bb9efceb2278933b3fa2bfd374999b0d9a7c74045b67b9af8a9b5260f734"
-    long protonSize = 112607135L
+    File bundledWine = new File(assetDir, "wine-11.9-arm64ec.tar.xz")
+    String wineURL = "https://github.com/nicholasx417/WinNative-Components/releases/download/Wine/wine-11.9-arm64ec.wcp"
+    String wineSHA256 = "a20b6726c0a609ad7521c65f37d14c856ee9672a49e87483dde442bb6e41a1f8"
+    long wineSize = 238777916L
 
     def fileSHA256 = { File file ->
         MessageDigest digest = MessageDigest.getInstance("SHA-256")
@@ -63,51 +64,42 @@ tasks.register("downloadProton") {
     }
 
     doLast {
-        if (staleProtonARM64EC.exists()) staleProtonARM64EC.delete()
-        File staleProton10 = new File(assetDir, "proton-10.0-5-arm64ec.tar.zst")
-        if (staleProton10.exists()) staleProton10.delete()
-
-        boolean valid = protonARM64EC.isFile()
-                && protonARM64EC.length() == protonSize
-                && fileSHA256(protonARM64EC).equalsIgnoreCase(protonSHA256)
-        if (!valid) {
-            if (protonARM64EC.exists()) protonARM64EC.delete()
-            println("Proton 11 ARM64EC was not present or failed validation, downloading...\n")
-            String protonApiURL = "https://api.github.com/repos/Other-backup/winlator-imagefs-v2/releases/assets/695820250"
-            File partial = new File(assetDir, protonARM64EC.name + ".part")
-            Exception lastFailure = null
-            for (int attempt = 1; attempt <= 4 && !valid; attempt++) {
-                for (String candidate : [protonApiURL, protonURL]) {
-                    try {
-                        partial.delete()
-                        def connection = new URL(candidate).openConnection()
-                        connection.setConnectTimeout(30000)
-                        connection.setReadTimeout(120000)
-                        connection.setRequestProperty("Accept", "application/octet-stream")
-                        connection.setRequestProperty("User-Agent", "Winlator-Ludashi-build")
-                        if (candidate == protonApiURL && System.getenv("GITHUB_TOKEN")) {
-                            connection.setRequestProperty("Authorization", "Bearer " + System.getenv("GITHUB_TOKEN"))
-                        }
-                        connection.getInputStream().withCloseable { input ->
-                            partial.withOutputStream { output -> output << input }
-                        }
-                        if (!partial.isFile() || partial.length() != protonSize || !fileSHA256(partial).equalsIgnoreCase(protonSHA256)) {
-                            throw new GradleException("Proton 11 ARM64EC size/SHA-256 verification failed")
-                        }
-                        java.nio.file.Files.move(partial.toPath(), protonARM64EC.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
-                        valid = true
-                        break
-                    } catch (Exception error) {
-                        lastFailure = error
-                        println("Proton 11 download attempt ${attempt} failed; trying another endpoint.")
-                    } finally {
-                        partial.delete()
-                    }
-                }
-                if (!valid && attempt < 4) Thread.sleep(4000L * attempt)
-            }
-            if (!valid) throw new GradleException("Could not download the verified Proton 11 ARM64EC archive after retries", lastFailure)
+        // Remove previously bundled Proton archives so they are not packaged.
+        ["proton-11.0-7-arm64ec.tar.zst", "proton-10.0-5-arm64ec.tar.zst", "proton-9.0-arm64ec.tar.zst"].each {
+            File stale = new File(assetDir, it)
+            if (stale.exists()) stale.delete()
         }
+
+        boolean valid = bundledWine.isFile() && bundledWine.length() == wineSize
+                && fileSHA256(bundledWine).equalsIgnoreCase(wineSHA256)
+        if (valid) return
+        if (bundledWine.exists()) bundledWine.delete()
+        println("Wine 11.9 arm64ec was not present or failed validation, downloading...\n")
+        File partial = new File(assetDir, bundledWine.name + ".part")
+        Exception lastFailure = null
+        for (int attempt = 1; attempt <= 4 && !valid; attempt++) {
+            try {
+                partial.delete()
+                def connection = new URL(wineURL).openConnection()
+                connection.setConnectTimeout(30000)
+                connection.setReadTimeout(120000)
+                connection.setRequestProperty("User-Agent", "Winlator-Ludashi-build")
+                connection.getInputStream().withCloseable { input ->
+                    partial.withOutputStream { output -> output << input }
+                }
+                if (partial.length() != wineSize || !fileSHA256(partial).equalsIgnoreCase(wineSHA256))
+                    throw new GradleException("Wine 11.9 arm64ec size/SHA-256 verification failed")
+                java.nio.file.Files.move(partial.toPath(), bundledWine.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+                valid = true
+            } catch (Exception error) {
+                lastFailure = error
+                println("Wine 11.9 download attempt ${attempt} failed.")
+                if (attempt < 4) Thread.sleep(4000L * attempt)
+            } finally {
+                partial.delete()
+            }
+        }
+        if (!valid) throw new GradleException("Could not download the verified Wine 11.9 arm64ec archive after retries", lastFailure)
     }
 }
 
@@ -180,8 +172,8 @@ tasks.register("downloadBundledFreedreno") {
     }
 }
 preBuild.dependsOn(downloadBundledFreedreno)
-downloadProton.dependsOn(downloadImageFS)
-preBuild.dependsOn(downloadProton)
+downloadBundledWine.dependsOn(downloadImageFS)
+preBuild.dependsOn(downloadBundledWine)
 preBuild.dependsOn(downloadComponentTools)
 
 // Package the NDK C++ runtime separately for the standalone PulseAudio daemon.
@@ -207,6 +199,8 @@ android {
     sourceSets.main.jniLibs.srcDir(layout.buildDirectory.dir("generated/component-tools"))
     sourceSets.main.assets.srcDir(bundledFreedrenoAssets)
     namespace 'com.winlator.cmod'
+    // The bundled Wine runtime is already XZ-compressed; storing it avoids recompressing 228 MB.
+    androidResources { noCompress += ['xz'] }
     // Keep compileSdk from your current config. If you want to match Termux-X11, you could set to 34.
     compileSdk 35
     buildToolsVersion "35.0.0"

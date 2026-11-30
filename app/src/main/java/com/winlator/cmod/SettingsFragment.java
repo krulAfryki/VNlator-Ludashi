@@ -455,6 +455,7 @@ public class SettingsFragment extends Fragment {
                 preferences.getString("wine_debug_channels", DEFAULT_WINE_DEBUG_CHANNELS),
                 preferences.getBoolean("enable_winlator_logs", false),
                 preferences.getBoolean("enable_box64_logs", false),
+                com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences),
                 preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES),
                 wineDebugOptions
         );

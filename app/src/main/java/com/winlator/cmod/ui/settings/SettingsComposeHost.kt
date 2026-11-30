@@ -122,6 +122,7 @@ data class SettingsModel(
     val wineDebugChannels: String,
     val winlatorLogs: Boolean,
     val box64Logs: Boolean,
+    val vnMediaDebug: Boolean,
     val contentsUrl: String,
     val wineDebugOptions: List<String>
 )
@@ -339,6 +340,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.enable_winlator_logs), model.winlatorLogs) { callbacks.onBooleanChanged("enable_winlator_logs", it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.enable_box64_logs), model.box64Logs) { callbacks.onBooleanChanged("enable_box64_logs", it) }
+                    GroupDivider()
+                    ToggleRow(stringResource(R.string.enable_vn_media_debug), model.vnMediaDebug) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnMediaDebug.PREF_KEY, it) }
                 }
             }
 

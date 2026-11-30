@@ -80,10 +80,14 @@ public abstract class ImageFsInstaller {
         for (String version : versions) {
             File outFile = new File(rootDir, "opt/" + version);
             outFile.mkdirs();
-            final long contentLength = (long)(FileUtils.getSize(activity, version + ".tar.zst") * (100.0f / compressionRatio));
+            // Bundled runtimes are .tar.zst, or .tar.xz when shipped as the original .wcp archive.
+            boolean zstd = FileUtils.getSize(activity, version + ".tar.zst") > 0;
+            String assetName = version + (zstd ? ".tar.zst" : ".tar.xz");
+            TarCompressorUtils.Type type = zstd ? TarCompressorUtils.Type.ZSTD : TarCompressorUtils.Type.XZ;
+            final long contentLength = (long)(FileUtils.getSize(activity, assetName) * (100.0f / (zstd ? compressionRatio : 10)));
             AtomicLong totalSizeRef = new AtomicLong();
 
-            TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, activity, version + ".tar.zst", outFile, (file, size) -> {
+            TarCompressorUtils.extract(type, activity, assetName, outFile, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
                     final int progress = (int)(((float)totalSize / contentLength) * 100);

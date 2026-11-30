@@ -22,7 +22,7 @@ import okhttp3.ResponseBody;
 
 public abstract class ProtonPackageManager {
     private static final String TAG = "ProtonPackageManager";
-    public static final String DEFAULT_IDENTIFIER = "proton-11.0-7-arm64ec";
+    public static final String DEFAULT_IDENTIFIER = "wine-11.9-arm64ec";
     private static final String RELEASE_BASE_URL = "https://github.com/Other-backup/winlator-imagefs/releases/download/protons-zst-latest/";
     private static final String RELEASE_NEW_BASE_URL = "https://github.com/Other-backup/winlator-imagefs-v2/releases/download/c/";
     private static final String RELEASE_D_BASE_URL = "https://github.com/Other-backup/winlator-imagefs-v2/releases/download/d/";
@@ -57,6 +57,11 @@ public abstract class ProtonPackageManager {
     }
 
     private static final List<PackageInfo> PACKAGES = Arrays.asList(
+            // Bundled default (vanilla Wine). Proton builds stay available as downloads.
+            new PackageInfo("wine-11.9-arm64ec", "Wine 11.9 arm64ec", "wine-11.9-arm64ec.wcp",
+                    new long[]{238777916L},
+                    "https://github.com/nicholasx417/WinNative-Components/releases/download/Wine/wine-11.9-arm64ec.wcp",
+                    "a20b6726c0a609ad7521c65f37d14c856ee9672a49e87483dde442bb6e41a1f8"),
             new PackageInfo("proton-9.0-arm64ec", "Proton 9 arm64ec", "proton-wine-9.0-arm64ec.wcp",
                     new long[]{117648823L}, RELEASE_PNEW_BASE_URL + "proton-wine-9.0-arm64ec.wcp",
                     "0bf76071c02730defae8ac56ee768ddae38ba93aee16b7d10dcdc72ebe961ccb"),
