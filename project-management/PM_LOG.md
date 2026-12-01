@@ -11,3 +11,7 @@ Newest entries at the bottom. Format: `date – action – result`.
   - `claude/winlator-vn-features-2hu48b` – already contains the compat branch (merged in at `0f75276`) plus VNDB tab, playtime dialog, Wine font/anti-aliasing setup; 39 files / ~2.9k lines ahead of `5.0`.
 - Existing CI: `build.yml` (APK artifact), `native-x11-test.yml`, `steam-port.yml`.
 - **Waiting on:** owner to brief the two agents; then first review + merge.
+
+- Owner decisions: RCs must use a real release signing key; privacy review of the code is a PM responsibility (fix what is found); `5.0` is the main branch and the PM may push docs there; do not merge agent branches yet; no extra branches; wanted: a way to update debug builds in place.
+- Owner asked to **pause code review** until setup is finished. A few code edits started by mistake were reverted before commit; nothing in app code was changed.
+- Updated `RELEASE_PROCESS.md`, `REVIEW_CHECKLIST.md`, `ISSUES.md` with the above.

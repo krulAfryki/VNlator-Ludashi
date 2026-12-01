@@ -1,5 +1,7 @@
 # Review Checklist (spot check)
 
+**Privacy is a standing PM duty.** On every review, look for: analytics/telemetry, device identifiers, data sent to third parties (including game library names), credentials in code or logs, and network calls made without user action. If found, the PM fixes it (or reports it first if the fix is large).
+
 Focus on risk, not volume:
 
 - **Native / C++ and Wine patches**: memory safety, threading, lifetime of handles, patch applies cleanly in CI.

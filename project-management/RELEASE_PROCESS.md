@@ -14,7 +14,23 @@ Workflows live in `.github/workflows/`:
 4. Tag `v5.0-rcN` and record the run URL, commit SHA and known issues in `PM_LOG.md`.
 5. Promote to final only after the owner confirms.
 
-## Notes / TODO
+## Signing decision (owner, 2026-12-01)
 
-- The compat branch added a fixed **debug signing key** and a debug-APK workflow so builds need no secrets. Decide whether RCs use that or release signing secrets.
-- Confirm the exact trigger branches in `build.yml` before the first RC.
+- **Release candidates and releases are signed with a real release key.** Never with the debug key.
+- Debug builds (day-to-day testing) keep using the fixed debug key so they can update over each other.
+- The release key and its password live only in GitHub Actions secrets; never committed.
+
+## Updating without reinstalling (owner requirement)
+
+Android only updates an app in place when the new APK has the **same package name and same signing key**.
+
+- debug -> debug: works as long as the fixed debug key is never changed.
+- release -> release: works as long as the release key is never lost or changed.
+- debug <-> release: not possible; switching once needs an uninstall (export containers first).
+- An in-app "update from debug build" feature is wanted. **Not started** - needs the compat branch's debug workflow in `5.0` first, so it waits until the branches are merged.
+
+## TODO
+
+- [ ] Owner creates the release key and stores it as repo secrets (PM to walk through it).
+- [ ] Confirm trigger branches in `build.yml` before the first RC.
+- [ ] Plan the in-app debug updater (after merge).
