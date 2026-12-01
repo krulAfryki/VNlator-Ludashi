@@ -39,8 +39,8 @@ not by switching Wine versions per game.
 |---|---|---|
 | Default runtime | `app/build.gradle` (`downloadBundledWine`), `WineInfo.MAIN_WINE_VERSION`, `ProtonPackageManager.DEFAULT_IDENTIFIER`, `res/values/arrays.xml` `wine_entries`, `ImageFsInstaller.installWineFromAssets` | Bundles vanilla **Wine 11.9 arm64ec** (WinNative-Components `.wcp`, size+SHA-256 pinned) as `assets/wine-11.9-arm64ec.tar.xz`, installed with an XZ fallback. Proton builds remain downloadable. |
 | Wine source patches | `wine-patches/<dll>/*.patch`, `.github/scripts/build-wine-patches.sh` | CI clones `wine-11.9` upstream, applies patches, builds i386 PE DLLs (`MODULES=(...)`), stages them in `assets/wine_patches/wine-11.9-arm64ec/lib/wine/i386-windows/`. |
-| Patch overlay | `core/WinePatchOverlay.java`, called in `XServerDisplayActivity` after `setWinePath` | Copies staged DLLs over the installed runtime once per patch-set hash (marker `.vn_patches` in the runtime dir). |
-| VN debug toggle | `core/VnMediaDebug.java`, Settings → Logs | One switch: WINEDEBUG media channels (quartz, strmbase, wmvcore, mf*, dmo, dsound, loaddll, …) + bounded `GST_DEBUG`, and enables log capture. |
+| Patch overlay | `core/WinePatchOverlay.java`, called in `XServerDisplayActivity` after `setWinePath` | Copies staged DLLs over the installed runtime, then applies hash-guarded byte patches from `assets/wine_binary_patches/<runtime>.json` (for NDK-built unix `.so` files CI can't rebuild). Runs once per patch-set hash (marker `.vn_patches` in the runtime dir). |
+| VN debug toggle | `core/VnMediaDebug.java`, Settings → Logs | One switch: WINEDEBUG media channels (quartz, strmbase, wmvcore, mf*, dmo, loaddll, …) + bounded `GST_DEBUG`, and enables log capture. dsound/mmdevapi/seh deliberately excluded (log spam made games stutter). |
 | CI | `.github/workflows/build-apk.yml` | Debug APK, no secrets. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
@@ -63,7 +63,12 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   paused video renderer blocks the only callback thread holding its preroll
   frame; graph waits for audio preroll that never arrives → black, unskippable,
   game stuck (same on DXVK and WineD3D). Fix: `wine-patches/qasf/0001-...`,
-  per-stream delivery threads.
+  per-stream delivery threads. **Confirmed working on device.**
+- **Child-window rendering without XComposite** (Sabbat: krmovie creates its own D3D9
+  device presenting into a child window): Wine 11 renders child windows offscreen into a
+  detached X window and copies it; this Android build has no XComposite, so the copy is blank
+  → white rectangle over the movie (frames are decoded and presented fine). Fix:
+  `wine-patches/winex11.drv/0001-...`, shipped as a binary patch to `winex11.so`.
 
 ## Status (update me)
 
@@ -71,15 +76,17 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 |---|---|---|
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
-| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless; feathers overlay via buffer renderer | Feathers fixed by Wine 11.9. Black cutscene → quartz patch built, **awaiting device test** |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 | Movies hang → qasf patch built, **awaiting device test** |
+| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Feathers fixed by Wine 11.9. Cutscene now decodes/renders (quartz patch works) but a white rectangle covered it → winex11 binary patch, **awaiting device test** |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 | Cutscenes work (qasf patch). Mouse felt choppy, but that run had heavy debug logging; **re-test with the debug toggle off** |
 
-Last known-good APK build: run for commit `e422b2d` (`VNnlator-debug-4`, before the
-signing fix; installing a build with the fixed key needs one last uninstall).
+Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
+playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
+Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner to test the next APK: Sabbat cutscenes, White Album 2 opening movie (DXVK).
-- [ ] If either still fails: ask for a log with **Visual novel media debug** on, from that scene.
+- [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
+- [ ] If the child-window fix causes problems elsewhere (games drawing GL/Vulkan into child
+      windows), consider gating it, e.g. per container.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

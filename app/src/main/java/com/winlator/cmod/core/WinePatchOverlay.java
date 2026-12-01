@@ -4,6 +4,9 @@ import android.content.Context;
 import android.content.res.AssetManager;
 import android.util.Log;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
@@ -23,6 +26,7 @@ import java.util.List;
 public final class WinePatchOverlay {
     private static final String TAG = "WinePatchOverlay";
     private static final String ASSET_ROOT = "wine_patches";
+    private static final String BINARY_PATCH_ROOT = "wine_binary_patches";
     private static final String MARKER = ".vn_patches";
 
     private WinePatchOverlay() {}
@@ -33,13 +37,15 @@ public final class WinePatchOverlay {
         if (!runtimeDir.isDirectory()) return;
 
         String base = ASSET_ROOT + "/" + wineInfo.identifier();
+        String binaryPatchAsset = BINARY_PATCH_ROOT + "/" + wineInfo.identifier() + ".json";
         AssetManager assets = context.getAssets();
         try {
             List<String> files = new ArrayList<>();
             list(assets, base, "", files);
-            if (files.isEmpty()) return;
+            String binaryPatches = readAsset(assets, binaryPatchAsset);
+            if (files.isEmpty() && binaryPatches == null) return;
 
-            String fingerprint = fingerprint(assets, base, files);
+            String fingerprint = fingerprint(assets, base, files, binaryPatches);
             File marker = new File(runtimeDir, MARKER);
             String applied = marker.isFile() ? FileUtils.readString(marker) : null;
             if (applied != null && fingerprint.equals(applied.trim())) return;
@@ -55,17 +61,90 @@ public final class WinePatchOverlay {
                     int read;
                     while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
                 }
-                if (!partial.renameTo(target)) {
-                    partial.delete();
-                    throw new IOException("Unable to replace " + target);
-                }
+                replace(partial, target);
                 Log.i(TAG, "Applied " + relative + " to " + wineInfo.identifier());
             }
+
+            if (binaryPatches != null) applyBinaryPatches(runtimeDir, new JSONObject(binaryPatches));
             FileUtils.writeString(marker, fingerprint);
         }
         catch (Exception e) {
             Log.e(TAG, "Unable to apply Wine patch overlay for " + wineInfo.identifier(), e);
         }
+    }
+
+    /**
+     * Binary patches for files we cannot rebuild from source in CI (e.g. the Android-built
+     * unix-side .so files). Each patch is applied only when the file's SHA-256 matches the
+     * exact original build, and the result must match the expected patched SHA-256.
+     */
+    private static void applyBinaryPatches(File runtimeDir, JSONObject root) throws Exception {
+        JSONArray patches = root.getJSONArray("patches");
+        for (int i = 0; i < patches.length(); i++) {
+            JSONObject patch = patches.getJSONObject(i);
+            File target = new File(runtimeDir, patch.getString("file"));
+            if (!target.isFile()) continue;
+
+            byte[] data = java.nio.file.Files.readAllBytes(target.toPath());
+            String current = sha256(data);
+            if (current.equalsIgnoreCase(patch.getString("sha256_patched"))) continue;
+            if (!current.equalsIgnoreCase(patch.getString("sha256"))) {
+                Log.w(TAG, "Skipping binary patch for " + target + ": unknown build " + current);
+                continue;
+            }
+
+            JSONArray edits = patch.getJSONArray("edits");
+            for (int j = 0; j < edits.length(); j++) {
+                JSONObject edit = edits.getJSONObject(j);
+                int offset = edit.getInt("offset");
+                byte[] from = hex(edit.getString("from")), to = hex(edit.getString("to"));
+                for (int k = 0; k < from.length; k++)
+                    if (data[offset + k] != from[k]) throw new IOException("Unexpected bytes in " + target);
+                System.arraycopy(to, 0, data, offset, to.length);
+            }
+            if (!sha256(data).equalsIgnoreCase(patch.getString("sha256_patched")))
+                throw new IOException("Patched hash mismatch for " + target);
+
+            File partial = new File(target.getPath() + ".part");
+            java.nio.file.Files.write(partial.toPath(), data);
+            replace(partial, target);
+            Log.i(TAG, "Binary-patched " + target + ": " + patch.optString("reason"));
+        }
+    }
+
+    private static void replace(File partial, File target) throws IOException {
+        partial.setReadable(true, false);
+        partial.setExecutable(true, false);
+        if (!partial.renameTo(target)) {
+            partial.delete();
+            throw new IOException("Unable to replace " + target);
+        }
+    }
+
+    private static String readAsset(AssetManager assets, String path) {
+        try (InputStream in = assets.open(path)) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buffer = new byte[16 * 1024];
+            int read;
+            while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            return out.toString("UTF-8");
+        }
+        catch (IOException e) {
+            return null;
+        }
+    }
+
+    private static byte[] hex(String text) {
+        byte[] out = new byte[text.length() / 2];
+        for (int i = 0; i < out.length; i++)
+            out[i] = (byte) Integer.parseInt(text.substring(i * 2, i * 2 + 2), 16);
+        return out;
+    }
+
+    private static String sha256(byte[] data) throws Exception {
+        StringBuilder hex = new StringBuilder();
+        for (byte b : MessageDigest.getInstance("SHA-256").digest(data)) hex.append(String.format("%02x", b & 0xff));
+        return hex.toString();
     }
 
     private static void list(AssetManager assets, String base, String relative, List<String> out) throws IOException {
@@ -79,8 +158,9 @@ public final class WinePatchOverlay {
             list(assets, base, relative.isEmpty() ? child : relative + "/" + child, out);
     }
 
-    private static String fingerprint(AssetManager assets, String base, List<String> files) throws Exception {
+    private static String fingerprint(AssetManager assets, String base, List<String> files, String binaryPatches) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
+        if (binaryPatches != null) digest.update(binaryPatches.getBytes(StandardCharsets.UTF_8));
         for (String relative : files) {
             digest.update(relative.getBytes(StandardCharsets.UTF_8));
             try (InputStream in = assets.open(base + "/" + relative)) {

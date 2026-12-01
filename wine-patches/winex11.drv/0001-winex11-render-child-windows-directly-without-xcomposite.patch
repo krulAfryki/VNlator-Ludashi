@@ -1,0 +1,32 @@
+diff --git a/dlls/winex11.drv/init.c b/dlls/winex11.drv/init.c
+index 09ef2bf..e54ea4e 100644
+--- a/dlls/winex11.drv/init.c
++++ b/dlls/winex11.drv/init.c
+@@ -229,7 +229,10 @@ static BOOL needs_client_window_clipping( HWND hwnd )
+ BOOL needs_offscreen_rendering( HWND hwnd )
+ {
+     if (NtUserGetDpiForWindow( hwnd ) != NtUserGetWinMonitorDpi( hwnd, MDT_RAW_DPI )) return TRUE; /* needs DPI scaling */
+-    if (NtUserGetAncestor( hwnd, GA_PARENT ) != NtUserGetDesktopWindow()) return TRUE; /* child window, needs compositing */
++    /* child window, needs compositing. Without XComposite the detached client window is not
++     * redirected and its contents are not retained, so copying from it yields garbage (blank or
++     * white). Render into an attached child X window instead, like Wine 10 did. */
++    if (NtUserGetAncestor( hwnd, GA_PARENT ) != NtUserGetDesktopWindow()) return usexcomposite;
+     if (NtUserGetWindowRelative( hwnd, GW_CHILD )) return needs_client_window_clipping( hwnd ); /* window has children, needs compositing */
+     return FALSE;
+ }
+diff --git a/dlls/winex11.drv/x11drv_main.c b/dlls/winex11.drv/x11drv_main.c
+index 39b23ff..80dcd78 100644
+--- a/dlls/winex11.drv/x11drv_main.c
++++ b/dlls/winex11.drv/x11drv_main.c
+@@ -66,7 +66,11 @@ unsigned int screen_bpp;
+ Window root_window;
+ BOOL usexvidmode = TRUE;
+ BOOL usexrandr = TRUE;
++#ifdef SONAME_LIBXCOMPOSITE
+ BOOL usexcomposite = TRUE;
++#else
++BOOL usexcomposite = FALSE;
++#endif
+ BOOL use_egl = TRUE;
+ BOOL use_take_focus = TRUE;
+ BOOL use_primary_selection = FALSE;

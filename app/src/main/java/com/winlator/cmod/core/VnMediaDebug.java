@@ -18,8 +18,11 @@ public final class VnMediaDebug {
             "quartz", "strmbase", "amstream", "dmo", "msdmo",
             "wmvcore", "wmadec", "wmvdec", "winedmo",
             "mfplat", "mf", "mfreadwrite", "mfmediaengine",
-            "msacm", "msvideo", "avifile", "dsound", "mmdevapi", "winmm", "mci",
-            "loaddll", "seh");
+            "msacm", "msvideo", "avifile", "mci",
+            "loaddll");
+    // Not included on purpose: dsound/mmdevapi trace every audio mix (~100 lines per 10 ms)
+    // and seh traces every C++ exception unwind; together they were ~75% of a log and the
+    // logging overhead made games stutter. Their warnings/errors still show via warn/err.
 
     /**
      * GStreamer: warnings everywhere, plus info on the elements that show which demuxer and
