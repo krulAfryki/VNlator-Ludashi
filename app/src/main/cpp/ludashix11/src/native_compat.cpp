@@ -51,6 +51,20 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         if (!gc) throw BadGCError(r->gc);
         auto& screen = server.GetScreen();
         auto* dstWindow = GetResourceAs<WindowNode>(r->dstDrawable);
+        // Whole GPU pixmap onto a whole window with a plain copy: show it zero-copy.
+        if (!srcWindow && dstWindow && source->HardwareBuffer() && gc->GetFunction() == GXcopy &&
+                !r->srcX && !r->srcY && !r->dstX && !r->dstY &&
+                r->width == target->GetWidth() && r->height == target->GetHeight() &&
+                r->width == source->GetWidth() && r->height == source->GetHeight()) {
+            const auto* storage = FindDrawingStorage(r->srcDrawable);
+            if (storage && screen.ShowPixmapFrame(*dstWindow, *storage)) {
+                if (gc->ReportsExposures()) {
+                    xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
+                    event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
+                }
+                return;
+            }
+        }
         if (srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
             screen.metricAliasCopies.fetch_add(1, std::memory_order_relaxed);

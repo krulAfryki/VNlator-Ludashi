@@ -13,7 +13,12 @@ work="${RUNNER_TEMP:-/tmp}/wine-patches-build"
 out="$repo_root/app/src/main/assets/wine_patches/$RUNTIME_ID/lib/wine/i386-windows"
 
 rm -rf "$work" && mkdir -p "$work"
-git clone -q --depth 1 --branch "$WINE_TAG" https://github.com/wine-mirror/wine "$work/wine"
+for attempt in 1 2 3; do
+    rm -rf "$work/wine"
+    timeout 600 git clone -q --depth 1 --branch "$WINE_TAG" https://github.com/wine-mirror/wine "$work/wine" && break
+    [ "$attempt" = 3 ] && { echo "::error::wine clone failed"; exit 1; }
+    echo "wine clone attempt $attempt failed, retrying"; sleep 15
+done
 
 for patch in "$repo_root"/wine-patches/*/*.patch; do
     echo "Applying $(basename "$patch")"

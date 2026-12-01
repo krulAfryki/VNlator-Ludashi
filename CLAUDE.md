@@ -151,6 +151,17 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   the history does not cover the span. The Java X server (non-native "X11" display mode) has
   none of the paint-through/upload fixes: Grisaia there still shows only D3D frames.
 
+- **WA2 on X++ (native X server): movie frames took two CPU copies** (build 17 log). Wine's VMR7
+  draws through DirectDraw → wined3d GL (Zink); Mesa outputs the GL front buffer by DRI3 pixmap
+  → `CopyArea` onto Wine's hidden client window, then Wine copies that window to the toplevel.
+  Both copies were CPU (AHB lock/readback, CPU window write, full texture upload): X server
+  thread ~95% (it showed as `Thread-23` because JNI attach renamed it), dispatch 5-7 ms avg /
+  50 ms max → choppy mouse. The earlier "smooth" WA2 report was on the Java X server. Fix:
+  `NativeScreen::ShowPixmapFrame`: a whole-pixmap `CopyArea` from an AHB pixmap onto a whole
+  window (GXcopy) makes the window show the pixmap zero-copy (like a Present); `FindPresented`
+  returns it, so Wine's second copy becomes a GPU alias; writes/reads materialize it; a Present
+  replaces it. Test `tests/test_pixmap_frame.py`. X11Metrics `pixmap_frames_total`. JNI attach
+  now keeps native thread names.
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
   source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video
@@ -168,7 +179,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Works smoothly incl. movies (owner, build 14, also on the Vulkan backend) |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on the Java X server (build 14). On X++ movie frames were CPU-copied (choppy mouse) → zero-copy pixmap frames, **awaiting test** |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
 | Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test**. Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
@@ -183,7 +194,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
 - [ ] Owner to test Grisaia at 1080p (static CG fps) and send a `+font,+dialog` log of its settings dialog.
-- [ ] Java X server lacks the paint-through (and readback) fixes.
-- [ ] Java X server (non-native display mode) lacks the readback fix.
+- [ ] Owner to test WA2 movies on X++ (pixmap frames) and Grisaia 1080p (dirty-row uploads).
+- [ ] Java X server lacks the readback, alias, paint-through, pixmap-frame and dirty-row fixes.
+- [ ] Locale: containers default to the phone's locale; untranslated Japanese VNs need ja_JP
+      (Shift-JIS names/text). Consider a per-game hint or default for VN shortcuts.
+- [ ] Grisaia settings dialog overflow: likely font metrics; the features branch maps JP UI fonts
+      to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

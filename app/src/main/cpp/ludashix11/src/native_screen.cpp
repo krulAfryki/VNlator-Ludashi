@@ -228,8 +228,59 @@ NativeScreen::PresentedImage NativeScreen::FindPresented(WindowNode& w) {
     } else if (auto i = direct.find(w.id); i != direct.end() && i->second->drawable) {
         result.drawable = i->second->drawable; result.ticket = i->second;
         result.x = i->second->x; result.y = i->second->y;
+    } else if (auto* frame = PixmapFrame(w)) {
+        result.drawable = frame->drawable;
     }
     return result;
+}
+NativeScreen::PixmapFrameEntry* NativeScreen::PixmapFrame(const WindowNode& w) {
+    auto i = pixmapFrames.find(w.id);
+    if (i == pixmapFrames.end()) return nullptr;
+    const auto* d = w.GetDrawable();
+    if (i->second.generation != w.generation || !d || !i->second.drawable ||
+            i->second.drawable->GetWidth() != d->GetWidth() || i->second.drawable->GetHeight() != d->GetHeight())
+        return nullptr;
+    return &i->second;
+}
+bool NativeScreen::ShowPixmapFrame(WindowNode& target, const sp<NativeDrawable>& pixmap) {
+    if (!pixmap || !pixmap->HardwareBuffer() || !target.GetDrawable() ||
+            pixmap->GetWidth() != target.GetDrawable()->GetWidth() ||
+            pixmap->GetHeight() != target.GetDrawable()->GetHeight()) return false;
+    // A later copy replaces whatever the window showed, including a Present frame.
+    direct.erase(target.id);
+    auto& frame = pixmapFrames[target.id];
+    const bool same = frame.drawable == pixmap && frame.generation == target.generation;
+    frame = {target.generation, pixmap};
+    metricPixmapFrames.fetch_add(1, std::memory_order_relaxed);
+    if (same) {
+        // Same GPU buffer with new contents: the scene is unchanged, just draw again.
+        std::lock_guard lock(state);
+        if (sceneCurrent) {
+            if (!std::exchange(dirty, true)) cv.notify_one();
+            return true;
+        }
+    }
+    PostInvalidate();
+    return true;
+}
+bool NativeScreen::MaterializePixmapFramesLocked(NativeDrawable* drawable) {
+    bool changed = false;
+    for (auto it = pixmapFrames.begin(); it != pixmapFrames.end();) {
+        auto* resource = server.GetResource(it->first);
+        auto* window = resource && resource->GetType() == ObjectKind::WindowNode ? resource->As<WindowNode>() : nullptr;
+        if (!window || window->generation != it->second.generation) { it = pixmapFrames.erase(it); continue; }
+        if (window->GetDrawable() != drawable) { ++it; continue; }
+        const auto& source = it->second.drawable;
+        const u16 w = source->GetWidth(), h = source->GetHeight();
+        if (w == drawable->GetWidth() && h == drawable->GetHeight()) {
+            auto copy = std::make_unique_for_overwrite<u8[]>(size_t(w) * h * 4);
+            source->ReadPixelsTransient(copy.get(), 0, 0, w, h, w);
+            drawable->WritePixels(copy.get(), 0, 0, 0, 0, w, h, w);
+        }
+        it = pixmapFrames.erase(it);
+        changed = true;
+    }
+    return changed;
 }
 bool NativeScreen::IsComposited(WindowNode* w) {
     for (auto* p = w; p; p = p->GetParent()) {
@@ -379,6 +430,8 @@ void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
         w->GetWidth() > 1 && w->GetHeight() > 1 && !IsWindowFiltered(w)) {
         auto i = direct.find(w->id);
         auto d = i == direct.end() ? w->SharedDrawable() : i->second->drawable;
+        if (i == direct.end())
+            if (auto* frame = PixmapFrame(*w)) d = frame->drawable;
         auto external = externalFrames.find(w->id);
         if (external != externalFrames.end() && external->second.generation != w->generation) {
             externalFrames.erase(external); external = externalFrames.end();
@@ -481,7 +534,11 @@ void NativeScreen::MutateDrawable(NativeDrawable* drawable, const void* callback
             }
             return visible;
         };
-        try { materialized = MaterializeAliasesLocked(image); write(callback); }
+        try {
+            materialized = MaterializeAliasesLocked(image);
+            if (!pixmapFrames.empty()) materialized |= MaterializePixmapFramesLocked(image);
+            write(callback);
+        }
         catch (...) { restore(); throw; }
         if (materialized) sceneCurrent = false;
         const bool visible = restore();
@@ -702,6 +759,7 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         deadline = std::max(deadline, now) + std::chrono::nanoseconds(1000000000LL / limit);
         ticket->releaseAfter = deadline;
     }
+    pixmapFrames.erase(ticket->window);
     auto& selected = direct[ticket->window];
     auto previousDirect = std::exchange(selected, ticket);
     if (!PatchPresent(ticket, previousDirect)) PostInvalidate(ticket);
@@ -765,6 +823,7 @@ void NativeScreen::WindowDestroyed(WindowNode& window) {
     if (hudWindow == id) { hudWindow = 0; hudFrames = 0; }
     { std::lock_guard lock(state); sceneCurrent = false; }
     direct.erase(id);
+    pixmapFrames.erase(id);
     std::erase_if(aliases, [id](const Alias& a) { return a.source == id || a.target == id; });
     limiterDeadlines.erase(id);
     waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [id](auto& t) { return t->window == id; }), waiting.end());
@@ -1188,7 +1247,7 @@ void NativeScreen::Worker() {
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "copy_alias_total={} copy_cpu_total={} copy_cpu_kb_total={} alias_materialize_total={} image_read_total={} "
-                     "paint_through_total={} paint_through_frame_drops_total={} "
+                     "paint_through_total={} paint_through_frame_drops_total={} pixmap_frames_total={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricCoalesced.exchange(0), metricBusy,
@@ -1201,7 +1260,7 @@ void NativeScreen::Worker() {
                      metricOffscreenPresents.exchange(0),
                      metricAliasCopies.load(), metricCpuCopies.load(), metricCpuCopyBytes.load() / 1024,
                      metricMaterialized.load(), metricImageReads.load(),
-                     metricPaintThrough.load(), metricPaintThroughDrops.load(),
+                     metricPaintThrough.load(), metricPaintThroughDrops.load(), metricPixmapFrames.load(),
                      RandrRate(), refresh.load(),
                      producerLimit.load(), metricErrors.exchange(0));
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();

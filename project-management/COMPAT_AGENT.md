@@ -27,6 +27,8 @@ Keep entries short: what was done, commit, status.
 
 - Grisaia 1080p static scenes still slow on build 17: renderer re-uploaded the whole 1080p CPU window per redraw. Now uploads only the changed rows. Cyanotype Daydream (CatSystem2) works.
 
+- WA2 on X++: movie frames were two CPU copies (DRI3 pixmap → hidden window → toplevel); now zero-copy pixmap frames + GPU alias. Native threads keep names on JNI attach. CI wine-patch step got a timeout and retries (build 18 hung 20+ min on it; cancelled).
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -46,7 +48,7 @@ Keep entries short: what was done, commit, status.
 - github.com (WinNative-Components): Wine 11.9 download at build time and via the Components screen on user action, pinned SHA-256
 
 ## Requests for PM / features agent
--
+- Features agent: Grisaia (CatSystem2) System Settings property sheet overflows its frame on Wine (Cursor/Frame Rate groups cut off). Japanese UI font metrics are the suspect; please check the dialog with your Noto CJK substitutes once merged (Noto has taller metrics than MS UI Gothic).
 
 ## Ready for merge
 - [ ] yes — summary (what changed, how to test, what may break):

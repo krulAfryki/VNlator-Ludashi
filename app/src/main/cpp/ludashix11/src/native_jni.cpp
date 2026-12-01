@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include <jni.h>
 #include <android/native_window_jni.h>
 #include "core/display_runtime.h"
@@ -27,10 +28,15 @@ struct JavaString {
     ~JavaString() { if (text) env->ReleaseStringUTFChars(value, text); }
 };
 bool attach(JavaVM* vm, JNIEnv** env) {
+    // Keep the native thread name (ldx11-server, ...): attaching without one renames the
+    // thread "Thread-N", which hides it in the performance log.
+    char name[16] = {};
+    pthread_getname_np(pthread_self(), name, sizeof(name));
+    JavaVMAttachArgs args{JNI_VERSION_1_6, name[0] ? name : nullptr, nullptr};
 #ifdef __ANDROID__
-    return vm->AttachCurrentThread(env, nullptr) == JNI_OK;
+    return vm->AttachCurrentThread(env, &args) == JNI_OK;
 #else
-    return vm->AttachCurrentThread(reinterpret_cast<void**>(env), nullptr) == JNI_OK;
+    return vm->AttachCurrentThread(reinterpret_cast<void**>(env), &args) == JNI_OK;
 #endif
 }
 struct WindowListener {

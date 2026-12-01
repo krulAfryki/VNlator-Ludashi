@@ -51,16 +51,21 @@ jobs:
           cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
           cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
           host="$RUNNER_TEMP/x11-host/ludashix11_host"
-          for t in test_offscreen_present_readback test_gdi_over_present test_wire test_compat test_drawable test_shm \
+          for t in test_offscreen_present_readback test_gdi_over_present test_pixmap_frame test_wire test_compat test_drawable test_shm \
                    test_present_scene test_hidden_present test_window_visibility test_composition \
                    test_extensions test_drawable_scene; do
             echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
           done
 
       - name: Build patched Wine DLLs (wine-patches/)
+        # Normally ~1 min; a stuck mirror or clone once hung this step for 20+ minutes.
+        timeout-minutes: 20
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q gcc-mingw-w64-i686 flex bison
+          for attempt in 1 2 3; do
+            timeout 300 sudo apt-get update -q -o Acquire::Retries=3 && \
+            timeout 600 sudo apt-get install -y -q -o Acquire::Retries=3 gcc-mingw-w64-i686 flex bison && break
+            echo "apt attempt $attempt failed, retrying"; sleep 15
+          done
           bash .github/scripts/build-wine-patches.sh
 
       - name: Upload patched Wine DLLs

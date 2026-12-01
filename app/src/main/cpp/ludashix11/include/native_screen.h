@@ -175,6 +175,11 @@ public:
     // Writes any aliased frames into the drawable's pixels and drops those aliases.
     // Called before reading a drawable; MutateDrawable does it before writing.
     void MaterializeAliases(NativeDrawable* drawable);
+    // CopyArea of a whole GPU (DRI3/AHB) pixmap onto a whole window: the window shows the
+    // pixmap directly (zero-copy) instead of a CPU copy into its pixels, like a Present.
+    // Mesa uses this for GL front-buffer rendering and Wine's DirectDraw/wined3d output
+    // (White Album 2's VMR7 movies). Any later write to/read of the window materializes it.
+    bool ShowPixmapFrame(WindowNode& target, const sp<NativeDrawable>& pixmap);
     // Core drawing on a window that is showing a presented frame (Present/DisplayX) must be
     // visible as on X, where Present writes the window contents: write the frame into the
     // window's own pixels and stop showing it separately until the next Present. Call before
@@ -285,6 +290,10 @@ private:
     struct Alias { u32 source; u64 sourceGeneration; u32 target; u64 targetGeneration; s32 dx, dy; };
     std::vector<Alias> aliases;
     bool MaterializeAliasesLocked(NativeDrawable* drawable);
+    struct PixmapFrameEntry { u64 generation; sp<NativeDrawable> drawable; };
+    std::map<u32, PixmapFrameEntry> pixmapFrames;
+    PixmapFrameEntry* PixmapFrame(const WindowNode& w);
+    bool MaterializePixmapFramesLocked(NativeDrawable* drawable);
     u32 opacityAtomCount{UINT32_MAX};
     s32 opacityAtom{-1};
     void Worker();
@@ -323,7 +332,7 @@ public:
     // counted (relaxed atomics); reported with X11Metrics and by the app's performance log.
     std::atomic<u64> metricAliasCopies{0}, metricCpuCopies{0}, metricCpuCopyBytes{0};
     std::atomic<u64> metricMaterialized{0}, metricImageReads{0};
-    std::atomic<u64> metricPaintThrough{0}, metricPaintThroughDrops{0};
+    std::atomic<u64> metricPaintThrough{0}, metricPaintThroughDrops{0}, metricPixmapFrames{0};
 private:
     Timing metricCompleteDelay, metricIdleDelay;
     Timing metricInputRead, metricDispatch, metricServerLock;
