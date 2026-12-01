@@ -199,6 +199,15 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   lighter) but its swapchain image is black outside the changed rect, so the screen shows only that
   rect. The X server cannot recover pixels DXVK never sent: 1.9.4 cannot be fixed on our side.
   Path forward: make the 2.7.1 GDI path cheap (needs a perf log on build ≥ 22 with 2.7.1).
+- **Grisaia static CGs 0.9-11 fps on DXVK 2.3.1/2.7.1 (build 22 logs)**: ~100 `PutImage` strips/s
+  (~20 MB/s), `ldx11-scene` 50-65%, `ldx11-server` 25-40%, draw 16-41 ms avg / 125 ms max, X request
+  dispatch max 60-87 ms. Cause: the scene thread selected a frame with references to every CPU
+  window's pixels and held them through the slot fence wait and vsync acquire (15-30 ms) before its
+  late latch and upload. Every core write in that time forked the window's whole 8 MB buffer
+  (copy-on-write in `NativeDrawable::Writable`). Fix (`native_screen.cpp`): late-latching renderers
+  (Vulkan, EGL) select the frame without CPU pixel references; the latch always takes them right before
+  the upload. X11Metrics `pixel_forks=` counts remaining forks; `X11VulkanMetrics` (per-stage frame
+  timings: slot/acquire/image_wait/prepare/record/submit/present/gpu) now also go to the perf log.
 - **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
   Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
   `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the
@@ -235,8 +244,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Grisaia with the default DXVK 2.7.1 on the current build (dirty-row uploads), Performance
-      log on, VN debug off; send the log to optimise the GDI present path.
+- [ ] Owner: Grisaia static CGs with DXVK 2.7.1 on the build with the copy-on-write fix (perf log on,
+      VN debug off); check `pixel_forks` (should be ~0) and the X11VulkanMetrics stage times.
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.

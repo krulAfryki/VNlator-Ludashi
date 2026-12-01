@@ -4,6 +4,7 @@
 #include <stdexcept>
 #include <cstdlib>
 #include <cstring>
+#include <cstdio>
 #include <cmath>
 #include <algorithm>
 #include <utility>
@@ -11,6 +12,9 @@
 #include <inttypes.h>
 #include <dlfcn.h>
 #include "vk_dispatch.h"
+#ifdef LUDASHI_NATIVE_X11
+#include "base/diagnostics.h"
+#endif
 #include "lsfg/vkr_lsfg.h"
 #include "wfg/vkr_wfg.h"
 #include "window_vert.h"
@@ -1808,7 +1812,8 @@ void VulkanRendererContext::reportNativeMetrics() {
     const double seconds = std::chrono::duration<double>(now - m.window).count();
     if (seconds < 1.) return;
     const auto& s = m.stages;
-    __android_log_print(ANDROID_LOG_INFO, "Winlator_NativeX11",
+    char line[1536];
+    snprintf(line, sizeof line,
         "X11VulkanMetrics seconds=%.2f frames=%llu opaque=%llu no_clear=%llu "
         "slot_us(avg/max)=%.1f/%.1f acquire_us(avg/max)=%.1f/%.1f "
         "image_wait_us(avg/max)=%.1f/%.1f prepare_us(avg/max)=%.1f/%.1f record_us(avg/max)=%.1f/%.1f "
@@ -1827,6 +1832,9 @@ void VulkanRendererContext::reportNativeMetrics() {
         (unsigned long long)m.bypassLayers, (unsigned long long)m.bypassUploads,
         (unsigned long long)m.bypassTransitions, (unsigned long long)m.bypassNonAHB,
         (unsigned long long)m.bypassEffects);
+    __android_log_print(ANDROID_LOG_INFO, "Winlator_NativeX11", "%s", line);
+    // Also into the app's performance log (per-stage frame timings).
+    ludashi::diagnostics::Emit(ludashi::diagnostics::Severity::Info, line);
     m = {};
     m.window = now;
 }

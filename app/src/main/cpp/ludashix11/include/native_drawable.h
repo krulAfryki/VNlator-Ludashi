@@ -45,6 +45,8 @@ public:
     // the renderer can upload only those rows. Returns false when the history does not
     // cover that span (upload everything).
     bool DirtyRowsSince(u64 since, u64 upTo, int& top, int& bottom) const;
+    // Whole-buffer copies made because a frame still referenced the pixels (copy-on-write).
+    static u64 TakeForks();
     u64 ID() const { return id; }
 private:
     // Starts a new revision; top/bottom are the rows it changes (default: all).

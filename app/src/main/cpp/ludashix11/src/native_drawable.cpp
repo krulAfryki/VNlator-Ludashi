@@ -4,6 +4,8 @@
 
 namespace ludashi::x11 {
 static std::atomic<u64> next_drawable{1};
+static std::atomic<u64> pixel_forks{0};
+u64 NativeDrawable::TakeForks() { return pixel_forks.exchange(0, std::memory_order_relaxed); }
 NativeDrawable::NativeDrawable(u16 w, u16 h, u8 d, AHardwareBuffer* ahb)
     : width(w), height(h), depth(d), stride(u32(w) * 4), id(next_drawable.fetch_add(1, std::memory_order_relaxed)) {
     if (!w || !h || w > 16384 || h > 16384 || u64(w) * h > 64 * 1024 * 1024)
@@ -27,7 +29,10 @@ NativeDrawable::~NativeDrawable() {
 }
 void NativeDrawable::Writable(int top, int bottom) {
     if (buffer) { Map(); ++revision; return; }
-    if (pixels.use_count() != 1) pixels = std::make_shared<std::vector<u8>>(*pixels);
+    if (pixels.use_count() != 1) {
+        pixels = std::make_shared<std::vector<u8>>(*pixels);
+        pixel_forks.fetch_add(1, std::memory_order_relaxed);
+    }
     ++revision;
     if (bottom < 0) { top = 0; bottom = height; }
     std::lock_guard lock(dirtyLock);

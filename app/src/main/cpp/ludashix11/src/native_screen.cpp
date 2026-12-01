@@ -1088,6 +1088,14 @@ void NativeScreen::Worker() {
                 refreshed.cursorX = latest.cursorX; refreshed.cursorY = latest.cursorY;
                 dirty = false;
                 changed = true;
+            } else {
+                // The frame was selected without pixel references (see below). Take them now,
+                // right before the upload, for the drawables it already shows.
+                for (auto& e : frame.entries) {
+                    if (e.pixels || e.drawable->HardwareBuffer()) continue;
+                    for (const auto& l : latest.entries)
+                        if (l.drawable == e.drawable) { e.pixels = l.pixels; e.revision = l.revision; break; }
+                }
             }
         }
         if (changed) {
@@ -1142,6 +1150,13 @@ void NativeScreen::Worker() {
             selectedFrameGenEngine = visualOptions.frameGenEngine;
             frame.frameGenSourceFrames = latest.frameGenSourceFrames;
             frame.entries = latest.entries;
+            // Renderers that late-latch (Vulkan, EGL) refresh the scene right before uploading.
+            // Holding CPU pixel references from here through the slot fence and vsync acquire
+            // made every core write to those windows copy the whole buffer (copy-on-write):
+            // Grisaia's GDI strips (~100/s on a 1080p window) became ~800 MB/s of copies on the
+            // X server thread. The latch takes the references instead.
+            if (&drawLatch == &latch)
+                for (auto& e : frame.entries) e.pixels.reset();
             frame.requests.swap(latest.requests);
             frame.cursor = latest.cursor;
             frame.cursorPixels = latest.cursorPixels;
@@ -1247,7 +1262,7 @@ void NativeScreen::Worker() {
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "copy_alias_total={} copy_cpu_total={} copy_cpu_kb_total={} alias_materialize_total={} image_read_total={} "
-                     "paint_through_total={} paint_through_frame_drops_total={} pixmap_frames_total={} "
+                     "paint_through_total={} paint_through_frame_drops_total={} pixmap_frames_total={} pixel_forks={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricCoalesced.exchange(0), metricBusy,
@@ -1260,7 +1275,7 @@ void NativeScreen::Worker() {
                      metricOffscreenPresents.exchange(0),
                      metricAliasCopies.load(), metricCpuCopies.load(), metricCpuCopyBytes.load() / 1024,
                      metricMaterialized.load(), metricImageReads.load(),
-                     metricPaintThrough.load(), metricPaintThroughDrops.load(), metricPixmapFrames.load(),
+                     metricPaintThrough.load(), metricPaintThroughDrops.load(), metricPixmapFrames.load(), NativeDrawable::TakeForks(),
                      RandrRate(), refresh.load(),
                      producerLimit.load(), metricErrors.exchange(0));
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();
