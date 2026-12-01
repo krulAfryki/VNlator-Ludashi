@@ -242,7 +242,7 @@ object VndbApi {
     fun userList(user: String, token: String, page: Int, labelId: Int? = null, sort: String = "lastmod"): VndbPage<VndbListEntry> {
         val body = JSONObject()
             .put("user", user)
-            .put("fields", "id,vote,started,finished,notes,lastmod,labels.label," +
+            .put("fields", "id,vote,started,finished,notes,lastmod,labels.id,labels.label," +
                 "vn.title,vn.alttitle,vn.olang,vn.released,vn.image.url,vn.image.thumbnail,vn.image.sexual,vn.image.violence,vn.rating,vn.length,vn.length_minutes")
             .put("sort", sort)
             .put("reverse", sort == "lastmod" || sort == "vote")
@@ -257,9 +257,7 @@ object VndbApi {
             VndbListEntry(
                 vn = vn,
                 vote = o.optInt("vote", 0).takeIf { it > 0 },
-                labels = o.optJSONArray("labels")?.let { a ->
-                    (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { l -> VndbLabel(l.optInt("id"), l.optString("label")) } }
-                }.orEmpty(),
+                labels = parseLabels(o.optJSONArray("labels")),
                 started = o.optString("started").takeIf { it.isNotBlank() && it != "null" },
                 finished = o.optString("finished").takeIf { it.isNotBlank() && it != "null" },
                 notes = o.optString("notes").takeIf { it.isNotBlank() && it != "null" },
@@ -273,7 +271,7 @@ object VndbApi {
     fun userEntry(user: String, token: String, vnId: String): VndbListEntry? {
         val body = JSONObject()
             .put("user", user)
-            .put("fields", "id,vote,started,finished,notes,lastmod,labels.label,vn.title,vn.image.url,vn.image.thumbnail")
+            .put("fields", "id,vote,started,finished,notes,lastmod,labels.id,labels.label,vn.title,vn.image.url,vn.image.thumbnail")
             .put("filters", cmp("id", "=", vnId))
             .put("results", 1)
         val results = post("/ulist", body, token).optJSONArray("results")
@@ -282,9 +280,7 @@ object VndbApi {
         return VndbListEntry(
             vn = vn,
             vote = o.optInt("vote", 0).takeIf { it > 0 },
-            labels = o.optJSONArray("labels")?.let { a ->
-                (0 until a.length()).mapNotNull { i -> a.optJSONObject(i)?.let { l -> VndbLabel(l.optInt("id"), l.optString("label")) } }
-            }.orEmpty(),
+            labels = parseLabels(o.optJSONArray("labels")),
             started = o.optString("started").takeIf { it.isNotBlank() && it != "null" },
             finished = o.optString("finished").takeIf { it.isNotBlank() && it != "null" },
             notes = o.optString("notes").takeIf { it.isNotBlank() && it != "null" },
@@ -349,6 +345,15 @@ object VndbApi {
 
     // -------------------------------------------------------------- parsing
 
+    private fun parseLabels(array: JSONArray?): List<VndbLabel> =
+        (0 until (array?.length() ?: 0)).mapNotNull { i ->
+            val l = array!!.optJSONObject(i) ?: return@mapNotNull null
+            val name = l.optString("label")
+            var id = l.optInt("id", -1)
+            if (id < 0) id = DEFAULT_LABELS.firstOrNull { it.label.equals(name, true) }?.id ?: (if (name.equals("Voted", true)) 7 else -1)
+            if (id < 0) null else VndbLabel(id, name)
+        }
+
     private fun parseVnList(results: JSONArray?): List<VndbVn> =
         (0 until (results?.length() ?: 0)).mapNotNull { parseVn(results!!.optJSONObject(it) ?: return@mapNotNull null, null) }
 
@@ -408,5 +413,8 @@ object VndbApi {
         "swi" to "Switch", "ps4" to "PS4", "ps5" to "PS5", "psv" to "PS Vita", "psp" to "PSP", "ps3" to "PS3",
         "ps2" to "PS2", "drc" to "Dreamcast", "sat" to "Saturn", "web" to "Web", "dvd" to "DVD Player"
     )
+    /** Labels the user can toggle: the built-in 1..6 and custom ones (10+). 0 "No label" and 7 "Voted" are automatic. */
+    fun isSettable(label: VndbLabel) = label.id in 1..6 || label.id >= 10
+
     val DEFAULT_LABELS = listOf(VndbLabel(1, "Playing"), VndbLabel(2, "Finished"), VndbLabel(3, "Stalled"), VndbLabel(4, "Dropped"), VndbLabel(5, "Wishlist"), VndbLabel(6, "Blacklist"))
 }

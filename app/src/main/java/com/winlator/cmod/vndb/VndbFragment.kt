@@ -310,7 +310,7 @@ private fun MyListTab(account: VndbStore.Account?, hideExplicit: Boolean, onLogi
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = selectedLabel == 0, onClick = { selectedLabel = 0 }, label = { Text("All") })
-            labels.forEach { label ->
+            labels.filter { it.id != 0 }.forEach { label ->
                 FilterChip(selected = selectedLabel == label.id, onClick = { selectedLabel = label.id }, label = { Text(label.label) })
             }
         }

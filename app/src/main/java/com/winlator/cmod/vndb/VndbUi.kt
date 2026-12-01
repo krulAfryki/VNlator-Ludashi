@@ -56,6 +56,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -216,10 +217,10 @@ fun VndbDetailSheet(
             }
         }
         result.onSuccess { (userLabels, existing) ->
-            if (userLabels.isNotEmpty()) labels = userLabels
+            if (userLabels.isNotEmpty()) labels = userLabels.filter(VndbApi::isSettable)
             entry = existing
             if (existing != null) {
-                selectedLabels = existing.labels.map { it.id }.toSet()
+                selectedLabels = existing.labels.filter(VndbApi::isSettable).map { it.id }.toSet()
                 voteText = formatVote(existing.vote)
                 started = existing.started.orEmpty()
                 finished = existing.finished.orEmpty()
@@ -239,7 +240,7 @@ fun VndbDetailSheet(
         saving = true
         scope.launch {
             val existing = entry
-            val previous = existing?.labels?.map { it.id }.orEmpty().toSet()
+            val previous = existing?.labels?.filter(VndbApi::isSettable)?.map { it.id }.orEmpty().toSet()
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     VndbApi.updateListEntry(
@@ -383,6 +384,16 @@ fun VndbFilterSheet(current: VndbFilters, onApply: (VndbFilters) -> Unit, onDism
     var excludeMode by remember { mutableStateOf(false) }
     var tagBusy by remember { mutableStateOf(false) }
 
+    // Suggestions appear while typing (like vndb.org's tag box): wait for a short pause, then look up.
+    LaunchedEffect(tagQuery) {
+        val q = tagQuery.trim()
+        if (q.length < 2) { tagResults = emptyList(); tagBusy = false; return@LaunchedEffect }
+        delay(300)
+        tagBusy = true
+        tagResults = withContext(Dispatchers.IO) { runCatching { VndbApi.searchTags(q) }.getOrDefault(emptyList()) }
+        tagBusy = false
+    }
+
     fun <T> Set<T>.toggle(value: T): Set<T> = if (value in this) this - value else this + value
 
     ModalBottomSheet(
@@ -469,16 +480,10 @@ fun VndbFilterSheet(current: VndbFilters, onApply: (VndbFilters) -> Unit, onDism
                     }
                 }
             }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(tagQuery, { tagQuery = it }, label = { Text("Search tags") }, singleLine = true, modifier = Modifier.weight(1f))
-                Button(enabled = tagQuery.isNotBlank() && !tagBusy, onClick = {
-                    tagBusy = true
-                    scope.launch {
-                        tagResults = withContext(Dispatchers.IO) { runCatching { VndbApi.searchTags(tagQuery.trim()) }.getOrDefault(emptyList()) }
-                        tagBusy = false
-                    }
-                }) { Text("Find") }
-            }
+            OutlinedTextField(
+                tagQuery, { tagQuery = it }, label = { Text("Search tags") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                trailingIcon = { if (tagBusy) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp) }
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Exclude instead of include", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
                 Switch(excludeMode, { excludeMode = it })

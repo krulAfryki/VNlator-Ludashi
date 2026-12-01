@@ -120,6 +120,29 @@ private fun PlaytimePanel(shortcut: Shortcut, dismiss: () -> Unit) {
                 "Time counts while the game is in the foreground and is saved every minute and when you leave the game.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+            val vndbId = remember(shortcut.file.path) { com.winlator.cmod.vndb.VndbLinks.linkedId(shortcut) }
+            if (vndbId != null) {
+                Text("VNDB play time", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
+                Text(
+                    "Linked to ${com.winlator.cmod.vndb.VndbLinks.linkedTitle(shortcut) ?: vndbId}. Copy your tracked time, then enter it on VNDB's play time form " +
+                        "(hours, minutes, vote type, reading speed).",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                        val h = total / 3_600_000L
+                        val m = (total / 60_000L) % 60
+                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        clipboard.setPrimaryClip(android.content.ClipData.newPlainText("playtime", "$h hours $m minutes"))
+                        Toast.makeText(context, "Copied: $h hours $m minutes", Toast.LENGTH_SHORT).show()
+                    }) { Text("Copy time") }
+                    OutlinedButton(modifier = Modifier.weight(1f), onClick = {
+                        runCatching {
+                            context.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://vndb.org/$vndbId")).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                        }
+                    }) { Text("Open on VNDB") }
+                }
+            }
             Text("Adjust manually", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(hours, { hours = it.filter(Char::isDigit).take(5) }, label = { Text("Hours") }, singleLine = true,
