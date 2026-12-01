@@ -30,6 +30,7 @@ public final class VnPerfLog {
 
     private static Thread thread;
     private static volatile boolean running;
+    private static boolean capturing;
 
     private VnPerfLog() {}
 
@@ -40,7 +41,10 @@ public final class VnPerfLog {
     public static synchronized void start(NativeX11View view) {
         if (running) return;
         running = true;
-        if (view != null) NativeX11View.setDiagnosticsCapture(true);
+        if (view != null) {
+            NativeX11View.setDiagnosticsCapture(true);
+            capturing = true;
+        }
         thread = new Thread(() -> run(view), "VnPerfLog");
         thread.setDaemon(true);
         thread.setPriority(Thread.MIN_PRIORITY);
@@ -51,10 +55,10 @@ public final class VnPerfLog {
         running = false;
         if (thread != null) thread.interrupt();
         thread = null;
-        try {
+        // Only touch the native library if capture was started (stop() runs on every exit).
+        if (capturing) {
+            capturing = false;
             NativeX11View.setDiagnosticsCapture(false);
-        }
-        catch (Throwable ignored) {
         }
     }
 
