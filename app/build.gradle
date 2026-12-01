@@ -254,6 +254,15 @@ android {
     }
 
     signingConfigs {
+        // Fixed debug key committed on purpose (debug builds only, standard
+        // "android" passwords). CI otherwise generates a new random debug key
+        // per run, and Android then refuses to update the installed app.
+        debug {
+            storeFile file("vnnlator-debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
         upstream {
             storeFile file(System.getenv("LUDASHI_KEYSTORE_PATH") ?: "missing-upstream-signing.p12")
             storeType "PKCS12"
@@ -267,6 +276,7 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
+            signingConfig signingConfigs.debug
         }
         release {
             minifyEnabled false
