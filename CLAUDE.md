@@ -135,6 +135,15 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   first (`PrepareCoreWrite`, the frame is dropped until the next Present). Test:
   `tests/test_gdi_over_present.py`. Perf log X11Metrics: `paint_through_total`,
   `paint_through_frame_drops_total`. Fills/other core drawing are not painted through yet.
+  **1080p cost** (build 16 log): static CGs are GDI frames (10-33 MB/s `PutImage` in ~220 KB
+  pieces); an app-process native thread sat at 90-98% → ~8 fps. Each piece was written into the
+  parent *and* the child (parent fully hidden), and every write to a CPU-backed window copied
+  the whole 8 MB buffer when an in-flight renderer frame still held it (copy-on-write). Fixes:
+  `PaintThroughChildren` writes the source pixels straight into children and returns "covered"
+  so the hidden parent is not written; the Vulkan renderer drops CPU pixel references right
+  after uploading them (`native_renderer.cpp`). Native threads are now named (`ldx11-server`,
+  `ldx11-scene`, `ldx11-retire`, `ldx11-displayx`) so the performance log shows which is busy.
+  Remaining cost: CPU windows are uploaded as whole textures on every redraw.
 
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
@@ -154,8 +163,8 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Works smoothly incl. movies (owner, build 14, also on the Vulkan backend) |
-| Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Runs well; opening movie white → evr patch, **awaiting device test** |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works (owner, build 15, X11 Vulkan) after the X server paint-through fix |
+| Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works (build 15). 1080p static scenes ~8 fps → paint-through/COW fix, **awaiting test**. System Settings property sheet page overflows (Cursor/Frame Rate cut off): font metrics suspected, needs a `+font` log |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -166,7 +175,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
-- [ ] Owner to test Senren＊Banka opening movie with the evr patch.
+- [ ] Owner to test Grisaia at 1080p (static CG fps) and send a `+font,+dialog` log of its settings dialog.
 - [ ] Java X server lacks the paint-through (and readback) fixes.
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.

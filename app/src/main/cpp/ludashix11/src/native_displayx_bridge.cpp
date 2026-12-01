@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include "base/diagnostics.h"
 #include "native_displayx_bridge.h"
 #include "native_screen.h"
@@ -67,7 +68,7 @@ struct NativeDisplayXBridge::Impl {
             throw std::runtime_error("X++ DisplayX+ socket is already in use");
         }
         try {
-            acceptThread = std::thread([this] { Accept(); });
+            acceptThread = std::thread([this] { pthread_setname_np(pthread_self(), "ldx11-dxaccept"); Accept(); });
         } catch (...) {
             close(listener);
             throw;
@@ -118,7 +119,7 @@ struct NativeDisplayXBridge::Impl {
                 continue;
             }
             try {
-                clients.push_back({peer, std::thread([this, peer] { Run(peer); })});
+                clients.push_back({peer, std::thread([this, peer] { pthread_setname_np(pthread_self(), "ldx11-displayx"); Run(peer); })});
             } catch (const std::system_error &) {
                 peer->Stop();
             }

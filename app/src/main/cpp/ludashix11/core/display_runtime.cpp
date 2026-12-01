@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include "base/diagnostics.h"
 #include <sys/eventfd.h>
 #ifdef LUDASHI_HOST_TEST
@@ -63,7 +64,7 @@ void DisplayRuntime::Start(const std::string& path, const std::string& shm_path)
         if (epoll_ctl(epoll_fd.Get(), EPOLL_CTL_ADD, fd, &event) < 0)
             throw std::runtime_error("Cannot register native X11 event source");
     }
-    server_thread = std::thread([this] { RunLoop(); });
+    server_thread = std::thread([this] { pthread_setname_np(pthread_self(), "ldx11-server"); RunLoop(); });
 }
 #ifdef LUDASHI_HOST_TEST
 void DisplayRuntime::StartTest(int channel, int shm_channel) {
@@ -75,7 +76,7 @@ void DisplayRuntime::StartTest(int channel, int shm_channel) {
         epoll_event e{}; e.events = EPOLLIN; e.data.fd = fd;
         if (epoll_ctl(epoll_fd.Get(), EPOLL_CTL_ADD, fd, &e) < 0) throw std::runtime_error("test epoll failure");
     }
-    server_thread = std::thread([this] { RunLoop(); });
+    server_thread = std::thread([this] { pthread_setname_np(pthread_self(), "ldx11-server"); RunLoop(); });
 }
 #endif
 void DisplayRuntime::Shutdown() {

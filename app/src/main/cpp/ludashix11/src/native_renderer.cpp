@@ -165,6 +165,11 @@ public:
             auto& b = *static_cast<Binding*>(value);
             if (*b.latch) (*b.latch)(*b.frame);
             b.renderer->UpdateScene(*b.frame);
+            // CPU pixels are copied into the window texture during UpdateScene. Drop the
+            // frame's references now: while an in-flight frame holds them, every core
+            // drawing request on that window copies the whole buffer (copy-on-write).
+            for (auto& entry : b.frame->entries)
+                if (!entry.drawable->HardwareBuffer()) entry.pixels.reset();
             if (b.renderer->wfgSelected && b.renderer->context->isFrameGenerationEnabled())
                 b.renderer->context->setFrameGenerationSourceCount(b.frame->frameGenSourceFrames);
         };
@@ -230,7 +235,7 @@ private:
                 } else if (frame.diagnostics) {
                     ++ahbMetrics.unchangedDrawables;
                 }
-            } else if (revisions[id] != entry.revision) {
+            } else if (revisions[id] != entry.revision && entry.pixels) {
                 const auto& pixels = *entry.pixels;
                 // X11's native little-endian 0xAARRGGBB is already BGRA in memory.
                 // VulkanRendererContext's CPU texture is VK_FORMAT_B8G8R8A8_UNORM.

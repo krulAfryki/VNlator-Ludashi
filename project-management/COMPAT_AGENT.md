@@ -22,6 +22,9 @@ Keep entries short: what was done, commit, status.
 - Build 15 confirmed by owner: Grisaia works; WA2 works on every display/backend combination.
 - Senren＊Banka white movie: Wine EVR video samples lacked ConvertToContiguousBuffer, so MF video never flowed. Patch `wine-patches/evr/0001-...`; CI builds evr.dll (verified locally).
 
+- Build 16 confirmed: Senren＊Banka opening movie plays.
+- Grisaia 1080p static scenes ~8 fps: X server wrote GDI pieces into hidden parent + child and copied whole 8 MB buffers (COW vs in-flight renderer frames). Fixed; native threads named for the perf log.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -33,8 +36,8 @@ Keep entries short: what was done, commit, status.
 |------|-------|
 | Sabbat of the Witch | works; movies smoother at ~1.5 W (build 14) |
 | White Album 2 | works smoothly incl. movies (build 14) |
-| Senren＊Banka | runs well; white opening movie → evr patch pending test |
-| Grisaia no Kajitsu | works (build 15) |
+| Senren＊Banka | works incl. opening movie (build 16) |
+| Grisaia no Kajitsu | works; 1080p static-scene fps fix pending test; settings dialog cut off (font, investigating) |
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)

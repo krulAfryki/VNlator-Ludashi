@@ -182,9 +182,12 @@ public:
     bool PrepareCoreWrite(WindowNode& window);
     // IncludeInferiors drawing on a window lands on its mapped descendants too (a real X
     // server has no per-window storage). Wine draws GDI this way on the toplevel X window,
-    // over its Vulkan/GL client window. Copies the drawn area (window-relative) from the
-    // window's pixels into each overlapped descendant. Call after the write.
-    void PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height);
+    // over its Vulkan/GL client window. Writes the image (source pixels, stride in pixels)
+    // drawn at x/y (window-relative) into each overlapped descendant. Returns true when one
+    // mapped child covers the whole drawn area: on X those pixels belong to the child, so
+    // the caller skips writing the (hidden) parent.
+    bool PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height,
+                              const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).

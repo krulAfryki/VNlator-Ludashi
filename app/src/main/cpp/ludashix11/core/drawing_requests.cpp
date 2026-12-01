@@ -119,19 +119,24 @@ void ClientSession::UploadImage(u8) {
     const auto* pixels = request_buffer.data() + sizeof(request);
     auto& screen = server.GetScreen();
     auto* window = binary ? nullptr : GetResourceAs<WindowNode>(request.drawable);
-    if (window) screen.PrepareCoreWrite(*window);
-    screen.MutateDrawable(image, [&] {
-        if (binary) {
-            image->WriteBinaryPixels(pixels, request.width, request.height,
-                request.format == XYBitmap ? context->GetForeground() : 1,
-                request.format == XYBitmap ? context->GetBackground() : 0);
-        } else {
-            image->WritePixels(pixels, 0, 0, request.dstX, request.dstY,
-                               request.width, request.height, request.width);
-        }
-    });
-    if (window && context->IncludesInferiors())
-        screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.width, request.height);
+    // IncludeInferiors (Wine GDI on a window): children get the pixels; a parent area fully
+    // covered by a mapped child is not visible on X, so it is not written at all.
+    const bool covered = window && context->IncludesInferiors() &&
+        screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.width, request.height,
+                                    pixels, 0, 0, request.width);
+    if (!covered) {
+        if (window) screen.PrepareCoreWrite(*window);
+        screen.MutateDrawable(image, [&] {
+            if (binary) {
+                image->WriteBinaryPixels(pixels, request.width, request.height,
+                    request.format == XYBitmap ? context->GetForeground() : 1,
+                    request.format == XYBitmap ? context->GetBackground() : 0);
+            } else {
+                image->WritePixels(pixels, 0, 0, request.dstX, request.dstY,
+                                   request.width, request.height, request.width);
+            }
+        });
+    }
     screen.HudFrame(request.drawable);
 }
 
@@ -210,13 +215,16 @@ void ClientSession::ProcShmRequest() {
         const auto* pixels = static_cast<const u8*>(region->addr) + request.offset;
         auto& screen = server.GetScreen();
         auto* window = GetResourceAs<WindowNode>(request.drawable);
-        if (window) screen.PrepareCoreWrite(*window);
-        screen.MutateDrawable(image, [&] {
-            image->WritePixels(pixels, request.srcX, request.srcY, request.dstX, request.dstY,
-                               request.srcWidth, request.srcHeight, request.totalWidth);
-        });
-        if (window && context->IncludesInferiors())
-            screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.srcWidth, request.srcHeight);
+        const bool covered = window && context->IncludesInferiors() &&
+            screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.srcWidth, request.srcHeight,
+                                        pixels, request.srcX, request.srcY, request.totalWidth);
+        if (!covered) {
+            if (window) screen.PrepareCoreWrite(*window);
+            screen.MutateDrawable(image, [&] {
+                image->WritePixels(pixels, request.srcX, request.srcY, request.dstX, request.dstY,
+                                   request.srcWidth, request.srcHeight, request.totalWidth);
+            });
+        }
         screen.HudFrame(request.drawable);
         if (request.sendEvent) {
             xShmCompletionEvent event{};

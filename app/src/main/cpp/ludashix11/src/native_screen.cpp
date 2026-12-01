@@ -1,3 +1,4 @@
+#include <pthread.h>
 #include "base/diagnostics.h"
 #include "native_screen.h"
 #include "native_displayx_visibility.h"
@@ -23,7 +24,7 @@ bool TrackFrameRequests([[maybe_unused]] bool diagnostics) {
 }
 }
 NativeScreen::NativeScreen(DisplayRuntime& display) : server(display) {
-    worker = std::thread([this] { Worker(); });
+    worker = std::thread([this] { pthread_setname_np(pthread_self(), "ldx11-scene"); Worker(); });
 }
 NativeScreen::~NativeScreen() {
     { std::lock_guard lock(state); stop = true; cv.notify_all(); }
@@ -316,16 +317,15 @@ bool NativeScreen::PrepareCoreWrite(WindowNode& w) {
     PostInvalidate();
     return true;
 }
-void NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, s32 height) {
-    if (w.GetChildren().empty() || width <= 0 || height <= 0) return;
-    auto* source = w.GetDrawable();
-    if (!source || source->GetDepth() < 24) return;
+bool NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, s32 height,
+                                        const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride) {
+    if (w.GetChildren().empty() || width <= 0 || height <= 0) return false;
     const Rect bounds = w.ContentBounds();
-    const Rect area = Rect{bounds.left + x, bounds.top + y, bounds.left + x + width, bounds.top + y + height}
-            .Intersection(bounds);
-    if (area.Empty()) return;
-    std::vector<u8> scratch;
-    const auto visit = [&](const auto& self, WindowNode& parent) -> void {
+    const Rect drawn{bounds.left + x, bounds.top + y, bounds.left + x + width, bounds.top + y + height};
+    const Rect area = drawn.Intersection(bounds);
+    if (area.Empty()) return false;
+    bool covered = false;
+    const auto visit = [&](const auto& self, WindowNode& parent, bool direct) -> void {
         for (auto* child : parent.GetChildren()) {
             if (!child->IsMapped() || child->IsInputOnly()) continue;
             const Rect childBounds = child->ContentBounds();
@@ -333,19 +333,21 @@ void NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, 
             if (hit.Empty()) continue;
             if (auto* target = child->GetDrawable(); target && target->GetDepth() >= 24) {
                 PrepareCoreWrite(*child);
-                const u16 hw = u16(hit.right - hit.left), hh = u16(hit.bottom - hit.top);
-                scratch.resize(size_t(hw) * hh * 4);
-                source->ReadPixels(scratch.data(), s16(hit.left - bounds.left), s16(hit.top - bounds.top), hw, hh, hw);
                 MutateDrawable(target, [&] {
-                    target->WritePixels(scratch.data(), 0, 0, s16(hit.left - childBounds.left),
-                                        s16(hit.top - childBounds.top), hw, hh, hw);
+                    target->WritePixels(source, s16(sourceX + hit.left - drawn.left), s16(sourceY + hit.top - drawn.top),
+                                        s16(hit.left - childBounds.left), s16(hit.top - childBounds.top),
+                                        u16(hit.right - hit.left), u16(hit.bottom - hit.top), u16(sourceStride));
                 });
                 metricPaintThrough.fetch_add(1, std::memory_order_relaxed);
+                if (direct && hit.left == area.left && hit.top == area.top &&
+                        hit.right == area.right && hit.bottom == area.bottom && !IsWindowTransparent(child))
+                    covered = true;
             }
-            self(self, *child);
+            self(self, *child, false);
         }
     };
-    visit(visit, w);
+    visit(visit, w, true);
+    return covered;
 }
 bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* dst,
                                        s16 x, s16 y, u16 width, u16 height, u16 dstStride) {
@@ -971,6 +973,7 @@ void NativeScreen::Worker() {
         }
     };
     std::thread retirement([&] {
+        pthread_setname_np(pthread_self(), "ldx11-retire");
         for (;;) {
             {
                 std::unique_lock lock(state);
