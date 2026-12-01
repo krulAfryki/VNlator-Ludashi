@@ -34,3 +34,9 @@ Android only updates an app in place when the new APK has the **same package nam
 - [ ] Owner creates the release key and stores it as repo secrets (PM to walk through it).
 - [ ] Confirm trigger branches in `build.yml` before the first RC.
 - [ ] Plan the in-app debug updater (after merge).
+
+## Debug <-> release switching (options)
+
+1. **One key for everything (recommended).** CI signs debug builds with the same release key (it is available to pushes in this repo). Then debug and release update over each other in both directions, forever. Costs one last uninstall for the install that is signed with the old debug key.
+2. **Key rotation lineage.** Android 9+ can accept an APK signed with a new key plus a proof that it descends from the old key. This lets an existing debug-signed install update to release-signed **without** uninstalling, but only one way (debug -> release), and the in-app updater's signer check would need a change.
+3. **Different package names** (e.g. `.debug` suffix): both apps installed side by side, but they are separate apps with separate data, not an update.

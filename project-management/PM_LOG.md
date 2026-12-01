@@ -15,3 +15,5 @@ Newest entries at the bottom. Format: `date – action – result`.
 - Owner decisions: RCs must use a real release signing key; privacy review of the code is a PM responsibility (fix what is found); `5.0` is the main branch and the PM may push docs there; do not merge agent branches yet; no extra branches; wanted: a way to update debug builds in place.
 - Owner asked to **pause code review** until setup is finished. A few code edits started by mistake were reverted before commit; nothing in app code was changed.
 - Updated `RELEASE_PROCESS.md`, `REVIEW_CHECKLIST.md`, `ISSUES.md` with the above.
+- Wrote `BRIEFING_COMMON.md`, `BRIEFING_FEATURES.md`, `BRIEFING_COMPAT.md` for the owner to hand to the agents.
+- Answered owner question on debug <-> release updates (see RELEASE_PROCESS.md).
