@@ -14,7 +14,7 @@ Keep entries short: what was done, commit, status.
 - Issue #1 (movie CPU): Performance log toggle (per-thread CPU, clocks, X server copy counters, `[vnperf]` lines); log capture batched (was one UI task + flush per line); guest output no longer echoed to logcat. Measured decoding: ~5% of one core. HUD CPU % is clock-based, not usage. In build #13 (`cbe93a3`).
 - Code review: X server CPU-copy fallback skips a redundant background read and zero-filled scratch buffers (`598a7d6`). Not built yet. To watch in the performance log: `alias_materialize` per second should be ~0 during movies (if not, small writes to the game window force full-frame CPU copies).
 
-- WA2 movie stutter: Wine WM reader picked audio over video while a large audio buffer was part-read (video froze ~0.4 s every ~0.6 s). Patch `wine-patches/winegstreamer/0001-...`, CI builds `winegstreamer.dll` (i386). CI script verified locally. Not built yet.
+- WA2 movie stutter: Wine WM reader picked audio over video while a large audio buffer was part-read (video froze ~0.4 s every ~0.6 s). Patch `wine-patches/winegstreamer/0001-...`, CI builds `winegstreamer.dll` (i386). CI script verified locally. Build #14 dispatched on owner request.
 - X server: per-request-type traffic in the performance log (`top=`), to diagnose Grisaia (software image uploads instead of GPU presents).
 
 ## Reverted
