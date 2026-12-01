@@ -63,13 +63,15 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         screen.MaterializeAliases(source);
         if (srcWindow && r->width && r->height) {
             // Read what was presented to the window (Wine offscreen child/client windows).
-            std::vector<u8> copy(size_t(r->width) * r->height * 4);
-            if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.data(),
+            // Fully overwritten by the read: skip zero-filling the scratch buffer.
+            const size_t bytes = size_t(r->width) * r->height * 4;
+            auto copy = std::make_unique_for_overwrite<u8[]>(bytes);
+            if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.get(),
                     r->srcX, r->srcY, r->width, r->height, r->width)) {
                 screen.metricCpuCopies.fetch_add(1, std::memory_order_relaxed);
-                screen.metricCpuCopyBytes.fetch_add(copy.size(), std::memory_order_relaxed);
+                screen.metricCpuCopyBytes.fetch_add(bytes, std::memory_order_relaxed);
                 server.GetScreen().MutateDrawable(target, [&] {
-                    target->WritePixels(copy.data(), 0, 0, r->dstX, r->dstY, r->width, r->height, r->width);
+                    target->WritePixels(copy.get(), 0, 0, r->dstX, r->dstY, r->width, r->height, r->width);
                 });
                 if (gc->ReportsExposures()) {
                     xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;

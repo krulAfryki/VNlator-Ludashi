@@ -273,9 +273,10 @@ bool NativeScreen::MaterializeAliasesLocked(NativeDrawable* drawable) {
             const auto presented = FindPresented(*source);
             if (presented.drawable) {
                 const u16 w = presented.drawable->GetWidth(), h = presented.drawable->GetHeight();
-                std::vector<u8> copy(size_t(w) * h * 4);
-                presented.drawable->ReadPixelsTransient(copy.data(), 0, 0, w, h, w);
-                drawable->WritePixels(copy.data(), 0, 0, s16(it->dx + presented.x), s16(it->dy + presented.y), w, h, w);
+                // Scratch is fully overwritten: skip zero-filling it.
+                auto copy = std::make_unique_for_overwrite<u8[]>(size_t(w) * h * 4);
+                presented.drawable->ReadPixelsTransient(copy.get(), 0, 0, w, h, w);
+                drawable->WritePixels(copy.get(), 0, 0, s16(it->dx + presented.x), s16(it->dy + presented.y), w, h, w);
             }
         }
         it = aliases.erase(it);
@@ -301,9 +302,14 @@ bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* 
     sp<NativeDrawable> image = presented.drawable;
     const s32 ox = presented.x, oy = presented.y;
     if (!image) return false;
-    // Background and any core drawing first (also validates the request bounds),
-    // then the presented image where it overlaps.
-    base.ReadPixels(dst, x, y, width, height, dstStride);
+    // Background and any core drawing first, then the presented image where it overlaps.
+    // When the presented image covers the whole request (the usual whole-frame copy), skip
+    // the background read: it is overwritten anyway and would CPU-lock the window buffer.
+    const bool covered = ox <= x && oy <= y && ox + s32(image->GetWidth()) >= s32(x) + width &&
+            oy + s32(image->GetHeight()) >= s32(y) + height;
+    if (!covered) base.ReadPixels(dst, x, y, width, height, dstStride);
+    else if (x < 0 || y < 0 || u32(x) + width > base.GetWidth() || u32(y) + height > base.GetHeight() ||
+            dstStride < width) throw BadMatchError();
     const int left = std::max<int>(x, ox), top = std::max<int>(y, oy);
     const int right = std::min<int>(x + width, ox + image->GetWidth());
     const int bottom = std::min<int>(y + height, oy + image->GetHeight());
