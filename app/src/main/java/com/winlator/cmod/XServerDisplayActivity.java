@@ -509,6 +509,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         imageFs.setWinePath(wineInfo.path);
         com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
+        com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());

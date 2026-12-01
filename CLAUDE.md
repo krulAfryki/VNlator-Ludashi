@@ -44,7 +44,8 @@ not by switching Wine versions per game.
 | Native X server fixes | `app/src/main/cpp/ludashix11` (`NativeScreen::ReadPresentedPixels`, `AliasPresented`, `IsWindowTransparent`) | Window reads return presented frames; whole-frame copies from hidden windows become GPU alias layers; opacity-0 windows not composited. Host-testable: `cmake -S app/src/main/cpp/ludashix11 -B build && cmake --build build`, then `python3 tests/<test>.py build/ludashix11_host`. |
 | Performance log | `core/VnPerfLog.java`, Settings → Logs, `NativeX11View.getCopyMetrics/takeDiagnostics`, `base/diagnostics.cpp` capture | Every 3 s writes `[vnperf]` lines to the game log: CPU per process and top threads (from `/proc` of our own processes, % of one core), CPU clocks, X server window-copy counters (GPU alias vs CPU copy/s, materialize, GetImage) and the X server's `X11Metrics` lines. No Wine/GStreamer tracing, so numbers match a normal run. Logs `config:` (Box64 preset, emulator, dxwrapper, driver) at start. |
 | Log capture cost | `contentdialog/DebugDialog.java`, `ProcessHelper` | Log lines batched (one UI update and one file flush per 150 ms, not per line); guest output no longer echoed to logcat. |
-| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, debug APK. No secrets. |
+| VNprobe (compat test app) | `tools/vnprobe/` (C++, mingw i686), `core/VnProbeInstaller.java` | Windows exe + generated test clips (ffmpeg in CI) testing the API paths VNs use: DirectShow decode + playback through every renderer (default, VR, VMR7, ASF reader, VMR9 windowed, VMR9 renderless incl. mixing/texture surfaces like krmovie, EVR), Media Foundation (source reader, session+EVR, MFPlay), WMP control, MCI, VfW/AVIFile, ACM, waveOut/DirectSound/XAudio2/DirectMusic/MIDI, D3D8/9/9Ex/11, DirectDraw, OpenGL, GDI/layered windows, fonts (JP faces, metrics, GetGlyphOutline), dialog units, locale/Shift-JIS/files/registry/address space/DLLs, display mode changes. Each test runs in its own thread with a timeout (HANG/CRASH reported). Bundled in the APK (`assets/vnprobe`, gitignored, CI-built), copied to `C:\vnprobe` per container with a "VN Probe" shortcut; log is `D:\vnprobe-log.txt` (Android Download). Artifact `vnprobe-<run>`. Every clip has a #C83C28 box in the centre: tests check decoded/presented colour (`judgeColor`). Run subsets: `vnprobe.exe ds.play mf.` |
+| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, VNprobe, debug APK. No secrets. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -193,6 +194,10 @@ playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodi
 Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
+
+- [ ] Owner to run VNprobe (shortcut "VN Probe" appears after launching anything in a container once)
+      and send `vnprobe-log.txt` from Download. Desktop Wine could not run in the agent sandbox (crashes
+      at startup), so the probe itself is untested: expect to fix probe bugs from the first log.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance

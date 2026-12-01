@@ -20,4 +20,5 @@ app/src/main/assets/imagefs.tar.zst
 app/src/main/assets/wine-*.tar.xz
 app/src/main/assets/proton-*.tar.zst
 app/src/main/assets/wine_patches/
+app/src/main/assets/vnprobe/
 __pycache__/

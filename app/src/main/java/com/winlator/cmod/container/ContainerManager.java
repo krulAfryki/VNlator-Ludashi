@@ -170,6 +170,7 @@ public class ContainerManager {
 //            }
 
             container.saveData();
+            com.winlator.cmod.core.VnProbeInstaller.install(context, container);
             maxContainerId = Math.max(maxContainerId, id);
             containers.add(container);
             return container;

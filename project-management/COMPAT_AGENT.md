@@ -31,6 +31,8 @@ Keep entries short: what was done, commit, status.
 
 - X++ compositor retire thread spun in vkWaitForFences (up to 97% of a core); now polls with short sleeps. Build 19 cancelled in favour of 20.
 
+- VNprobe (`tools/vnprobe`): Windows test app bundled in the APK (CI-built with mingw + ffmpeg test clips, ~16 MB in assets). Tests every movie/audio/graphics/font/locale/display path VN engines use and writes `D:\vnprobe-log.txt`. Installed per container as `C:\vnprobe` with a "VN Probe" shortcut (`core/VnProbeInstaller`). Untested on Wine so far (desktop Wine crashes in the agent sandbox).
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -47,6 +49,7 @@ Keep entries short: what was done, commit, status.
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)
+- none added by VNprobe (it only writes a local log file)
 - github.com (WinNative-Components): Wine 11.9 download at build time and via the Components screen on user action, pinned SHA-256
 
 ## Requests for PM / features agent
