@@ -26,7 +26,12 @@ Merge `5.0` **only if** it has commits you lack (the line above handles it). Do 
 - Never change signing (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.
 - Do not commit downloaded/built assets (imagefs, wine archives, `assets/wine_patches/`).
 - Only edit `project-management/FEATURES_AGENT.md` in that folder. Ask the PM via its *Requests* section.
-- Small, clear commits. CI (`build-apk.yml`) must pass before you mark ready.
+- Small, clear commits.
+
+## Builds (GitHub Actions)
+- Do **not** start builds unless told to: no manual runs, re-runs or dispatches.
+- Every push to `claude/**` triggers `build-apk.yml`. Add `[skip ci]` to the commit message of every push unless a build was requested.
+- When work is ready, say so in *Ready for merge*; the PM decides when to build.
 
 ## Privacy (PM checks this)
 - No telemetry, analytics, device IDs.
