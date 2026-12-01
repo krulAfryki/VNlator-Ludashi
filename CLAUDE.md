@@ -162,6 +162,10 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   returns it, so Wine's second copy becomes a GPU alias; writes/reads materialize it; a Present
   replaces it. Test `tests/test_pixmap_frame.py`. X11Metrics `pixmap_frames_total`. JNI attach
   now keeps native thread names.
+- **Compositor retire thread spun on the GPU fence** (build 17 Grisaia/WA2 logs): `ldx11-retire`
+  used 35-97% of a core although it only waits for the previous frame's fence; the Android
+  driver spins inside `vkWaitForFences`. `NativeRenderer::WaitCompleted` now polls
+  `vkGetFenceStatus` with 0.2-1 ms sleeps (10 ms bound as before). Affects every game on X++.
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
   source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video

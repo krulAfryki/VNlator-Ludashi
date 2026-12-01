@@ -29,6 +29,8 @@ Keep entries short: what was done, commit, status.
 
 - WA2 on X++: movie frames were two CPU copies (DRI3 pixmap → hidden window → toplevel); now zero-copy pixmap frames + GPU alias. Native threads keep names on JNI attach. CI wine-patch step got a timeout and retries (build 18 hung 20+ min on it; cancelled).
 
+- X++ compositor retire thread spun in vkWaitForFences (up to 97% of a core); now polls with short sleeps. Build 19 cancelled in favour of 20.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 

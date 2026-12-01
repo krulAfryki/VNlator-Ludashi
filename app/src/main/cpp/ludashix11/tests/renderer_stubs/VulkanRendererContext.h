@@ -98,7 +98,10 @@ public:
         currentFrame = (currentFrame + 1) % 2;
     }
     static VkResult Status(VkDevice, VkFence fence) {
-        std::lock_guard lock(fence->mutex); return fence->signaled ? VK_SUCCESS : VK_NOT_READY;
+        // The retire thread polls fence status; holdWait models a long GPU wait there too.
+        std::unique_lock lock(fence->mutex);
+        if (holdWait && !fence->signaled) { ++waits; fence->cv.wait(lock, [&] { return fence->signaled; }); }
+        return fence->signaled ? VK_SUCCESS : VK_NOT_READY;
     }
     static VkResult Wait(VkDevice, uint32_t, const VkFence* fence, int, uint64_t timeout) {
         ++waits;

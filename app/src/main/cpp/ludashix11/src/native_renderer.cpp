@@ -1,3 +1,4 @@
+#include <thread>
 #include "native_screen.h"
 #include "VulkanRendererContext.h"
 #include "native_magnifier.h"
@@ -103,8 +104,24 @@ public:
         // ReadyToDraw keeps this slot from being reset until retirement removes
         // it. NativeScreen serializes this wait with Drain/surface destruction.
         // Never hold pendingMutex while waiting: Draw may publish another slot.
-        const auto result = submission.wait(submission.device, 1, &submission.fence,
-                                            VK_TRUE, 10000000); // bounded shutdown/error latency
+        // Poll with short sleeps instead of blocking in vkWaitForFences: Android drivers spin
+        // inside the wait (the retire thread used up to a whole core in the performance log).
+        // Retirement only recycles frames/slots, so <=1 ms extra latency is harmless.
+        VkResult result = VK_TIMEOUT;
+        if (submission.getStatus) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(10);
+            auto pause = std::chrono::microseconds(200);
+            for (;;) {
+                result = submission.getStatus(submission.device, submission.fence);
+                if (result != VK_NOT_READY) break;
+                if (std::chrono::steady_clock::now() >= deadline) { result = VK_TIMEOUT; break; }
+                std::this_thread::sleep_for(pause);
+                pause = std::min(pause * 2, std::chrono::microseconds(1000));
+            }
+        } else {
+            result = submission.wait(submission.device, 1, &submission.fence,
+                                     VK_TRUE, 10000000); // bounded shutdown/error latency
+        }
         if (result == VK_TIMEOUT) return 0;
         if (result != VK_SUCCESS) throw std::runtime_error("Native Vulkan fence wait failed");
         return PollCompleted(maxReady);
