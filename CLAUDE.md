@@ -191,6 +191,22 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   - Fine: D3D8/9/9Ex/11, DirectDraw (incl. 8/16-bit exclusive), all audio APIs, ACM, VfW (cvid/msvc),
     every DirectShow renderer incl. VMR9 renderless (krmovie path), MFPlay, MCI (wmv/mpg/avi/mp3/wav/midi),
     display mode changes, timers, Shift-JIS, registry, 4 GB address space.
+- **Grisaia + DXVK version** (owner, 2026-12-02 log): CatSystem2 presents only the changed rect
+  (D3D9 Present with rects, COPY semantics). DXVK 2.7.1 (default) keeps the window contents by
+  presenting such frames through GDI: 30-85 MB/s of core `PutImage` strips, only ~300 Vulkan presents
+  per run. Wine draws them straight onto the X window (no window surface, so no MIT-SHM even though
+  winex11.so has XShm). DXVK 1.9.4 presents through Vulkan only (25-50 Present/s, no PutImage, much
+  lighter) but its swapchain image is black outside the changed rect, so the screen shows only that
+  rect. The X server cannot recover pixels DXVK never sent: 1.9.4 cannot be fixed on our side.
+  Path forward: make the 2.7.1 GDI path cheap (needs a perf log on build ≥ 22 with 2.7.1).
+- **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
+  Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
+  `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the
+  pattern matches no simple I420/NV12/range mix-up (checked with ffmpeg), so it needs a
+  +mfplat,+winegstreamer trace. GL: clear, BGRA read and texture draw all read back R/B swapped
+  (consistent, so the GL framebuffer channel order or readback is swapped in Mesa/freedreno; on-screen
+  colour unknown). DirectShow AVI Decompressor delivers 640x360x3 (RGB24-sized) samples although
+  RGB32 was negotiated (xvid/mjpeg through the sample grabber).
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
   source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video
@@ -210,7 +226,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on every display server incl. X++, ~1.4 W during movies (owner, build 21) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test**. Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test with DXVK 2.7.1**; DXVK 1.9.4 is smoother but shows only the changed rect (DXVK bug, see findings). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -219,8 +235,9 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Settings → Update Wine patches & VN Probe (first patch-only build: wmp + winmm patches,
-      probe v3), then rerun VN Probe and send `vnprobe-log.txt`. Check the MF/EVR colour diagnostics.
+- [ ] Owner: Grisaia with the default DXVK 2.7.1 on the current build (dirty-row uploads), Performance
+      log on, VN debug off; send the log to optimise the GDI present path.
+- [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
