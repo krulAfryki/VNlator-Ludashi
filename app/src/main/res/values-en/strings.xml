@@ -281,6 +281,7 @@
     <string name="enable_winlator_logs">Enable Winlator logcat</string>
     <string name="enable_box64_logs">Enable Box64 logs</string>
     <string name="enable_vn_media_debug">Visual novel media debug (Wine media + GStreamer logs)</string>
+    <string name="enable_hw_video_decode">Hardware video decoding (MediaCodec, experimental)</string>
     <string name="export">Export</string>
     <string name="logs_exported_to">Logs exported to</string>
     <string name="general">General</string>

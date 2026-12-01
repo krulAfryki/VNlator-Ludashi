@@ -11,6 +11,8 @@ Keep entries short: what was done, commit, status.
 
 - Native X server: whole-frame copies from hidden windows drawn as GPU alias layers instead of CPU copies (WA2 movie CPU/power/mouse). Host test extended. Not built yet.
 
+- Hardware video decoding: gst-vnnamc GStreamer plugin (Android MediaCodec via NDK) picked by winegstreamer; Settings → Experimental toggle, off by default. Host-tested with a fake MediaCodec (5 output layouts, drain/flush/EOS, ASan/UBSan); NDK build in CI. Not built or device-tested yet.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -26,6 +28,7 @@ Keep entries short: what was done, commit, status.
 
 ## External services (host: what is sent)
 - github.com (WinNative-Components): Wine 11.9 download at build time and via the Components screen on user action, pinned SHA-256
+- raw.githubusercontent.com (Other-backup/winlator-imagefs-v2): imagefs at build time only (CI now verifies size + SHA-256; same file Gradle already fetched). Nothing at runtime.
 
 ## Requests for PM / features agent
 -

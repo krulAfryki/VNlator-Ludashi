@@ -373,7 +373,13 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         execEnvVars.put("XDG_DATA_DIRS", rootDir.getPath() + "/usr/share");
         execEnvVars.put("LD_LIBRARY_PATH", rootDir.getPath() + "/usr/lib" + ":" + "/system/lib64");
         execEnvVars.put("XDG_CONFIG_DIRS", rootDir.getPath() + "/usr/etc/xdg");
-        execEnvVars.put("GST_PLUGIN_PATH", rootDir.getPath() + "/usr/lib/gstreamer-1.0");
+        String gstPluginPath = rootDir.getPath() + "/usr/lib/gstreamer-1.0";
+        if (com.winlator.cmod.core.HwVideoDecode.isEnabled(preferences)) {
+            // Android MediaCodec decoders (vnnamc), ranked above gst-libav.
+            String hwDir = com.winlator.cmod.core.HwVideoDecode.pluginDir(context, rootDir);
+            if (hwDir != null) gstPluginPath += ":" + hwDir;
+        }
+        execEnvVars.put("GST_PLUGIN_PATH", gstPluginPath);
         execEnvVars.put("FONTCONFIG_PATH", rootDir.getPath() + "/usr/etc/fonts");
         execEnvVars.put("VK_LAYER_PATH", rootDir.getPath() + "/usr/share/vulkan/implicit_layer.d" + ":" + rootDir.getPath() + "/usr/share/vulkan/explicit_layer.d");
         execEnvVars.put("WRAPPER_LAYER_PATH", rootDir.getPath() + "/usr/lib");

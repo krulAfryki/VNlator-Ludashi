@@ -445,6 +445,7 @@ public class SettingsFragment extends Fragment {
                 XrActivity.isSupported(),
                 preferences.getBoolean("high_refresh_rate_mode", false),
                 preferences.getBoolean("enable_file_provider", true),
+                com.winlator.cmod.core.HwVideoDecode.isEnabled(preferences),
                 preferences.getBoolean("open_with_android_browser", false),
                 preferences.getBoolean("share_android_clipboard", false),
                 preferences.getBoolean("pause_resume_wine", true),

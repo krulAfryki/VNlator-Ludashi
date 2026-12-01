@@ -42,7 +42,8 @@ not by switching Wine versions per game.
 | Patch overlay | `core/WinePatchOverlay.java`, called in `XServerDisplayActivity` after `setWinePath` | Copies staged DLLs over the installed runtime, then applies hash-guarded byte patches from `assets/wine_binary_patches/<runtime>.json` (for NDK-built unix `.so` files CI can't rebuild). Runs once per patch-set hash (marker `.vn_patches` in the runtime dir). |
 | VN debug toggle | `core/VnMediaDebug.java`, Settings → Logs | One switch: WINEDEBUG media channels (quartz, strmbase, wmvcore, mf*, dmo, loaddll, …) + bounded `GST_DEBUG`, and enables log capture. dsound/mmdevapi/seh deliberately excluded (log spam made games stutter). |
 | Native X server fixes | `app/src/main/cpp/ludashix11` (`NativeScreen::ReadPresentedPixels`, `AliasPresented`, `IsWindowTransparent`) | Window reads return presented frames; whole-frame copies from hidden windows become GPU alias layers; opacity-0 windows not composited. Host-testable: `cmake -S app/src/main/cpp/ludashix11 -B build && cmake --build build`, then `python3 tests/<test>.py build/ludashix11_host`. |
-| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, debug APK. No secrets. |
+| Hardware video decoding | `app/src/main/cpp/gst-vnnamc` (plugin + host tests), `.github/scripts/build-gst-vnnamc.sh`, `core/HwVideoDecode.java`, Settings → Experimental | GStreamer plugin with Android MediaCodec (NDK, no JNI) decoders ranked above gst-libav; winegstreamer picks them automatically. Off by default; when on, installed to `imagefs/usr/lib/gstreamer-1.0-vnnlator` and appended to `GST_PLUGIN_PATH`. See its README. |
+| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, gst-vnnamc (host tests + NDK build against imagefs libs), debug APK. No secrets. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -88,6 +89,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   patch it in place. Any other write to / read of the target materializes the alias first.
   Decoding is not the problem: Wine has no hardware video decode on Android, and software
   WMV3 at 704x480 is a few ms per frame.
+- **Codecs / hardware decoding research.** All three Wine media APIs decode through GStreamer
+  (Media Foundation sources default to the GStreamer byte stream handler;
+  `DisableGstByteStreamHandler` unset). The imagefs has GStreamer 1.26.1 + gst-libav on FFmpeg
+  7.1 (x264/x265 libs, dav1d, aom, theora, xvid; built `--disable-mediacodec --disable-jni`),
+  so software codec coverage is broad and there is no hardware path. Wine 11.9's `winedmo.so`
+  (FFmpeg demuxer) needs FFmpeg 8 (`libavcodec.so.62`), which the imagefs lacks, so it fails
+  to load; harmless because MF uses GStreamer by default. Hardware decoding on Android means
+  MediaCodec; the gst-vnnamc plugin provides it to winegstreamer. It only helps
+  H.264/HEVC/VP8/VP9/AV1/MPEG-2/4 movies; WMV/VC-1/Theora (most older VNs) have no hardware
+  decoder on current Snapdragons. A full custom Wine WCP build was not needed for this.
 
 ## Status (update me)
 
@@ -106,6 +117,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path.
+- [ ] Owner to test hardware video decoding (Settings → Experimental) with an H.264/HEVC movie
+      game; check the log for `vnnamc` registration lines.
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

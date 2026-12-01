@@ -112,6 +112,7 @@ data class SettingsModel(
     val xrSupported: Boolean,
     val highRefreshRate: Boolean,
     val fileProvider: Boolean,
+    val hwVideoDecode: Boolean,
     val openInBrowser: Boolean,
     val shareClipboard: Boolean,
     val pauseWine: Boolean,
@@ -349,6 +350,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("experimental") {
                 GroupCard {
                     ToggleRow(stringResource(R.string.enable_file_provider), model.fileProvider) { callbacks.onBooleanChanged("enable_file_provider", it) }
+                    GroupDivider()
+                    ToggleRow(stringResource(R.string.enable_hw_video_decode), model.hwVideoDecode) { callbacks.onBooleanChanged(com.winlator.cmod.core.HwVideoDecode.PREF_KEY, it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
                     GroupDivider()
