@@ -500,4 +500,21 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native boolean nativeHasContent(long handle);
     private static native long nativeFocusHandle(long handle);
     private static native boolean nativeHasWindow(long handle, long hwnd);
+    private static native long[] nativeCopyMetrics(long handle);
+    private static native void nativeCaptureDiagnostics(boolean enabled);
+    private static native String[] nativeTakeDiagnostics();
+
+    /** Window-copy counters for the performance log: alias, cpu copies, cpu bytes, materialized, image reads. */
+    public synchronized long[] getCopyMetrics() {
+        return destroyed || handle == 0 ? null : nativeCopyMetrics(handle);
+    }
+
+    /** Keeps the X server's diagnostics lines (X11Metrics etc.) for {@link #takeDiagnostics()}. */
+    public static void setDiagnosticsCapture(boolean enabled) {
+        nativeCaptureDiagnostics(enabled);
+    }
+
+    public static String[] takeDiagnostics() {
+        return nativeTakeDiagnostics();
+    }
 }

@@ -396,7 +396,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
                 || preferences.getBoolean("enable_box64_logs", false)
-                || com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences);
+                || com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences)
+                || com.winlator.cmod.core.VnPerfLog.isEnabled(preferences);
         boolean enableWinlatorLogs = preferences.getBoolean("enable_winlator_logs", false);
 
         wireSidebarListeners(enableLogs);
@@ -1060,6 +1061,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
+        com.winlator.cmod.core.VnPerfLog.stop();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
             winlatorLogcatLogger.stop();
@@ -1312,7 +1314,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         UnixSocketConfig.createSocket(rootPath, UnixSocketConfig.SYSVSHM_SERVER_PATH)));
         if (isNativeX11Enabled()) {
             ((com.winlator.cmod.widget.NativeX11View) xServerView).setDiagnosticsEnabled(
-                    "1".equals(envVars.get("WINLATOR_X11")),
+                    "1".equals(envVars.get("WINLATOR_X11"))
+                            || com.winlator.cmod.core.VnPerfLog.isEnabled(preferences),
                     !"0".equals(envVars.get("WINLATOR_X11_CMD_CACHE")));
             environment.addComponent(new com.winlator.cmod.xenvironment.components.NativeX11Component(
                     (com.winlator.cmod.widget.NativeX11View) xServerView));
@@ -1354,6 +1357,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         environment.startEnvironmentComponents();
+
+        if (com.winlator.cmod.core.VnPerfLog.isEnabled(preferences)) {
+            String box64Preset = container == null ? "" : shortcut != null
+                    ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset();
+            String emulator = container == null ? "" : shortcut != null
+                    ? shortcut.getExtra("emulator", container.getEmulator()) : container.getEmulator();
+            com.winlator.cmod.core.VnPerfLog.log("config: wine=" + (wineInfo != null ? wineInfo.identifier() : "?")
+                    + " emulator=" + emulator + " box64Preset=" + box64Preset
+                    + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
+                    + " nativeX11=" + isNativeX11Enabled()
+                    + " vnMediaDebug=" + com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences));
+            com.winlator.cmod.core.VnPerfLog.start(isNativeX11Enabled()
+                    ? (com.winlator.cmod.widget.NativeX11View) xServerView : null);
+        }
 
         winHandler.start();
 

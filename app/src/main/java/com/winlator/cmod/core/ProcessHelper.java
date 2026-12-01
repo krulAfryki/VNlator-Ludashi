@@ -18,6 +18,9 @@ import java.util.concurrent.Executors;
 
 public abstract class ProcessHelper {
     public static final boolean PRINT_DEBUG = true; // FIXME change to false
+    /** Echo guest stdout/stderr to logcat. Off: a media debug log is thousands of lines per
+     *  second and the extra logcat write per line cost noticeable CPU; the log file has them. */
+    private static final boolean ECHO_GUEST_OUTPUT_TO_LOGCAT = false;
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
     private static final byte SIGCONT = 18;
     private static final byte SIGSTOP = 19;
@@ -126,10 +129,10 @@ public abstract class ProcessHelper {
 
     private static void createDebugThread(final InputStream inputStream) {
         Executors.newSingleThreadExecutor().execute(() -> {
-            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream))) {
+            try (BufferedReader reader = new BufferedReader(new InputStreamReader(inputStream), 64 * 1024)) {
                 String line;
                 while ((line = reader.readLine()) != null) {
-                    if (PRINT_DEBUG) System.out.println(line);
+                    if (ECHO_GUEST_OUTPUT_TO_LOGCAT) System.out.println(line);
                     synchronized (debugCallbacks) {
                         if (!debugCallbacks.isEmpty()) {
                             for (Callback<String> callback : debugCallbacks) callback.call(line);
@@ -156,6 +159,19 @@ public abstract class ProcessHelper {
                 }
             }
         });
+    }
+
+    /** Sends one line to the log callbacks as if the guest had printed it (app-side diagnostics). */
+    public static void emitDebugLine(String line) {
+        synchronized (debugCallbacks) {
+            for (Callback<String> callback : debugCallbacks) callback.call(line);
+        }
+    }
+
+    public static boolean hasDebugCallbacks() {
+        synchronized (debugCallbacks) {
+            return !debugCallbacks.isEmpty();
+        }
     }
 
     public static void removeAllDebugCallbacks() {

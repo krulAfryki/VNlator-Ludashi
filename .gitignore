@@ -21,4 +21,3 @@ app/src/main/assets/wine-*.tar.xz
 app/src/main/assets/proton-*.tar.zst
 app/src/main/assets/wine_patches/
 __pycache__/
-app/src/main/assets/gst_plugins/

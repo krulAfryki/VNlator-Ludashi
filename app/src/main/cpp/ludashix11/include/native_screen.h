@@ -302,6 +302,12 @@ private:
     std::atomic<u64> metricDri3Imports{0};
     std::atomic<u64> metricScenePatches{0}, metricSceneBuilds{0}, metricCursorPatches{0}, metricDrawablePatches{0}, metricOffscreenWrites{0};
     std::atomic<u64> metricOffscreenPresents{0};
+public:
+    // Window-copy paths (Wine offscreen rendering): GPU alias vs CPU copy/readback. Always
+    // counted (relaxed atomics); reported with X11Metrics and by the app's performance log.
+    std::atomic<u64> metricAliasCopies{0}, metricCpuCopies{0}, metricCpuCopyBytes{0};
+    std::atomic<u64> metricMaterialized{0}, metricImageReads{0};
+private:
     Timing metricCompleteDelay, metricIdleDelay;
     Timing metricInputRead, metricDispatch, metricServerLock;
     std::atomic<u64> metricRequests{0}, metricRequestBytes{0}, metricOutputBlocked{0}, metricOutputPeak{0};

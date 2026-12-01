@@ -71,6 +71,15 @@ class DebugLogState {
         if (lines.size > 2000) lines.removeRange(0, lines.size - 2000)
     }
 
+    /** Adds a batch with one list update (one recomposition) instead of one per line. */
+    fun appendAll(batch: List<String>) {
+        if (paused || batch.isEmpty()) return
+        val keep = if (batch.size > 2000) batch.subList(batch.size - 2000, batch.size) else batch
+        val overflow = lines.size + keep.size - 2000
+        if (overflow > 0) lines.removeRange(0, minOf(overflow, lines.size))
+        lines.addAll(keep)
+    }
+
     fun clear() {
         lines.clear()
     }

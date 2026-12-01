@@ -9,15 +9,15 @@ Keep entries short: what was done, commit, status.
 - Fixed debug signing key; debug APK workflow (`3eeaf30`, `7cb44c4`)
 - Native X server: presented frames readable via CopyArea/GetImage; opacity-0 windows not composited (`f1c4f8a`). Fixes the white rectangle over Sabbat cutscenes. Host test added and run in CI.
 
-- Native X server: whole-frame copies from hidden windows drawn as GPU alias layers instead of CPU copies (WA2 movie CPU/power/mouse). Host test extended. Not built yet.
-
-- Hardware video decoding: gst-vnnamc GStreamer plugin (Android MediaCodec via NDK) picked by winegstreamer; Settings → Experimental toggle, off by default. Host-tested with a fake MediaCodec (5 output layouts, drain/flush/EOS, ASan/UBSan); NDK build in CI. Not built or device-tested yet.
+- Native X server: whole-frame copies from hidden windows drawn as GPU alias layers instead of CPU copies (`1d0cb2a`, in build #12). WA2 still ~60% on the HUD.
+- Hardware decoding (`b0e0530`) reverted: dropped by owner (issue #1).
+- Issue #1 (movie CPU): Performance log toggle (per-thread CPU, clocks, X server copy counters, `[vnperf]` lines); log capture batched (was one UI task + flush per line); guest output no longer echoed to logcat. Measured decoding: ~5% of one core. HUD CPU % is clock-based, not usage. Not built yet.
 
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
 ## In progress
-- WA2 movie playback: high CPU (~46%), 7.5 W, choppy mouse. Cause: per-frame CPU copies of offscreen windows in our X server (not decoding). Fix committed, needs a build and device test.
+- Issue #1, WA2 movie CPU: need one performance log (VN debug off) to see which threads use the CPU. Suspect Box64 Compatibility preset (all game + Wine media DLLs are emulated); owner to compare presets.
 
 ## Games
 | Game | State |
@@ -28,11 +28,10 @@ Keep entries short: what was done, commit, status.
 
 ## External services (host: what is sent)
 - github.com (WinNative-Components): Wine 11.9 download at build time and via the Components screen on user action, pinned SHA-256
-- raw.githubusercontent.com (Other-backup/winlator-imagefs-v2): imagefs at build time only (CI now verifies size + SHA-256; same file Gradle already fetched). Nothing at runtime.
 
 ## Requests for PM / features agent
 -
 
 ## Ready for merge
 - [ ] yes — summary (what changed, how to test, what may break):
-  Not ready. WA2 CPU fix committed, needs a build and owner test (WA2 movie CPU/mouse, Sabbat cutscene still OK).
+  Not ready. Issue #1 open; needs a build with the performance log and an owner test.

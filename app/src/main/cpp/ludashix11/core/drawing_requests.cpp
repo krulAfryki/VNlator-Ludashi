@@ -145,6 +145,7 @@ void ClientSession::DownloadImage(u8) {
     if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, pixels.data(),
             request.x, request.y, request.width, request.height, request.width))
         image->ReadPixels(pixels.data(), request.x, request.y, request.width, request.height, request.width);
+    server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
     xGetImageReply reply{};
     reply.type = X_Reply;
     reply.sequenceNumber = sequence;
@@ -236,6 +237,7 @@ void ClientSession::ProcShmRequest() {
         if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, target,
                 request.x, request.y, request.width, request.height, request.width))
             image->ReadPixels(target, request.x, request.y, request.width, request.height, request.width);
+        server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
         xShmGetImageReply reply{};
         reply.type = X_Reply;
         reply.sequenceNumber = sequence;

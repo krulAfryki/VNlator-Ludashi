@@ -36,8 +36,7 @@ public final class VnMediaDebug {
             "2", "WINE:4", "decodebin:4", "decodebin3:4", "typefind:4",
             "GST_ELEMENT_FACTORY:4", "GST_PLUGIN_LOADING:2",
             "asfdemux:4", "qtdemux:3", "avidemux:3", "matroskademux:3", "oggdemux:3",
-            "libav:3", "videoconvert:3", "audioconvert:3", "protonmediaconverter:4",
-            "vnnamc:5");
+            "libav:3", "videoconvert:3", "audioconvert:3", "protonmediaconverter:4");
 
     private VnMediaDebug() {}
 

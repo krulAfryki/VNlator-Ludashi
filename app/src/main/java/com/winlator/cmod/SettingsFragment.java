@@ -445,7 +445,6 @@ public class SettingsFragment extends Fragment {
                 XrActivity.isSupported(),
                 preferences.getBoolean("high_refresh_rate_mode", false),
                 preferences.getBoolean("enable_file_provider", true),
-                com.winlator.cmod.core.HwVideoDecode.isEnabled(preferences),
                 preferences.getBoolean("open_with_android_browser", false),
                 preferences.getBoolean("share_android_clipboard", false),
                 preferences.getBoolean("pause_resume_wine", true),
@@ -457,6 +456,7 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("enable_winlator_logs", false),
                 preferences.getBoolean("enable_box64_logs", false),
                 com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences),
+                com.winlator.cmod.core.VnPerfLog.isEnabled(preferences),
                 preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES),
                 wineDebugOptions
         );

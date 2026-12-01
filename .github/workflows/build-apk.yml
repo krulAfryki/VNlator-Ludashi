@@ -71,9 +71,6 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Build hardware video decoder plugin (gst-vnnamc)
-        run: bash .github/scripts/build-gst-vnnamc.sh
-
       - name: Download verified Gradle distribution with fallback
         run: bash .github/scripts/prepare-gradle.sh
 

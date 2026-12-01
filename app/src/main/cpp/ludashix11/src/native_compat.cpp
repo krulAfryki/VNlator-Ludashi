@@ -53,6 +53,7 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         auto* dstWindow = GetResourceAs<WindowNode>(r->dstDrawable);
         if (srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
+            screen.metricAliasCopies.fetch_add(1, std::memory_order_relaxed);
             if (gc->ReportsExposures()) {
                 xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
                 event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
@@ -65,6 +66,8 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             std::vector<u8> copy(size_t(r->width) * r->height * 4);
             if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.data(),
                     r->srcX, r->srcY, r->width, r->height, r->width)) {
+                screen.metricCpuCopies.fetch_add(1, std::memory_order_relaxed);
+                screen.metricCpuCopyBytes.fetch_add(copy.size(), std::memory_order_relaxed);
                 server.GetScreen().MutateDrawable(target, [&] {
                     target->WritePixels(copy.data(), 0, 0, r->dstX, r->dstY, r->width, r->height, r->width);
                 });

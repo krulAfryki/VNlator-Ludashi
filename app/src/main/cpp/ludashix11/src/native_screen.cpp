@@ -280,6 +280,7 @@ bool NativeScreen::MaterializeAliasesLocked(NativeDrawable* drawable) {
         }
         it = aliases.erase(it);
         changed = true;
+        metricMaterialized.fetch_add(1, std::memory_order_relaxed);
     }
     return changed;
 }
@@ -1092,6 +1093,7 @@ void NativeScreen::Worker() {
                      "queue_us(avg/max)={:.1f}/{:.1f} "
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
+                     "copy_alias_total={} copy_cpu_total={} copy_cpu_kb_total={} alias_materialize_total={} image_read_total={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricCoalesced.exchange(0), metricBusy,
@@ -1102,6 +1104,8 @@ void NativeScreen::Worker() {
                      metricScenePatches.exchange(0), metricSceneBuilds.exchange(0), metricCursorPatches.exchange(0),
                      metricDrawablePatches.exchange(0), metricOffscreenWrites.exchange(0),
                      metricOffscreenPresents.exchange(0),
+                     metricAliasCopies.load(), metricCpuCopies.load(), metricCpuCopyBytes.load() / 1024,
+                     metricMaterialized.load(), metricImageReads.load(),
                      RandrRate(), refresh.load(),
                      producerLimit.load(), metricErrors.exchange(0));
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();

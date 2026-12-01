@@ -61,22 +61,74 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
         });
         llBottomBarPanel.addView(toolbarView);
         try {
-            writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)));
+            writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)), 64 * 1024);
         }
         catch (IOException e) {
             throw new RuntimeException(e);
         }
     }
 
+    // A media debug log is thousands of lines per second. Posting one UI task and flushing the
+    // file once per line kept the main thread (which also handles touch/mouse input) and the CPU
+    // busy, so lines are batched: at most one UI update and one file flush per BATCH_MS.
+    private static final long BATCH_MS = 150;
+    private final android.os.Handler mainHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final java.util.ArrayList<String> pendingLines = new java.util.ArrayList<>();
+    private boolean uiUpdatePosted = false;
+    private boolean flushScheduled = false;
+    private final Runnable uiUpdate = () -> {
+        java.util.ArrayList<String> batch;
+        synchronized (pendingLines) {
+            batch = new java.util.ArrayList<>(pendingLines);
+            pendingLines.clear();
+            uiUpdatePosted = false;
+        }
+        composeState.appendAll(batch);
+    };
+    private final Runnable flushTask = this::flushNow;
+    private static final java.util.concurrent.ScheduledExecutorService flusher =
+            java.util.concurrent.Executors.newSingleThreadScheduledExecutor(r -> {
+                Thread thread = new Thread(r, "DebugLogFlush");
+                thread.setDaemon(true);
+                return thread;
+            });
+
     @Override
     public void call(final String line) {
-        if (!getPaused()) new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> composeState.append(line));
-        try {
-            writer.write(line + "\n");
-            writer.flush();
+        if (!getPaused()) {
+            synchronized (pendingLines) {
+                pendingLines.add(line);
+                // Only the last lines are kept on screen anyway.
+                if (pendingLines.size() > 4000) pendingLines.subList(0, pendingLines.size() - 2000).clear();
+                if (!uiUpdatePosted) {
+                    uiUpdatePosted = true;
+                    mainHandler.postDelayed(uiUpdate, BATCH_MS);
+                }
+            }
         }
-        catch (IOException e) {
-            throw new RuntimeException(e);
+        synchronized (this) {
+            try {
+                writer.write(line);
+                writer.write('\n');
+            }
+            catch (IOException e) {
+                throw new RuntimeException(e);
+            }
+            if (!flushScheduled) {
+                flushScheduled = true;
+                flusher.schedule(flushTask, BATCH_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
+            }
+        }
+    }
+
+    private void flushNow() {
+        synchronized (this) {
+            flushScheduled = false;
+            try {
+                writer.flush();
+            }
+            catch (IOException ignored) {
+            }
         }
     }
     

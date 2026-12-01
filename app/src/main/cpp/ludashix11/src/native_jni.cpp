@@ -7,6 +7,7 @@
 #include "core/window_tree.h"
 #include "core/atom_catalog.h"
 #include "native_screen.h"
+#include "base/diagnostics.h"
 #include <map>
 
 namespace {
@@ -291,3 +292,33 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* en
     return result;
 }
 
+
+// Performance log: window-copy counters (monotonic) and captured diagnostics lines.
+extern "C" JNIEXPORT jlongArray JNICALL JNI_NAME(nativeCopyMetrics)(JNIEnv* env, jclass, jlong handle) {
+    auto server = session(handle); if (!server) return nullptr;
+    auto& screen = server->GetScreen();
+    const jlong values[] = {
+        jlong(screen.metricAliasCopies.load()), jlong(screen.metricCpuCopies.load()),
+        jlong(screen.metricCpuCopyBytes.load()), jlong(screen.metricMaterialized.load()),
+        jlong(screen.metricImageReads.load()),
+    };
+    auto result = env->NewLongArray(5);
+    if (result) env->SetLongArrayRegion(result, 0, 5, values);
+    return result;
+}
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeCaptureDiagnostics)(JNIEnv*, jclass, jboolean enabled) {
+    ludashi::diagnostics::SetCapture(enabled);
+}
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeTakeDiagnostics)(JNIEnv* env, jclass) {
+    const auto lines = ludashi::diagnostics::TakeCaptured();
+    auto stringClass = env->FindClass("java/lang/String");
+    if (!stringClass) return nullptr;
+    auto result = env->NewObjectArray(jsize(lines.size()), stringClass, nullptr); env->DeleteLocalRef(stringClass);
+    if (!result) return nullptr;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        auto value = env->NewStringUTF(lines[i].c_str()); if (!value) return nullptr;
+        env->SetObjectArrayElement(result, jsize(i), value); env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return result;
+}
