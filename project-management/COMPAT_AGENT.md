@@ -13,13 +13,13 @@ Keep entries short: what was done, commit, status.
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
 ## In progress
--
+- WA2 movie playback: high CPU (~46%), 7.5 W, choppy mouse. Investigating decode/render cost.
 
 ## Games
 | Game | State |
 |------|-------|
 | Sabbat of the Witch | works (feathers, cutscenes); confirmed on device with build 11 |
-| White Album 2 | cutscenes work; mouse felt choppy with debug logging on, re-test with toggle off |
+| White Album 2 | cutscenes play; high CPU/power and choppy mouse during movies (debug off), investigating |
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)
@@ -29,9 +29,5 @@ Keep entries short: what was done, commit, status.
 -
 
 ## Ready for merge
-- [x] yes — branch `claude/visual-novel-winlator-compat-2xmuv8`, head after this commit.
-  - **What changed:** default runtime is vanilla Wine 11.9; source patches for `quartz` (VMR9 RGB in mixing mode) and `qasf` (per-stream delivery threads), built in CI and overlaid at launch; native X server returns presented frames for window reads and skips opacity-0 windows; VN media debug toggle; fixed debug signing key; debug APK workflow with native X server host tests.
-  - **Verified:** owner tested build 11 on device: Sabbat of the Witch cutscenes work, White Album 2 cutscenes work. Native X server tests pass, also under ASan/UBSan, and run in CI.
-  - **How to test:** play Sabbat cutscenes (no white square), White Album 2 opening movie (plays, can skip), a game without movies (unchanged).
-  - **What may break:** games that render into child windows cost one CPU copy per frame; White Album 2 mouse choppiness not re-tested with the debug toggle off; the Java (non-native) X server lacks the readback fix; the first launch after update applies patches and restores the original `winex11.so`.
-  - **Privacy:** no new network use, no telemetry. External hosts unchanged (see above).
+- [ ] yes — summary (what changed, how to test, what may break):
+  Not ready. White Album 2: high CPU/power and choppy mouse during movies (owner, build 11). Investigating.
