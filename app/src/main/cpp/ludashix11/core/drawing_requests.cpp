@@ -140,6 +140,7 @@ void ClientSession::DownloadImage(u8) {
     // Match the transport output bound before allocating the readback.
     if (bytes > 16 * 1024 * 1024 - sizeof(xGetImageReply)) throw BadAllocError();
     std::vector<u8> pixels(bytes);
+    server.GetScreen().MaterializeAliases(image);
     auto* window = GetResourceAs<WindowNode>(request.drawable);
     if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, pixels.data(),
             request.x, request.y, request.width, request.height, request.width))
@@ -230,6 +231,7 @@ void ClientSession::ProcShmRequest() {
         if (request.format != ZPixmap || uint64_t{request.offset} + bytes > region->size)
             throw BadMatchError();
         auto* target = static_cast<u8*>(region->addr) + request.offset;
+        server.GetScreen().MaterializeAliases(image);
         auto* window = GetResourceAs<WindowNode>(request.drawable);
         if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, target,
                 request.x, request.y, request.width, request.height, request.width))

@@ -165,6 +165,16 @@ public:
     // Returns false when the window has no presented image (use the drawable).
     bool ReadPresentedPixels(WindowNode& window, NativeDrawable& base, u8* dst,
                              s16 x, s16 y, u16 width, u16 height, u16 dstStride);
+    // GPU path for the same Wine pattern: CopyArea of a hidden window's newest presented
+    // frame into a visible window is recorded as an alias, and the compositor draws the
+    // source's current frame there (above the target's subtree, like Wine's
+    // IncludeInferiors GC). Later Presents patch the layer in place; no CPU copies.
+    // Returns false when the copy cannot be aliased (caller does the CPU copy).
+    bool AliasPresented(WindowNode& source, WindowNode& target, s16 sx, s16 sy,
+                        u16 width, u16 height, s16 dx, s16 dy);
+    // Writes any aliased frames into the drawable's pixels and drops those aliases.
+    // Called before reading a drawable; MutateDrawable does it before writing.
+    void MaterializeAliases(NativeDrawable* drawable);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).
@@ -253,6 +263,12 @@ private:
     bool PatchPresent(const sp<PresentTicket>&, const sp<PresentTicket>& previousDirect);
     bool IsWindowFiltered(WindowNode*) const;
     bool IsWindowTransparent(WindowNode*);
+    bool IsComposited(WindowNode*);
+    struct PresentedImage { sp<NativeDrawable> drawable; sp<PresentTicket> ticket; sp<NativeExternalFrame> external; s32 x{}, y{}; };
+    PresentedImage FindPresented(WindowNode&);
+    struct Alias { u32 source; u64 sourceGeneration; u32 target; u64 targetGeneration; s32 dx, dy; };
+    std::vector<Alias> aliases;
+    bool MaterializeAliasesLocked(NativeDrawable* drawable);
     u32 opacityAtomCount{UINT32_MAX};
     s32 opacityAtom{-1};
     void Worker();

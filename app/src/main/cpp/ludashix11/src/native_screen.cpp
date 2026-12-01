@@ -8,6 +8,7 @@
 #include "core/wire_extensions.h"
 #include "core/atom_catalog.h"
 #include <string_view>
+#include <algorithm>
 #include <X11/extensions/presentproto.h>
 
 namespace ludashi::x11 {
@@ -216,17 +217,88 @@ bool NativeScreen::IsWindowTransparent(WindowNode* w) {
     memcpy(&opacity, bytes.data(), sizeof(opacity));
     return opacity == 0;
 }
-bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* dst,
-                                       s16 x, s16 y, u16 width, u16 height, u16 dstStride) {
-    sp<NativeDrawable> image;
-    s32 ox = 0, oy = 0;
+NativeScreen::PresentedImage NativeScreen::FindPresented(WindowNode& w) {
+    PresentedImage result;
     auto external = externalFrames.find(w.id);
     if (external != externalFrames.end() && external->second.generation == w.generation &&
             external->second.frame && external->second.frame->drawable) {
-        image = external->second.frame->drawable;
+        result.drawable = external->second.frame->drawable;
+        result.external = external->second.frame;
     } else if (auto i = direct.find(w.id); i != direct.end() && i->second->drawable) {
-        image = i->second->drawable; ox = i->second->x; oy = i->second->y;
+        result.drawable = i->second->drawable; result.ticket = i->second;
+        result.x = i->second->x; result.y = i->second->y;
     }
+    return result;
+}
+bool NativeScreen::IsComposited(WindowNode* w) {
+    for (auto* p = w; p; p = p->GetParent()) {
+        if (!p->IsMapped()) return false;
+        if (!p->IsRoot() && IsWindowTransparent(p)) return false;
+    }
+    return true;
+}
+bool NativeScreen::AliasPresented(WindowNode& source, WindowNode& target, s16 sx, s16 sy,
+                                  u16 width, u16 height, s16 dx, s16 dy) {
+    if (&source == &target || IsComposited(&source)) return false;
+    const auto presented = FindPresented(source);
+    if (!presented.drawable) return false;
+    const s32 iw = presented.drawable->GetWidth(), ih = presented.drawable->GetHeight();
+    // The whole presented image must lie inside the copied rectangle.
+    if (sx > presented.x || sy > presented.y ||
+            presented.x + iw > s32(sx) + width || presented.y + ih > s32(sy) + height) return false;
+    const Alias alias{source.id, source.generation, target.id, target.generation, s32(dx) - sx, s32(dy) - sy};
+    for (auto& existing : aliases) if (existing.source == source.id) {
+        if (existing.sourceGeneration == alias.sourceGeneration && existing.target == alias.target &&
+                existing.targetGeneration == alias.targetGeneration &&
+                existing.dx == alias.dx && existing.dy == alias.dy) return true;
+        existing = alias;
+        PostInvalidate();
+        return true;
+    }
+    aliases.push_back(alias);
+    PostInvalidate();
+    return true;
+}
+bool NativeScreen::MaterializeAliasesLocked(NativeDrawable* drawable) {
+    bool changed = false;
+    for (auto it = aliases.begin(); it != aliases.end();) {
+        auto* targetResource = server.GetResource(it->target);
+        auto* target = targetResource && targetResource->GetType() == ObjectKind::WindowNode
+                ? targetResource->As<WindowNode>() : nullptr;
+        if (!target || target->generation != it->targetGeneration || target->GetDrawable() != drawable) { ++it; continue; }
+        auto* sourceResource = server.GetResource(it->source);
+        auto* source = sourceResource && sourceResource->GetType() == ObjectKind::WindowNode
+                ? sourceResource->As<WindowNode>() : nullptr;
+        if (source && source->generation == it->sourceGeneration) {
+            const auto presented = FindPresented(*source);
+            if (presented.drawable) {
+                const u16 w = presented.drawable->GetWidth(), h = presented.drawable->GetHeight();
+                std::vector<u8> copy(size_t(w) * h * 4);
+                presented.drawable->ReadPixelsTransient(copy.data(), 0, 0, w, h, w);
+                drawable->WritePixels(copy.data(), 0, 0, s16(it->dx + presented.x), s16(it->dy + presented.y), w, h, w);
+            }
+        }
+        it = aliases.erase(it);
+        changed = true;
+    }
+    return changed;
+}
+void NativeScreen::MaterializeAliases(NativeDrawable* drawable) {
+    if (aliases.empty() || !drawable) return;
+    for (const auto& alias : aliases) {
+        auto* resource = server.GetResource(alias.target);
+        if (resource && resource->GetType() == ObjectKind::WindowNode &&
+                resource->As<WindowNode>()->GetDrawable() == drawable) {
+            MutateDrawable(drawable, [] {});
+            return;
+        }
+    }
+}
+bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* dst,
+                                       s16 x, s16 y, u16 width, u16 height, u16 dstStride) {
+    const auto presented = FindPresented(w);
+    sp<NativeDrawable> image = presented.drawable;
+    const s32 ox = presented.x, oy = presented.y;
     if (!image) return false;
     // Background and any core drawing first (also validates the request bounds),
     // then the presented image where it overlaps.
@@ -271,11 +343,36 @@ void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
     // Hiding a window's own content must not hide its mapped children: Wine
     // game windows can be parented beneath the filtered Explorer desktop.
     for (auto* child : w->GetChildren()) Collect(child, frame, viewable);
+    if (aliases.empty() || w->IsRoot()) return;
+    // Aliased frames of hidden windows (Wine offscreen rendering), above the subtree.
+    // Larger layers first: a child's frame (e.g. a movie) belongs above its parent's.
+    std::vector<NativeEntry> layers;
+    const auto& rect = w->ContentBounds();
+    for (const auto& alias : aliases) {
+        if (alias.target != w->id || alias.targetGeneration != w->generation) continue;
+        auto* resource = server.GetResource(alias.source);
+        if (!resource || resource->GetType() != ObjectKind::WindowNode) continue;
+        auto* source = resource->As<WindowNode>();
+        if (source->generation != alias.sourceGeneration || IsComposited(source)) continue;
+        const auto presented = FindPresented(*source);
+        if (!presented.drawable) continue;
+        const auto& d = presented.drawable;
+        NativeEntry entry{d, presented.ticket, d->Pixels(), d->Revision(),
+                int(rect.left + alias.dx + presented.x), int(rect.top + alias.dy + presented.y),
+                true, source->id, int(d->GetWidth()), int(d->GetHeight()), {}};
+        entry.external = presented.external;
+        layers.push_back(std::move(entry));
+    }
+    std::ranges::stable_sort(layers, std::greater{}, [](const NativeEntry& e) {
+        return u64(e.windowWidth) * u64(e.windowHeight);
+    });
+    for (auto& layer : layers) frame.entries.push_back(std::move(layer));
 }
 void NativeScreen::MutateDrawable(NativeDrawable* drawable, const void* callback, void (*write)(const void*)) {
     auto* image = drawable;
     const u64 before = image->Revision();
     bool rebuild = false;
+    bool materialized = false;
     {
         std::unique_lock lock(state);
         for (auto& entry : latest.entries)
@@ -290,8 +387,9 @@ void NativeScreen::MutateDrawable(NativeDrawable* drawable, const void* callback
             }
             return visible;
         };
-        try { write(callback); }
+        try { materialized = MaterializeAliasesLocked(image); write(callback); }
         catch (...) { restore(); throw; }
+        if (materialized) sceneCurrent = false;
         const bool visible = restore();
         if (image->Revision() != before) {
             rebuild = image->PublishContent() || !sceneCurrent;
@@ -305,7 +403,7 @@ void NativeScreen::MutateDrawable(NativeDrawable* drawable, const void* callback
         }
     }
     StartupDrawableUpdated(drawable);
-    if (rebuild) PostInvalidate();
+    if (rebuild || materialized) PostInvalidate();
 }
 void NativeScreen::Scene::Reindex() {
     if (entries.size() < 2) return;
@@ -573,6 +671,7 @@ void NativeScreen::WindowDestroyed(WindowNode& window) {
     if (hudWindow == id) { hudWindow = 0; hudFrames = 0; }
     { std::lock_guard lock(state); sceneCurrent = false; }
     direct.erase(id);
+    std::erase_if(aliases, [id](const Alias& a) { return a.source == id || a.target == id; });
     limiterDeadlines.erase(id);
     waiting.erase(std::remove_if(waiting.begin(), waiting.end(), [id](auto& t) { return t->window == id; }), waiting.end());
     subscriptions.erase(id);

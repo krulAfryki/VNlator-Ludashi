@@ -9,11 +9,13 @@ Keep entries short: what was done, commit, status.
 - Fixed debug signing key; debug APK workflow (`3eeaf30`, `7cb44c4`)
 - Native X server: presented frames readable via CopyArea/GetImage; opacity-0 windows not composited (`f1c4f8a`). Fixes the white rectangle over Sabbat cutscenes. Host test added and run in CI.
 
+- Native X server: whole-frame copies from hidden windows drawn as GPU alias layers instead of CPU copies (WA2 movie CPU/power/mouse). Host test extended. Not built yet.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
 ## In progress
-- WA2 movie playback: high CPU (~46%), 7.5 W, choppy mouse. Investigating decode/render cost.
+- WA2 movie playback: high CPU (~46%), 7.5 W, choppy mouse. Cause: per-frame CPU copies of offscreen windows in our X server (not decoding). Fix committed, needs a build and device test.
 
 ## Games
 | Game | State |
@@ -30,4 +32,4 @@ Keep entries short: what was done, commit, status.
 
 ## Ready for merge
 - [ ] yes — summary (what changed, how to test, what may break):
-  Not ready. White Album 2: high CPU/power and choppy mouse during movies (owner, build 11). Investigating.
+  Not ready. WA2 CPU fix committed, needs a build and owner test (WA2 movie CPU/mouse, Sabbat cutscene still OK).

@@ -41,7 +41,7 @@ not by switching Wine versions per game.
 | Wine source patches | `wine-patches/<dll>/*.patch`, `.github/scripts/build-wine-patches.sh` | CI clones `wine-11.9` upstream, applies patches, builds i386 PE DLLs (`MODULES=(...)`), stages them in `assets/wine_patches/wine-11.9-arm64ec/lib/wine/i386-windows/`. |
 | Patch overlay | `core/WinePatchOverlay.java`, called in `XServerDisplayActivity` after `setWinePath` | Copies staged DLLs over the installed runtime, then applies hash-guarded byte patches from `assets/wine_binary_patches/<runtime>.json` (for NDK-built unix `.so` files CI can't rebuild). Runs once per patch-set hash (marker `.vn_patches` in the runtime dir). |
 | VN debug toggle | `core/VnMediaDebug.java`, Settings → Logs | One switch: WINEDEBUG media channels (quartz, strmbase, wmvcore, mf*, dmo, loaddll, …) + bounded `GST_DEBUG`, and enables log capture. dsound/mmdevapi/seh deliberately excluded (log spam made games stutter). |
-| Native X server fixes | `app/src/main/cpp/ludashix11` (`NativeScreen::ReadPresentedPixels`, `IsWindowTransparent`) | Window reads return presented frames; opacity-0 windows not composited. Host-testable: `cmake -S app/src/main/cpp/ludashix11 -B build && cmake --build build`, then `python3 tests/<test>.py build/ludashix11_host`. |
+| Native X server fixes | `app/src/main/cpp/ludashix11` (`NativeScreen::ReadPresentedPixels`, `AliasPresented`, `IsWindowTransparent`) | Window reads return presented frames; whole-frame copies from hidden windows become GPU alias layers; opacity-0 windows not composited. Host-testable: `cmake -S app/src/main/cpp/ludashix11 -B build && cmake --build build`, then `python3 tests/<test>.py build/ludashix11_host`. |
 | CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, debug APK. No secrets. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
@@ -78,6 +78,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   windows are not composited. Test: `tests/test_offscreen_present_readback.py` (fails without the
   fix). A first attempt (byte-patching `winex11.so` so child windows stay onscreen) was wrong and
   is reverted by the overlay. The Java X server (non-native display mode) is not fixed yet.
+- **Offscreen copies were CPU-bound** (White Album 2: ~46% CPU, 7.5 W, choppy mouse during
+  movies). WA2's VMR7 video window is a child window, so Wine renders it *and* the game's
+  toplevel offscreen and calls CopyArea for every frame of each. The readback path did a full
+  CPU copy (uncached AHB read, write into the window drawable, compositor re-upload) per frame,
+  under the X server lock that also serves input. Fix: `NativeScreen::AliasPresented` records a
+  whole-frame CopyArea from a hidden window as an alias; `Collect` draws the source's current
+  frame as a layer on the target (above its subtree, larger layers first), and later Presents
+  patch it in place. Any other write to / read of the target materializes the alias first.
+  Decoding is not the problem: Wine has no hardware video decode on Android, and software
+  WMV3 at 704x480 is a few ms per frame.
 
 ## Status (update me)
 
@@ -85,8 +95,8 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 |---|---|---|
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
-| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Feathers fixed by Wine 11.9. Cutscene decodes/renders (quartz patch works); white rectangle over it → X server readback fix, **awaiting device test** (winex11 byte patch didn't help, reverted) |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 | Cutscenes work (qasf patch). Mouse felt choppy, but that run had heavy debug logging; **re-test with the debug toggle off** |
+| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works (confirmed on device, build 11). Re-check after the alias change. |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Cutscenes work (qasf patch). High CPU/choppy mouse during movies → X server alias path, **awaiting device test** |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -95,8 +105,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 ## Open work
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
-- [ ] Offscreen windows now cost a CPU copy per frame (only while a game has child render
-      windows, e.g. during krmovie cutscenes). If that is too slow, add a GPU path.
+- [ ] Owner to test WA2 movie CPU/power/mouse with the alias path.
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.
