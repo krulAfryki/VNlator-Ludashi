@@ -4,6 +4,7 @@
 // krmovie, mixing mode), EVR, and the WM ASF Reader (WMV through wmvcore).
 #include "common.h"
 #include <dshow.h>
+#include <dvdmedia.h>
 #include <d3d9.h>
 #include <vmr9.h>
 #include <evr.h>
@@ -39,6 +40,7 @@ struct GrabCB : ISampleGrabberCB_ {
     bool video = true;
     int r = -1, g = -1, b = -1;
     double firstTs = -1, lastTs = 0;
+    LONG lastLen = -1;
     STDMETHODIMP QueryInterface(REFIID riid, void** ppv) override {
         if (riid == IID_IUnknown || riid == kIID_ISampleGrabberCB) { *ppv = this; return S_OK; }
         *ppv = NULL; return E_NOINTERFACE;
@@ -51,9 +53,13 @@ struct GrabCB : ISampleGrabberCB_ {
         bytes += len;
         if (firstTs < 0) firstTs = t;
         lastTs = t;
-        if (video && n == want && w > 0 && len >= w * h * 4) {
-            const BYTE* p = buf + (size_t)(h / 2) * w * 4 + (w / 2) * 4;
-            b = p[0]; g = p[1]; r = p[2];
+        if (video && n == want) {
+            lastLen = len;
+            if (w > 0 && h > 0 && len >= (LONG)w * h * 4) {
+                LONG stride = len / h;   // decoders may pad rows
+                const BYTE* p = buf + (size_t)(h / 2) * stride + (w / 2) * 4;
+                b = p[0]; g = p[1]; r = p[2];
+            }
         }
         return S_OK;
     }
@@ -167,10 +173,14 @@ static Result dsDecode(const Clip& c) {
     bool aOk = !c.audio || (connectAnyTo(g, agf, anull, vgf) && connectFilters(g, agf, anull));
     std::string chain = filterNames(g);
     if (!vOk) return res(ST_FAIL, "no decoder path for the video stream. filters: %s", chain.c_str());
+    std::string mtInfo;
     if (c.video) {
         AM_MEDIA_TYPE mt = {};
         if (SUCCEEDED(vsg->GetConnectedMediaType(&mt))) {
             if (mt.formattype == FORMAT_VideoInfo && mt.pbFormat) { auto* vih = (VIDEOINFOHEADER*)mt.pbFormat; vcb.w = vih->bmiHeader.biWidth; vcb.h = abs(vih->bmiHeader.biHeight); }
+            else if (mt.formattype == FORMAT_VideoInfo2 && mt.pbFormat) { auto* vih = (VIDEOINFOHEADER2*)mt.pbFormat; vcb.w = vih->bmiHeader.biWidth; vcb.h = abs(vih->bmiHeader.biHeight); }
+            else vcb.w = vcb.h = 0;
+            mtInfo = fmt("type=%s ", mt.formattype == FORMAT_VideoInfo ? "VIH" : mt.formattype == FORMAT_VideoInfo2 ? "VIH2" : "other");
             freeMT(mt);
         }
     }
@@ -187,16 +197,19 @@ static Result dsDecode(const Clip& c) {
     int expect = (int)(c.seconds * 30);
     double fps = vcb.frames * 1000.0 / el;
     const char* j = c.video ? judgeColor(vcb.r, vcb.g, vcb.b) : "ok";
-    std::string msg = fmt("%dx%d frames=%ld/%d decode=%.0f fps%s audio=%s%s colour=%s(%s) %sfilters: %s", vcb.w, vcb.h, vcb.frames, expect, fps,
+    if (c.video && vcb.r < 0) mtInfo += fmt("sampleLen=%ld ", vcb.lastLen);
+    std::string msg = mtInfo + fmt("%dx%d frames=%ld/%d decode=%.0f fps%s audio=%s%s colour=%s(%s) %sfilters: %s", vcb.w, vcb.h, vcb.frames, expect, fps,
                           c.video ? "" : "(n/a)", c.audio ? fmt("%lldKB", acb.bytes / 1024).c_str() : "n/a",
                           c.audio && !aOk ? " (NO AUDIO DECODER)" : "", rgbStr(vcb.r, vcb.g, vcb.b).c_str(), j, ge.text.c_str(), chain.c_str());
     if (FAILED(hr)) return res(ST_FAIL, "Run %s; %s", hrs(hr).c_str(), msg.c_str());
     if (!ge.complete) return res(ST_FAIL, "%s; %s", ge.error ? "graph error" : "never reached the end (stall)", msg.c_str());
     if (c.video && (vcb.frames == 0 || strcmp(j, "ok"))) return res(ST_FAIL, "%s", msg.c_str());
     if (c.audio && (!aOk || acb.bytes == 0)) return res(ST_FAIL, "%s", msg.c_str());
-    bool slow = c.video && fps < 45;
+    // Wine's WM ASF Reader delivers in real time even without a clock: ~30 fps there is pacing, not decode speed.
+    bool paced = strstr(c.file, ".wm") && fps > 26 && fps < 34;
+    bool slow = c.video && fps < 45 && !paced;
     bool few = c.video && vcb.frames < expect * 0.8;
-    return res(slow || few ? ST_WARN : ST_PASS, "%s%s", slow ? "SLOW DECODE (<45 fps: realtime playback will stutter) " : few ? "frames missing " : "", msg.c_str());
+    return res(slow || few ? ST_WARN : ST_PASS, "%s%s", slow ? "SLOW DECODE (<45 fps: realtime playback will stutter) " : few ? "frames missing " : paced ? "(real-time paced by the WM ASF Reader) " : "", msg.c_str());
 }
 
 // ---- VMR9 renderless allocator-presenter (what KiriKiri's krmovie does) ----
@@ -428,7 +441,7 @@ static Result dsPlay(const Clip& c, Renderer rk) {
     if (FAILED(hr)) return fail("Run " + hrs(hr));
     GraphEvents ge;
     bool sampled = false;
-    int ir = -1, ig = -1, ib = -1; HRESULT ihr = E_NOTIMPL;
+    int ir = -1, ig = -1, ib = -1; HRESULT ihr = E_NOTIMPL; std::string imgInfo;
     std::string scr = "";
     double limit = c.seconds * 1000 + 10000;
     while (!ge.complete && !ge.error && nowMs() - t0 < limit) {
@@ -438,7 +451,11 @@ static Result dsPlay(const Clip& c, Renderer rk) {
             if (dc) {
                 BITMAPINFOHEADER bih = {}; bih.biSize = sizeof bih; BYTE* dib = NULL; DWORD cb = 0; LONGLONG ts = 0;
                 ihr = dc->GetCurrentImage(&bih, &dib, &cb, &ts);
-                if (SUCCEEDED(ihr) && dib) { dibCenter(&bih, dib, ir, ig, ib); CoTaskMemFree(dib); }
+                if (SUCCEEDED(ihr) && dib) {
+                    dibCenter(&bih, dib, ir, ig, ib);
+                    imgInfo = fmt("img %ldx%ld %ubpp comp=%lu size=%lu ", bih.biWidth, bih.biHeight, bih.biBitCount, bih.biCompression, cb);
+                    CoTaskMemFree(dib);
+                }
             } else if (!ap) currentImage(g, ir, ig, ib, ihr);
             scr = screenInfo(hwnd);
         }
@@ -475,6 +492,7 @@ static Result dsPlay(const Clip& c, Renderer rk) {
     closeWindow(hwnd);
 
     std::string img = c.video && !ap ? (SUCCEEDED(ihr) ? fmt("image=%s(%s) ", rgbStr(ir, ig, ib).c_str(), judgeColor(ir, ig, ib)) : fmt("image=n/a(%s) ", hrs(ihr).c_str())) : "";
+    if (!colorOk(ir, ig, ib)) img += imgInfo;
     std::string msg = fmt("%s%s%s%splayed %.1fs of %.1fs %s%s%sfilters: %s", setup.c_str(), renderNote.c_str(), apInfo.c_str(), stats.c_str(),
                           el / 1000, c.seconds, img.c_str(), scr.c_str(), ge.text.empty() ? "" : (" events: " + ge.text).c_str(), chain.c_str());
     if (ge.error) return res(ST_FAIL, "graph error; %s", msg.c_str());

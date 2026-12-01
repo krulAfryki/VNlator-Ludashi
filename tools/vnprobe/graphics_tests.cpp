@@ -221,6 +221,20 @@ static Result opengl() {
     BYTE px[4] = {};
     glReadBuffer(GL_BACK);
     glReadPixels(160, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px);
+    BYTE bgra[4] = {};
+    glReadPixels(160, 120, 1, 1, 0x80E1 /* GL_BGRA */, GL_UNSIGNED_BYTE, bgra);
+    // Texture upload + draw + read: what engines that render through GL and read back see.
+    GLuint tex = 0; BYTE texel[4] = {EXP_R, EXP_G, EXP_B, 255}, px2[4] = {};
+    glGenTextures(1, &tex); glBindTexture(GL_TEXTURE_2D, tex);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, texel);
+    glClearColor(0, 0, 0, 1); glClear(GL_COLOR_BUFFER_BIT);
+    glEnable(GL_TEXTURE_2D);
+    glBegin(GL_QUADS); glTexCoord2f(0, 0); glVertex2f(-1, -1); glTexCoord2f(1, 0); glVertex2f(1, -1); glTexCoord2f(1, 1); glVertex2f(1, 1); glTexCoord2f(0, 1); glVertex2f(-1, 1); glEnd();
+    glReadPixels(160, 120, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, px2);
+    glDisable(GL_TEXTURE_2D); glDeleteTextures(1, &tex);
+    std::string extra = fmt(" BGRA-read=%02x%02x%02x(as RGB) texture-draw-read=%s(%s)", bgra[2], bgra[1], bgra[0], rgbStr(px2[0], px2[1], px2[2]).c_str(), judgeColor(px2[0], px2[1], px2[2]));
+    glClearColor(EXP_R / 255.f, EXP_G / 255.f, EXP_B / 255.f, 1);
     SwapBuffers(dc);
     double t0 = nowMs(); int n = 0;
     while (nowMs() - t0 < 700) { glClear(GL_COLOR_BUFFER_BIT); SwapBuffers(dc); n++; }
@@ -230,7 +244,7 @@ static Result opengl() {
     wglMakeCurrent(NULL, NULL); wglDeleteContext(rc); ReleaseDC(h, dc);
     closeWindow(h);
     const char* j = judgeColor(px[0], px[1], px[2]);
-    return res(strcmp(j, "ok") ? ST_FAIL : ST_PASS, "%s glReadPixels=%s(%s) swap=%.0f fps %s", info.c_str(), rgbStr(px[0], px[1], px[2]).c_str(), j, fps, scr.c_str());
+    return res(strcmp(j, "ok") ? ST_FAIL : ST_PASS, "%s glReadPixels(clear)=%s(%s)%s swap=%.0f fps %s", info.c_str(), rgbStr(px[0], px[1], px[2]).c_str(), j, extra.c_str(), fps, scr.c_str());
 }
 
 // ---- Direct3D 11 ----

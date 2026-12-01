@@ -174,6 +174,23 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   `pngdec` (libpng, same scheme) get rank NONE via `GST_PLUGIN_FEATURE_RANK`
   (`GuestProgramLauncherComponent`), so decodebin uses FFmpeg's `avdec_mjpeg`/`avdec_png`.
   VNprobe now runs each test in a child process so such aborts are reported per test.
+- **VNprobe run 2 (build 22, 82 pass / 17 fail)**. Real findings:
+  - WMP control `get_playState`/`get_openState` E_NOTIMPL → `wine-patches/wmp/0001`.
+  - MCI cannot open `.mp4` (no MCI Extensions entry) → `wine-patches/winmm/0001`.
+  - Japanese font *names* (`ＭＳ ゴシック`, `ＭＳ 明朝`, `メイリオ`) resolve to Arial (no JP glyphs) with ACP 1252;
+    the `MS Gothic` substitute is proportional (A=10, あ=16 at 16 px; real MS Gothic is 1:2) and tall
+    (tmHeight 24 for a 16 px em). Dialog units with MS UI Gothic 9 pt: 100x100 DLU = 175x213 px (Windows
+    ~150x150): this is the Grisaia settings-page overflow. Font setup belongs to the features branch
+    (`WineFontManager`): request filed in COMPAT_AGENT.md (FontSubstitutes for JP names, metric-compatible
+    fonts such as IPAGothic/IPAPGothic).
+  - Display modes offered: 640x480, 800x600, 960x540, 1280x720 only (no 1024x768) — winex11 (unix side).
+  - GL `glReadPixels(GL_RGBA)` returned R/B swapped on freedreno (probe v3 also reads GL_BGRA and a
+    texture draw to tell readback from rendering).
+  - MF source reader RGB32 output and EVR `GetCurrentImage` colours wrong (`0000fd`, `96571b`), DS EVR
+    with WMV fine; probe v3 logs raw bytes/format to tell a probe bug from a Wine conversion bug.
+  - Fine: D3D8/9/9Ex/11, DirectDraw (incl. 8/16-bit exclusive), all audio APIs, ACM, VfW (cvid/msvc),
+    every DirectShow renderer incl. VMR9 renderless (krmovie path), MFPlay, MCI (wmv/mpg/avi/mp3/wav/midi),
+    display mode changes, timers, Shift-JIS, registry, 4 GB address space.
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
   source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video
@@ -202,9 +219,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner to rerun VNprobe on the next build (run 1 died at ds.decode.mjpeg: jpegdec abort, fixed)
-      and send `vnprobe-log.txt` from Download (the probe's results are not in the Winlator log).
-      Desktop Wine cannot run in the agent sandbox, so probe bugs are found from owner logs.
+- [ ] Owner: Settings → Update Wine patches & VN Probe (first patch-only build: wmp + winmm patches,
+      probe v3), then rerun VN Probe and send `vnprobe-log.txt`. Check the MF/EVR colour diagnostics.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance

@@ -1,0 +1,27 @@
+diff --git a/dlls/winmm/mci.c b/dlls/winmm/mci.c
+index 2048dd6..5d475cb 100644
+--- a/dlls/winmm/mci.c
++++ b/dlls/winmm/mci.c
+@@ -519,6 +519,22 @@ static	DWORD	MCI_GetDevTypeFromFileName(LPCWSTR fileName, LPWSTR buf, UINT len)
+ 	    if (lRet == ERROR_SUCCESS) return 0;
+         }
+ 	TRACE("No ...\\MCI Extensions entry for %s found.\n", debugstr_w(tmp));
++        {
++            /* Containers that Windows 7+ maps to MPEGVideo but wine.inf does not list.
++             * mciqtz plays them through DirectShow like any other movie. */
++            static const WCHAR *mpegvideo[] = { L"mp4", L"m4v", L"m4a", L"mov", L"3gp", L"3g2",
++                L"aac", L"adts", L"mkv", L"webm", L"ogv", L"ogg", L"oga", L"flac", L"m2ts",
++                L"mts", L"ts", L"vob", L"flv" };
++            unsigned int i;
++            for (i = 0; i < ARRAY_SIZE(mpegvideo); i++)
++            {
++                if (!wcsicmp(tmp + 1, mpegvideo[i]))
++                {
++                    lstrcpynW(buf, L"MPEGVideo", len / sizeof(WCHAR));
++                    return 0;
++                }
++            }
++        }
+     }
+     return MCIERR_EXTENSION_NOT_FOUND;
+ }

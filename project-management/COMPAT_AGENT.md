@@ -59,6 +59,13 @@ Keep entries short: what was done, commit, status.
 ## Requests for PM / features agent
 - Features agent: Grisaia (CatSystem2) System Settings property sheet overflows its frame on Wine (Cursor/Frame Rate groups cut off). Japanese UI font metrics are the suspect; please check the dialog with your Noto CJK substitutes once merged (Noto has taller metrics than MS UI Gothic).
 
+- Features agent (fonts, from VNprobe run 2 on build 22): Japanese face *names* do not resolve when the
+  container code page is 1252: `ＭＳ ゴシック`, `ＭＳ Ｐゴシック`, `ＭＳ 明朝`, `メイリオ` → Arial (no Japanese glyphs);
+  games commonly request these exact names. Please add FontSubstitutes (or font aliases) for them. Also the
+  `MS Gothic`/`MS UI Gothic` substitutes have non-Windows metrics: proportional (A=10, あ=16 at 16 px; MS Gothic
+  is fixed 1:2) and tall (tmHeight 24 for 16 px), so dialog units are 175x213 px per 100 DLU instead of ~150x150
+  (Grisaia settings overflow). Metric-compatible free fonts: IPAGothic (fixed) / IPAPGothic / IPAMincho.
+
 ## Ready for merge
 - [ ] yes — summary (what changed, how to test, what may break):
   Not ready. Issue #1 open; needs a build with the performance log and an owner test.

@@ -66,6 +66,9 @@ static Result mfDecode(const Clip& c) {
         for (DWORD i = 0; i < 8; i++) { CP<IMFMediaType> t; if (FAILED(rd->GetCurrentMediaType(i, &t))) break; GUID m; t->GetGUID(MF_MT_MAJOR_TYPE, &m); if (m == MFMediaType_Video) { vIndex = i; break; } }
     }
     int frames = 0, want = (int)(c.seconds * 15); long long abytes = 0;
+    std::string diag;
+    GUID outSub = GUID_NULL;
+    if (vSel) { CP<IMFMediaType> cur; if (SUCCEEDED(rd->GetCurrentMediaType(MF_SOURCE_READER_FIRST_VIDEO_STREAM, &cur))) cur->GetGUID(MF_MT_SUBTYPE, &outSub); }
     int r = -1, g = -1, b = -1, eos = 0, need = (vSel ? 1 : 0) + (aSel ? 1 : 0);
     double t0 = nowMs();
     hr = S_OK;
@@ -86,6 +89,10 @@ static Result mfDecode(const Clip& c) {
                     size_t row = st > 0 ? h / 2 : h - 1 - h / 2;
                     size_t off = row * (size_t)labs(st) + (w / 2) * 4;
                     if (off + 4 <= len) { b = p[off]; g = p[off + 1]; r = p[off + 2]; }
+                    // Raw bytes at the centre and at two other spots, for diagnosing conversions.
+                    diag = fmt("len=%lu stride=%ld bytes@centre=%02x%02x%02x%02x", len, (long)st, off + 4 <= len ? p[off] : 0,
+                               off + 4 <= len ? p[off + 1] : 0, off + 4 <= len ? p[off + 2] : 0, off + 4 <= len ? p[off + 3] : 0);
+                    for (size_t q : {len / 4, len / 2 + 64 * 4}) if (q + 4 <= len) diag += fmt(" @%zu=%02x%02x%02x%02x", q, p[q], p[q + 1], p[q + 2], p[q + 3]);
                     buf->Unlock();
                 }
             }
@@ -95,6 +102,8 @@ static Result mfDecode(const Clip& c) {
     }
     double el = nowMs() - t0;
     const char* j = c.video ? judgeColor(r, g, b) : "ok";
+    if (c.video) info += "out=" + fourcc(outSub) + " ";
+    if (c.video && !colorOk(r, g, b)) info += diag + " ";
     std::string msg = fmt("%s%ux%u frames=%d decode=%.0f fps audio=%s colour=%s(%s)", info.c_str(), w, h, frames, frames * 1000.0 / el,
                           c.audio ? (aSel ? fmt("%lldKB", abytes / 1024).c_str() : ("NO PCM OUTPUT " + hrs(ahr)).c_str()) : "n/a",
                           rgbStr(r, g, b).c_str(), j);
@@ -147,7 +156,7 @@ static Result mfSession(const Clip& c) {
     std::string events;
     double t0 = nowMs(), tStart = 0;
     CP<IMFVideoDisplayControl> dc;
-    int ir = -1, ig = -1, ib = -1; HRESULT ihr = E_NOTIMPL; bool sampled = false; std::string scr;
+    int ir = -1, ig = -1, ib = -1; HRESULT ihr = E_NOTIMPL; std::string imgInfo; bool sampled = false; std::string scr;
     while (SUCCEEDED(hr) && !ended && nowMs() - t0 < c.seconds * 1000 + 12000) {
         CP<IMFMediaEvent> e;
         HRESULT ehr = s->GetEvent(MF_EVENT_FLAG_NO_WAIT, &e);
@@ -157,7 +166,11 @@ static Result mfSession(const Clip& c) {
                 if (dc) {
                     BITMAPINFOHEADER bih = {}; bih.biSize = sizeof bih; BYTE* dib = NULL; DWORD cb = 0; LONGLONG ts = 0;
                     ihr = dc->GetCurrentImage(&bih, &dib, &cb, &ts);
-                    if (SUCCEEDED(ihr) && dib) { dibCenter(&bih, dib, ir, ig, ib); CoTaskMemFree(dib); }
+                    if (SUCCEEDED(ihr) && dib) {
+                    dibCenter(&bih, dib, ir, ig, ib);
+                    imgInfo = fmt("img %ldx%ld %ubpp comp=%lu size=%lu ", bih.biWidth, bih.biHeight, bih.biBitCount, bih.biCompression, cb);
+                    CoTaskMemFree(dib);
+                }
                 }
                 scr = screenInfo(hwnd);
             }
@@ -194,6 +207,7 @@ static Result mfSession(const Clip& c) {
     closeWindow(hwnd);
     Status soft = c.mfNative ? ST_FAIL : ST_INFO;
     std::string img = c.video ? (SUCCEEDED(ihr) ? fmt("image=%s(%s) ", rgbStr(ir, ig, ib).c_str(), judgeColor(ir, ig, ib)) : fmt("image=n/a(%s) ", hrs(ihr).c_str())) : "";
+    if (!colorOk(ir, ig, ib)) img += imgInfo;
     std::string msg = fmt("streams: %splayed %.1fs of %.1fs %s%s%s", streams.c_str(), el / 1000, c.seconds, img.c_str(), scr.c_str(),
                           events.empty() ? "" : (" events: " + events).c_str());
     if (FAILED(hr)) return res(soft, "%s failed %s; %s", where.c_str(), hrs(hr).c_str(), msg.c_str());

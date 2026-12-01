@@ -35,9 +35,12 @@ static Result wmp(const Clip& c) {
     double t0 = nowMs(), tPlay = 0;
     bool sawPlaying = false, done = false;
     WMPPlayState st = wmppsUndefined;
+    HRESULT stateHr = S_OK;
     std::string states;
     while (nowMs() - t0 < c.seconds * 1000 + 12000) {
-        WMPPlayState s2; p->get_playState(&s2);
+        WMPPlayState s2 = wmppsUndefined;
+        HRESULT sh = p->get_playState(&s2);
+        if (FAILED(sh)) { stateHr = sh; break; }
         if (s2 != st) { st = s2; if (states.size() < 80) states += fmt("%d ", (int)st); }
         if (st == wmppsPlaying && !sawPlaying) { sawPlaying = true; tPlay = nowMs(); }
         if (sawPlaying && (st == wmppsMediaEnded || st == wmppsStopped)) { done = true; break; }
@@ -49,6 +52,7 @@ static Result wmp(const Clip& c) {
     ctl.reset(); p->close(); p.reset();
     closeWindow(hwnd);
     std::string msg = fmt("%s put_URL=%s states: %s played %.1fs %s", hosted ? "hosted via ATL" : "not hosted (no ATL)", hrs(hr).c_str(), states.c_str(), el / 1000, scr.c_str());
+    if (FAILED(stateHr)) return res(ST_FAIL, "get_playState %s: players polling the state never see the movie start or end; %s", hrs(stateHr).c_str(), msg.c_str());
     if (!done) return res(ST_FAIL, "%s; %s", sawPlaying ? "never finished" : "never started", msg.c_str());
     return res(el > c.seconds * 1000 + 1500 ? ST_WARN : ST_PASS, "%s", msg.c_str());
 }
@@ -69,7 +73,8 @@ static Result mci(const Clip& c, const wchar_t* type) {
         cmd = L"open \"" + path + L"\"" + (type ? std::wstring(L" type ") + type : L"") + L" alias vnp";
         e = mciSendStringW(cmd.c_str(), out, 128, NULL);
     }
-    if (e) { closeWindow(hwnd); return res(ST_FAIL, "open: %s", mciErr(e).c_str()); }
+    bool thirdPartyCodec = strstr(c.file, "mjpeg") || strstr(c.file, "xvid");
+    if (e) { closeWindow(hwnd); return res(thirdPartyCodec ? ST_INFO : ST_FAIL, "open: %s%s", mciErr(e).c_str(), thirdPartyCodec ? " (no VfW codec for it; Windows also needs one installed)" : ""); }
     mciSendStringW(L"set vnp time format milliseconds", NULL, 0, NULL);
     if (c.video) mciSendStringW(L"put vnp window at 0 0 640 360", NULL, 0, NULL);
     mciSendStringW(L"status vnp length", out, 128, NULL);

@@ -5,7 +5,7 @@
 #include <objbase.h>
 #include <mmsystem.h>
 
-#define PROBE_VERSION "2"
+#define PROBE_VERSION "3"
 
 const Clip CLIPS[] = {
     {"wmv2_wma.wmv",        "WMV8 + WMA2 (ASF) 640x360",          true,  true,  3, true},
@@ -153,10 +153,10 @@ bool screenPixel(HWND h, int& r, int& g, int& b) {
     r = GetRValue(c); g = GetGValue(c); b = GetBValue(c);
     return true;
 }
-std::string screenInfo(HWND h) {
-    int r, g, b;
-    if (!screenPixel(h, r, g, b)) return "screen=unreadable";
-    return fmt("screen=%s(%s)", rgbStr(r, g, b).c_str(), judgeColor(r, g, b));
+std::string screenInfo(HWND) {
+    // Wine's screen DC reads its own desktop surface, not what the X server shows (run 2:
+    // constant wallpaper colour), so tests no longer report it.
+    return "";
 }
 const BYTE* dibBits(const BITMAPINFOHEADER* bih) {
     size_t off = bih->biSize;
@@ -234,7 +234,7 @@ static void logHeader() {
     SYSTEMTIME st; GetLocalTime(&st);
     logf("=== VNprobe v%s  %04d-%02d-%02d %02d:%02d ===", PROBE_VERSION, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
     logf("Paste this whole file to Claude. Lines: [PASS]/[WARN]/[FAIL]/[INFO] test-id (ms) details.");
-    logf("Expected video colour in the middle of every test clip: %s. 'screen=' values are what the X server shows.", rgbStr(EXP_R, EXP_G, EXP_B).c_str());
+    logf("Expected video colour in the middle of every test clip: %s.", rgbStr(EXP_R, EXP_G, EXP_B).c_str());
     HMODULE nt = GetModuleHandleA("ntdll.dll");
     typedef const char* (CDECL *PStr)(void);
     typedef void (CDECL *PHost)(const char**, const char**);

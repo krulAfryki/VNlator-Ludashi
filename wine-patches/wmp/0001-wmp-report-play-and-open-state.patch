@@ -1,0 +1,57 @@
+diff --git a/dlls/wmp/player.c b/dlls/wmp/player.c
+index 583f584..12e1bfa 100644
+--- a/dlls/wmp/player.c
++++ b/dlls/wmp/player.c
+@@ -42,6 +42,11 @@ static void update_state(WindowsMediaPlayer *wmp, LONG type, LONG state)
+     V_VT(params) = VT_UI4;
+     V_UI4(params) = state;
+ 
++    if (type == DISPID_WMPCOREEVENT_PLAYSTATECHANGE)
++        wmp->play_state = state;
++    else if (type == DISPID_WMPCOREEVENT_OPENSTATECHANGE)
++        wmp->open_state = state;
++
+     call_sink(wmp->wmpocx, type, &dispparams);
+ }
+ 
+@@ -172,15 +177,21 @@ static HRESULT WINAPI WMPPlayer4_put_URL(IWMPPlayer4 *iface, BSTR url)
+ static HRESULT WINAPI WMPPlayer4_get_openState(IWMPPlayer4 *iface, WMPOpenState *pwmpos)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPPlayer4(iface);
+-    FIXME("(%p)->(%p)\n", This, pwmpos);
+-    return E_NOTIMPL;
++    TRACE("(%p)->(%p)\n", This, pwmpos);
++    if (!pwmpos)
++        return E_POINTER;
++    *pwmpos = This->open_state;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPPlayer4_get_playState(IWMPPlayer4 *iface, WMPPlayState *pwmpps)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPPlayer4(iface);
+-    FIXME("(%p)->(%p)\n", This, pwmpps);
+-    return E_NOTIMPL;
++    TRACE("(%p)->(%p)\n", This, pwmpps);
++    if (!pwmpps)
++        return E_POINTER;
++    *pwmpps = This->play_state;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPPlayer4_get_controls(IWMPPlayer4 *iface, IWMPControls **ppControl)
+diff --git a/dlls/wmp/wmp_private.h b/dlls/wmp/wmp_private.h
+index b5e580d..715f1ed 100644
+--- a/dlls/wmp/wmp_private.h
++++ b/dlls/wmp/wmp_private.h
+@@ -100,6 +100,10 @@ struct WindowsMediaPlayer {
+     WMPMedia *media;
+     WMPPlaylist *playlist;
+ 
++    /* Last states sent to event sinks, returned by get_playState/get_openState. */
++    LONG play_state;
++    LONG open_state;
++
+     /* DirectShow stuff */
+     IGraphBuilder* filter_graph;
+     IMediaControl* media_control;
