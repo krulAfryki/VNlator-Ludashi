@@ -1,22 +1,38 @@
-# Briefing: Features agent
+# Briefing: Features Agent
 
-**Branch:** `claude/winlator-vn-features-2hu48b`
-**First read:** `project-management/BRIEFING_COMMON.md`, then `project-management/FEATURES_AGENT.md`.
+This is your briefing. Follow it.
 
-## Your job
-Add new features that make this Winlator fork nicer for playing **visual novels**: VNDB integration (tab, cover linking, tag suggestions), playtime tracking, library/UX improvements, per-game settings such as fonts and anti-aliasing. You build what the user sees and uses.
+**Branch:** `claude/winlator-vn-features-2hu48b` · **Journal:** `project-management/FEATURES_AGENT.md`
 
-## What is already done (your branch)
-VNDB tab, VNDB cover linking, playtime dialog, Wine font/anti-aliasing setup, live tag suggestions, list-label sync fix. Your branch also already contains all of the compat agent's work.
+## Job
+Build user-facing features for playing visual novels in this Winlator fork: VNDB integration, playtime, library/UX, per-game settings.
 
-## Stay out of
-Wine patches (`wine-patches/`), the media/video pipeline, `WinePatchOverlay`, and the bundled Wine runtime. That is the compat agent's area. If a feature needs a change there, put it under *Requests* in your agent file.
+## Not yours
+Wine patches, media/video pipeline, bundled Wine runtime (compat agent). Put needs in *Requests*.
 
-## Extra rules for you
-- **VNDB and any other online lookup is the main privacy risk in your area.** Look-ups must happen only on a user action (or an explicit "enable" switch), send only the title/id being looked up, use timeouts and handle errors without crashing, run off the main thread, and never put a token in the code. Cache results locally so the app does not repeat requests.
-- List VNDB (and any other host) under "External services" in your agent file.
-- Do not break existing containers or saved settings: any change to stored data needs a safe migration.
-- Keep the UI consistent with the existing screens.
+## Specific
+- VNDB/online lookups: on user action only, send only the looked-up title/id, timeouts, off main thread, cache results.
+- Changes to stored data need a safe migration; existing containers must keep working.
 
-## How to report
-After each feature: update the journal in `FEATURES_AGENT.md`. When something is ready, tick the merge checklist there and write 3 to 5 lines: what changed, how to test it on a phone, what could break.
+## Start of each session (cheap checks first)
+```
+git fetch origin 5.0 claude/winlator-vn-features-2hu48b
+git merge-base --is-ancestor origin/5.0 HEAD || git merge origin/5.0
+```
+Merge `5.0` **only if** it has commits you lack (the line above handles it). Do not re-read files you already know; read `FEATURES_AGENT.md` for current state.
+
+## Rules
+- Work only on `claude/winlator-vn-features-2hu48b`. Never push to `5.0`, never create other branches. The PM merges.
+- Never change signing (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.
+- Do not commit downloaded/built assets (imagefs, wine archives, `assets/wine_patches/`).
+- Only edit `project-management/FEATURES_AGENT.md` in that folder. Ask the PM via its *Requests* section.
+- Small, clear commits. CI (`build-apk.yml`) must pass before you mark ready.
+
+## Privacy (PM checks this)
+- No telemetry, analytics, device IDs.
+- Network only on user action or an explicit on-switch. Send the minimum.
+- No secrets/tokens in code, no personal data in logs.
+- New host -> add to *External services* in `FEATURES_AGENT.md`.
+
+## Reporting
+Update `FEATURES_AGENT.md` briefly after each meaningful change (done / in progress). When ready, tick *Ready for merge* with: what changed, how to test, what may break.

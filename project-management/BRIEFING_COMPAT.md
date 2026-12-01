@@ -1,22 +1,39 @@
-# Briefing: Compatibility agent
+# Briefing: Compatibility Agent
 
-**Branch:** `claude/visual-novel-winlator-compat-2xmuv8`
-**First read:** `project-management/BRIEFING_COMMON.md`, then `project-management/COMPAT_AGENT.md`, then the repo's `CLAUDE.md` (your existing handoff notes; keep updating it too).
+This is your briefing. Follow it. The repo's `CLAUDE.md` holds your technical notes; keep it current.
 
-## Your job
-Make Windows visual novels **work** under Wine/Winlator: movie and video playback, audio, fonts, rendering glitches, engine quirks (KiriKiri, SiglusEngine, ...). You fix problems at the root, usually with small Wine source patches in `wine-patches/` built in CI.
+**Branch:** `claude/visual-novel-winlator-compat-2xmuv8` · **Journal:** `project-management/COMPAT_AGENT.md`
 
-## What is already done (your branch)
-Vanilla Wine 11.9 bundled as the default runtime; quartz VMR9 patch (KiriKiri movies); qasf per-stream delivery threads (White Album 2); winex11 child-window fix for the white rectangle (awaiting device test); VN media debug toggle; debug APK workflow with a fixed debug key.
+## Job
+Make Windows visual novels work under Wine: movies, audio, fonts, rendering, engine quirks. Fix at the root with small patches in `wine-patches/`, built in CI.
 
-## Stay out of
-Feature UI: VNDB, playtime, library screens. That is the features agent's area. Put requests under *Requests* in your agent file.
+## Not yours
+Feature UI (VNDB, playtime, library) — features agent. Put needs in *Requests*.
 
-## Extra rules for you
-- Every patch must say in `wine-patches/README.md`: which game/engine it fixes, the root cause, how to verify, and what other games it could affect. Prefer narrow, low-risk fixes.
-- Debug logging stays behind the existing toggle. Default builds must not log game paths, user names or other personal data. Logs the owner exports can contain file paths, so keep them minimal.
-- Do not add downloads from new hosts without listing them under "External services" in your agent file, with a pinned size and SHA-256 like the Wine 11.9 download.
-- Keep the debug key (`app/vnnlator-debug.keystore`) unchanged.
+## Specific
+- Each patch gets a row in `wine-patches/README.md`: game/engine, root cause, how to verify, possible side effects. Prefer narrow fixes.
+- Debug logging stays behind the existing toggle.
+- New downloads: pinned size + SHA-256.
 
-## How to report
-Update `COMPAT_AGENT.md` (journal and compatibility table) and `CLAUDE.md` after each fix. When ready, tick the merge checklist and write 3 to 5 lines: what was fixed, which game to test, what could regress.
+## Start of each session (cheap checks first)
+```
+git fetch origin 5.0 claude/visual-novel-winlator-compat-2xmuv8
+git merge-base --is-ancestor origin/5.0 HEAD || git merge origin/5.0
+```
+Merge `5.0` **only if** it has commits you lack (the line above handles it). Do not re-read files you already know; read `COMPAT_AGENT.md` for current state.
+
+## Rules
+- Work only on `claude/visual-novel-winlator-compat-2xmuv8`. Never push to `5.0`, never create other branches. The PM merges.
+- Never change signing (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.
+- Do not commit downloaded/built assets (imagefs, wine archives, `assets/wine_patches/`).
+- Only edit `project-management/COMPAT_AGENT.md` in that folder. Ask the PM via its *Requests* section.
+- Small, clear commits. CI (`build-apk.yml`) must pass before you mark ready.
+
+## Privacy (PM checks this)
+- No telemetry, analytics, device IDs.
+- Network only on user action or an explicit on-switch. Send the minimum.
+- No secrets/tokens in code, no personal data in logs.
+- New host -> add to *External services* in `COMPAT_AGENT.md`.
+
+## Reporting
+Update `COMPAT_AGENT.md` briefly after each meaningful change (done / in progress). When ready, tick *Ready for merge* with: what changed, how to test, what may break.

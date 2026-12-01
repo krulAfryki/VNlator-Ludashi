@@ -1,13 +1,6 @@
-# Review Checklist (spot check)
+# Review Checklist (spot check, risky areas only)
 
-**Privacy is a standing PM duty.** On every review, look for: analytics/telemetry, device identifiers, data sent to third parties (including game library names), credentials in code or logs, and network calls made without user action. If found, the PM fixes it (or reports it first if the fix is large).
-
-Focus on risk, not volume:
-
-- **Native / C++ and Wine patches**: memory safety, threading, lifetime of handles, patch applies cleanly in CI.
-- **CI / workflows**: no secrets leaked, pinned actions, no unintended triggers.
-- **Signing / keys / network**: committed keys are intentional; any new network call (e.g. VNDB API) has timeouts, error handling and no hard-coded tokens.
-- **Android lifecycle**: main-thread I/O, leaks, null handling, config changes.
-- **Data**: DB / prefs migrations, file paths, backwards compatibility with existing containers.
-- **Build**: `./gradlew` build passes, no new warnings-as-errors, no large binaries added without reason.
-- **Docs**: agent file updated; `CLAUDE.md` still accurate.
+- **Privacy:** no telemetry/IDs, no silent network calls, minimal data sent, no secrets in code/logs. Fix what is found.
+- Native code / Wine patches: threading, memory, applies in CI.
+- CI/workflows: no secret leaks, no signing changes.
+- Android: no main-thread I/O, safe data migrations.
