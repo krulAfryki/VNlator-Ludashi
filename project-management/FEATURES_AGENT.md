@@ -7,15 +7,18 @@ Keep entries short: what was done, commit, status.
 - VNDB live tag suggestions, list label sync fix (`6990dee`)
 
 ## In progress
-- VNDB play time submission (blocked on API docs, see Requests)
+-
 
 ## External services (host: what is sent)
 - api.vndb.org: search text/filters, VN ids, tag search; with a user-pasted API token (stored app-private, never logged) for list read/write. Only on user action, except the opt-in (off by default) "mark as Playing on launch" switch.
 - images.vndb.org: cover image download (user action: link game / match library). Bulk "match covers" sends each unlinked game's title to api.vndb.org, button press only.
 
 ## Requests for PM / compat agent
-- PM: I cannot reach api.vndb.org from my sandbox. If you can, please get the VNDB API docs for play time / playthrough votes (hours, minutes, vote type counted/uncounted/private, reading speed, notes); owner wants that form in-app. Until then Playtime dialog has Copy time / Open on VNDB.
-- Needs on-device test: VNDB label sync and live tag search (build 9 compiled, untested), CJK font install + anti-aliasing.
+- None. Owner dropped the in-app VNDB play time vote form (low priority); Playtime dialog keeps Copy time / Open on VNDB.
 
 ## Ready for merge
-- [ ] yes — summary (what changed, how to test, what may break):
+- [x] yes — owner tested on device: VNDB search/list/labels/tags work.
+  - What changed: VNDB tab (token login, filtered search with live tag suggestions, list editing, log by id), library menu Playtime + VNDB link/cover tiles, optional auto "Playing" label, CJK font install + font anti-aliasing (Settings > Fonts and text).
+  - How to test: VNDB tab > Account, paste token; search, open a VN, set a label and save, check it on vndb.org. Library > menu > VNDB links a game and downloads its cover. Start a VN with text drawn by Windows and compare text rendering.
+  - May break: font setup copies Noto CJK (about 20-40 MB) into each container on first launch; touches Settings screen, bottom nav (5 items), library item menu, XServerDisplayActivity startup.
+  - Not included: in-app VNDB play time vote.
