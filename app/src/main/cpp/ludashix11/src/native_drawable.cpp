@@ -1,4 +1,5 @@
 #include "native_drawable.h"
+#include <algorithm>
 #include "core/request_error.h"
 
 namespace ludashi::x11 {
@@ -24,10 +25,31 @@ NativeDrawable::~NativeDrawable() {
     if (locked) AHardwareBuffer_unlock(buffer, nullptr);
     AHardwareBuffer_release(buffer);
 }
-void NativeDrawable::Writable() {
+void NativeDrawable::Writable(int top, int bottom) {
     if (buffer) { Map(); ++revision; return; }
     if (pixels.use_count() != 1) pixels = std::make_shared<std::vector<u8>>(*pixels);
     ++revision;
+    if (bottom < 0) { top = 0; bottom = height; }
+    std::lock_guard lock(dirtyLock);
+    dirtyHistory[dirtyCount++ % kDirtyHistory] = {revision, u16(std::clamp(top, 0, int(height))),
+                                                  u16(std::clamp(bottom, 0, int(height)))};
+}
+bool NativeDrawable::DirtyRowsSince(u64 since, u64 upTo, int& top, int& bottom) const {
+    if (buffer || upTo <= since) return false;
+    std::lock_guard lock(dirtyLock);
+    // Every CPU revision is recorded, so the span is covered if all of it is still in the ring.
+    if (upTo - since > std::min<size_t>(dirtyCount, kDirtyHistory)) return false;
+    int low = height, high = 0;
+    u64 found = 0;
+    for (size_t i = 0; i < std::min<size_t>(dirtyCount, kDirtyHistory); ++i) {
+        const auto& entry = dirtyHistory[i];
+        if (entry.revision <= since || entry.revision > upTo) continue;
+        low = std::min(low, int(entry.top)); high = std::max(high, int(entry.bottom));
+        ++found;
+    }
+    if (found != upTo - since) return false;
+    top = low; bottom = std::max(low, high);
+    return true;
 }
 void* NativeDrawable::Map() {
     if (buffer && !locked) {
@@ -67,7 +89,7 @@ void NativeDrawable::WritePixels(const u8* src, s16 sx, s16 sy, s16 dx, s16 dy,
     std::vector<u8> copy;
     auto* old = static_cast<u8*>(Map());
     if (src == old) { copy.assign(src, src + size_t(stride) * height); src = copy.data(); }
-    Writable(); auto* dst = static_cast<u8*>(Map());
+    Writable(top, bottom); auto* dst = static_cast<u8*>(Map());
     for (int y = top; y < bottom; ++y)
         memcpy(dst + size_t(y) * stride + left * 4,
                src + (size_t(sy + y - dy) * src_stride + sx + left - dx) * 4,
@@ -89,7 +111,7 @@ void NativeDrawable::CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx
     const int left = std::max(0, int(dx)), top = std::max(0, int(dy));
     const int right = std::min(int(width), int(dx) + w), bottom = std::min(int(height), int(dy) + h);
     if (right <= left || bottom <= top) return;
-    Writable(); // Fork once if a scene/GPU frame still owns the old snapshot.
+    Writable(top, bottom); // Fork once if a scene/GPU frame still owns the old snapshot.
     const int sourceX = int(sx) + left - dx, sourceY = int(sy) + top - dy;
     const int rows = bottom - top;
     const bool backwards = &source == this && top > sourceY && top < sourceY + rows;

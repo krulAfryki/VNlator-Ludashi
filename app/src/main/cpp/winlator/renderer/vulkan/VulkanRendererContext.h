@@ -185,6 +185,9 @@ public:
     void setTransform(float ox, float oy, float sx, float sy);
     void updatePointerPosition(short x, short y);
     void updateWindowContent(int64_t id, void* pixels, short w, short h, short stride, int x, int y);
+    // Copies only rows [top, bottom) into an existing window texture's staging buffer (the
+    // rest keeps the previous upload); falls back to a full upload if the texture is new.
+    void updateWindowContentRows(int64_t id, void* pixels, short w, short h, short stride, int top, int bottom);
     void updateWindowContentAHB(int64_t id, AHardwareBuffer* ahb, short w, short h, int x, int y);
     void updateCursorImage(void* pixels, short w, short h, short stride, short hotX, short hotY);
     void setCursorVisible(bool visible);

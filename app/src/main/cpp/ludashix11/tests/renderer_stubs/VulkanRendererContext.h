@@ -77,6 +77,8 @@ public:
         texMap[id] = it->second;
     }
     void updateWindowContent(int64_t id, void*, int, int, int, int, int) { texMap[id] = {}; }
+    void updateWindowContentRows(int64_t id, void*, int, int, int, int, int) { texMap[id] = {}; ++partialUploads; }
+    int partialUploads = 0;
     void removeWindow(int64_t id) { texMap.erase(id); }
     struct RenderEntry { int64_t id; int x, y; };
     std::vector<RenderEntry> boundScene;

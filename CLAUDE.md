@@ -143,7 +143,13 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   so the hidden parent is not written; the Vulkan renderer drops CPU pixel references right
   after uploading them (`native_renderer.cpp`). Native threads are now named (`ldx11-server`,
   `ldx11-scene`, `ldx11-retire`, `ldx11-displayx`) so the performance log shows which is busy.
-  Remaining cost: CPU windows are uploaded as whole textures on every redraw.
+  Build 17 log: PutImage throughput rose to ~90 MB/s but `ldx11-scene` draws took 16-32 ms avg
+  (100+ ms max): every redraw copied the whole 1080p CPU window into the texture staging
+  buffer although each GDI strip changes ~28 rows. Fix: `NativeDrawable` records the rows each
+  revision changes (64-entry ring, `DirtyRowsSince`); the Vulkan renderer copies only those rows
+  (`VulkanRendererContext::updateWindowContentRows`, staging keeps the rest), full upload when
+  the history does not cover the span. The Java X server (non-native "X11" display mode) has
+  none of the paint-through/upload fixes: Grisaia there still shows only D3D frames.
 
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
@@ -164,7 +170,8 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Works smoothly incl. movies (owner, build 14, also on the Vulkan backend) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works (build 15). 1080p static scenes ~8 fps → paint-through/COW fix, **awaiting test**. System Settings property sheet page overflows (Cursor/Frame Rate cut off): font metrics suspected, needs a `+font` log |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test**. Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
+| Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.

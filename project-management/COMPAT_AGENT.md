@@ -25,6 +25,8 @@ Keep entries short: what was done, commit, status.
 - Build 16 confirmed: Senren＊Banka opening movie plays.
 - Grisaia 1080p static scenes ~8 fps: X server wrote GDI pieces into hidden parent + child and copied whole 8 MB buffers (COW vs in-flight renderer frames). Fixed; native threads named for the perf log.
 
+- Grisaia 1080p static scenes still slow on build 17: renderer re-uploaded the whole 1080p CPU window per redraw. Now uploads only the changed rows. Cyanotype Daydream (CatSystem2) works.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 

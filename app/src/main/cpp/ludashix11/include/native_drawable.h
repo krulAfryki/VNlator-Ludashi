@@ -1,6 +1,8 @@
 #pragma once
 #include <android/hardware_buffer.h>
+#include <array>
 #include <memory>
+#include <mutex>
 #include <vector>
 #include <X11/Xmd.h>
 #include <X11/Xprotostr.h>
@@ -39,9 +41,14 @@ public:
         return changed;
     }
     u64 Revision() const { return revision; }
+    // CPU-backed drawables: union of the rows changed after revision `since` up to `upTo`, so
+    // the renderer can upload only those rows. Returns false when the history does not
+    // cover that span (upload everything).
+    bool DirtyRowsSince(u64 since, u64 upTo, int& top, int& bottom) const;
     u64 ID() const { return id; }
 private:
-    void Writable();
+    // Starts a new revision; top/bottom are the rows it changes (default: all).
+    void Writable(int top = 0, int bottom = -1);
     void FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination);
     void Line(xPoint a, xPoint b, u32 color, u32 width, u8*& destination);
     const u16 width, height;
@@ -52,6 +59,11 @@ private:
     u64 revision{1}, id{};
     void* mapped{};
     bool locked{}, contentReady{}, scenePending{};
+    struct DirtyRows { u64 revision; u16 top, bottom; };
+    static constexpr size_t kDirtyHistory = 64;
+    std::array<DirtyRows, kDirtyHistory> dirtyHistory{};
+    size_t dirtyCount{};
+    mutable std::mutex dirtyLock;
 };
 }
 

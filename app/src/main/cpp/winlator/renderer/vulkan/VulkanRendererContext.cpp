@@ -2434,6 +2434,36 @@ void VulkanRendererContext::updateWindowContent(int64_t id, void* px, short w, s
     needsRender.store(true); dirtyCV.notify_one();
 }
 
+void VulkanRendererContext::updateWindowContentRows(int64_t id, void* px, short w, short h, short stride,
+                                                    int top, int bottom) {
+    if (!px||w<=0||h<=0) return;
+    void* mapped=nullptr;
+    {
+        std::lock_guard<std::mutex> lk(renderMutex);
+        auto it=texMap.find(id);
+        if (it==texMap.end() || it->second.isAHB || it->second.img==VK_NULL_HANDLE ||
+                it->second.w!=w || it->second.h!=h || !it->second.mapped)
+            mapped=nullptr;
+        else
+            mapped=it->second.mapped;
+    }
+    if (!mapped) { updateWindowContent(id, px, w, h, stride, 0, 0); return; }
+    top=std::max(0, top); bottom=std::min<int>(h, bottom);
+    if (bottom<=top) return;
+    const size_t dstPitch=(size_t)w*4;
+    const int32_t srcStride=stride>0?stride:w;
+    const uint32_t* src2=static_cast<const uint32_t*>(px);
+    uint8_t* dst2=static_cast<uint8_t*>(mapped);
+    for (int row=top;row<bottom;++row)
+        memcpy(dst2+(size_t)row*dstPitch, &src2[(size_t)row*srcStride], (size_t)w*4);
+    {
+        std::lock_guard<std::mutex> lk(renderMutex);
+        auto it=texMap.find(id);
+        if (it!=texMap.end()) it->second.dirty=true;
+    }
+    needsRender.store(true); dirtyCV.notify_one();
+}
+
 void VulkanRendererContext::updateWindowContentAHB(int64_t id, AHardwareBuffer* ahb, short, short, int, int) {
     if (!ahb) return;
     std::lock_guard<std::mutex> lk(renderMutex);

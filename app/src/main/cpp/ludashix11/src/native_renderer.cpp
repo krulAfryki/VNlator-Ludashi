@@ -235,14 +235,26 @@ private:
                 } else if (frame.diagnostics) {
                     ++ahbMetrics.unchangedDrawables;
                 }
-            } else if (revisions[id] != entry.revision && entry.pixels) {
+            } else if (auto uploaded = revisions.find(id);
+                    (uploaded == revisions.end() || uploaded->second != entry.revision) && entry.pixels) {
                 const auto& pixels = *entry.pixels;
                 // X11's native little-endian 0xAARRGGBB is already BGRA in memory.
                 // VulkanRendererContext's CPU texture is VK_FORMAT_B8G8R8A8_UNORM.
-                // The upload copies these bytes without modifying the source.
-                context->updateWindowContent(id, const_cast<u8*>(pixels.data()),
-                                             d.GetWidth(), d.GetHeight(), d.GetWidth(),
-                                             entry.x, entry.y);
+                // The upload copies these bytes without modifying the source. Only the rows
+                // changed since the last upload are copied when the drawable knows them (GDI
+                // frames arrive as many PutImage strips; a full 1080p copy each was the cost).
+                int top = 0, bottom = d.GetHeight();
+                const bool partial = uploaded != revisions.end() &&
+                    d.DirtyRowsSince(uploaded->second, entry.revision, top, bottom);
+                if (partial) {
+                    if (bottom > top)
+                        context->updateWindowContentRows(id, const_cast<u8*>(pixels.data()),
+                                                         d.GetWidth(), d.GetHeight(), d.GetWidth(), top, bottom);
+                } else {
+                    context->updateWindowContent(id, const_cast<u8*>(pixels.data()),
+                                                 d.GetWidth(), d.GetHeight(), d.GetWidth(),
+                                                 entry.x, entry.y);
+                }
                 revisions[id] = entry.revision;
             }
             scene.push_back({static_cast<int64_t>(id), entry.x, entry.y});
