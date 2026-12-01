@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Packages the patched Wine DLLs and VNprobe (already built into app/src/main/assets) for the
+# in-app "Update Wine patches & VN Probe" button: vn-patches.zip + vn-patches-manifest.json
+# (build number, commit, SHA-256 of the zip and of every file). The manifest is also put into
+# the APK assets so the app knows which build it bundles.
+set -euo pipefail
+assets="app/src/main/assets"
+out="${1:?output dir}"
+mkdir -p "$out"
+rm -f "$out/vn-patches.zip"
+(cd "$assets" && zip -qr -X "$out/vn-patches.zip" wine_patches vnprobe)
+python3 - "$assets" "$out" <<'PY'
+import hashlib, json, os, sys, zipfile
+assets, out = sys.argv[1], sys.argv[2]
+zpath = os.path.join(out, "vn-patches.zip")
+files = {}
+with zipfile.ZipFile(zpath) as z:
+    for info in z.infolist():
+        if not info.is_dir():
+            files[info.filename] = hashlib.sha256(z.read(info)).hexdigest()
+manifest = {
+    "run": int(os.environ["GITHUB_RUN_NUMBER"]),
+    "sha": os.environ.get("GITHUB_SHA", ""),
+    "branch": os.environ.get("GITHUB_REF_NAME", ""),
+    "runtime": "wine-11.9-arm64ec",
+    "zip_sha256": hashlib.sha256(open(zpath, "rb").read()).hexdigest(),
+    "files": files,
+}
+text = json.dumps(manifest, indent=1, sort_keys=True)
+for path in (os.path.join(out, "vn-patches-manifest.json"), os.path.join(assets, "vn-patches-manifest.json")):
+    open(path, "w").write(text)
+print(f"{len(files)} files, run {manifest['run']}")
+PY

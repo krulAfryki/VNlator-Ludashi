@@ -21,13 +21,16 @@ import java.util.List;
  *
  * Assets live under wine_patches/<runtime identifier>/<path inside the runtime>, e.g.
  * wine_patches/wine-11.9-arm64ec/lib/wine/i386-windows/quartz.dll. A marker file in the runtime
- * records the hash of the applied set, so the copy only happens once per patch set.
+ * records the hash of the applied set, so the copy only happens once per patch set. The first
+ * time a file is replaced its original is kept in .vn_originals and restored when a later set
+ * no longer patches it. The set comes from {@link VnUpdates#source}: APK assets or a newer download.
  */
 public final class WinePatchOverlay {
     private static final String TAG = "WinePatchOverlay";
     private static final String ASSET_ROOT = "wine_patches";
     private static final String BINARY_PATCH_ROOT = "wine_binary_patches";
     private static final String MARKER = ".vn_patches";
+    private static final String ORIGINALS = ".vn_originals";
 
     private WinePatchOverlay() {}
 
@@ -36,33 +39,52 @@ public final class WinePatchOverlay {
         File runtimeDir = new File(wineInfo.path);
         if (!runtimeDir.isDirectory()) return;
 
+        // Patched DLLs come from the APK or from a newer downloaded set (Settings → Update Wine patches).
+        VnUpdates.Source source = VnUpdates.source(context);
         String base = ASSET_ROOT + "/" + wineInfo.identifier();
         String binaryPatchAsset = BINARY_PATCH_ROOT + "/" + wineInfo.identifier() + ".json";
         AssetManager assets = context.getAssets();
         try {
-            List<String> files = new ArrayList<>();
-            list(assets, base, "", files);
+            List<String> files = source.list(base);
             String binaryPatches = readAsset(assets, binaryPatchAsset);
-            if (files.isEmpty() && binaryPatches == null) return;
+            File originals = new File(runtimeDir, ORIGINALS);
+            List<String> backedUp = new ArrayList<>();
+            listFiles(originals, "", backedUp);
+            if (files.isEmpty() && binaryPatches == null && backedUp.isEmpty()) return;
 
-            String fingerprint = fingerprint(assets, base, files, binaryPatches);
+            String fingerprint = fingerprint(source, base, files, binaryPatches);
             File marker = new File(runtimeDir, MARKER);
             String applied = marker.isFile() ? FileUtils.readString(marker) : null;
             if (applied != null && fingerprint.equals(applied.trim())) return;
 
+            // A DLL no longer in the set gets its original back.
+            for (String relative : backedUp) {
+                if (files.contains(relative)) continue;
+                File target = new File(runtimeDir, relative);
+                File partial = new File(target.getPath() + ".part");
+                java.nio.file.Files.copy(new File(originals, relative).toPath(), partial.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                replace(partial, target);
+                new File(originals, relative).delete();
+                Log.i(TAG, "Restored original " + relative);
+            }
             for (String relative : files) {
                 File target = new File(runtimeDir, relative);
                 File parent = target.getParentFile();
                 if (parent != null) parent.mkdirs();
+                File backup = new File(originals, relative);
+                if (target.isFile() && !backup.exists()) {
+                    backup.getParentFile().mkdirs();
+                    java.nio.file.Files.copy(target.toPath(), backup.toPath());
+                }
                 File partial = new File(target.getPath() + ".part");
-                try (InputStream in = assets.open(base + "/" + relative);
+                try (InputStream in = source.open(base + "/" + relative);
                      OutputStream out = new java.io.FileOutputStream(partial)) {
                     byte[] buffer = new byte[64 * 1024];
                     int read;
                     while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
                 }
                 replace(partial, target);
-                Log.i(TAG, "Applied " + relative + " to " + wineInfo.identifier());
+                Log.i(TAG, "Applied " + relative + " to " + wineInfo.identifier() + " from " + source.label());
             }
 
             if (binaryPatches != null) applyBinaryPatches(runtimeDir, new JSONObject(binaryPatches));
@@ -70,6 +92,15 @@ public final class WinePatchOverlay {
         }
         catch (Exception e) {
             Log.e(TAG, "Unable to apply Wine patch overlay for " + wineInfo.identifier(), e);
+        }
+    }
+
+    private static void listFiles(File dir, String relative, List<String> out) {
+        File[] children = new File(dir, relative).listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            String rel = relative.isEmpty() ? child.getName() : relative + "/" + child.getName();
+            if (child.isDirectory()) listFiles(dir, rel, out); else out.add(rel);
         }
     }
 
@@ -147,23 +178,13 @@ public final class WinePatchOverlay {
         return hex.toString();
     }
 
-    private static void list(AssetManager assets, String base, String relative, List<String> out) throws IOException {
-        String path = relative.isEmpty() ? base : base + "/" + relative;
-        String[] children = assets.list(path);
-        if (children == null || children.length == 0) {
-            if (!relative.isEmpty()) out.add(relative);
-            return;
-        }
-        for (String child : children)
-            list(assets, base, relative.isEmpty() ? child : relative + "/" + child, out);
-    }
-
-    private static String fingerprint(AssetManager assets, String base, List<String> files, String binaryPatches) throws Exception {
+    private static String fingerprint(VnUpdates.Source source, String base, List<String> files, String binaryPatches) throws Exception {
         MessageDigest digest = MessageDigest.getInstance("SHA-256");
         if (binaryPatches != null) digest.update(binaryPatches.getBytes(StandardCharsets.UTF_8));
+        java.util.Collections.sort(files);
         for (String relative : files) {
             digest.update(relative.getBytes(StandardCharsets.UTF_8));
-            try (InputStream in = assets.open(base + "/" + relative)) {
+            try (InputStream in = source.open(base + "/" + relative)) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;
                 while ((read = in.read(buffer)) != -1) digest.update(buffer, 0, read);

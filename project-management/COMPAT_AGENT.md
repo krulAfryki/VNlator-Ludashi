@@ -33,6 +33,9 @@ Keep entries short: what was done, commit, status.
 
 - VNprobe (`tools/vnprobe`): Windows test app bundled in the APK (CI-built with mingw + ffmpeg test clips, ~16 MB in assets). Tests every movie/audio/graphics/font/locale/display path VN engines use and writes `D:\vnprobe-log.txt`. Installed per container as `C:\vnprobe` with a "VN Probe" shortcut (`core/VnProbeInstaller`). Untested on Wine so far (desktop Wine crashes in the agent sandbox).
 
+- VNprobe run 1: found GStreamer `jpegdec` aborting the Wine process (MJPEG movies) → jpegdec/pngdec ranked NONE (FFmpeg decoders). Probe runs each test in a child process now.
+- In-app "Update Wine patches & VN Probe" (Settings): downloads the latest patch set + probe from the rolling release `vn-patches-latest` (CI publishes it from this branch); CI skips the APK when only patches/probe/docs changed since the last APK.
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -43,13 +46,14 @@ Keep entries short: what was done, commit, status.
 | Game | State |
 |------|-------|
 | Sabbat of the Witch | works; movies smoother at ~1.5 W (build 14) |
-| White Album 2 | works smoothly incl. movies (build 14) |
+| White Album 2 | works smoothly incl. movies on every display server, ~1.4 W (build 21) |
 | Senren＊Banka | works incl. opening movie (build 16) |
 | Grisaia no Kajitsu | works; 1080p static-scene fps fix pending test; settings dialog cut off (font, investigating) |
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)
 - none added by VNprobe (it only writes a local log file)
+- github.com release `vn-patches-latest` (+ GitHub's download host): manifest + zip download, only when the user taps Settings → Update Wine patches & VN Probe; nothing is sent besides the HTTP request (User-Agent `VNnlator`)
 - github.com (WinNative-Components): Wine 11.9 download at build time and via the Components screen on user action, pinned SHA-256
 
 ## Requests for PM / features agent

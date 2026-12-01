@@ -45,7 +45,8 @@ not by switching Wine versions per game.
 | Performance log | `core/VnPerfLog.java`, Settings → Logs, `NativeX11View.getCopyMetrics/takeDiagnostics`, `base/diagnostics.cpp` capture | Every 3 s writes `[vnperf]` lines to the game log: CPU per process and top threads (from `/proc` of our own processes, % of one core), CPU clocks, X server window-copy counters (GPU alias vs CPU copy/s, materialize, GetImage) and the X server's `X11Metrics` lines. No Wine/GStreamer tracing, so numbers match a normal run. Logs `config:` (Box64 preset, emulator, dxwrapper, driver) at start. |
 | Log capture cost | `contentdialog/DebugDialog.java`, `ProcessHelper` | Log lines batched (one UI update and one file flush per 150 ms, not per line); guest output no longer echoed to logcat. |
 | VNprobe (compat test app) | `tools/vnprobe/` (C++, mingw i686), `core/VnProbeInstaller.java` | Windows exe + generated test clips (ffmpeg in CI) testing the API paths VNs use: DirectShow decode + playback through every renderer (default, VR, VMR7, ASF reader, VMR9 windowed, VMR9 renderless incl. mixing/texture surfaces like krmovie, EVR), Media Foundation (source reader, session+EVR, MFPlay), WMP control, MCI, VfW/AVIFile, ACM, waveOut/DirectSound/XAudio2/DirectMusic/MIDI, D3D8/9/9Ex/11, DirectDraw, OpenGL, GDI/layered windows, fonts (JP faces, metrics, GetGlyphOutline), dialog units, locale/Shift-JIS/files/registry/address space/DLLs, display mode changes. Each test runs in its own thread with a timeout (HANG/CRASH reported). Bundled in the APK (`assets/vnprobe`, gitignored, CI-built), copied to `C:\vnprobe` per container with a "VN Probe" shortcut; log is `D:\vnprobe-log.txt` (Android Download). Artifact `vnprobe-<run>`. Every clip has a #C83C28 box in the centre: tests check decoded/presented colour (`judgeColor`). Run subsets: `vnprobe.exe ds.play mf.` |
-| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, VNprobe, debug APK. No secrets. |
+| Patch/probe updates without reinstall | `core/VnUpdates.java`, Settings → "Update Wine patches & VN Probe", `.github/scripts/package-vn-patches.sh` | CI publishes `vn-patches.zip` + `vn-patches-manifest.json` (run, commit, SHA-256 of zip and every file) to the rolling public release `vn-patches-latest` (only from this branch). The button downloads them (github.com only, on tap), verifies all hashes, stores them in `files/vn_updates`. `VnUpdates.source()` returns the newer of that and the APK's bundled set (assets carry the same manifest); `WinePatchOverlay` and `VnProbeInstaller` read from it. The overlay keeps originals in `<runtime>/.vn_originals` and restores a DLL that a later set no longer patches. |
+| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, VNprobe, debug APK. No secrets. **Skips the APK** when everything changed since the last APK artifact of the branch is under `wine-patches/`, `tools/vnprobe/`, `project-management/`, `build-wine-patches.sh` or `*.md` (manual runs and re-runs always build it); patches/probe still get built and published. Needs `contents: write` (release) and `actions: read`. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -167,6 +168,12 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   used 35-97% of a core although it only waits for the previous frame's fence; the Android
   driver spins inside `vkWaitForFences`. `NativeRenderer::WaitCompleted` now polls
   `vkGetFenceStatus` with 0.2-1 ms sleeps (10 ms bound as before). Affects every game on X++.
+- **GStreamer `jpegdec` aborts the whole Wine process** (VNprobe run 1, MJPEG AVI through
+  DirectShow): bionic `setjmp cookie mismatch` right after decodebin picked `jpegdec` (libjpeg
+  error handling via setjmp/longjmp). Any game with an MJPEG movie would die. `jpegdec` and
+  `pngdec` (libpng, same scheme) get rank NONE via `GST_PLUGIN_FEATURE_RANK`
+  (`GuestProgramLauncherComponent`), so decodebin uses FFmpeg's `avdec_mjpeg`/`avdec_png`.
+  VNprobe now runs each test in a child process so such aborts are reported per test.
 - **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
   (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
   source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video
@@ -184,7 +191,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on the Java X server (build 14). On X++ movie frames were CPU-copied (choppy mouse) → zero-copy pixmap frames, **awaiting test** |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on every display server incl. X++, ~1.4 W during movies (owner, build 21) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
 | Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test**. Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
@@ -195,15 +202,15 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner to run VNprobe (shortcut "VN Probe" appears after launching anything in a container once)
-      and send `vnprobe-log.txt` from Download. Desktop Wine could not run in the agent sandbox (crashes
-      at startup), so the probe itself is untested: expect to fix probe bugs from the first log.
+- [ ] Owner to rerun VNprobe on the next build (run 1 died at ds.decode.mjpeg: jpegdec abort, fixed)
+      and send `vnprobe-log.txt` from Download (the probe's results are not in the Winlator log).
+      Desktop Wine cannot run in the agent sandbox, so probe bugs are found from owner logs.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
 - [ ] Owner to test Grisaia at 1080p (static CG fps) and send a `+font,+dialog` log of its settings dialog.
-- [ ] Owner to test WA2 movies on X++ (pixmap frames) and Grisaia 1080p (dirty-row uploads).
+- [ ] Owner to test Grisaia 1080p (dirty-row uploads).
 - [ ] Java X server lacks the readback, alias, paint-through, pixmap-frame and dirty-row fixes.
 - [ ] Locale: containers default to the phone's locale; untranslated Japanese VNs need ja_JP
       (Shift-JIS names/text). Consider a per-game hint or default for VN shortcuts.

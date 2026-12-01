@@ -1,7 +1,6 @@
 package com.winlator.cmod.core;
 
 import android.content.Context;
-import android.content.res.AssetManager;
 import android.util.Log;
 
 import com.winlator.cmod.container.Container;
@@ -18,7 +17,7 @@ import java.nio.file.Files;
  * C:\vnprobe\vnprobe.exe and adds a "VN Probe" shortcut. The probe tests the Windows APIs
  * visual novels use and writes D:\vnprobe-log.txt (the Download folder).
  *
- * Copies again only when the app was updated (marker = APK update time). Does nothing when
+ * Copies again when the app or the downloaded set changes (marker = source + APK update time). Does nothing when
  * the APK has no probe bundled. The shortcut is created once; a user who deletes it keeps it deleted.
  */
 public final class VnProbeInstaller {
@@ -32,15 +31,15 @@ public final class VnProbeInstaller {
     public static void install(Context context, Container container) {
         if (context == null || container == null || container.getRootDir() == null) return;
         try {
-            AssetManager assets = context.getAssets();
-            String[] top = assets.list(ASSET_DIR);
-            if (top == null || top.length == 0) return;
+            VnUpdates.Source source = VnUpdates.source(context);
+            java.util.List<String> files = source.list(ASSET_DIR);
+            if (files.isEmpty()) return;
             File target = new File(container.getRootDir(), ".wine/drive_c/vnprobe");
-            String version = String.valueOf(context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime);
+            String version = source.label() + "/" + context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime;
             File marker = new File(target, MARKER);
             boolean current = marker.isFile() && version.equals(new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8).trim());
             if (!current) {
-                copyDir(assets, ASSET_DIR, target);
+                copyFiles(source, files, target);
                 Files.write(marker.toPath(), version.getBytes(StandardCharsets.UTF_8));
                 Log.i(TAG, "VNprobe installed into " + target);
             }
@@ -58,21 +57,15 @@ public final class VnProbeInstaller {
         }
     }
 
-    private static void copyDir(AssetManager assets, String assetPath, File dir) throws Exception {
-        if (!dir.isDirectory() && !dir.mkdirs()) throw new java.io.IOException("cannot create " + dir);
-        String[] names = assets.list(assetPath);
-        if (names == null) return;
+    private static void copyFiles(VnUpdates.Source source, java.util.List<String> files, File dir) throws Exception {
         byte[] buffer = new byte[64 * 1024];
-        for (String name : names) {
-            String child = assetPath + "/" + name;
-            String[] sub = assets.list(child);
-            if (sub != null && sub.length > 0) {
-                copyDir(assets, child, new File(dir, name));
-                continue;
-            }
-            try (InputStream in = assets.open(child); OutputStream out = new FileOutputStream(new File(dir, name))) {
+        for (String relative : files) {
+            File out = new File(dir, relative);
+            File parent = out.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) throw new java.io.IOException("cannot create " + parent);
+            try (InputStream in = source.open(ASSET_DIR + "/" + relative); OutputStream os = new FileOutputStream(out)) {
                 int n;
-                while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+                while ((n = in.read(buffer)) > 0) os.write(buffer, 0, n);
             }
         }
     }

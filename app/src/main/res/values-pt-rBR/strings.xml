@@ -237,6 +237,9 @@
   <string name="enable_box64_logs">"Ativar logs do Box64"</string>
   <string name="enable_vn_media_debug">"Depuração de mídia de visual novel (logs do Wine e GStreamer)"</string>
   <string name="enable_vn_perf_log">"Log de desempenho (CPU por thread, baixo custo)"</string>
+    <string name="update_vn_patches">"Atualizar patches do Wine e VN Probe"</string>
+    <string name="update_vn_patches_summary">"Baixa as correções do Wine e o app de teste da última build do CI (sem reinstalar o app)"</string>
+    <string name="update_vn_patches_checking">"Verificando patches do Wine…"</string>
   <string name="export">"Exportar"</string>
   <string name="logs_exported_to">"Logs exportados para"</string>
   <string name="general">"Geral"</string>

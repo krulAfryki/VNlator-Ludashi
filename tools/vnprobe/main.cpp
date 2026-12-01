@@ -5,7 +5,7 @@
 #include <objbase.h>
 #include <mmsystem.h>
 
-#define PROBE_VERSION "1"
+#define PROBE_VERSION "2"
 
 const Clip CLIPS[] = {
     {"wmv2_wma.wmv",        "WMV8 + WMA2 (ASF) 640x360",          true,  true,  3, true},
@@ -274,17 +274,84 @@ static bool selected(const Test& t, const std::vector<std::string>& filters) {
     return false;
 }
 
+// Runs one test inside this process (thread + timeout + SEH crash capture).
+static Result runInProcess(const Test& t) {
+    RunCtx* ctx = new RunCtx{&t, {}, 0};
+    g_crash[0] = 0;
+    double start = nowMs();
+    HANDLE th = CreateThread(NULL, 4 << 20, testThread, ctx, 0, NULL);
+    for (;;) {
+        double el = nowMs() - start;
+        if (el >= t.timeout) break;
+        DWORD w = MsgWaitForMultipleObjects(1, &th, FALSE, (DWORD)(t.timeout - el), QS_ALLINPUT);
+        if (w == WAIT_OBJECT_0) break;
+        MSG m; while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
+    Result r;
+    if (ctx->done) r = ctx->r;
+    else if (WaitForSingleObject(th, 0) == WAIT_OBJECT_0) r = res(ST_FAIL, "CRASH: %s", g_crash[0] ? g_crash : "test thread died");
+    else r = res(ST_FAIL, "HANG: no result after %lu s", t.timeout / 1000);
+    g_testTid = 0;
+    CloseHandle(th);
+    if (ctx->done) delete ctx;   // leaks on hang on purpose: the thread may still use it
+    return r;
+}
+
+// Child mode: vnprobe.exe --child <test id> <result file>. A native abort inside Wine's unix
+// side (GStreamer etc.) kills the whole process, so the parent runs every test in a child.
+static int childMain(const std::string& id, const std::wstring& resultPath) {
+    for (auto& t : tests()) {
+        if (t.id != id) continue;
+        Result r = runInProcess(t);
+        FILE* f = _wfopen(resultPath.c_str(), L"wb");
+        if (f) { fprintf(f, "%d\n%s", (int)r.st, r.msg.c_str()); fclose(f); }
+        ExitProcess(0);
+    }
+    ExitProcess(2);
+}
+
+static Result runInChild(const Test& t) {
+    wchar_t exe[MAX_PATH], tmp[MAX_PATH];
+    GetModuleFileNameW(NULL, exe, MAX_PATH);
+    GetTempPathW(MAX_PATH, tmp);
+    std::wstring result = std::wstring(tmp) + L"vnprobe_result.txt";
+    DeleteFileW(result.c_str());
+    std::wstring id; for (char c : t.id) id += (wchar_t)c;
+    std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --child " + id + L" \"" + result + L"\"";
+    STARTUPINFOW si = {sizeof si}; PROCESS_INFORMATION pi = {};
+    if (!CreateProcessW(exe, &cmd[0], NULL, NULL, FALSE, 0, NULL, NULL, &si, &pi)) return runInProcess(t);
+    CloseHandle(pi.hThread);
+    double start = nowMs(), limit = t.timeout + 8000.0;   // the child applies the test timeout itself
+    bool exited = false;
+    for (;;) {
+        double el = nowMs() - start;
+        if (el >= limit) break;
+        DWORD w = MsgWaitForMultipleObjects(1, &pi.hProcess, FALSE, (DWORD)(limit - el), QS_ALLINPUT);
+        if (w == WAIT_OBJECT_0) { exited = true; break; }
+        MSG m; while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
+    }
+    DWORD code = 0;
+    if (!exited) { TerminateProcess(pi.hProcess, 1); WaitForSingleObject(pi.hProcess, 3000); }
+    GetExitCodeProcess(pi.hProcess, &code);
+    CloseHandle(pi.hProcess);
+    std::vector<BYTE> data;
+    if (exited && readFile(result, data) && !data.empty()) {
+        std::string text(data.begin(), data.end());
+        size_t nl = text.find('\n');
+        int st = atoi(text.c_str());
+        if (nl != std::string::npos && st >= ST_PASS && st <= ST_SKIP) return Result{(Status)st, text.substr(nl + 1)};
+    }
+    if (!exited) return res(ST_FAIL, "HANG: process killed after %.0f s", limit / 1000);
+    return res(ST_FAIL, "CRASH: the process died (exit code 0x%08lx)%s", code,
+               code == 3 || code == 0x80000003 || code == 0xc0000409 ? " - native abort, see the Wine log near this test" : "");
+}
+
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     InitializeCriticalSection(&g_cs);
     SetErrorMode(SEM_FAILCRITICALERRORS | SEM_NOGPFAULTERRORBOX | SEM_NOOPENFILEERRORBOX);
     SetUnhandledExceptionFilter(crashFilter);
     timeBeginPeriod(1);
     registerClass();
-    openLog();
-
-    int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
-    std::vector<std::string> filters; bool box = true;
-    for (int i = 1; i < argc; i++) { std::string a = utf8(argv[i]); if (a == "nobox") box = false; else filters.push_back(a); }
 
     registerSystemTests();
     registerGraphicsTests();
@@ -295,8 +362,19 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     registerMFTests();
     registerDisplayModeTests();
 
+    int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);
+    if (argc >= 4 && !wcscmp(argv[1], L"--child")) return childMain(utf8(argv[2]), argv[3]);
+
+    openLog();
+    std::vector<std::string> filters; bool box = true, isolate = true;
+    for (int i = 1; i < argc; i++) {
+        std::string a = utf8(argv[i]);
+        if (a == "nobox") box = false; else if (a == "inproc") isolate = false; else filters.push_back(a);
+    }
+
     logHeader();
     if (!fileExists(mediaPath(CLIPS[0].file))) logf("WARNING: media folder missing next to the exe (%s\\media); media tests will be skipped", utf8(exeDir()).c_str());
+    logf("mode: %s", isolate ? "one process per test" : "in-process (inproc)");
 
     g_status = CreateWindowA("VNprobeWnd", "VNprobe", WS_OVERLAPPED | WS_CAPTION | WS_VISIBLE, 700, 20, 560, 80, NULL, NULL, GetModuleHandleW(NULL), NULL);
     int counts[5] = {}; std::vector<std::string> problems;
@@ -307,25 +385,10 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
         if (!selected(t, filters)) continue;
         index++;
         SetWindowTextA(g_status, fmt("VNprobe %zu/%zu: %s", index, total, t.id.c_str()).c_str());
-        RunCtx* ctx = new RunCtx{&t, {}, 0};
-        g_crash[0] = 0;
+        logf("... %s", t.id.c_str());   // shows which test was running if the probe itself dies
         double start = nowMs();
-        HANDLE th = CreateThread(NULL, 4 << 20, testThread, ctx, 0, NULL);
-        for (;;) {
-            double el = nowMs() - start;
-            if (el >= t.timeout) break;
-            DWORD w = MsgWaitForMultipleObjects(1, &th, FALSE, (DWORD)(t.timeout - el), QS_ALLINPUT);
-            if (w == WAIT_OBJECT_0) break;
-            MSG m; while (PeekMessageW(&m, NULL, 0, 0, PM_REMOVE)) { TranslateMessage(&m); DispatchMessageW(&m); }
-        }
+        Result r = isolate ? runInChild(t) : runInProcess(t);
         int ms = (int)(nowMs() - start);
-        Result r;
-        if (ctx->done) { r = ctx->r; }
-        else if (WaitForSingleObject(th, 0) == WAIT_OBJECT_0) r = res(ST_FAIL, "CRASH: %s", g_crash[0] ? g_crash : "test thread died");
-        else r = res(ST_FAIL, "HANG: no result after %lu s (left running)", t.timeout / 1000);
-        g_testTid = 0;
-        CloseHandle(th);   // ctx leaks on hang on purpose: the thread may still use it
-        if (ctx->done) delete ctx;
         counts[r.st]++;
         logf("[%s] %-34s (%5d ms) %s", stName(r.st), t.id.c_str(), ms, r.msg.c_str());
         if (r.st == ST_FAIL || r.st == ST_WARN)
@@ -343,5 +406,5 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
                               g_logPath.c_str(), g_logPath[0] == 'D' ? "\n(the Android Download folder)" : "");
         MessageBoxA(NULL, msg.c_str(), "VNprobe", MB_OK | MB_ICONINFORMATION);
     }
-    ExitProcess(0);   // hung test threads must not keep the process alive
+    ExitProcess(0);
 }

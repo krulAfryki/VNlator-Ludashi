@@ -382,7 +382,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         execEnvVars.put("PREFIX", rootDir.getPath() + "/usr");
         execEnvVars.put("DISPLAY", ":0");
         execEnvVars.put("WINE_DISABLE_FULLSCREEN_HACK", "1");
-        execEnvVars.put("GST_PLUGIN_FEATURE_RANK", "ximagesink:3000");
+        // jpegdec/pngdec use libjpeg/libpng setjmp error handling, which aborts the whole Wine process
+        // under bionic ("setjmp cookie mismatch", VNprobe MJPEG AVI); FFmpeg's decoders do the same job.
+        execEnvVars.put("GST_PLUGIN_FEATURE_RANK", "ximagesink:3000,jpegdec:NONE,pngdec:NONE");
         execEnvVars.put("ALSA_CONFIG_PATH", rootDir.getPath() + "/usr/share/alsa/alsa.conf" + ":" + rootDir.getPath() + "/usr/etc/alsa/conf.d/android_alsa.conf");
         execEnvVars.put("ALSA_PLUGIN_DIR", rootDir.getPath() + "/usr/lib/alsa-lib");
         execEnvVars.put("OPENSSL_CONF", rootDir.getPath() + "/usr/etc/tls/openssl.cnf");

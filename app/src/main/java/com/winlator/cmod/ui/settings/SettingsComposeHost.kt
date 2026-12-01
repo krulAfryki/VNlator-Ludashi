@@ -142,6 +142,7 @@ interface SettingsCallbacks {
     fun onContentsUrlChanged(value: String)
     fun onWineDebugChannelsChanged(value: String)
     fun onReinstallImageFs()
+    fun onUpdateVnPatches()
     fun onPresetAction(kind: String, id: String, action: String)
 }
 
@@ -368,6 +369,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
 
             item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
             item("imagefs") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.reinstall_imagefs), null, callbacks::onReinstallImageFs) }
+            item("vn-patches") { NavigationRow(Icons.Outlined.Refresh, stringResource(R.string.update_vn_patches), stringResource(R.string.update_vn_patches_summary), callbacks::onUpdateVnPatches) }
 
             item("storage") {
                 NavigationRow(Icons.Outlined.Storage, uiStr(R.string.storage_title), null) {

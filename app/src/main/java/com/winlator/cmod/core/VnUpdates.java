@@ -1,0 +1,204 @@
+package com.winlator.cmod.core;
+
+import android.content.Context;
+import android.content.res.AssetManager;
+import android.util.Log;
+
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+
+/**
+ * Wine patches and VNprobe without an app rebuild.
+ *
+ * CI publishes the patched Wine DLLs and VNprobe of the latest build as assets of the rolling
+ * GitHub release {@link #RELEASE_TAG} (public, no login): vn-patches-manifest.json (build number, commit,
+ * SHA-256 of every file) and vn-patches.zip (same layout as the APK assets: wine_patches/...,
+ * vnprobe/...). {@link #update} downloads them on request, verifies every hash and stores them in
+ * files/vn_updates. {@link #source} then returns whichever is newer, the download or the files
+ * bundled in the APK (assets carry the same manifest), for WinePatchOverlay and VnProbeInstaller.
+ *
+ * Network: only github.com (and its download host) when the user taps the update button.
+ */
+public final class VnUpdates {
+    private static final String TAG = "VnUpdates";
+    public static final String RELEASE_TAG = "vn-patches-latest";
+    private static final String BASE = "https://github.com/krulAfryki/VNnlator-Ludashi/releases/download/" + RELEASE_TAG + "/";
+    static final String MANIFEST = "vn-patches-manifest.json";
+    private static final String ZIP = "vn-patches.zip";
+    private static final String DIR = "vn_updates";
+    private static final long MAX_ZIP = 96L << 20;
+
+    private VnUpdates() {}
+
+    /** Files of one patch set: APK assets or the downloaded directory. */
+    public interface Source {
+        /** Relative file paths under {@code base} (recursive). */
+        List<String> list(String base) throws IOException;
+        InputStream open(String path) throws IOException;
+        long build();
+        String label();
+    }
+
+    private static final class AssetSource implements Source {
+        final AssetManager assets; final long build;
+        AssetSource(AssetManager assets, long build) { this.assets = assets; this.build = build; }
+        public List<String> list(String base) throws IOException { List<String> out = new ArrayList<>(); listAssets(assets, base, "", out); return out; }
+        public InputStream open(String path) throws IOException { return assets.open(path); }
+        public long build() { return build; }
+        public String label() { return "app build " + (build > 0 ? "#" + build : "(local)"); }
+    }
+
+    private static final class DirSource implements Source {
+        final File root; final long build;
+        DirSource(File root, long build) { this.root = root; this.build = build; }
+        public List<String> list(String base) { List<String> out = new ArrayList<>(); listDir(new File(root, base), "", out); return out; }
+        public InputStream open(String path) throws IOException { return new FileInputStream(new File(root, path)); }
+        public long build() { return build; }
+        public String label() { return "downloaded build #" + build; }
+    }
+
+    /** The newer of the downloaded set and the APK's bundled set. */
+    public static Source source(Context context) {
+        AssetManager assets = context.getAssets();
+        long bundled = -1;
+        try (InputStream in = assets.open(MANIFEST)) { bundled = new JSONObject(readAll(in)).optLong("run", -1); }
+        catch (Exception ignored) {}
+        File dir = new File(context.getFilesDir(), DIR);
+        File manifest = new File(dir, MANIFEST);
+        if (manifest.isFile()) {
+            try {
+                long downloaded = new JSONObject(FileUtils.readString(manifest)).optLong("run", -1);
+                if (downloaded > bundled) return new DirSource(dir, downloaded);
+            }
+            catch (Exception e) { Log.w(TAG, "bad downloaded manifest", e); }
+        }
+        return new AssetSource(assets, bundled);
+    }
+
+    /** Downloads the latest published set. Returns a user-readable result. Run off the UI thread. */
+    public static String update(Context context) {
+        try {
+            JSONObject remote = new JSONObject(new String(download(BASE + MANIFEST, 1L << 20), StandardCharsets.UTF_8));
+            long run = remote.getLong("run");
+            String sha = remote.optString("sha", "");
+            String what = "build #" + run + (sha.length() >= 7 ? " (" + sha.substring(0, 7) + ")" : "");
+            Source current = source(context);
+            if (current.build() >= run) return "Already up to date: " + current.label() + ".";
+
+            byte[] zip = download(BASE + ZIP, MAX_ZIP);
+            if (!sha256(zip).equalsIgnoreCase(remote.getString("zip_sha256"))) return "Download corrupted (hash mismatch). Try again.";
+            JSONObject files = remote.getJSONObject("files");
+
+            File dir = new File(context.getFilesDir(), DIR);
+            File staging = new File(context.getFilesDir(), DIR + ".tmp");
+            FileUtils.delete(staging);
+            if (!staging.mkdirs()) return "Cannot write app storage.";
+            int count = 0;
+            try (ZipInputStream in = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
+                ZipEntry entry;
+                byte[] buffer = new byte[64 * 1024];
+                while ((entry = in.getNextEntry()) != null) {
+                    if (entry.isDirectory()) continue;
+                    String name = entry.getName();
+                    if (name.contains("..") || name.startsWith("/") || !(name.startsWith("wine_patches/") || name.startsWith("vnprobe/")))
+                        throw new IOException("unexpected entry " + name);
+                    String expected = files.optString(name, null);
+                    if (expected == null) throw new IOException("entry not in manifest: " + name);
+                    File target = new File(staging, name);
+                    target.getParentFile().mkdirs();
+                    MessageDigest digest = MessageDigest.getInstance("SHA-256");
+                    try (OutputStream out = new FileOutputStream(target)) {
+                        int n;
+                        while ((n = in.read(buffer)) > 0) { out.write(buffer, 0, n); digest.update(buffer, 0, n); }
+                    }
+                    if (!hex(digest.digest()).equalsIgnoreCase(expected)) throw new IOException("hash mismatch for " + name);
+                    count++;
+                }
+            }
+            for (Iterator<String> it = files.keys(); it.hasNext(); )
+                if (!new File(staging, it.next()).isFile()) throw new IOException("missing files in download");
+            FileUtils.writeString(new File(staging, MANIFEST), remote.toString());
+            FileUtils.delete(dir);
+            if (!staging.renameTo(dir)) return "Cannot install the update.";
+            return "Installed " + what + ": " + count + " files. Applied the next time a game starts.";
+        }
+        catch (java.io.FileNotFoundException e) {
+            return "No published patches found yet (the next CI build publishes them).";
+        }
+        catch (Exception e) {
+            Log.w(TAG, "update failed", e);
+            return "Update failed: " + e.getMessage();
+        }
+    }
+
+    private static byte[] download(String url, long max) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(20000);
+        c.setReadTimeout(60000);
+        c.setInstanceFollowRedirects(true);
+        c.setRequestProperty("User-Agent", "VNnlator");
+        try {
+            int code = c.getResponseCode();
+            if (code == 404) throw new java.io.FileNotFoundException(url);
+            if (code != 200) throw new IOException("HTTP " + code);
+            try (InputStream in = c.getInputStream()) {
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                byte[] buffer = new byte[64 * 1024];
+                int n;
+                while ((n = in.read(buffer)) > 0) {
+                    out.write(buffer, 0, n);
+                    if (out.size() > max) throw new IOException("download too large");
+                }
+                return out.toByteArray();
+            }
+        }
+        finally {
+            c.disconnect();
+        }
+    }
+
+    static String readAll(InputStream in) throws IOException {
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        byte[] buffer = new byte[16 * 1024];
+        int n;
+        while ((n = in.read(buffer)) > 0) out.write(buffer, 0, n);
+        return out.toString("UTF-8");
+    }
+
+    private static String sha256(byte[] data) throws Exception { return hex(MessageDigest.getInstance("SHA-256").digest(data)); }
+    private static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b & 0xff)); return s.toString(); }
+
+    private static void listAssets(AssetManager assets, String base, String relative, List<String> out) throws IOException {
+        String path = relative.isEmpty() ? base : base + "/" + relative;
+        String[] children = assets.list(path);
+        if (children == null || children.length == 0) {
+            if (!relative.isEmpty()) out.add(relative);
+            return;
+        }
+        for (String child : children) listAssets(assets, base, relative.isEmpty() ? child : relative + "/" + child, out);
+    }
+
+    private static void listDir(File dir, String relative, List<String> out) {
+        File[] children = dir.listFiles();
+        if (children == null) return;
+        for (File child : children) {
+            String rel = relative.isEmpty() ? child.getName() : relative + "/" + child.getName();
+            if (child.isDirectory()) listDir(child, rel, out); else out.add(rel);
+        }
+    }
+}

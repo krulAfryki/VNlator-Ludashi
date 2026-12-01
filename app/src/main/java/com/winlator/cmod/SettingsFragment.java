@@ -593,6 +593,25 @@ public class SettingsFragment extends Fragment {
             }
 
             @Override
+            public void onUpdateVnPatches() {
+                Context context = requireContext().getApplicationContext();
+                android.widget.Toast.makeText(context, R.string.update_vn_patches_checking, android.widget.Toast.LENGTH_SHORT).show();
+                new Thread(() -> {
+                    String result = com.winlator.cmod.core.VnUpdates.update(context);
+                    android.app.Activity activity = getActivity();
+                    if (activity == null) return;
+                    activity.runOnUiThread(() -> {
+                        if (!isAdded()) return;
+                        new AlertDialog.Builder(requireContext())
+                                .setTitle(R.string.update_vn_patches)
+                                .setMessage(result)
+                                .setPositiveButton(android.R.string.ok, null)
+                                .show();
+                    });
+                }, "VnPatchUpdate").start();
+            }
+
+            @Override
             public void onPresetAction(@NonNull String kind, @NonNull String id, @NonNull String action) {
                 Context context = requireContext();
                 boolean box64 = "box64".equals(kind);
