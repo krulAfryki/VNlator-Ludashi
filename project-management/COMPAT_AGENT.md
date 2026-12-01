@@ -15,7 +15,9 @@ Keep entries short: what was done, commit, status.
 - Code review: X server CPU-copy fallback skips a redundant background read and zero-filled scratch buffers (`598a7d6`). Not built yet. To watch in the performance log: `alias_materialize` per second should be ~0 during movies (if not, small writes to the game window force full-frame CPU copies).
 
 - WA2 movie stutter: Wine WM reader picked audio over video while a large audio buffer was part-read (video froze ~0.4 s every ~0.6 s). Patch `wine-patches/winegstreamer/0001-...`, CI builds `winegstreamer.dll` (i386). CI script verified locally. Build #14 dispatched on owner request.
-- X server: per-request-type traffic in the performance log (`top=`), to diagnose Grisaia (software image uploads instead of GPU presents).
+- X server: per-request-type traffic in the performance log (`top=`).
+- Build 14 confirmed by owner: WA2 movies smooth (also Vulkan backend), Sabbat movies smoother at ~1.5 W.
+- Grisaia: GDI frames (IncludeInferiors PutImage on the toplevel) were hidden under the D3D client window; X server now paints them through to children like real X (`test_gdi_over_present.py`).
 
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
@@ -26,10 +28,10 @@ Keep entries short: what was done, commit, status.
 ## Games
 | Game | State |
 |------|-------|
-| Sabbat of the Witch | works (feathers, cutscenes); confirmed on device with build 11 |
-| White Album 2 | cutscenes play; CPU low (build 13); movie stutter fix pending test |
+| Sabbat of the Witch | works; movies smoother at ~1.5 W (build 14) |
+| White Album 2 | works smoothly incl. movies (build 14) |
 | Senren＊Banka | runs well (owner, build 13) |
-| Grisaia no Kajitsu | heavy stutter, investigating |
+| Grisaia no Kajitsu | stutter: X server paint-through fix pending test |
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)

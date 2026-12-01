@@ -296,6 +296,57 @@ void NativeScreen::MaterializeAliases(NativeDrawable* drawable) {
         }
     }
 }
+bool NativeScreen::PrepareCoreWrite(WindowNode& w) {
+    auto* d = w.GetDrawable();
+    if (!d || d->GetDepth() < 24) return false;
+    const auto presented = FindPresented(w);
+    if (!presented.drawable) return false;
+    const u16 width = d->GetWidth(), height = d->GetHeight();
+    auto pixels = std::make_unique_for_overwrite<u8[]>(size_t(width) * height * 4);
+    if (ReadPresentedPixels(w, *d, pixels.get(), 0, 0, width, height, width))
+        MutateDrawable(d, [&] { d->WritePixels(pixels.get(), 0, 0, 0, 0, width, height, width); });
+    // Present already acknowledged IDLE for this pixmap; just stop showing it.
+    direct.erase(w.id);
+    if (auto e = externalFrames.find(w.id); e != externalFrames.end()) {
+        e->second.frame->Discard();
+        externalFrames.erase(e);
+    }
+    { std::lock_guard lock(state); sceneCurrent = false; }
+    metricPaintThroughDrops.fetch_add(1, std::memory_order_relaxed);
+    PostInvalidate();
+    return true;
+}
+void NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, s32 height) {
+    if (w.GetChildren().empty() || width <= 0 || height <= 0) return;
+    auto* source = w.GetDrawable();
+    if (!source || source->GetDepth() < 24) return;
+    const Rect bounds = w.ContentBounds();
+    const Rect area = Rect{bounds.left + x, bounds.top + y, bounds.left + x + width, bounds.top + y + height}
+            .Intersection(bounds);
+    if (area.Empty()) return;
+    std::vector<u8> scratch;
+    const auto visit = [&](const auto& self, WindowNode& parent) -> void {
+        for (auto* child : parent.GetChildren()) {
+            if (!child->IsMapped() || child->IsInputOnly()) continue;
+            const Rect childBounds = child->ContentBounds();
+            const Rect hit = childBounds.Intersection(area);
+            if (hit.Empty()) continue;
+            if (auto* target = child->GetDrawable(); target && target->GetDepth() >= 24) {
+                PrepareCoreWrite(*child);
+                const u16 hw = u16(hit.right - hit.left), hh = u16(hit.bottom - hit.top);
+                scratch.resize(size_t(hw) * hh * 4);
+                source->ReadPixels(scratch.data(), s16(hit.left - bounds.left), s16(hit.top - bounds.top), hw, hh, hw);
+                MutateDrawable(target, [&] {
+                    target->WritePixels(scratch.data(), 0, 0, s16(hit.left - childBounds.left),
+                                        s16(hit.top - childBounds.top), hw, hh, hw);
+                });
+                metricPaintThrough.fetch_add(1, std::memory_order_relaxed);
+            }
+            self(self, *child);
+        }
+    };
+    visit(visit, w);
+}
 bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* dst,
                                        s16 x, s16 y, u16 width, u16 height, u16 dstStride) {
     const auto presented = FindPresented(w);
@@ -1134,6 +1185,7 @@ void NativeScreen::Worker() {
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "copy_alias_total={} copy_cpu_total={} copy_cpu_kb_total={} alias_materialize_total={} image_read_total={} "
+                     "paint_through_total={} paint_through_frame_drops_total={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricCoalesced.exchange(0), metricBusy,
@@ -1146,6 +1198,7 @@ void NativeScreen::Worker() {
                      metricOffscreenPresents.exchange(0),
                      metricAliasCopies.load(), metricCpuCopies.load(), metricCpuCopyBytes.load() / 1024,
                      metricMaterialized.load(), metricImageReads.load(),
+                     metricPaintThrough.load(), metricPaintThroughDrops.load(),
                      RandrRate(), refresh.load(),
                      producerLimit.load(), metricErrors.exchange(0));
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();

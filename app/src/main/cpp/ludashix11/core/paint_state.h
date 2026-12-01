@@ -24,6 +24,9 @@ public:
     u32 GetForeground() const { return attributes[2]; }
     u32 GetBackground() const { return attributes[3]; }
     u32 GetLineWidth() const { return attributes[4]; }
+    bool IncludesInferiors() const {
+        return attributes[std::countr_zero(u32(GCSubwindowMode))] == IncludeInferiors;
+    }
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
     void PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const;

@@ -175,6 +175,16 @@ public:
     // Writes any aliased frames into the drawable's pixels and drops those aliases.
     // Called before reading a drawable; MutateDrawable does it before writing.
     void MaterializeAliases(NativeDrawable* drawable);
+    // Core drawing on a window that is showing a presented frame (Present/DisplayX) must be
+    // visible as on X, where Present writes the window contents: write the frame into the
+    // window's own pixels and stop showing it separately until the next Present. Call before
+    // writing to the window's drawable. Returns true if a frame was dropped.
+    bool PrepareCoreWrite(WindowNode& window);
+    // IncludeInferiors drawing on a window lands on its mapped descendants too (a real X
+    // server has no per-window storage). Wine draws GDI this way on the toplevel X window,
+    // over its Vulkan/GL client window. Copies the drawn area (window-relative) from the
+    // window's pixels into each overlapped descendant. Call after the write.
+    void PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).
@@ -310,6 +320,7 @@ public:
     // counted (relaxed atomics); reported with X11Metrics and by the app's performance log.
     std::atomic<u64> metricAliasCopies{0}, metricCpuCopies{0}, metricCpuCopyBytes{0};
     std::atomic<u64> metricMaterialized{0}, metricImageReads{0};
+    std::atomic<u64> metricPaintThrough{0}, metricPaintThroughDrops{0};
 private:
     Timing metricCompleteDelay, metricIdleDelay;
     Timing metricInputRead, metricDispatch, metricServerLock;

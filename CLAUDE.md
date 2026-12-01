@@ -122,10 +122,19 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   (37 entries, checked via `__wine_unix_call_funcs` size).
 - **Random-named exes** in logs (`LDJl.exe`, `gsRjGA.exe`, `TsqAde.exe`, `xBri.exe`, loaded from
   `%TEMP%`) are the games' own launch stubs/protection, not ours.
-- **Grisaia (CatSystem2) stutter: open.** Not CPU-bound (main thread ~20-30%). The X server saw
-  almost no Present requests but 10-80 MB/s of core request bytes and many offscreen writes, so
-  frames reach the screen through software image uploads, not the GPU path. The X11RequestMetrics
-  line now has `top=` (request type / count / KB per second) to show which request it is.
+- **Grisaia (CatSystem2): GDI drawing hidden under the D3D child window** (build 14 log, `top=`).
+  The game mixes D3D9 (DXVK presents to Wine's client window, a child X window) with GDI drawn
+  on the toplevel: 22-166 `PutImage`/s of ~220 KB (5-36 MB/s), Presents only 2-58/s. Wine draws
+  GDI on the toplevel X window with an **IncludeInferiors** GC (`X11DRV_GetDC`), so on a real
+  X server the drawing lands on top of the client window until its next Present. Our compositor
+  keeps per-window pixels and ignored the GC subwindow mode, so the GDI frames were invisible and
+  the screen only changed on D3D presents (stutter on every backend that composites).
+  Fix: `PaintState::IncludesInferiors`; `PutImage`/`ShmPutImage` with it call
+  `NativeScreen::PaintThroughChildren` (copies the drawn area into overlapped mapped
+  descendants), and a window showing a presented frame gets it written into its own pixels
+  first (`PrepareCoreWrite`, the frame is dropped until the next Present). Test:
+  `tests/test_gdi_over_present.py`. Perf log X11Metrics: `paint_through_total`,
+  `paint_through_frame_drops_total`. Fills/other core drawing are not painted through yet.
 
 ## Status (update me)
 
@@ -133,10 +142,10 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 |---|---|---|
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
-| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works (confirmed on device, build 11). Re-check after the alias change. |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Cutscenes work (qasf patch); CPU low on build 13. Periodic movie stutter → winegstreamer WM reader patch, **awaiting device test** |
+| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Works smoothly incl. movies (owner, build 14, also on the Vulkan backend) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft) | Runs well (up to ~600 fps); movies not reached yet |
-| Grisaia no Kajitsu | CatSystem2 | Heavy stutter on every backend; investigating (see findings) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Stutter: GDI frames hidden under the D3D child → X server paint-through fix, **awaiting device test** (native X server display mode) |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -147,8 +156,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
-- [ ] Owner to test WA2 movies with the winegstreamer patch (stutter every ~0.6 s gone?).
-- [ ] Grisaia: performance log with the request breakdown (`top=` in `x11 X11RequestMetrics`).
+- [ ] Owner to test Grisaia on the native X server with the paint-through fix.
+- [ ] Java X server lacks the paint-through (and readback) fixes.
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

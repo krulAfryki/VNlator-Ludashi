@@ -118,6 +118,8 @@ void ClientSession::UploadImage(u8) {
     if (rowBytes * request.height > request_size - sizeof(request)) throw BadLengthError();
     const auto* pixels = request_buffer.data() + sizeof(request);
     auto& screen = server.GetScreen();
+    auto* window = binary ? nullptr : GetResourceAs<WindowNode>(request.drawable);
+    if (window) screen.PrepareCoreWrite(*window);
     screen.MutateDrawable(image, [&] {
         if (binary) {
             image->WriteBinaryPixels(pixels, request.width, request.height,
@@ -128,6 +130,8 @@ void ClientSession::UploadImage(u8) {
                                request.width, request.height, request.width);
         }
     });
+    if (window && context->IncludesInferiors())
+        screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.width, request.height);
     screen.HudFrame(request.drawable);
 }
 
@@ -194,7 +198,8 @@ void ClientSession::ProcShmRequest() {
         if (!region) throw XRequestError(WireExtensions::At(ExtensionOpcode::SharedMemory).error_base, request.shmseg);
         auto* image = GetDrawable(request.drawable);
         if (!image) throw BadDrawableError(request.drawable);
-        if (!GetResourceAs<PaintState>(request.gc)) throw BadGCError(request.gc);
+        const auto* context = GetResourceAs<PaintState>(request.gc);
+        if (!context) throw BadGCError(request.gc);
         if ((request.depth != 24 && request.depth != 32) || request.format != ZPixmap)
             throw BadMatchError();
         const uint64_t bytes = uint64_t{request.totalWidth} * request.totalHeight * 4;
@@ -204,10 +209,14 @@ void ClientSession::ProcShmRequest() {
             throw BadMatchError();
         const auto* pixels = static_cast<const u8*>(region->addr) + request.offset;
         auto& screen = server.GetScreen();
+        auto* window = GetResourceAs<WindowNode>(request.drawable);
+        if (window) screen.PrepareCoreWrite(*window);
         screen.MutateDrawable(image, [&] {
             image->WritePixels(pixels, request.srcX, request.srcY, request.dstX, request.dstY,
                                request.srcWidth, request.srcHeight, request.totalWidth);
         });
+        if (window && context->IncludesInferiors())
+            screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.srcWidth, request.srcHeight);
         screen.HudFrame(request.drawable);
         if (request.sendEvent) {
             xShmCompletionEvent event{};
