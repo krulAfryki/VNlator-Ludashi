@@ -45,6 +45,18 @@ void NativeDrawable::ReadPixels(u8* dst, s16 x, s16 y, u16 w, u16 h, u16 dst_str
     for (u32 row = 0; row < h; ++row)
         memcpy(dst + size_t(row) * dst_stride * 4, src + size_t(y + row) * stride + x * 4, size_t(w) * 4);
 }
+void NativeDrawable::ReadPixelsTransient(u8* dst, s16 x, s16 y, u16 w, u16 h, u16 dst_stride) {
+    if (!buffer || locked) { ReadPixels(dst, x, y, w, h, dst_stride); return; }
+    if (x < 0 || y < 0 || u32(x) + w > width || u32(y) + h > height || dst_stride < w)
+        throw BadMatchError();
+    void* data{};
+    if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &data) != 0)
+        throw BadAccessError();
+    const auto* src = static_cast<const u8*>(data);
+    for (u32 row = 0; row < h; ++row)
+        memcpy(dst + size_t(row) * dst_stride * 4, src + size_t(y + row) * stride + x * 4, size_t(w) * 4);
+    AHardwareBuffer_unlock(buffer, nullptr);
+}
 void NativeDrawable::WritePixels(const u8* src, s16 sx, s16 sy, s16 dx, s16 dy,
                                   u16 w, u16 h, u16 src_stride) {
     if (!src || sx < 0 || sy < 0 || u32(sx) + w > src_stride) throw BadMatchError();

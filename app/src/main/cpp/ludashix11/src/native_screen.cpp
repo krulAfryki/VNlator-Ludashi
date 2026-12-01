@@ -198,9 +198,51 @@ void NativeScreen::RemoveExternal(u32 id, u64 generation, const sp<NativeExterna
         externalFrames.erase(found); PostInvalidate();
     }
 }
+bool NativeScreen::IsWindowTransparent(WindowNode* w) {
+    // _NET_WM_WINDOW_OPACITY == 0: compositing managers do not draw such windows.
+    // Wine maps its "dummy parent" this way and parks detached (offscreen-rendered)
+    // client windows beneath it; drawing them would put stale full-size layers on screen.
+    const u32 atomCount = server.Atoms().Count();
+    if (atomCount != opacityAtomCount) {
+        opacityAtom = server.Atoms().Find("_NET_WM_WINDOW_OPACITY");
+        opacityAtomCount = atomCount;
+    }
+    if (opacityAtom < 0) return false;
+    const auto* property = w->GetProperty(u32(opacityAtom));
+    if (!property || property->format != 32) return false;
+    const auto bytes = property->GetData();
+    if (bytes.size() < sizeof(u32)) return false;
+    u32 opacity;
+    memcpy(&opacity, bytes.data(), sizeof(opacity));
+    return opacity == 0;
+}
+bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* dst,
+                                       s16 x, s16 y, u16 width, u16 height, u16 dstStride) {
+    sp<NativeDrawable> image;
+    s32 ox = 0, oy = 0;
+    auto external = externalFrames.find(w.id);
+    if (external != externalFrames.end() && external->second.generation == w.generation &&
+            external->second.frame && external->second.frame->drawable) {
+        image = external->second.frame->drawable;
+    } else if (auto i = direct.find(w.id); i != direct.end() && i->second->drawable) {
+        image = i->second->drawable; ox = i->second->x; oy = i->second->y;
+    }
+    if (!image) return false;
+    // Background and any core drawing first (also validates the request bounds),
+    // then the presented image where it overlaps.
+    base.ReadPixels(dst, x, y, width, height, dstStride);
+    const int left = std::max<int>(x, ox), top = std::max<int>(y, oy);
+    const int right = std::min<int>(x + width, ox + image->GetWidth());
+    const int bottom = std::min<int>(y + height, oy + image->GetHeight());
+    if (right <= left || bottom <= top) return true;
+    image->ReadPixelsTransient(dst + (size_t(top - y) * dstStride + size_t(left - x)) * 4,
+                      s16(left - ox), s16(top - oy), u16(right - left), u16(bottom - top), dstStride);
+    return true;
+}
 void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
     bool viewable = ancestorsMapped && w->IsMapped();
     if (!viewable) return;
+    if (!w->IsRoot() && IsWindowTransparent(w)) return;
     if (!w->IsRoot() && !w->IsInputOnly() && w->GetDrawable() &&
         w->GetWidth() > 1 && w->GetHeight() > 1 && !IsWindowFiltered(w)) {
         auto i = direct.find(w->id);

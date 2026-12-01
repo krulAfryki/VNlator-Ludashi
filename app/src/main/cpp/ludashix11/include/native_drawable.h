@@ -18,6 +18,9 @@ public:
     u16 GetHeight() const { return height; }
     u8 GetDepth() const { return depth; }
     void ReadPixels(u8*, s16, s16, u16, u16, u16);
+    // Like ReadPixels, but never leaves a hardware buffer CPU-locked afterwards
+    // (for GPU-owned images such as presented swapchain buffers).
+    void ReadPixelsTransient(u8*, s16, s16, u16, u16, u16);
     void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16);
     void WriteBinaryPixels(const u8*, u16, u16, u32, u32);
     void CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h);

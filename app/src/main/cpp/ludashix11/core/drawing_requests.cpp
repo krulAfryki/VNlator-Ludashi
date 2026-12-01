@@ -7,6 +7,7 @@
 #include "core/sysv_segments.h"
 #include "core/display_runtime.h"
 #include "native_screen.h"
+#include "core/window_node.h"
 
 namespace ludashi::x11 {
 
@@ -139,7 +140,10 @@ void ClientSession::DownloadImage(u8) {
     // Match the transport output bound before allocating the readback.
     if (bytes > 16 * 1024 * 1024 - sizeof(xGetImageReply)) throw BadAllocError();
     std::vector<u8> pixels(bytes);
-    image->ReadPixels(pixels.data(), request.x, request.y, request.width, request.height, request.width);
+    auto* window = GetResourceAs<WindowNode>(request.drawable);
+    if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, pixels.data(),
+            request.x, request.y, request.width, request.height, request.width))
+        image->ReadPixels(pixels.data(), request.x, request.y, request.width, request.height, request.width);
     xGetImageReply reply{};
     reply.type = X_Reply;
     reply.sequenceNumber = sequence;
@@ -225,8 +229,11 @@ void ClientSession::ProcShmRequest() {
         const uint64_t bytes = uint64_t{request.width} * request.height * 4;
         if (request.format != ZPixmap || uint64_t{request.offset} + bytes > region->size)
             throw BadMatchError();
-        image->ReadPixels(static_cast<u8*>(region->addr) + request.offset,
-                          request.x, request.y, request.width, request.height, request.width);
+        auto* target = static_cast<u8*>(region->addr) + request.offset;
+        auto* window = GetResourceAs<WindowNode>(request.drawable);
+        if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, target,
+                request.x, request.y, request.width, request.height, request.width))
+            image->ReadPixels(target, request.x, request.y, request.width, request.height, request.width);
         xShmGetImageReply reply{};
         reply.type = X_Reply;
         reply.sequenceNumber = sequence;

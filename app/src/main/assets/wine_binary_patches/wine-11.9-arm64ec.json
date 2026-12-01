@@ -2,11 +2,11 @@
   "patches": [
     {
       "file": "lib/wine/aarch64-unix/winex11.so",
-      "sha256": "25334cf9a8c51a9e04c7b6642c6151bd392462bfe729af42e99377264f589d63",
-      "sha256_patched": "0ab84e18fb8c59b775cb8d2b151559fd4a974bd436ba9d2d66fa6ef30e3ca0c6",
-      "reason": "needs_offscreen_rendering: render child windows directly (no XComposite in this build); see wine-patches/winex11.drv",
+      "sha256": "0ab84e18fb8c59b775cb8d2b151559fd4a974bd436ba9d2d66fa6ef30e3ca0c6",
+      "sha256_patched": "25334cf9a8c51a9e04c7b6642c6151bd392462bfe729af42e99377264f589d63",
+      "reason": "Restore the original winex11.so: an earlier build patched needs_offscreen_rendering, which hid child-window video; the real fix is in the native X server (presented-frame readback)",
       "edits": [
-        { "offset": 265020, "from": "28008052", "to": "08008052" }
+        { "offset": 265020, "from": "08008052", "to": "28008052" }
       ]
     }
   ]

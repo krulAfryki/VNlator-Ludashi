@@ -46,6 +46,17 @@ jobs:
       - name: Verify bundled Steam launcher
         run: bash .github/scripts/prepare-steam-launcher.sh
 
+      - name: Native X server tests (host build)
+        run: |
+          cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
+          cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
+          host="$RUNNER_TEMP/x11-host/ludashix11_host"
+          for t in test_offscreen_present_readback test_wire test_compat test_drawable test_shm \
+                   test_present_scene test_hidden_present test_window_visibility test_composition \
+                   test_extensions test_drawable_scene; do
+            echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
+          done
+
       - name: Build patched Wine DLLs (wine-patches/)
         run: |
           sudo apt-get update -q

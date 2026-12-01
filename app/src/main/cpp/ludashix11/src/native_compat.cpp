@@ -49,6 +49,21 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             return;
         }
         if (!gc) throw BadGCError(r->gc);
+        if (srcWindow && r->width && r->height) {
+            // Read what was presented to the window (Wine offscreen child/client windows).
+            std::vector<u8> copy(size_t(r->width) * r->height * 4);
+            if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.data(),
+                    r->srcX, r->srcY, r->width, r->height, r->width)) {
+                server.GetScreen().MutateDrawable(target, [&] {
+                    target->WritePixels(copy.data(), 0, 0, r->dstX, r->dstY, r->width, r->height, r->width);
+                });
+                if (gc->ReportsExposures()) {
+                    xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
+                    event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
+                }
+                return;
+            }
+        }
         server.GetScreen().MutateDrawable(target, [&] {
             target->CopyAreaFrom(*source,
                     r->srcX, r->srcY, r->dstX, r->dstY, r->width, r->height);

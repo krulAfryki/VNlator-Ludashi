@@ -41,7 +41,8 @@ not by switching Wine versions per game.
 | Wine source patches | `wine-patches/<dll>/*.patch`, `.github/scripts/build-wine-patches.sh` | CI clones `wine-11.9` upstream, applies patches, builds i386 PE DLLs (`MODULES=(...)`), stages them in `assets/wine_patches/wine-11.9-arm64ec/lib/wine/i386-windows/`. |
 | Patch overlay | `core/WinePatchOverlay.java`, called in `XServerDisplayActivity` after `setWinePath` | Copies staged DLLs over the installed runtime, then applies hash-guarded byte patches from `assets/wine_binary_patches/<runtime>.json` (for NDK-built unix `.so` files CI can't rebuild). Runs once per patch-set hash (marker `.vn_patches` in the runtime dir). |
 | VN debug toggle | `core/VnMediaDebug.java`, Settings → Logs | One switch: WINEDEBUG media channels (quartz, strmbase, wmvcore, mf*, dmo, loaddll, …) + bounded `GST_DEBUG`, and enables log capture. dsound/mmdevapi/seh deliberately excluded (log spam made games stutter). |
-| CI | `.github/workflows/build-apk.yml` | Debug APK, no secrets. |
+| Native X server fixes | `app/src/main/cpp/ludashix11` (`NativeScreen::ReadPresentedPixels`, `IsWindowTransparent`) | Window reads return presented frames; opacity-0 windows not composited. Host-testable: `cmake -S app/src/main/cpp/ludashix11 -B build && cmake --build build`, then `python3 tests/<test>.py build/ludashix11_host`. |
+| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, debug APK. No secrets. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -64,11 +65,19 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   frame; graph waits for audio preroll that never arrives → black, unskippable,
   game stuck (same on DXVK and WineD3D). Fix: `wine-patches/qasf/0001-...`,
   per-stream delivery threads. **Confirmed working on device.**
-- **Child-window rendering without XComposite** (Sabbat: krmovie creates its own D3D9
-  device presenting into a child window): Wine 11 renders child windows offscreen into a
-  detached X window and copies it; this Android build has no XComposite, so the copy is blank
-  → white rectangle over the movie (frames are decoded and presented fine). Fix:
-  `wine-patches/winex11.drv/0001-...`, shipped as a binary patch to `winex11.so`.
+- **Presented-frame readback in our native X server** (Sabbat: white rectangle over the
+  movie). krmovie presents the movie with its own D3D9 device into a *child* window. Wine 11
+  renders child windows (and a toplevel that has children) offscreen: Vulkan presents into a
+  detached client window parked under Wine's "dummy parent" (mapped, `_NET_WM_WINDOW_OPACITY`=0),
+  then Wine copies it into the visible window with core `CopyArea`/`GetImage` (this build has no
+  XComposite/XRender). Our native X server (`app/src/main/cpp/ludashix11`) keeps Present/DisplayX
+  frames per window (`NativeScreen::direct` / `externalFrames`) and never wrote them into the
+  window's own drawable, so the copy returned the empty (white) background. Fix:
+  `NativeScreen::ReadPresentedPixels` makes CopyArea/GetImage/ShmGetImage of a window return its
+  newest presented frame (real X semantics), and `Collect` skips opacity-0 subtrees so the parked
+  windows are not composited. Test: `tests/test_offscreen_present_readback.py` (fails without the
+  fix). A first attempt (byte-patching `winex11.so` so child windows stay onscreen) was wrong and
+  is reverted by the overlay. The Java X server (non-native display mode) is not fixed yet.
 
 ## Status (update me)
 
@@ -76,7 +85,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 |---|---|---|
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
-| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Feathers fixed by Wine 11.9. Cutscene now decodes/renders (quartz patch works) but a white rectangle covered it → winex11 binary patch, **awaiting device test** |
+| Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Feathers fixed by Wine 11.9. Cutscene decodes/renders (quartz patch works); white rectangle over it → X server readback fix, **awaiting device test** (winex11 byte patch didn't help, reverted) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 | Cutscenes work (qasf patch). Mouse felt choppy, but that run had heavy debug logging; **re-test with the debug toggle off** |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -86,7 +95,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 ## Open work
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
-- [ ] If the child-window fix causes problems elsewhere (games drawing GL/Vulkan into child
-      windows), consider gating it, e.g. per container.
+- [ ] Offscreen windows now cost a CPU copy per frame (only while a game has child render
+      windows, e.g. during krmovie cutscenes). If that is too slow, add a GPU path.
+- [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

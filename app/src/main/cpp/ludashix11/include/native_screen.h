@@ -158,6 +158,13 @@ public:
     void Subscribe(sp<Subscription>);
     void RemoveClient(ClientSession*);
     void WindowDestroyed(WindowNode& window);
+    // Reads window pixels as a real X server would see them: Present/DisplayX frames
+    // are not copied into the window's own drawable here, but on X a presented pixmap
+    // becomes the window contents. Wine 11 relies on that when it renders a window
+    // offscreen (detached client window) and copies it with CopyArea/GetImage.
+    // Returns false when the window has no presented image (use the drawable).
+    bool ReadPresentedPixels(WindowNode& window, NativeDrawable& base, u8* dst,
+                             s16 x, s16 y, u16 width, u16 height, u16 dstStride);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).
@@ -245,6 +252,9 @@ private:
     void Collect(WindowNode*, Scene&, bool ancestorsMapped);
     bool PatchPresent(const sp<PresentTicket>&, const sp<PresentTicket>& previousDirect);
     bool IsWindowFiltered(WindowNode*) const;
+    bool IsWindowTransparent(WindowNode*);
+    u32 opacityAtomCount{UINT32_MAX};
+    s32 opacityAtom{-1};
     void Worker();
     bool PrepareIdle(const sp<PresentTicket>&);
     void Idle(const sp<PresentTicket>&);
