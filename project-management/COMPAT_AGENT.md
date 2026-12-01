@@ -11,7 +11,8 @@ Keep entries short: what was done, commit, status.
 
 - Native X server: whole-frame copies from hidden windows drawn as GPU alias layers instead of CPU copies (`1d0cb2a`, in build #12). WA2 still ~60% on the HUD.
 - Hardware decoding (`b0e0530`) reverted: dropped by owner (issue #1).
-- Issue #1 (movie CPU): Performance log toggle (per-thread CPU, clocks, X server copy counters, `[vnperf]` lines); log capture batched (was one UI task + flush per line); guest output no longer echoed to logcat. Measured decoding: ~5% of one core. HUD CPU % is clock-based, not usage. Not built yet.
+- Issue #1 (movie CPU): Performance log toggle (per-thread CPU, clocks, X server copy counters, `[vnperf]` lines); log capture batched (was one UI task + flush per line); guest output no longer echoed to logcat. Measured decoding: ~5% of one core. HUD CPU % is clock-based, not usage. In build #13 (`cbe93a3`).
+- Code review: X server CPU-copy fallback skips a redundant background read and zero-filled scratch buffers (`598a7d6`). Not built yet. To watch in the performance log: `alias_materialize` per second should be ~0 during movies (if not, small writes to the game window force full-frame CPU copies).
 
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
