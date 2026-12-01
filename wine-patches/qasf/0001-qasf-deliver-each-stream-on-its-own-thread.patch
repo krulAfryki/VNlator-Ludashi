@@ -1,0 +1,231 @@
+diff --git a/dlls/qasf/asfreader.c b/dlls/qasf/asfreader.c
+index 0bebfa9..ef252e5 100644
+--- a/dlls/qasf/asfreader.c
++++ b/dlls/qasf/asfreader.c
+@@ -24,6 +24,7 @@
+ #include "propsys.h"
+ #include "initguid.h"
+ #include "wmsdkidl.h"
++#include "wine/list.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(quartz);
+ 
+@@ -156,11 +157,27 @@ static struct buffer *unsafe_impl_from_INSSBuffer(INSSBuffer *iface)
+     return impl_from_INSSBuffer(iface);
+ }
+ 
++struct queued_sample
++{
++    struct list entry;
++    IMediaSample *sample; /* NULL means end of stream */
++};
++
+ struct asf_stream
+ {
+     struct strmbase_source source;
+     struct SourceSeeking seek;
+     DWORD index;
++
++    /* Native delivers every output pin on its own thread. Delivering all of
++     * them from the single WM reader callback thread deadlocks as soon as one
++     * renderer blocks in Receive() (e.g. a paused video renderer holding its
++     * preroll frame while the graph waits for the audio renderer to preroll). */
++    HANDLE thread;
++    CRITICAL_SECTION queue_cs;
++    CONDITION_VARIABLE queue_cv;
++    struct list queue;
++    BOOL flushing, shutdown;
+ };
+ 
+ struct asf_reader
+@@ -279,6 +296,109 @@ static HRESULT asf_stream_query_interface(struct strmbase_pin *iface, REFIID iid
+     return S_OK;
+ }
+ 
++static void stream_queue_clear(struct asf_stream *stream)
++{
++    struct queued_sample *entry, *next;
++
++    LIST_FOR_EACH_ENTRY_SAFE(entry, next, &stream->queue, struct queued_sample, entry)
++    {
++        list_remove(&entry->entry);
++        if (entry->sample)
++            IMediaSample_Release(entry->sample);
++        free(entry);
++    }
++}
++
++static void stream_queue_push(struct asf_stream *stream, IMediaSample *sample)
++{
++    struct queued_sample *entry;
++
++    EnterCriticalSection(&stream->queue_cs);
++    if (!stream->flushing && !stream->shutdown && (entry = malloc(sizeof(*entry))))
++    {
++        if ((entry->sample = sample))
++            IMediaSample_AddRef(sample);
++        list_add_tail(&stream->queue, &entry->entry);
++        WakeConditionVariable(&stream->queue_cv);
++    }
++    LeaveCriticalSection(&stream->queue_cs);
++}
++
++static void stream_queue_set_flushing(struct asf_stream *stream, BOOL flushing)
++{
++    if (!stream->thread)
++        return;
++    EnterCriticalSection(&stream->queue_cs);
++    stream->flushing = flushing;
++    if (flushing)
++        stream_queue_clear(stream);
++    LeaveCriticalSection(&stream->queue_cs);
++}
++
++static DWORD WINAPI stream_delivery_thread(void *arg)
++{
++    struct asf_stream *stream = arg;
++    struct queued_sample *entry;
++
++    EnterCriticalSection(&stream->queue_cs);
++    for (;;)
++    {
++        while (!stream->shutdown && list_empty(&stream->queue))
++            SleepConditionVariableCS(&stream->queue_cv, &stream->queue_cs, INFINITE);
++        if (stream->shutdown)
++            break;
++
++        entry = LIST_ENTRY(list_head(&stream->queue), struct queued_sample, entry);
++        list_remove(&entry->entry);
++        LeaveCriticalSection(&stream->queue_cs);
++
++        if (entry->sample)
++        {
++            HRESULT hr = IMemInputPin_Receive(stream->source.pMemInputPin, entry->sample);
++            TRACE("Stream %lu Receive returned hr %#lx.\n", stream->index, hr);
++            IMediaSample_Release(entry->sample);
++        }
++        else
++        {
++            IPin_EndOfStream(stream->source.pin.peer);
++        }
++        free(entry);
++
++        EnterCriticalSection(&stream->queue_cs);
++    }
++    LeaveCriticalSection(&stream->queue_cs);
++    return 0;
++}
++
++static void stream_start_thread(struct asf_stream *stream)
++{
++    InitializeCriticalSection(&stream->queue_cs);
++    InitializeConditionVariable(&stream->queue_cv);
++    list_init(&stream->queue);
++    stream->flushing = stream->shutdown = FALSE;
++    if (!(stream->thread = CreateThread(NULL, 0, stream_delivery_thread, stream, 0, NULL)))
++    {
++        ERR("Failed to create delivery thread for stream %lu.\n", stream->index);
++        DeleteCriticalSection(&stream->queue_cs);
++    }
++}
++
++static void stream_stop_thread(struct asf_stream *stream)
++{
++    if (!stream->thread)
++        return;
++    EnterCriticalSection(&stream->queue_cs);
++    stream->shutdown = TRUE;
++    stream_queue_clear(stream);
++    WakeConditionVariable(&stream->queue_cv);
++    LeaveCriticalSection(&stream->queue_cs);
++    WaitForSingleObject(stream->thread, INFINITE);
++    CloseHandle(stream->thread);
++    stream->thread = NULL;
++    stream_queue_clear(stream);
++    DeleteCriticalSection(&stream->queue_cs);
++}
++
+ static HRESULT asf_reader_start_stream(struct asf_reader *filter, LONGLONG start, LONGLONG duration, float rate)
+ {
+     HRESULT hr;
+@@ -339,6 +459,8 @@ static HRESULT WINAPI media_seeking_ChangeCurrent(IMediaSeeking *iface)
+         if (stream->source.pin.peer && FAILED(IPin_BeginFlush(stream->source.pin.peer)))
+             WARN("Failed to BeginFlush for stream %u.\n", i);
+     }
++    for (i = 0; i < filter->stream_count; ++i)
++        stream_queue_set_flushing(filter->streams + i, TRUE);
+ 
+     /* Stop the reader. */
+     if (filter_status == WMT_STARTED && FAILED(hr = asf_reader_stop_stream(filter)))
+@@ -351,6 +473,9 @@ static HRESULT WINAPI media_seeking_ChangeCurrent(IMediaSeeking *iface)
+             WARN("Failed to EndFlush for stream %u.\n", i);
+     }
+ 
++    for (i = 0; i < filter->stream_count; ++i)
++        stream_queue_set_flushing(filter->streams + i, FALSE);
++
+     /* Start the reader again if it was started. */
+     if (filter_status == WMT_STARTED)
+         hr = asf_reader_start_stream(filter, seek->llCurrent, seek->llDuration, seek->dRate);
+@@ -552,6 +677,12 @@ static HRESULT asf_reader_init_stream(struct strmbase_filter *iface)
+     if (FAILED(hr))
+         return hr;
+ 
++    for (i = 0; i < filter->stream_count; ++i)
++    {
++        if (filter->streams[i].source.pin.peer)
++            stream_start_thread(filter->streams + i);
++    }
++
+     if (FAILED(hr = asf_reader_start_stream(filter, 0, 0, 1.0)))
+         WARN("Failed to start WMReader %p, hr %#lx\n", filter->reader, hr);
+ 
+@@ -566,9 +697,16 @@ static HRESULT asf_reader_cleanup_stream(struct strmbase_filter *iface)
+ 
+     TRACE("iface %p\n", iface);
+ 
++    /* Drop queued samples first so a reader blocked on a full allocator can finish. */
++    for (i = 0; i < filter->stream_count; ++i)
++        stream_queue_set_flushing(filter->streams + i, TRUE);
++
+     if (FAILED(hr = asf_reader_stop_stream(filter)))
+         WARN("Failed to stop WMReader %p, hr %#lx\n", filter->reader, hr);
+ 
++    for (i = 0; i < filter->stream_count; ++i)
++        stream_stop_thread(filter->streams + i);
++
+     for (i = 0; i < filter->stream_count; ++i)
+     {
+         struct asf_stream *stream = filter->streams + i;
+@@ -872,7 +1010,10 @@ static HRESULT WINAPI reader_callback_OnStatus(IWMReaderCallback *iface, WMT_STA
+                 if (!stream->source.pin.peer)
+                     continue;
+ 
+-                IPin_EndOfStream(stream->source.pin.peer);
++                if (stream->thread)
++                    stream_queue_push(stream, NULL);
++                else
++                    IPin_EndOfStream(stream->source.pin.peer);
+             }
+             break;
+ 
+@@ -926,9 +1067,16 @@ static HRESULT WINAPI reader_callback_OnSample(IWMReaderCallback *iface, DWORD o
+         IMediaSample_SetDiscontinuity(buffer->sample, !!(flags & WM_SF_DISCONTINUITY));
+         IMediaSample_SetSyncPoint(buffer->sample, !!(flags & WM_SF_CLEANPOINT));
+ 
+-        hr = IMemInputPin_Receive(stream->source.pMemInputPin, buffer->sample);
+-
+-        TRACE("Receive returned hr %#lx.\n", hr);
++        if (stream->thread)
++        {
++            stream_queue_push(stream, buffer->sample);
++            TRACE("Queued sample for stream %lu.\n", output);
++        }
++        else
++        {
++            hr = IMemInputPin_Receive(stream->source.pMemInputPin, buffer->sample);
++            TRACE("Receive returned hr %#lx.\n", hr);
++        }
+     }
+ 
+     return hr;

@@ -395,7 +395,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         });
 
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
-                || preferences.getBoolean("enable_box64_logs", false);
+                || preferences.getBoolean("enable_box64_logs", false)
+                || com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences);
         boolean enableWinlatorLogs = preferences.getBoolean("enable_winlator_logs", false);
 
         wireSidebarListeners(enableLogs);
@@ -509,6 +510,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         wineInfo = WineInfo.fromIdentifier(this, contentsManager, wineVersion);
 
         imageFs.setWinePath(wineInfo.path);
+        com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
 
         ProcessHelper.removeAllDebugCallbacks();
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
@@ -1233,9 +1235,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false);
         String wineDebugChannels = preferences.getString("wine_debug_channels",
                 SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
-        envVars.put("WINEDEBUG", enableWineDebug && !wineDebugChannels.isEmpty()
-                ? "+" + wineDebugChannels.replace(",", ",+")
-                : "-all");
+        boolean vnMediaDebug = com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences);
+        envVars.put("WINEDEBUG", com.winlator.cmod.core.VnMediaDebug.wineDebug(
+                enableWineDebug, wineDebugChannels, vnMediaDebug));
+        if (vnMediaDebug) com.winlator.cmod.core.VnMediaDebug.apply(envVars);
 
         String rootPath = imageFs.getRootDir().getPath();
         FileUtils.clear(imageFs.getTmpDir());

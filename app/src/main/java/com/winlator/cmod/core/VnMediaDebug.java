@@ -1,0 +1,57 @@
+package com.winlator.cmod.core;
+
+import android.content.SharedPreferences;
+
+/**
+ * One-switch logging preset for visual-novel video/audio problems.
+ *
+ * Turns on the Wine channels that cover DirectShow, Windows Media, Media Foundation, DMO
+ * decoders and DLL loading, plus GStreamer's own log (decoder/demuxer choice and the
+ * winegstreamer bridge). Use it to capture one log of a failing movie scene.
+ */
+public final class VnMediaDebug {
+    public static final String PREF_KEY = "enable_vn_media_debug";
+
+    /** Wine channels: DirectShow/quartz, Windows Media reader, MF, DMOs, codecs, audio, DLL loading. */
+    public static final String WINE_CHANNELS = String.join(",",
+            "err", "warn", "fixme",
+            "quartz", "strmbase", "amstream", "dmo", "msdmo",
+            "wmvcore", "wmadec", "wmvdec", "winedmo",
+            "mfplat", "mf", "mfreadwrite", "mfmediaengine",
+            "msacm", "msvideo", "avifile", "dsound", "mmdevapi", "winmm", "mci",
+            "loaddll", "seh");
+
+    /**
+     * GStreamer: warnings everywhere, plus info on the elements that show which demuxer and
+     * decoder were picked and how winegstreamer linked them. Kept below LOG/TRACE level so a
+     * single movie does not produce hundreds of MB.
+     */
+    public static final String GST_DEBUG = String.join(",",
+            "2", "WINE:4", "decodebin:4", "decodebin3:4", "typefind:4",
+            "GST_ELEMENT_FACTORY:4", "GST_PLUGIN_LOADING:2",
+            "asfdemux:4", "qtdemux:3", "avidemux:3", "matroskademux:3", "oggdemux:3",
+            "libav:3", "videoconvert:3", "audioconvert:3", "protonmediaconverter:4");
+
+    private VnMediaDebug() {}
+
+    public static boolean isEnabled(SharedPreferences preferences) {
+        return preferences.getBoolean(PREF_KEY, false);
+    }
+
+    /** Builds WINEDEBUG, merging the user's channel list when normal Wine debug is also on. */
+    public static String wineDebug(boolean wineDebugEnabled, String userChannels, boolean vnDebugEnabled) {
+        java.util.LinkedHashSet<String> channels = new java.util.LinkedHashSet<>();
+        if (wineDebugEnabled && userChannels != null)
+            for (String channel : userChannels.split(","))
+                if (!channel.trim().isEmpty()) channels.add(channel.trim());
+        if (vnDebugEnabled)
+            for (String channel : WINE_CHANNELS.split(",")) channels.add(channel);
+        if (channels.isEmpty()) return "-all";
+        return "+" + String.join(",+", channels);
+    }
+
+    public static void apply(EnvVars envVars) {
+        envVars.put("GST_DEBUG", GST_DEBUG);
+        envVars.put("GST_DEBUG_NO_COLOR", "1");
+    }
+}
