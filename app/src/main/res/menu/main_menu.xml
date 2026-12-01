@@ -3,6 +3,7 @@
     <group android:checkableBehavior="single">
         <item android:icon="@drawable/icon_shortcut" android:id="@+id/main_menu_steam" android:title="Steam" />
         <item android:icon="@drawable/icon_shortcut" android:id="@+id/main_menu_shortcuts" android:title="@string/shortcuts" />
+        <item android:icon="@drawable/ui_nav_vndb" android:id="@+id/main_menu_vndb" android:title="@string/vndb" />
         <item android:icon="@drawable/icon_menu_file_manager" android:id="@+id/main_menu_file_manager" android:title="File Manager" />
         <item android:icon="@drawable/icon_menu_container" android:id="@+id/main_menu_containers" android:title="@string/containers" />
         <item android:icon="@drawable/icon_gamepad" android:id="@+id/main_menu_input_controls" android:title="@string/input_controls" />

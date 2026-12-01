@@ -816,6 +816,15 @@ public class ShortcutsFragment extends Fragment {
         else if (LibraryComposeHost.ACTION_EXPORT.equals(action)) {
             com.winlator.cmod.ui.library.ShortcutExporter.export(requireContext(), shortcut);
         }
+        else if (LibraryComposeHost.ACTION_PLAYTIME.equals(action)) {
+            com.winlator.cmod.ui.library.PlaytimeDialog.show(this, shortcut);
+        }
+        else if (LibraryComposeHost.ACTION_VNDB.equals(action)) {
+            com.winlator.cmod.vndb.VndbLibraryDialog.show(this, shortcut, () -> {
+                if (isAdded()) refreshArtworkAndLauncherShortcuts(shortcut);
+                loadShortcutsList();
+            });
+        }
     }
 
     private void chooseImportContainer(Uri uri) {

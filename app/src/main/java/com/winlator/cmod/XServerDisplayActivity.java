@@ -474,6 +474,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 android.widget.Toast.makeText(this, "Configure the Steam game first, then enable Steam and sign in if required.", android.widget.Toast.LENGTH_LONG).show();
                 finish(); return;
             }
+            final Shortcut launchedShortcut = shortcut;
+            final android.content.Context appContext = getApplicationContext();
+            new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
 
         taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
@@ -738,6 +741,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     }
                     changeWineAudioDriver();
                     applyGameRefreshRateUnlock();
+                    com.winlator.cmod.core.WineFontManager.apply(this, imageFs.getRootDir().getPath() + ImageFs.WINEPREFIX);
                     try {
                         setupXEnvironment();
                     } catch (PackageManager.NameNotFoundException e) {

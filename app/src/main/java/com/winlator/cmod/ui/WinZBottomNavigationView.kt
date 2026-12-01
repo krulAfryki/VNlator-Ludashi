@@ -67,6 +67,7 @@ class WinZBottomNavigationView @JvmOverloads constructor(
             current is ContainersFragment ||
             current is InputControlsFragment ||
             current is SettingsFragment ||
+            current is com.winlator.cmod.vndb.VndbFragment ||
             current is FileManagerFragment
         if (topLevel && visibility != View.VISIBLE) visibility = View.VISIBLE
     }
