@@ -19,7 +19,10 @@ public final class VnMediaDebug {
             "wmvcore", "wmadec", "wmvdec", "winedmo",
             "mfplat", "mf", "mfreadwrite", "mfmediaengine",
             "msacm", "msvideo", "avifile", "mci",
-            "loaddll");
+            "loaddll",
+            // Window/surface decisions: shows which windows Wine renders offscreen and
+            // attaches/detaches (needed for video drawn into child windows).
+            "x11drv");
     // Not included on purpose: dsound/mmdevapi trace every audio mix (~100 lines per 10 ms)
     // and seh traces every C++ exception unwind; together they were ~75% of a log and the
     // logging overhead made games stutter. Their warnings/errors still show via warn/err.
