@@ -19,6 +19,9 @@ Keep entries short: what was done, commit, status.
 - Build 14 confirmed by owner: WA2 movies smooth (also Vulkan backend), Sabbat movies smoother at ~1.5 W.
 - Grisaia: GDI frames (IncludeInferiors PutImage on the toplevel) were hidden under the D3D client window; X server now paints them through to children like real X (`test_gdi_over_present.py`).
 
+- Build 15 confirmed by owner: Grisaia works; WA2 works on every display/backend combination.
+- Senren＊Banka white movie: Wine EVR video samples lacked ConvertToContiguousBuffer, so MF video never flowed. Patch `wine-patches/evr/0001-...`; CI builds evr.dll (verified locally).
+
 ## Reverted
 - winex11.so byte patch (`c7a1780`): wrong fix, it hid child-window video. The overlay restores the original file on devices that got it.
 
@@ -30,8 +33,8 @@ Keep entries short: what was done, commit, status.
 |------|-------|
 | Sabbat of the Witch | works; movies smoother at ~1.5 W (build 14) |
 | White Album 2 | works smoothly incl. movies (build 14) |
-| Senren＊Banka | runs well (owner, build 13) |
-| Grisaia no Kajitsu | stutter: X server paint-through fix pending test |
+| Senren＊Banka | runs well; white opening movie → evr patch pending test |
+| Grisaia no Kajitsu | works (build 15) |
 | Narcissu 2, Hoshi Ori Yume Mirai | work |
 
 ## External services (host: what is sent)

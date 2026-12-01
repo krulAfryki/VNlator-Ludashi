@@ -136,6 +136,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   `tests/test_gdi_over_present.py`. Perf log X11Metrics: `paint_through_total`,
   `paint_through_frame_drops_total`. Fills/other core drawing are not painted through yet.
 
+- **Senren＊Banka movie = white screen: EVR sample `ConvertToContiguousBuffer` was E_NOTIMPL**
+  (build 15 log). KiriKiri Z `krmovie` plays the MP4 opening through Media Foundation: GStreamer
+  source (I420 1080p) → video processor (I420→YUY2) → Wine EVR (D3D9/DXVK surfaces). The video
+  processor writes into EVR-allocated samples; `wg_sample_create_mf` calls
+  `ConvertToContiguousBuffer`, which EVR's `video_sample` did not implement, so every
+  `ProcessOutput` failed (not NEED_MORE_INPUT): the session never called `RequestSample` on the
+  video stream (only audio played) and spun on allocator NotifyRelease (~185k ProcessOutput
+  calls). Fix: `wine-patches/evr/0001-...` forwards to the wrapped sample. Affects any MF
+  playback through the EVR that needs a conversion.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -144,8 +154,8 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Works smoothly incl. movies (owner, build 14, also on the Vulkan backend) |
-| Senren＊Banka | KiriKiri Z (Yuzusoft) | Runs well (up to ~600 fps); movies not reached yet |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Stutter: GDI frames hidden under the D3D child → X server paint-through fix, **awaiting device test** (native X server display mode) |
+| Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Runs well; opening movie white → evr patch, **awaiting device test** |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works (owner, build 15, X11 Vulkan) after the X server paint-through fix |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -156,7 +166,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
-- [ ] Owner to test Grisaia on the native X server with the paint-through fix.
+- [ ] Owner to test Senren＊Banka opening movie with the evr patch.
 - [ ] Java X server lacks the paint-through (and readback) fixes.
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.

@@ -1,0 +1,21 @@
+diff --git a/dlls/evr/sample.c b/dlls/evr/sample.c
+index aa3f120..a366394 100644
+--- a/dlls/evr/sample.c
++++ b/dlls/evr/sample.c
+@@ -1343,9 +1343,15 @@ static HRESULT WINAPI video_sample_GetBufferByIndex(IMFSample *iface, DWORD inde
+ 
+ static HRESULT WINAPI video_sample_ConvertToContiguousBuffer(IMFSample *iface, IMFMediaBuffer **buffer)
+ {
++    struct video_sample *sample = impl_from_IMFSample(iface);
++
+     TRACE("%p, %p.\n", iface, buffer);
+ 
+-    return E_NOTIMPL;
++    /* Decoders and video processors writing into renderer-allocated samples (e.g. Media
++     * Foundation playback through the EVR with a format conversion) get the sample's
++     * surface buffer this way. Returning E_NOTIMPL made every ProcessOutput() fail, so the
++     * session never requested more input and the video stayed blank. */
++    return IMFSample_ConvertToContiguousBuffer(sample->sample, buffer);
+ }
+ 
+ static HRESULT WINAPI video_sample_AddBuffer(IMFSample *iface, IMFMediaBuffer *buffer)

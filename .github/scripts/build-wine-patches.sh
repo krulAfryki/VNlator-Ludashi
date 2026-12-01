@@ -6,7 +6,7 @@ set -euo pipefail
 
 WINE_TAG="wine-11.9"
 RUNTIME_ID="wine-11.9-arm64ec"
-MODULES=(quartz qasf winegstreamer)
+MODULES=(quartz qasf winegstreamer evr)
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="${RUNNER_TEMP:-/tmp}/wine-patches-build"
