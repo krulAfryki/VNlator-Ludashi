@@ -109,6 +109,24 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   DXVK d3d9 device. With the VN debug toggle on, Wine traces are formatted in emulated code and
   every line went through the UI thread, so debug runs overstate CPU.
 
+- **WA2 movie stutter = Wine WM reader stream choice** (performance log + quartz traces, build 13).
+  CPU was low (whole system ~115% of one core = ~14% of the phone; no thread >22%), so not a
+  CPU problem. VMR QoS showed one frame every ~19 (0.63 s) arriving ~0.4 s late, then a burst.
+  Cause: `wm_reader` delivers audio in 16 KiB chunks, but for "next sample of any stream" it
+  asked the parser for the earliest *GStreamer buffer*; a large, partly read WMA buffer keeps
+  its start PTS, so audio won until the whole buffer was used, each chunk paced in real time,
+  while video waited. Fix: `wine-patches/winegstreamer/0001-...` compares each stream's next
+  chunk PTS. Affects any WMV/ASF movie with WMA audio through the WM reader (DirectShow ASF
+  reader, WMP-style players). Only the PE `winegstreamer.dll` is rebuilt (`--enable-winegstreamer`
+  without GStreamer headers); the runtime's `winegstreamer.so` has the vanilla 11.9 call table
+  (37 entries, checked via `__wine_unix_call_funcs` size).
+- **Random-named exes** in logs (`LDJl.exe`, `gsRjGA.exe`, `TsqAde.exe`, `xBri.exe`, loaded from
+  `%TEMP%`) are the games' own launch stubs/protection, not ours.
+- **Grisaia (CatSystem2) stutter: open.** Not CPU-bound (main thread ~20-30%). The X server saw
+  almost no Present requests but 10-80 MB/s of core request bytes and many offscreen writes, so
+  frames reach the screen through software image uploads, not the GPU path. The X11RequestMetrics
+  line now has `top=` (request type / count / KB per second) to show which request it is.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -116,7 +134,9 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Narcissu 2 | n/a | Works perfectly |
 | Hoshi Ori Yume Mirai | SiglusEngine (own movie path) | Works; log clean |
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works (confirmed on device, build 11). Re-check after the alias change. |
-| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Cutscenes work (qasf patch). High CPU/choppy mouse during movies → X server alias path, **awaiting device test** |
+| White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 (child video window) | Cutscenes work (qasf patch); CPU low on build 13. Periodic movie stutter → winegstreamer WM reader patch, **awaiting device test** |
+| Senren＊Banka | KiriKiri Z (Yuzusoft) | Runs well (up to ~600 fps); movies not reached yet |
+| Grisaia no Kajitsu | CatSystem2 | Heavy stutter on every backend; investigating (see findings) |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -127,6 +147,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
       log ON; then the same with Box64 preset Intermediate and Performance. Read `[vnperf]` lines.
+- [ ] Owner to test WA2 movies with the winegstreamer patch (stutter every ~0.6 s gone?).
+- [ ] Grisaia: performance log with the request breakdown (`top=` in `x11 X11RequestMetrics`).
 - [ ] Java X server (non-native display mode) lacks the readback fix.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the two Wine patches.

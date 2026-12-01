@@ -375,6 +375,40 @@ void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
     });
     for (auto& layer : layers) frame.entries.push_back(std::move(layer));
 }
+std::string NativeScreen::TakeTopRequests(size_t count) {
+    static constexpr std::pair<u8, const char*> coreNames[] = {
+        {1, "CreateWindow"}, {2, "ChangeWindowAttributes"}, {3, "GetWindowAttributes"}, {8, "MapWindow"},
+        {12, "ConfigureWindow"}, {14, "GetGeometry"}, {15, "QueryTree"}, {18, "ChangeProperty"},
+        {20, "GetProperty"}, {38, "QueryPointer"}, {53, "CreatePixmap"}, {54, "FreePixmap"},
+        {55, "CreateGC"}, {56, "ChangeGC"}, {59, "SetClipRectangles"}, {60, "FreeGC"}, {61, "ClearArea"},
+        {62, "CopyArea"}, {66, "PolySegment"}, {69, "FillPoly"}, {70, "PolyFillRectangle"},
+        {72, "PutImage"}, {73, "GetImage"},
+    };
+    struct Entry { size_t key; u64 requests, bytes; };
+    std::vector<Entry> entries;
+    for (size_t key = 0; key < kRequestKeys; ++key) {
+        const u64 requests = metricOpcodeCount[key].exchange(0, std::memory_order_relaxed);
+        const u64 bytes = metricOpcodeBytes[key].exchange(0, std::memory_order_relaxed);
+        if (requests) entries.push_back({key, requests, bytes});
+    }
+    std::ranges::sort(entries, std::greater{}, [](const Entry& e) { return std::pair{e.bytes, e.requests}; });
+    std::string result;
+    for (size_t i = 0; i < entries.size() && i < count; ++i) {
+        const auto& e = entries[i];
+        std::string name;
+        if (e.key < 128) {
+            for (const auto& [opcode, text] : coreNames) if (opcode == e.key) name = text;
+            if (name.empty()) name = fmt::format("core{}", e.key);
+        } else {
+            const auto major = u8(128 + (e.key - 128) / kExtensionMinors);
+            const auto* extension = WireExtensions::ForOpcode(major);
+            name = fmt::format("{}:{}", extension ? extension->name : "ext", (e.key - 128) % kExtensionMinors);
+        }
+        if (!result.empty()) result += ',';
+        result += fmt::format("{}/{}req/{}KB", name, e.requests, e.bytes / 1024);
+    }
+    return result.empty() ? "-" : result;
+}
 void NativeScreen::MutateDrawable(NativeDrawable* drawable, const void* callback, void (*write)(const void*)) {
     auto* image = drawable;
     const u64 before = image->Revision();
@@ -1119,10 +1153,10 @@ void NativeScreen::Worker() {
                 const auto [lockAvg, lockMax] = metricServerLock.TakeMicroseconds();
                 diagnostics::Write(diagnostics::Severity::Info, "X11RequestMetrics seconds={:.2f} requests={} bytes={} "
                      "input_read_us(avg/max)={:.1f}/{:.1f} dispatch_us(avg/max)={:.1f}/{:.1f} "
-                     "event_lock_us(avg/max)={:.1f}/{:.1f} output_blocked={} output_peak_bytes={}",
+                     "event_lock_us(avg/max)={:.1f}/{:.1f} output_blocked={} output_peak_bytes={} top={}",
                      seconds, metricRequests.exchange(0), metricRequestBytes.exchange(0),
                      readAvg, readMax, dispatchAvg, dispatchMax, lockAvg, lockMax,
-                     metricOutputBlocked.exchange(0), metricOutputPeak.exchange(0));
+                     metricOutputBlocked.exchange(0), metricOutputPeak.exchange(0), TakeTopRequests(6));
                 const auto ahb = renderer->TakeAHBMetrics();
                 diagnostics::Write(diagnostics::Severity::Info, "X11AHBMetrics seconds={:.2f} dri3_received={} vk_import_new={} vk_cache_hit={} "
                      "scene_unchanged_ahb={} cache_entries={} vk_import_us(avg/max)={:.1f}/{:.1f}",

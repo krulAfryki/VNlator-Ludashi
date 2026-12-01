@@ -1,0 +1,65 @@
+diff --git a/dlls/winegstreamer/wm_reader.c b/dlls/winegstreamer/wm_reader.c
+index 6a800e4..24b93a3 100644
+--- a/dlls/winegstreamer/wm_reader.c
++++ b/dlls/winegstreamer/wm_reader.c
+@@ -2039,6 +2039,50 @@ static HRESULT WINAPI reader_GetMaxStreamSampleSize(IWMSyncReader2 *iface, WORD
+     return S_OK;
+ }
+ 
++/* Pick the stream whose next sample has the earliest PTS.
++ *
++ * Audio buffers are delivered in chunks of at most 16 KiB, so a stream can be part way
++ * through a GStreamer buffer. The parser only knows the PTS of the whole buffer; asking it
++ * for the earliest stream would keep choosing a large, partially read audio buffer (whose
++ * start PTS stays low) until it is exhausted, while the video waits. With the async
++ * reader delivering in real time this stalls the video by the length of the audio buffer
++ * (about 0.4-0.6 s with WMA in ASF files) every time a new one arrives. Compare the PTS of
++ * each stream's next chunk instead. */
++static bool wm_reader_get_earliest_buffer(struct wm_reader *reader, struct wg_parser_buffer *ret)
++{
++    struct wg_parser_buffer buffer;
++    UINT64 best_pts = 0, pts;
++    bool found = false;
++    WORD i;
++
++    for (i = 0; i < reader->stream_count; ++i)
++    {
++        struct wm_stream *stream = &reader->streams[i];
++
++        if (stream->selection == WMT_OFF || stream->eos)
++            continue;
++
++        if (stream->current_buffer.size)
++            buffer = stream->current_buffer;
++        else if (!wg_parser_stream_get_buffer(reader->wg_parser, stream->wg_stream, &buffer))
++            continue;
++
++        /* Invalid PTS sorts last, as in the parser. */
++        pts = buffer.has_pts ? buffer.pts : ~(UINT64)0;
++        if (buffer.has_pts && buffer.has_duration && buffer.size)
++            pts += buffer.duration * (UINT64)stream->current_buffer_offset / buffer.size;
++
++        if (!found || pts < best_pts)
++        {
++            *ret = buffer;
++            best_pts = pts;
++            found = true;
++        }
++    }
++
++    return found;
++}
++
+ static HRESULT WINAPI reader_GetNextSample(IWMSyncReader2 *iface,
+         WORD stream_number, INSSBuffer **sample, QWORD *pts, QWORD *duration,
+         DWORD *flags, DWORD *output_number, WORD *ret_stream_number)
+@@ -2076,7 +2120,8 @@ static HRESULT WINAPI reader_GetNextSample(IWMSyncReader2 *iface,
+             wg_buffer = stream->current_buffer;
+             hr = S_OK;
+         }
+-        else if (!wg_parser_stream_get_buffer(reader->wg_parser, stream ? stream->wg_stream : 0, &wg_buffer))
++        else if (stream ? !wg_parser_stream_get_buffer(reader->wg_parser, stream->wg_stream, &wg_buffer)
++                : !wm_reader_get_earliest_buffer(reader, &wg_buffer))
+         {
+             hr = NS_E_NO_MORE_SAMPLES;
+         }

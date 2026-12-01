@@ -89,7 +89,7 @@ bool ClientSession::DispatchBatch(unsigned budget, bool trace) {
             reply_buffer.clear();
             ReplyWithError(sequence, opcode, opcode < 128 ? 0 : detail, error);
         }
-        if (trace) screen.RecordRequest(ElapsedNanoseconds(start), frame.size());
+        if (trace) screen.RecordRequest(ElapsedNanoseconds(start), frame.size(), opcode, detail);
         requestStream.Consume();
         --budget;
     }

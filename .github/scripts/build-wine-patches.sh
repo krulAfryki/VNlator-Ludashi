@@ -6,7 +6,7 @@ set -euo pipefail
 
 WINE_TAG="wine-11.9"
 RUNTIME_ID="wine-11.9-arm64ec"
-MODULES=(quartz qasf)
+MODULES=(quartz qasf winegstreamer)
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="${RUNNER_TEMP:-/tmp}/wine-patches-build"
@@ -22,7 +22,9 @@ done
 
 mkdir -p "$work/build"
 cd "$work/build"
-"$work/wine/configure" --enable-archs=i386 --disable-tests \
+# --enable-winegstreamer: only its PE DLL is built (no GStreamer headers needed); the unix
+# side (winegstreamer.so) stays the runtime's own, whose call table matches vanilla 11.9.
+"$work/wine/configure" --enable-archs=i386 --disable-tests --enable-winegstreamer \
     --without-x --without-freetype --without-gstreamer --without-vulkan --without-alsa \
     --without-pulse --without-dbus --without-gnutls --without-fontconfig --without-cups \
     --without-sane --without-krb5 --without-usb --without-pcap --without-netapi \

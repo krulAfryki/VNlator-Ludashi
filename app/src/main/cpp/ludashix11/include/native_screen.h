@@ -204,10 +204,13 @@ public:
     void RecordDri3Import() { metricDri3Imports.fetch_add(1, std::memory_order_relaxed); }
     void SetCommandCacheEnabled(bool enabled) { commandCacheEnabled.store(enabled, std::memory_order_relaxed); }
     void RecordInputRead(u64 ns) { metricInputRead.Record(ns); }
-    void RecordRequest(u64 ns, size_t bytes) {
+    void RecordRequest(u64 ns, size_t bytes, u8 opcode = 0, u8 minor = 0) {
         metricDispatch.Record(ns);
         metricRequests.fetch_add(1, std::memory_order_relaxed);
         metricRequestBytes.fetch_add(bytes, std::memory_order_relaxed);
+        const size_t key = RequestKey(opcode, minor);
+        metricOpcodeCount[key].fetch_add(1, std::memory_order_relaxed);
+        metricOpcodeBytes[key].fetch_add(bytes, std::memory_order_relaxed);
     }
     void RecordServerLock(u64 ns) { metricServerLock.Record(ns); }
     void RecordOutputBackpressure(size_t bytes) {
@@ -311,6 +314,16 @@ private:
     Timing metricCompleteDelay, metricIdleDelay;
     Timing metricInputRead, metricDispatch, metricServerLock;
     std::atomic<u64> metricRequests{0}, metricRequestBytes{0}, metricOutputBlocked{0}, metricOutputPeak{0};
+    // Per request type (core opcode, or extension major + minor) for the diagnostics log:
+    // shows which requests carry the traffic (e.g. PutImage vs Present).
+    static constexpr size_t kExtensionMinors = 64, kRequestKeys = 128 + 16 * kExtensionMinors;
+    static size_t RequestKey(u8 opcode, u8 minor) {
+        if (opcode < 128) return opcode;
+        const size_t extension = std::min<size_t>(opcode - 128, 15);
+        return 128 + extension * kExtensionMinors + std::min<size_t>(minor, kExtensionMinors - 1);
+    }
+    std::string TakeTopRequests(size_t count);
+    std::array<std::atomic<u64>, kRequestKeys> metricOpcodeCount{}, metricOpcodeBytes{};
     ANativeWindow* surface{};
     std::thread worker;
     Scene latest;
