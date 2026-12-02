@@ -221,6 +221,15 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   frame to that window and the streaming thread waited in VMR7 `PresentImage` (DirectDraw Blt); the
   async Run thread timed out on the graph lock. Fix: `wine-patches/quartz/0002` (cross-thread window
   moves/shows asynchronous). VNprobe `ds.play.default_move_after_run.*` reproduces the call pattern.
+- **Majikoi after quartz/0002 (patch set 28 logs)**: movie plays; afterwards the game kept running
+  (DXVK presented ~1160 more frames to its client window, graph torn down cleanly) but the screen
+  stayed on the last movie frame. During the movie Wine rendered the game window offscreen and copied
+  the movie into the toplevel: X++ alias layers (`copy_alias_total`/`pixmap_frames_total` 2731), drawn
+  above the target's subtree. After the movie the game's client window went back onscreen and
+  presented directly, under the stale alias. Fix: `NativeScreen::RetireAliasesUnder` (called from
+  `Present`): a Present on a mapped window inside an alias target folds the alias into the target's
+  own pixels (below its children); a Present on the target itself drops it. Test
+  `tests/test_alias_child_present.py` (fails without the fix).
 - **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
   Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
   `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the
@@ -251,7 +260,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
 | Making Lovers | (smee) | Works out of the box incl. movies (owner, 2026-12-02) |
-| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Opening movie deadlocked → `quartz/0002`, **awaiting test** |
+| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Movie plays with `quartz/0002` (owner); last movie frame then stayed over the game → X++ alias fix, **awaiting test** |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -259,8 +268,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Settings → Update Wine patches & VN Probe, then Majikoi opening movie (quartz/0002) and
-      VN Probe `ds.play.default_move_after_run.*`.
+- [ ] Owner: Majikoi after the movie (X++ alias fix, needs the new APK) and VN Probe
+      `ds.play.default_move_after_run.*`.
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.

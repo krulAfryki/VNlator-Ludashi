@@ -185,6 +185,7 @@ public:
     // window's own pixels and stop showing it separately until the next Present. Call before
     // writing to the window's drawable. Returns true if a frame was dropped.
     bool PrepareCoreWrite(WindowNode& window);
+    void RetireAliasesUnder(u32 window);
     // IncludeInferiors drawing on a window lands on its mapped descendants too (a real X
     // server has no per-window storage). Wine draws GDI this way on the toplevel X window,
     // over its Vulkan/GL client window. Writes the image (source pixels, stride in pixels)
