@@ -240,6 +240,10 @@
     <string name="update_vn_patches">"Atualizar patches do Wine e VN Probe"</string>
     <string name="update_vn_patches_summary">"Baixa as correções do Wine e o app de teste da última build do CI (sem reinstalar o app)"</string>
     <string name="update_vn_patches_checking">"Verificando patches do Wine…"</string>
+    <string name="missing_runtime_title">"Componente do Windows ausente"</string>
+    <string name="missing_runtime_message">"%1$s precisa de %2$s do %3$s, que o Wine não inclui. Instalar agora? O jogo fecha; a instalação (componente "%4$s") roda em segundo plano, depois inicie o jogo de novo."</string>
+    <string name="missing_runtime_install">"Instalar e fechar"</string>
+    <string name="missing_runtime_not_now">"Agora não"</string>
   <string name="export">"Exportar"</string>
   <string name="logs_exported_to">"Logs exportados para"</string>
   <string name="general">"Geral"</string>

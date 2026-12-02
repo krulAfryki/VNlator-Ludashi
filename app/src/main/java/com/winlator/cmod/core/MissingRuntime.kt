@@ -1,0 +1,122 @@
+package com.winlator.cmod.core
+
+import android.content.Context
+import android.os.Handler
+import android.os.Looper
+import android.util.Log
+import android.widget.Toast
+import com.winlator.cmod.components.ComponentCatalog
+import com.winlator.cmod.components.OfflineComponentInstaller
+import com.winlator.cmod.container.Container
+import java.io.File
+
+/**
+ * Games that import a Microsoft redistributable DLL Wine does not ship (mfc140u.dll for
+ * Muv-Luv, msvbvm60.dll, ...) just do not start. Wine reports it on its loader channel:
+ *   err:module:import_dll Library mfc140u.dll (which is needed by L"D:\\...\\game.exe") not found
+ * WINEDEBUG keeps `err+module` on for this (see VnMediaDebug.wineDebug). [Detector] watches the
+ * guest output for such lines and reports a [Suggestion] once per DLL; [installAfterExit]
+ * installs the matching catalog component as soon as the container's Wine session has ended.
+ */
+object MissingRuntime {
+    private const val TAG = "MissingRuntime"
+    private const val INSTALLS_PREFS = "component_installs"
+    private val IMPORT_FAILED = Regex("""import_dll Library (\S+) \(which is needed by L"([^"]+)"\) not found""")
+
+    data class Suggestion(val dll: String, val neededBy: String, val component: String, val label: String)
+
+    /** DLL name pattern -> (catalog component, what it is). Only redistributables Wine lacks. */
+    private val MAP: List<Triple<Regex, String, String>> = listOf(
+        Triple(Regex("^(mfc140|mfcm140|msvcp140|vcruntime140|concrt140|vcomp140|vccorlib140)", RegexOption.IGNORE_CASE), "vcredist2022_dll", "Visual C++ 2015-2022 runtime"),
+        Triple(Regex("^(mfc120|mfcm120|msvcp120|msvcr120|vcomp120)", RegexOption.IGNORE_CASE), "vcredist2013_dll", "Visual C++ 2013 runtime"),
+        Triple(Regex("^(mfc110|mfcm110|msvcp110|msvcr110|vcomp110)", RegexOption.IGNORE_CASE), "vcredist2012_dll", "Visual C++ 2012 runtime"),
+        Triple(Regex("^(mfc100|mfcm100|msvcp100|msvcr100|vcomp100)", RegexOption.IGNORE_CASE), "vcredist2010_dll", "Visual C++ 2010 runtime"),
+        Triple(Regex("^(mfc90|mfcm90|msvcp90|msvcr90|vcomp90)", RegexOption.IGNORE_CASE), "vcredist2008_dll", "Visual C++ 2008 runtime"),
+        Triple(Regex("^(mfc80|mfcm80|msvcp80|msvcr80|vcomp)", RegexOption.IGNORE_CASE), "vcredist2005_dll", "Visual C++ 2005 runtime"),
+        Triple(Regex("^mfc42", RegexOption.IGNORE_CASE), "mfc42", "MFC 4.2 runtime"),
+        Triple(Regex("^mfc40", RegexOption.IGNORE_CASE), "mfc40", "MFC 4.0 runtime"),
+        Triple(Regex("^msvbvm60\\.dll$", RegexOption.IGNORE_CASE), "vbrun6", "Visual Basic 6 runtime"),
+        Triple(Regex("^physxloader\\.dll$", RegexOption.IGNORE_CASE), "physx", "PhysX runtime"),
+        Triple(Regex("^xlive\\.dll$", RegexOption.IGNORE_CASE), "XLiveRedist", "Games for Windows Live runtime"),
+    )
+
+    fun match(line: String): Suggestion? {
+        val m = IMPORT_FAILED.find(line) ?: return null
+        val dll = m.groupValues[1]
+        val exe = m.groupValues[2].replace("\\\\", "\\").substringAfterLast('\\')
+        val entry = MAP.firstOrNull { it.first.containsMatchIn(dll) } ?: return null
+        return Suggestion(dll, exe, entry.second, entry.third)
+    }
+
+    @JvmStatic
+    fun alreadyInstalled(context: Context, container: Container, component: String): Boolean =
+        context.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
+            .getStringSet("c${container.id}", emptySet()).orEmpty().contains(component)
+
+    /** Guest-output watcher (a ProcessHelper debug callback). Reports each component once per session. */
+    class Detector(private val onSuggestion: (Suggestion) -> Unit) : Callback<String> {
+        private val reported = HashSet<String>()
+        override fun call(line: String) {
+            if (!line.contains("import_dll")) return
+            val s = match(line) ?: return
+            synchronized(reported) { if (!reported.add(s.component)) return }
+            onSuggestion(s)
+        }
+    }
+
+    /**
+     * Installs [component] into [container] once its Wine session has ended (installs are refused
+     * while a session holds the prefix, and wineserver writes the registry back on exit).
+     * Runs on its own thread; reports the result with a toast.
+     */
+    @JvmStatic
+    fun installAfterExit(context: Context, container: Container, component: String, label: String) {
+        val app = context.applicationContext
+        val main = Handler(Looper.getMainLooper())
+        fun toast(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
+        Thread({
+            try {
+                // Wait for the game's session to end (up to 2 minutes).
+                var leased = false
+                for (i in 0 until 240) {
+                    if (ContainerSessionGate.edit(container.id)) { leased = true; break }
+                    Thread.sleep(500)
+                }
+                if (!leased) { toast("Could not install $label: the container is still running."); return@Thread }
+                try {
+                    // wineserver flushes the registry when it exits; let it finish first.
+                    for (i in 0 until 30) { if (!wineserverRunning()) break; Thread.sleep(500) }
+                    toast("Installing $label…")
+                    val catalog = ComponentCatalog.load()
+                    val c = catalog.firstOrNull { it.name == component }
+                    val error = when {
+                        catalog.isEmpty() -> "could not load the component catalog (no connection?)"
+                        c == null -> "$component is not in the component catalog"
+                        else -> OfflineComponentInstaller.install(app, container, c)
+                    }
+                    if (error == null) {
+                        val prefs = app.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
+                        val key = "c${container.id}"
+                        prefs.edit().putStringSet(key, prefs.getStringSet(key, emptySet()).orEmpty() + component).commit()
+                        toast("$label installed. Start the game again.")
+                    } else toast("Could not install $label: $error")
+                } finally {
+                    ContainerSessionGate.edited(container.id)
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "install $component", e)
+                toast("Could not install $label: ${e.message ?: e.javaClass.simpleName}")
+            }
+        }, "MissingRuntimeInstall").start()
+    }
+
+    private fun wineserverRunning(): Boolean {
+        val procs = File("/proc").listFiles() ?: return false
+        for (p in procs) {
+            if (!p.name.all { it.isDigit() }) continue
+            val cmd = try { File(p, "cmdline").readText() } catch (e: Exception) { continue }
+            if (cmd.substringBefore('\u0000').endsWith("wineserver")) return true
+        }
+        return false
+    }
+}
