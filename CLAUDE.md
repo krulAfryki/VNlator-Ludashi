@@ -260,7 +260,11 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
 | Making Lovers | (smee) | Works out of the box incl. movies (owner, 2026-12-02) |
-| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Movie plays with `quartz/0002` (owner); last movie frame then stayed over the game → X++ alias fix, **awaiting test** |
+| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Works incl. opening movie (owner, build 29: `quartz/0002` + X++ alias fix) |
+| Rance 7 | AliceSoft | Works (owner) |
+| Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
+| Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
+| AIR (64-bit build) | — | Fails in a third-party `WINMM.dll` hook in the game folder (with RUNE64/steamclient64), not part of the store build; not investigated |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -268,8 +272,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Majikoi after the movie (X++ alias fix, needs the new APK) and VN Probe
-      `ds.play.default_move_after_run.*`.
+- [ ] Possible: detect `import_dll ... not found` for known redistributables (mfc140u, msvcp140,
+      d3dx9_*) and suggest the matching component (would need `err+module` in WINEDEBUG by default).
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
