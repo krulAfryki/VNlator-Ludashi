@@ -208,6 +208,12 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   (Vulkan, EGL) select the frame without CPU pixel references; the latch always takes them right before
   the upload. X11Metrics `pixel_forks=` counts remaining forks; `X11VulkanMetrics` (per-stage frame
   timings: slot/acquire/image_wait/prepare/record/submit/present/gpu) now also go to the perf log.
+- **Grisaia after the latch fix (build 25 log)**: draw 8 ms avg (was 30), but `ldx11-server` 67-74% for
+  ~52 `PutImage`/s (~13 ms each, dispatch max 63 ms) with CPU clocks at 1.36 of 3.5 GHz; a static CG is
+  ~38 strips of ~230 KB (1920 px x ~30 rows), so ~1.4 full frames/s = the 1 fps. `pixel_forks` still
+  ~13/s. Build 26 adds per-opcode dispatch time (`top=` name/req/KB/ms), fork count/MB/ms/reuse, and
+  reuses the forked-away buffer for the next fork (no fresh 8 MB allocation + page faults per fork).
+  The strips are not Xlib's limit (X++ offers BIG-REQUESTS up to 16 MB): Wine/DXVK send them that way.
 - **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
   Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
   `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the

@@ -490,12 +490,13 @@ std::string NativeScreen::TakeTopRequests(size_t count) {
         {62, "CopyArea"}, {66, "PolySegment"}, {69, "FillPoly"}, {70, "PolyFillRectangle"},
         {72, "PutImage"}, {73, "GetImage"},
     };
-    struct Entry { size_t key; u64 requests, bytes; };
+    struct Entry { size_t key; u64 requests, bytes, ns; };
     std::vector<Entry> entries;
     for (size_t key = 0; key < kRequestKeys; ++key) {
         const u64 requests = metricOpcodeCount[key].exchange(0, std::memory_order_relaxed);
         const u64 bytes = metricOpcodeBytes[key].exchange(0, std::memory_order_relaxed);
-        if (requests) entries.push_back({key, requests, bytes});
+        const u64 ns = metricOpcodeNs[key].exchange(0, std::memory_order_relaxed);
+        if (requests) entries.push_back({key, requests, bytes, ns});
     }
     std::ranges::sort(entries, std::greater{}, [](const Entry& e) { return std::pair{e.bytes, e.requests}; });
     std::string result;
@@ -511,7 +512,8 @@ std::string NativeScreen::TakeTopRequests(size_t count) {
             name = fmt::format("{}:{}", extension ? extension->name : "ext", (e.key - 128) % kExtensionMinors);
         }
         if (!result.empty()) result += ',';
-        result += fmt::format("{}/{}req/{}KB", name, e.requests, e.bytes / 1024);
+        // name/requests/payload/total dispatch time
+        result += fmt::format("{}/{}req/{}KB/{:.1f}ms", name, e.requests, e.bytes / 1024, e.ns / 1e6);
     }
     return result.empty() ? "-" : result;
 }
@@ -1256,13 +1258,14 @@ void NativeScreen::Worker() {
                 const auto waitAvg = metricWait.TakeMicroseconds().first;
                 const auto [completeAvg, completeMax] = metricCompleteDelay.TakeMicroseconds();
                 const auto [idleAvg, idleMax] = metricIdleDelay.TakeMicroseconds();
+                const auto forks = NativeDrawable::TakeForks();
                 diagnostics::Write(diagnostics::Severity::Info, "X11Metrics seconds={:.2f} present={} submit={} retired={} idle={} coalesced={} slot_busy={} "
                      "draw_us(avg/max)={:.1f}/{:.1f} fence_retire_us(avg/max)={:.1f}/{:.1f} fence_wait_us_avg={:.1f} "
                      "queue_us(avg/max)={:.1f}/{:.1f} "
                      "present_to_complete_us(avg/max)={:.1f}/{:.1f} present_to_idle_us(avg/max)={:.1f}/{:.1f} "
                      "scene_patch={} scene_build={} cursor_patch={} drawable_patch={} offscreen_write={} offscreen_present={} "
                      "copy_alias_total={} copy_cpu_total={} copy_cpu_kb_total={} alias_materialize_total={} image_read_total={} "
-                     "paint_through_total={} paint_through_frame_drops_total={} pixmap_frames_total={} pixel_forks={} "
+                     "paint_through_total={} paint_through_frame_drops_total={} pixmap_frames_total={} pixel_forks={}/{}MB/{:.1f}ms/reused={} "
                      "virtual_hz={} panel_hz={:.1f} limiter={} protocol_errors={}",
                      seconds, metricPresents.exchange(0), metricSubmits, metricRetired.exchange(0), metricIdles.exchange(0),
                      metricCoalesced.exchange(0), metricBusy,
@@ -1275,7 +1278,7 @@ void NativeScreen::Worker() {
                      metricOffscreenPresents.exchange(0),
                      metricAliasCopies.load(), metricCpuCopies.load(), metricCpuCopyBytes.load() / 1024,
                      metricMaterialized.load(), metricImageReads.load(),
-                     metricPaintThrough.load(), metricPaintThroughDrops.load(), metricPixmapFrames.load(), NativeDrawable::TakeForks(),
+                     metricPaintThrough.load(), metricPaintThroughDrops.load(), metricPixmapFrames.load(), forks.count, forks.bytes >> 20, forks.ns / 1e6, forks.reused,
                      RandrRate(), refresh.load(),
                      producerLimit.load(), metricErrors.exchange(0));
                 const auto [readAvg, readMax] = metricInputRead.TakeMicroseconds();

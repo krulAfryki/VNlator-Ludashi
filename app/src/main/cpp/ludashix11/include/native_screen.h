@@ -229,6 +229,7 @@ public:
         const size_t key = RequestKey(opcode, minor);
         metricOpcodeCount[key].fetch_add(1, std::memory_order_relaxed);
         metricOpcodeBytes[key].fetch_add(bytes, std::memory_order_relaxed);
+        metricOpcodeNs[key].fetch_add(ns, std::memory_order_relaxed);
     }
     void RecordServerLock(u64 ns) { metricServerLock.Record(ns); }
     void RecordOutputBackpressure(size_t bytes) {
@@ -346,7 +347,7 @@ private:
         return 128 + extension * kExtensionMinors + std::min<size_t>(minor, kExtensionMinors - 1);
     }
     std::string TakeTopRequests(size_t count);
-    std::array<std::atomic<u64>, kRequestKeys> metricOpcodeCount{}, metricOpcodeBytes{};
+    std::array<std::atomic<u64>, kRequestKeys> metricOpcodeCount{}, metricOpcodeBytes{}, metricOpcodeNs{};
     ANativeWindow* surface{};
     std::thread worker;
     Scene latest;

@@ -46,7 +46,8 @@ public:
     // cover that span (upload everything).
     bool DirtyRowsSince(u64 since, u64 upTo, int& top, int& bottom) const;
     // Whole-buffer copies made because a frame still referenced the pixels (copy-on-write).
-    static u64 TakeForks();
+    struct ForkStats { u64 count, bytes, ns, reused; };
+    static ForkStats TakeForks();
     u64 ID() const { return id; }
 private:
     // Starts a new revision; top/bottom are the rows it changes (default: all).
@@ -57,6 +58,9 @@ private:
     const u8 depth;
     AHardwareBuffer* buffer{};
     sp<std::vector<u8>> pixels;
+    // The buffer a fork left behind for a frame that still read it; reused for the next fork
+    // once that frame released it (avoids a fresh 8 MB allocation + page faults per fork).
+    sp<std::vector<u8>> spare;
     u32 stride{};
     u64 revision{1}, id{};
     void* mapped{};

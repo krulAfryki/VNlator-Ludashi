@@ -1,11 +1,16 @@
 #include "native_drawable.h"
 #include <algorithm>
+#include <chrono>
+#include <cstring>
 #include "core/request_error.h"
 
 namespace ludashi::x11 {
 static std::atomic<u64> next_drawable{1};
-static std::atomic<u64> pixel_forks{0};
-u64 NativeDrawable::TakeForks() { return pixel_forks.exchange(0, std::memory_order_relaxed); }
+static std::atomic<u64> pixel_forks{0}, pixel_fork_bytes{0}, pixel_fork_ns{0}, pixel_fork_reused{0};
+NativeDrawable::ForkStats NativeDrawable::TakeForks() {
+    return {pixel_forks.exchange(0, std::memory_order_relaxed), pixel_fork_bytes.exchange(0, std::memory_order_relaxed),
+            pixel_fork_ns.exchange(0, std::memory_order_relaxed), pixel_fork_reused.exchange(0, std::memory_order_relaxed)};
+}
 NativeDrawable::NativeDrawable(u16 w, u16 h, u8 d, AHardwareBuffer* ahb)
     : width(w), height(h), depth(d), stride(u32(w) * 4), id(next_drawable.fetch_add(1, std::memory_order_relaxed)) {
     if (!w || !h || w > 16384 || h > 16384 || u64(w) * h > 64 * 1024 * 1024)
@@ -30,8 +35,19 @@ NativeDrawable::~NativeDrawable() {
 void NativeDrawable::Writable(int top, int bottom) {
     if (buffer) { Map(); ++revision; return; }
     if (pixels.use_count() != 1) {
-        pixels = std::make_shared<std::vector<u8>>(*pixels);
+        // A frame still reads the current buffer: write into a copy (copy-on-write).
+        const auto start = std::chrono::steady_clock::now();
+        sp<std::vector<u8>> next;
+        if (spare && spare.use_count() == 1 && spare->size() == pixels->size()) {
+            next = std::move(spare);
+            std::memcpy(next->data(), pixels->data(), pixels->size());
+            pixel_fork_reused.fetch_add(1, std::memory_order_relaxed);
+        } else next = std::make_shared<std::vector<u8>>(*pixels);
+        spare = std::exchange(pixels, std::move(next));
         pixel_forks.fetch_add(1, std::memory_order_relaxed);
+        pixel_fork_bytes.fetch_add(pixels->size(), std::memory_order_relaxed);
+        pixel_fork_ns.fetch_add(u64(std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now() - start).count()), std::memory_order_relaxed);
     }
     ++revision;
     if (bottom < 0) { top = 0; bottom = height; }
