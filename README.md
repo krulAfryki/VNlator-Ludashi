@@ -26,6 +26,12 @@ This is the standard, unmodified build. It uses the original package name, which
 
 This build mimics the package name of Genshin Impact. This is specifically designed for RedMagic devices, as the phone's software may detect this package name to enable hardware-specific gaming enhancements, such as built-in frame generation (framegen). Using this build may unlock these features and improve performance on supported RedMagic phones.
 
+# Visual novel features
+
+- **VNDB tab** (bottom bar): search visual novels with the website's filters (language, original language, platform, length, release dates, rating, votes, tags incl. exclusion, dev status, sorting), view details, and log in with a VNDB API token (vndb.org/u/tokens) to see and edit your list: status labels, vote, start/finish dates, notes. Any VN can be logged by ID or link.
+- **Library menu (⋮)**: *VNDB* links a game to its VNDB entry and scrapes the cover as the game's artwork (cover, list icon, banner). *Playtime* shows time played, launches and last played, with manual add/set/reset. The VNDB tab can also match covers for the whole library.
+- **Fonts and text** (Settings): CJK fonts from the device are installed into containers and MS Gothic / MS Mincho / Meiryo / Yu Gothic names are mapped to them. Font anti-aliasing (grayscale by default, ClearType or off) is applied at launch. Put your own .ttf/.otf/.ttc files in `Winlator/fonts` to install them in every container.
+
 # Installation
 
 1.  Download and install the latest APK from this repository's [Releases section](https://github.com/StevenMXZ/Winlator-Ludashi/releases) (choose your preferred build: `dev-vanilla`, `ludashi`, or `redmagic`).

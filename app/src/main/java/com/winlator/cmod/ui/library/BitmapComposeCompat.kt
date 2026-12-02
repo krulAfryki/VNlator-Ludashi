@@ -52,6 +52,8 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material.icons.outlined.Photo
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material.icons.outlined.Schedule
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.ViewList
@@ -279,6 +281,7 @@ private fun LibraryLandscapeHeader(
         LibraryTopIcon(Icons.Outlined.Home, true) {}
         LibraryTopIcon(Icons.Outlined.Dns, false) { activity?.navigateToMainDestination(R.id.main_menu_containers) }
         LibraryTopIcon(Icons.Outlined.SportsEsports, false) { activity?.navigateToMainDestination(R.id.main_menu_input_controls) }
+        LibraryTopIcon(Icons.Outlined.MenuBook, false) { activity?.navigateToMainDestination(R.id.main_menu_vndb) }
         LibraryTopIcon(Icons.Outlined.Settings, false) { activity?.navigateToMainDestination(R.id.main_menu_settings) }
         LibraryOrientationMenu(activity)
     }
@@ -627,6 +630,22 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 LibraryActionTileCompat(Icons.Outlined.FileUpload, "Export", Modifier.weight(1f), horizontal = landscape) {
                     close()
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
+                }
+            }
+            // Playtime and VNDB work on local shortcuts only (store games have no shortcut file to attach them to).
+            if (!item.shortcutPath.contains("://")) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LibraryActionTileCompat(Icons.Outlined.Schedule, "Playtime", Modifier.weight(1f), horizontal = landscape) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_PLAYTIME)
+                    }
+                    LibraryActionTileCompat(Icons.Outlined.MenuBook, "VNDB", Modifier.weight(1f), horizontal = landscape) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_VNDB)
+                    }
                 }
             }
             LibraryActionTileCompat(

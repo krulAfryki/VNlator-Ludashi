@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Home
+import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material3.Icon
@@ -151,6 +152,9 @@ fun LandscapeMainNavigation(
         }
         Destination(Icons.Outlined.SportsEsports, uiStr(R.string.input_controls), selected == R.id.main_menu_input_controls) {
             activity?.navigateToMainDestination(R.id.main_menu_input_controls)
+        }
+        Destination(Icons.Outlined.MenuBook, "VNDB", selected == R.id.main_menu_vndb) {
+            activity?.navigateToMainDestination(R.id.main_menu_vndb)
         }
         Destination(Icons.Outlined.Settings, uiStr(R.string.settings), selected == R.id.main_menu_settings) {
             activity?.navigateToMainDestination(R.id.main_menu_settings)

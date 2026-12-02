@@ -309,6 +309,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 }
             }
 
+            item("fonts-title") { SectionTitle("Fonts and text") }
+            item("fonts") { FontSettingsCard() }
+
             item("xserver-title") { SectionTitle(stringResource(R.string.xserver)) }
             item("xserver") {
                 GroupCard {
@@ -744,5 +747,46 @@ private fun EditableInlineValue(label: String, initial: String, onSave: (String)
     Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(value = value, onValueChange = { value = it }, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), singleLine = true)
         Button(onClick = { onSave(value) }, modifier = Modifier.align(Alignment.End)) { Text(uiStr(R.string.save)) }
+    }
+}
+
+@Composable
+private fun FontSettingsCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var install by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.installFontsEnabled(context)) }
+    var smoothing by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.smoothingMode(context)) }
+    GroupCard {
+        ToggleRow(
+            "Install CJK fonts",
+            install,
+            "Copies the Noto Sans/Serif CJK fonts of this device into every container and maps MS Gothic, MS Mincho, Meiryo, Yu Gothic and similar names to them. " +
+                "Fonts you put in Winlator/fonts are installed too."
+        ) {
+            install = it
+            com.winlator.cmod.core.WineFontManager.setInstallFontsEnabled(context, it)
+        }
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {
+            Text("Font anti-aliasing", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Smooths text drawn by Windows itself (most visual novels). Applied when a game starts.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.heightIn(min = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(
+                    com.winlator.cmod.core.WineFontManager.SMOOTHING_GRAYSCALE to "Grayscale",
+                    com.winlator.cmod.core.WineFontManager.SMOOTHING_CLEARTYPE to "ClearType",
+                    com.winlator.cmod.core.WineFontManager.SMOOTHING_OFF to "Off"
+                ).forEach { (mode, label) ->
+                    androidx.compose.material3.FilterChip(
+                        selected = smoothing == mode,
+                        onClick = { smoothing = mode; com.winlator.cmod.core.WineFontManager.setSmoothingMode(context, mode) },
+                        label = { Text(label) }
+                    )
+                }
+            }
+        }
     }
 }
