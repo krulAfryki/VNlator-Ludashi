@@ -1,0 +1,82 @@
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index 50fee32..aa19221 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -31,6 +31,32 @@ static inline struct video_window *impl_from_IVideoWindow(IVideoWindow *iface)
+     return CONTAINING_RECORD(iface, struct video_window, IVideoWindow_iface);
+ }
+ 
++/* The video window belongs to the filter graph's window thread. A synchronous move/show from
++ * another thread waits for that thread while the caller still holds the graph lock, and the
++ * window thread can itself be waiting on a frame being presented to the same window (VMR7:
++ * DirectDraw blit through wined3d). Majikoi resizes its movie window right after Run() and
++ * the whole graph deadlocked. Apply such changes asynchronously when called cross-thread.
++ * put_Left/Top/Width/Height stay synchronous: they read the current rectangle first. */
++static BOOL cross_thread(HWND hwnd)
++{
++    return GetWindowThreadProcessId(hwnd, NULL) != GetCurrentThreadId();
++}
++
++static BOOL video_window_set_pos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags)
++{
++    if (cross_thread(hwnd))
++        flags |= SWP_ASYNCWINDOWPOS;
++    return SetWindowPos(hwnd, after, x, y, cx, cy, flags);
++}
++
++static void video_window_show(HWND hwnd, int cmd)
++{
++    if (cross_thread(hwnd))
++        ShowWindowAsync(hwnd, cmd);
++    else
++        ShowWindow(hwnd, cmd);
++}
++
+ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+     struct video_window *window = (struct video_window *)GetWindowLongPtrW(hwnd, 0);
+@@ -243,7 +269,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
+         style |= WS_VISIBLE;
+ 
+     SetWindowLongW(window->hwnd, GWL_STYLE, style);
+-    SetWindowPos(window->hwnd, 0, 0, 0, 0, 0,
++    video_window_set_pos(window->hwnd, 0, 0, 0, 0, 0,
+             SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+     return S_OK;
+ }
+@@ -310,7 +336,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowState(IVideoWindow *iface, LONG s
+ 
+     TRACE("window %p, state %ld.\n", window, state);
+ 
+-    ShowWindow(window->hwnd, state);
++    video_window_show(window->hwnd, state);
+     return S_OK;
+ }
+ 
+@@ -361,7 +387,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Visible(IVideoWindow *iface, LONG visib
+     if (!window->pPin->peer)
+         return VFW_E_NOT_CONNECTED;
+ 
+-    ShowWindow(window->hwnd, visible ? SW_SHOW : SW_HIDE);
++    video_window_show(window->hwnd, visible ? SW_SHOW : SW_HIDE);
+     return S_OK;
+ }
+ 
+@@ -594,7 +620,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LO
+ 
+     if (!focus)
+         flags |= SWP_NOACTIVATE;
+-    SetWindowPos(window->hwnd, HWND_TOP, 0, 0, 0, 0, flags);
++    video_window_set_pos(window->hwnd, HWND_TOP, 0, 0, 0, 0, flags);
+ 
+     return S_OK;
+ }
+@@ -609,7 +635,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
+     if (!window->pPin->peer)
+         return VFW_E_NOT_CONNECTED;
+ 
+-    if (!SetWindowPos(window->hwnd, NULL, left, top, width, height, SWP_NOACTIVATE | SWP_NOZORDER))
++    if (!video_window_set_pos(window->hwnd, NULL, left, top, width, height, SWP_NOACTIVATE | SWP_NOZORDER))
+         return E_FAIL;
+     return S_OK;
+ }

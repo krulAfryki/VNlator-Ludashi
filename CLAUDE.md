@@ -214,6 +214,13 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   ~13/s. Build 26 adds per-opcode dispatch time (`top=` name/req/KB/ms), fork count/MB/ms/reuse, and
   reuses the forked-away buffer for the next fork (no fresh 8 MB allocation + page faults per fork).
   The strips are not Xlib's limit (X++ offers BIG-REQUESTS up to 16 MB): Wine/DXVK send them that way.
+- **Majikoi opening movie hang (2026-12-02 log)**: MPEG-1 via `RenderFile` → default Video Renderer
+  (VMR7). The game calls `IVideoWindow::SetWindowPosition` right after `Run()`. The video window belongs
+  to quartz's graph window thread (0130); the main thread waited in `SetWindowPos` holding the graph
+  lock, 0130 stopped after `move_window_bits`, wined3d's CS thread (0148) was presenting the first
+  frame to that window and the streaming thread waited in VMR7 `PresentImage` (DirectDraw Blt); the
+  async Run thread timed out on the graph lock. Fix: `wine-patches/quartz/0002` (cross-thread window
+  moves/shows asynchronous). VNprobe `ds.play.default_move_after_run.*` reproduces the call pattern.
 - **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
   Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
   `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the
@@ -241,8 +248,10 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on every display server incl. X++, ~1.4 W during movies (owner, build 21) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test with DXVK 2.7.1**; DXVK 1.9.4 is smoother but shows only the changed rect (DXVK bug, see findings). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
+| Making Lovers | (smee) | Works out of the box incl. movies (owner, 2026-12-02) |
+| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Opening movie deadlocked → `quartz/0002`, **awaiting test** |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -250,8 +259,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Grisaia static CGs with DXVK 2.7.1 on the build with the copy-on-write fix (perf log on,
-      VN debug off); check `pixel_forks` (should be ~0) and the X11VulkanMetrics stage times.
+- [ ] Owner: Settings → Update Wine patches & VN Probe, then Majikoi opening movie (quartz/0002) and
+      VN Probe `ds.play.default_move_after_run.*`.
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
