@@ -274,21 +274,21 @@ private fun LibraryLandscapeHeader(
             fontWeight = FontWeight.Medium
         )
         Spacer(Modifier.weight(1f))
-        LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false) {
+        LibraryTopIcon(if (grid) Icons.Outlined.ViewList else Icons.Outlined.GridView, false, onArtwork) {
             onGridViewChanged(!grid)
         }
-        LibraryTopIcon(Icons.Outlined.Add, false, onAddGames)
-        LibraryTopIcon(Icons.Outlined.Home, true) {}
-        LibraryTopIcon(Icons.Outlined.Dns, false) { activity?.navigateToMainDestination(R.id.main_menu_containers) }
-        LibraryTopIcon(Icons.Outlined.SportsEsports, false) { activity?.navigateToMainDestination(R.id.main_menu_input_controls) }
-        LibraryTopIcon(Icons.Outlined.MenuBook, false) { activity?.navigateToMainDestination(R.id.main_menu_vndb) }
-        LibraryTopIcon(Icons.Outlined.Settings, false) { activity?.navigateToMainDestination(R.id.main_menu_settings) }
-        LibraryOrientationMenu(activity)
+        LibraryTopIcon(Icons.Outlined.Add, false, onArtwork, onAddGames)
+        LibraryTopIcon(Icons.Outlined.Home, true, onArtwork) {}
+        LibraryTopIcon(Icons.Outlined.Dns, false, onArtwork) { activity?.navigateToMainDestination(R.id.main_menu_containers) }
+        LibraryTopIcon(Icons.Outlined.SportsEsports, false, onArtwork) { activity?.navigateToMainDestination(R.id.main_menu_input_controls) }
+        LibraryTopIcon(Icons.Outlined.MenuBook, false, onArtwork) { activity?.navigateToMainDestination(R.id.main_menu_vndb) }
+        LibraryTopIcon(Icons.Outlined.Settings, false, onArtwork) { activity?.navigateToMainDestination(R.id.main_menu_settings) }
+        LibraryOrientationMenu(activity, onArtwork)
     }
 }
 
 @Composable
-private fun LibraryOrientationMenu(activity: MainActivity?) {
+private fun LibraryOrientationMenu(activity: MainActivity?, onArtwork: Boolean = false) {
     var expanded by remember { mutableStateOf(false) }
     var orientationRevision by remember { mutableStateOf(0) }
     val orientationState = remember(activity, orientationRevision) {
@@ -307,7 +307,7 @@ private fun LibraryOrientationMenu(activity: MainActivity?) {
             color = Color.Transparent
         ) {
             Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) {
-                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_orientation), null, Modifier.size(23.dp), tint = Color.White.copy(alpha = .68f))
+                Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_orientation), null, Modifier.size(23.dp), tint = if (onArtwork) Color.White.copy(alpha = .85f) else MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
@@ -337,11 +337,19 @@ private fun OrientationToggleMenuItem(label: String, checked: Boolean, onClick: 
 }
 
 @Composable
-private fun LibraryTopIcon(icon: ImageVector, selected: Boolean, click: () -> Unit) {
-    val whiteTheme = MaterialTheme.colorScheme.background.luminance() > .65f
-    val background = if (whiteTheme) Color.Black.copy(if (selected) .90f else .78f)
-    else if (selected) Color.White.copy(.16f) else Color.Transparent
-    val content = if (whiteTheme) Color.White else Color.White.copy(if (selected) 1f else .68f)
+private fun LibraryTopIcon(icon: ImageVector, selected: Boolean, onArtwork: Boolean = false, click: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    // Over game artwork the header is always light-on-dark; otherwise the icons follow the theme (light or dark).
+    val background = when {
+        onArtwork -> if (selected) Color.Black.copy(.55f) else Color.Transparent
+        selected -> colors.primaryContainer
+        else -> Color.Transparent
+    }
+    val content = when {
+        onArtwork -> Color.White.copy(if (selected) 1f else .85f)
+        selected -> colors.onPrimaryContainer
+        else -> colors.onSurfaceVariant
+    }
     Surface(
         onClick = click,
         modifier = Modifier.padding(horizontal = 3.dp),

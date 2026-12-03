@@ -227,7 +227,7 @@ internal fun winlatorThemePreview(theme: WinlatorThemeType): ThemePreviewColors 
         accent = Color(0xFFD0BCFF), outline = Color(0xFF675A78)
     )
     // The real system colours, so the preview matches what the theme will look like.
-    WinlatorThemeType.DYNAMIC -> winlatorColorScheme(WinlatorThemeType.DYNAMIC).let {
+    WinlatorThemeType.DYNAMIC, WinlatorThemeType.DYNAMIC_LIGHT, WinlatorThemeType.DYNAMIC_DARK -> winlatorColorScheme(theme).let {
         ThemePreviewColors(background = it.background, surface = it.surfaceVariant, accent = it.primary, outline = it.outline)
     }
 }

@@ -3,12 +3,12 @@
 Keep entries short: what was done, commit, status.
 
 ## Done
-- (pending test) Reading tab in VNDB screen; per-day tracking in `reading_stats` prefs via `ReadingStats.addTime` hook in `XServerDisplayActivity.savePlaytimeData`; dynamic theme option `WinlatorThemeType.DYNAMIC` (Android 12+)
+- (pending test) Reading tab in VNDB screen; per-day tracking in `reading_stats` prefs via `ReadingStats.addTime` hook in `XServerDisplayActivity.savePlaytimeData`; dynamic theme options `WinlatorThemeType.DYNAMIC` / `DYNAMIC_LIGHT` / `DYNAMIC_DARK` (Android 12+); light-mode fixes: in-game sidebar `IngameSidebarTheme_DynamicLight/Dark` (values-v31 system palette), store screens follow the app scheme on light/Material You themes (`StoreStyle.kt`), library header/toolbar icons and orientation popup use theme colours (`WinlatorThemeManager.legacyColors` for Java views)
 - VNDB tab, cover linking, playtime dialog, Wine font/AA setup (`0e67a44`)
 - VNDB live tag suggestions, list label sync fix (`6990dee`)
 
 ## In progress
-- Reading tab (daily goal ring, totals, streaks, 7-day chart, ranking) and Material You "System colors" theme; owner asked for a test build (not yet device-tested)
+- Reading tab (daily goal ring, totals, streaks, 7-day chart, ranking) and Material You "System colors" theme (auto/light/dark); light-mode fixes for sidebar, stores, library icons; owner checks the build
 
 ## External services (host: what is sent)
 - api.vndb.org: search text/filters, VN ids, tag search; with a user-pasted API token (stored app-private, never logged) for list read/write. Only on user action, except the opt-in (off by default) "mark as Playing on launch" switch.

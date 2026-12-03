@@ -58,7 +58,7 @@ class StoreSettingsActivity : ImmersiveSteamActivity() {
                 Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     StoreSection {
                         Row(Modifier.fillMaxWidth().clickable(enabled = SteamSettings.enabled(this@StoreSettingsActivity)) { startActivity(Intent(this@StoreSettingsActivity, SteamActivity::class.java)) }.padding(18.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Icon(painterResource(R.drawable.ic_steam), null, Modifier.size(56.dp), tint = Color.White)
+                            Icon(painterResource(R.drawable.ic_steam), null, Modifier.size(56.dp), tint = MaterialTheme.colorScheme.onSurface)
                             Column(Modifier.weight(1f)) {
                                 Text("Steam", style = MaterialTheme.typography.titleLarge)
                                 Text(uiStr(R.string.steam_ui_account_downloads), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

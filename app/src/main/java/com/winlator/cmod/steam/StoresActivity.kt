@@ -64,7 +64,7 @@ class StoresActivity : ImmersiveSteamActivity() {
                             Row(Modifier.fillMaxWidth().clickable {
                                 startActivity(Intent(this@StoresActivity, if (!enabled) settings else if (gog) GogActivity::class.java else SteamActivity::class.java))
                             }.padding(18.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                                Icon(painterResource(if (gog) R.drawable.ic_gog else R.drawable.ic_steam), null, Modifier.size(52.dp), tint = if (gog) Color.Unspecified else Color.White)
+                                Icon(painterResource(if (gog) R.drawable.ic_gog else R.drawable.ic_steam), null, Modifier.size(52.dp), tint = if (gog) Color.Unspecified else MaterialTheme.colorScheme.onSurface)
                                 Column(Modifier.weight(1f)) {
                                     Text(if (gog) "GOG" else "Steam", style = MaterialTheme.typography.titleLarge)
                                     Text(uiStr(if (enabled) R.string.steam_ui_account_downloads else R.string.gog_integration_disabled), style = MaterialTheme.typography.bodySmall)

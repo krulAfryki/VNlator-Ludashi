@@ -83,7 +83,7 @@ class SteamActivity : ImmersiveSteamActivity() {
         }
         val introduction: @Composable () -> Unit = {
             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_steam), null,
-                Modifier.size(if (landscape) 48.dp else 64.dp), tint = Color.White)
+                Modifier.size(if (landscape) 48.dp else 64.dp), tint = MaterialTheme.colorScheme.onSurface)
             Text(uiStr(R.string.steam_ui_login_title), style = MaterialTheme.typography.headlineSmall)
             Text(uiStr(R.string.steam_ui_login_intro), color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -155,7 +155,7 @@ class SteamActivity : ImmersiveSteamActivity() {
                         ) {
                             if (qr) {
                                 Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_steam), null,
-                                    Modifier.size(48.dp), tint = Color.White)
+                                    Modifier.size(48.dp), tint = MaterialTheme.colorScheme.onSurface)
                                 Text(uiStr(R.string.steam_qr_scan), style = MaterialTheme.typography.titleLarge)
                                 Text(uiStr(R.string.steam_qr_help),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
