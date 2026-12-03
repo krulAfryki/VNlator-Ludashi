@@ -68,6 +68,9 @@
   <string name="ui_backup_complete_1_s_files_the_wine_profile_was_used_because_no_pe">"Backup complete: %1$s files. The Wine profile was used because no per-game folder was detected."</string>
   <string name="ui_adaptive">"Adaptive"</string>
   <string name="ui_default">"Default"</string>
+  <string name="ui_theme_system_colors_desc">"Material You: colours follow your wallpaper and the system light or dark mode (Android 12+)"</string>
+  <string name="ui_theme_system_colors_light_desc">"Material You colours from your wallpaper, always light"</string>
+  <string name="ui_theme_system_colors_dark_desc">"Material You colours from your wallpaper, always dark"</string>
   <string name="ui_dark_interface_with_warm_red_accents">"Dark interface with warm red accents"</string>
   <string name="ui_unable_to_save_image">"Unable to save image"</string>
   <string name="ui_force">"force"</string>

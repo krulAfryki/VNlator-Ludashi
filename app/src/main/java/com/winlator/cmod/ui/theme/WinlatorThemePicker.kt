@@ -48,7 +48,7 @@ fun WinlatorThemeChoices(
     modifier: Modifier = Modifier
 ) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(9.dp)) {
-        WinlatorThemeType.values().forEach { theme ->
+        WinlatorThemeType.available().forEach { theme ->
             ThemeChoiceRow(
                 theme = theme,
                 selected = theme == selected,
@@ -226,4 +226,8 @@ internal fun winlatorThemePreview(theme: WinlatorThemeType): ThemePreviewColors 
         background = Color(0xFF0E0A13), surface = Color(0xFF241C2D),
         accent = Color(0xFFD0BCFF), outline = Color(0xFF675A78)
     )
+    // The real system colours, so the preview matches what the theme will look like.
+    WinlatorThemeType.DYNAMIC, WinlatorThemeType.DYNAMIC_LIGHT, WinlatorThemeType.DYNAMIC_DARK -> winlatorColorScheme(theme).let {
+        ThemePreviewColors(background = it.background, surface = it.surfaceVariant, accent = it.primary, outline = it.outline)
+    }
 }

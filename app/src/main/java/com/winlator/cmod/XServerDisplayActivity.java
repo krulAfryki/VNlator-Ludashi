@@ -961,6 +961,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         long totalPlaytime = playtimePrefs.getLong(playtimeKey, 0) + playtime;
         editor.putLong(playtimeKey, totalPlaytime);
         editor.apply();
+        com.winlator.cmod.reading.ReadingStats.addTime(getApplicationContext(), shortcutName, playtime);
 
         startTime = System.currentTimeMillis();
     }

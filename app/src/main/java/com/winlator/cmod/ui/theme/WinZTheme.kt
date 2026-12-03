@@ -16,6 +16,9 @@ import androidx.compose.material3.Shapes
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.dynamicDarkColorScheme
+import androidx.compose.material3.dynamicLightColorScheme
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -52,13 +55,26 @@ enum class WinlatorThemeType(
     AMOLED("amoled", "AMOLED", R.string.ui_pure_black_background_for_oled_displays),
     BLUE("blue", "Blue", R.string.ui_dark_interface_with_cool_blue_accents),
     RED("red", "Red", R.string.ui_dark_interface_with_warm_red_accents),
-    PURPLE("purple", "Purple", R.string.ui_dark_interface_with_rich_purple_accents);
+    PURPLE("purple", "Purple", R.string.ui_dark_interface_with_rich_purple_accents),
+    // Material You: follows the wallpaper colours and the system light/dark setting (Android 12+).
+    DYNAMIC("dynamic", "System colors", R.string.ui_theme_system_colors_desc),
+    DYNAMIC_LIGHT("dynamic_light", "System colors (light)", R.string.ui_theme_system_colors_light_desc),
+    DYNAMIC_DARK("dynamic_dark", "System colors (dark)", R.string.ui_theme_system_colors_dark_desc);
+
+    /** Material You variants (wallpaper colours). */
+    val isDynamic: Boolean get() = this == DYNAMIC || this == DYNAMIC_LIGHT || this == DYNAMIC_DARK
 
     val displayName: String get() = uiOptionLabel(nameKey)
     val description: String get() = uiStr(descriptionId)
 
     companion object {
-        fun fromId(id: String?): WinlatorThemeType = values().firstOrNull { it.id == id } ?: BLACK
+        /** System colours need Android 12; older devices don't offer (or keep) that choice. */
+        val dynamicSupported: Boolean get() = android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S
+
+        fun available(): List<WinlatorThemeType> = values().filter { !it.isDynamic || dynamicSupported }
+
+        fun fromId(id: String?): WinlatorThemeType =
+            values().firstOrNull { it.id == id && (!it.isDynamic || dynamicSupported) } ?: BLACK
     }
 }
 
@@ -66,8 +82,56 @@ object WinlatorThemeManager {
     private const val PREF_KEY = "winlator_ui_theme"
     private val currentState = mutableStateOf(WinlatorThemeType.BLACK)
     private var initialized = false
+    private var appContext: Context? = null
+
+    private fun systemIsNight(context: Context): Boolean =
+        context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+
+    /**
+     * The Material You scheme for [theme]: light or dark as forced by the variant, or following the system for
+     * [WinlatorThemeType.DYNAMIC]. Null before the first theme read or below Android 12.
+     */
+    internal fun dynamicScheme(theme: WinlatorThemeType = WinlatorThemeType.DYNAMIC): ColorScheme? {
+        val context = appContext ?: return null
+        if (!WinlatorThemeType.dynamicSupported) return null
+        return if (isLight(theme)) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
+    }
+
+    /** Whether [theme] has light surfaces (dark status bar icons, light dialogs). */
+    fun isLight(theme: WinlatorThemeType): Boolean = when (theme) {
+        WinlatorThemeType.WHITE, WinlatorThemeType.DYNAMIC_LIGHT -> true
+        WinlatorThemeType.DYNAMIC -> appContext?.let { !systemIsNight(it) } ?: false
+        else -> false
+    }
+
+    /** For the legacy View UI: whether the chosen theme is light. */
+    @JvmStatic
+    fun isLightTheme(context: Context): Boolean = isLight(currentTheme(context))
+
+    /** For the legacy View UI: whether the chosen theme uses the Material You system colours. */
+    @JvmStatic
+    fun isDynamicTheme(context: Context): Boolean = currentTheme(context).isDynamic
+
+    /**
+     * Colours of the chosen theme as ARGB ints for the legacy View UI:
+     * [background, surface, surfaceVariant, onSurface, onSurfaceVariant, primary, primaryContainer, outlineVariant].
+     */
+    @JvmStatic
+    fun legacyColors(context: Context): IntArray {
+        val theme = currentTheme(context)
+        val c = winlatorColorScheme(theme)
+        // Only the Material You schemes fill the surface container roles; the static ones use surface/surfaceVariant.
+        val surface = if (theme.isDynamic) c.surfaceContainer else c.surface
+        val surfaceVariant = if (theme.isDynamic) c.surfaceContainerHighest else c.surfaceVariant
+        return intArrayOf(
+            c.background.toArgb(), surface.toArgb(), surfaceVariant.toArgb(), c.onSurface.toArgb(),
+            c.onSurfaceVariant.toArgb(), c.primary.toArgb(), c.primaryContainer.toArgb(), c.outlineVariant.toArgb()
+        )
+    }
 
     private fun ensureInitialized(context: Context) {
+        if (appContext == null) appContext = context.applicationContext
         if (initialized) return
         val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
         currentState.value = WinlatorThemeType.fromId(prefs.getString(PREF_KEY, WinlatorThemeType.BLACK.id))
@@ -176,6 +240,8 @@ internal fun winlatorColorScheme(theme: WinlatorThemeType): ColorScheme = when (
     WinlatorThemeType.BLUE -> BlueColors
     WinlatorThemeType.RED -> RedColors
     WinlatorThemeType.PURPLE -> PurpleColors
+    WinlatorThemeType.DYNAMIC, WinlatorThemeType.DYNAMIC_LIGHT, WinlatorThemeType.DYNAMIC_DARK ->
+        WinlatorThemeManager.dynamicScheme(theme) ?: if (WinlatorThemeManager.isLight(theme)) WhiteColors else BlackColors
 }
 
 internal val WinlatorTypography = Typography(
@@ -199,6 +265,8 @@ internal val WinlatorShapes = Shapes(
 fun WinlatorTheme(content: @Composable () -> Unit) {
     com.winlator.cmod.ui.UiStrings.install(LocalContext.current)
     val theme = WinlatorThemeManager.currentTheme()
+    // Reading uiMode makes the whole UI recompose when the system switches between light and dark.
+    LocalConfiguration.current.uiMode
     val colors = winlatorColorScheme(theme)
     ConfigureComposeHostFocus()
     HideSystemBars(theme)
@@ -261,7 +329,7 @@ private fun HideSystemBars(theme: WinlatorThemeType) {
             val controller = WindowInsetsControllerCompat(window, window.decorView)
             controller.hide(WindowInsetsCompat.Type.systemBars())
             controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            val light = theme == WinlatorThemeType.WHITE
+            val light = WinlatorThemeManager.isLight(theme)
             controller.isAppearanceLightStatusBars = light
             controller.isAppearanceLightNavigationBars = light
         }

@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Material You in-game sidebar: Android 12 system palette (same tones as Compose dynamic schemes). -->
+    <style name="IngameSidebarTheme_DynamicLight">
+        <item name="ingameSidebarBackground">@android:color/system_neutral1_10</item>
+        <item name="ingameSidebarSurface">@android:color/system_neutral1_50</item>
+        <item name="ingameSidebarSurfaceVariant">@android:color/system_neutral2_100</item>
+        <item name="ingameSidebarOnSurface">@android:color/system_neutral1_900</item>
+        <item name="ingameSidebarOnSurfaceVariant">@android:color/system_neutral2_700</item>
+        <item name="ingameSidebarPrimary">@android:color/system_accent1_600</item>
+        <item name="ingameSidebarPrimaryContainer">@android:color/system_accent1_100</item>
+        <item name="ingameSidebarOutline">@android:color/system_neutral2_500</item>
+        <item name="android:textColorPrimary">@android:color/system_neutral1_900</item>
+        <item name="android:textColorSecondary">@android:color/system_neutral2_700</item>
+        <item name="android:colorAccent">@android:color/system_accent1_600</item>
+        <item name="colorAccent">@android:color/system_accent1_600</item>
+        <item name="colorControlNormal">@android:color/system_neutral2_700</item>
+        <item name="colorControlActivated">@android:color/system_accent1_600</item>
+    </style>
+
+    <style name="IngameSidebarTheme_DynamicDark">
+        <item name="ingameSidebarBackground">@android:color/system_neutral1_900</item>
+        <item name="ingameSidebarSurface">@android:color/system_neutral1_800</item>
+        <item name="ingameSidebarSurfaceVariant">@android:color/system_neutral2_700</item>
+        <item name="ingameSidebarOnSurface">@android:color/system_neutral1_100</item>
+        <item name="ingameSidebarOnSurfaceVariant">@android:color/system_neutral2_200</item>
+        <item name="ingameSidebarPrimary">@android:color/system_accent1_200</item>
+        <item name="ingameSidebarPrimaryContainer">@android:color/system_accent1_700</item>
+        <item name="ingameSidebarOutline">@android:color/system_neutral2_400</item>
+        <item name="android:textColorPrimary">@android:color/system_neutral1_100</item>
+        <item name="android:textColorSecondary">@android:color/system_neutral2_200</item>
+        <item name="android:colorAccent">@android:color/system_accent1_200</item>
+        <item name="colorAccent">@android:color/system_accent1_200</item>
+        <item name="colorControlNormal">@android:color/system_neutral2_200</item>
+        <item name="colorControlActivated">@android:color/system_accent1_200</item>
+    </style>
+</resources>

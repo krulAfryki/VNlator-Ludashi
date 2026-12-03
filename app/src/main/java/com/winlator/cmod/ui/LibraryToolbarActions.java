@@ -1,9 +1,11 @@
 package com.winlator.cmod.ui;
 
+import android.graphics.drawable.Drawable;
 import android.view.Menu;
 import android.view.MenuItem;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 
 import androidx.appcompat.view.menu.ActionMenuItemView;
 import androidx.appcompat.widget.ActionMenuView;
@@ -13,6 +15,7 @@ import androidx.fragment.app.Fragment;
 import com.winlator.cmod.MainActivity;
 import com.winlator.cmod.R;
 import com.winlator.cmod.ShortcutsFragment;
+import com.winlator.cmod.ui.theme.WinlatorThemeManager;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -64,6 +67,18 @@ public final class LibraryToolbarActions {
         MenuItem view = menu.findItem(MENU_VIEW_MODE);
         MenuItem more = menu.findItem(MENU_MORE);
         if (search == null || add == null || view == null || more == null) return;
+
+        // The menu is rebuilt after the theme tinted the toolbar, so tint its icons with the theme here.
+        int onSurface = WinlatorThemeManager.legacyColors(activity)[3];
+        for (int i = 0; i < menu.size(); i++) {
+            Drawable icon = menu.getItem(i).getIcon();
+            if (icon != null) icon.mutate().setTint(onSurface);
+        }
+        View searchView = search.getActionView();
+        if (searchView != null) {
+            View searchButton = searchView.findViewById(androidx.appcompat.R.id.search_button);
+            if (searchButton instanceof ImageView) ((ImageView) searchButton).setColorFilter(onSurface);
+        }
 
         if (!(more.getActionView() instanceof OrientationOverflowView)) {
             more.setActionView(new OrientationOverflowView(activity));

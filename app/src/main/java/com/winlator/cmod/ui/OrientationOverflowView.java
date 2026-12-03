@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui;
 
+import com.winlator.cmod.ui.theme.WinlatorThemeManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
@@ -144,6 +145,16 @@ public final class OrientationOverflowView extends AppCompatImageButton {
     private void refreshPalette() {
         String theme = PreferenceManager.getDefaultSharedPreferences(getContext().getApplicationContext())
                 .getString("winlator_ui_theme", "black");
+        if (WinlatorThemeManager.isDynamicTheme(getContext())) {
+            // Material You: take the colours straight from the app's scheme.
+            int[] colors = WinlatorThemeManager.legacyColors(getContext());
+            surface = colors[1];
+            onSurface = colors[3];
+            onSurfaceVariant = colors[4];
+            primary = colors[5];
+            outline = colors[7];
+            return;
+        }
         switch (theme) {
             case "white":
                 surface = Color.rgb(255, 255, 255);

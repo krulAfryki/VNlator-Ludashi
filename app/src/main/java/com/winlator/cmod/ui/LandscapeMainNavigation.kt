@@ -169,14 +169,10 @@ private fun Destination(
     selected: Boolean,
     onClick: () -> Unit
 ) {
-    val whiteTheme = MaterialTheme.colorScheme.background.luminance() > .65f
-    val normalIcon = if (selected) MaterialTheme.colorScheme.primary
-        else MaterialTheme.colorScheme.onBackground.copy(alpha = .68f)
-    val iconColor = if (whiteTheme) Color.White else normalIcon
-    val selectedBackground = MaterialTheme.colorScheme.primary.copy(alpha = .12f)
-    val background = if (whiteTheme) {
-        Color.Black.copy(alpha = if (selected) .90f else .78f)
-    } else if (selected) selectedBackground else Color.Transparent
+    // Same look as the library header icons: follows the theme in light and dark.
+    val colors = MaterialTheme.colorScheme
+    val iconColor = if (selected) colors.onPrimaryContainer else colors.onSurfaceVariant
+    val background = if (selected) colors.primaryContainer else Color.Transparent
 
     Surface(
         onClick = onClick,
