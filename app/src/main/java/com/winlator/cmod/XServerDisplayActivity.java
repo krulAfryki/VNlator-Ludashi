@@ -515,6 +515,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();
+        // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
+            runOnUiThread(() -> showMissingRuntime(suggestion));
+            return kotlin.Unit.INSTANCE;
+        }));
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
@@ -969,6 +974,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void exitSteamLaunchFailure() { exit(); }
+
+    private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
+        if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
+        if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.missing_runtime_title)
+                .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel(), s.getComponent()))
+                .setPositiveButton(R.string.missing_runtime_install, (dialog, which) -> {
+                    com.winlator.cmod.core.MissingRuntime.installAfterExit(this, container, s.getComponent(), s.getLabel());
+                    exit();
+                })
+                .setNegativeButton(R.string.missing_runtime_not_now, null)
+                .show();
+    }
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;

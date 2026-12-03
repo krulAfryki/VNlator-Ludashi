@@ -761,6 +761,7 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         deadline = std::max(deadline, now) + std::chrono::nanoseconds(1000000000LL / limit);
         ticket->releaseAfter = deadline;
     }
+    if (!aliases.empty()) RetireAliasesUnder(ticket->window);
     pixmapFrames.erase(ticket->window);
     auto& selected = direct[ticket->window];
     auto previousDirect = std::exchange(selected, ticket);
@@ -773,6 +774,33 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
     } else {
         Complete(ticket);
         Idle(ticket);
+    }
+}
+// An alias is a whole-frame CopyArea from a hidden (offscreen-rendered) window that the
+// compositor shows as a layer above the target's subtree. On X those copied pixels are just the
+// target's content: a later Present on the target replaces them, and a Present on a mapped
+// window inside the target draws over them. Without this the last copied frame stayed above
+// the game (Majikoi: the final movie frame covered the game window after the movie, while the
+// game kept presenting to its own client window again).
+void NativeScreen::RetireAliasesUnder(u32 windowId) {
+    auto* resource = server.GetResource(windowId);
+    if (!resource || resource->GetType() != ObjectKind::WindowNode) return;
+    auto* window = resource->As<WindowNode>();
+    const auto targets = [&](const WindowNode* w) {
+        return std::ranges::any_of(aliases, [&](const Alias& a) { return a.target == w->id && a.targetGeneration == w->generation; });
+    };
+    if (targets(window)) {   // replaced by this Present
+        std::erase_if(aliases, [&](const Alias& a) { return a.target == window->id && a.targetGeneration == window->generation; });
+        { std::lock_guard lock(state); sceneCurrent = false; }
+        PostInvalidate();
+    }
+    if (!window->IsMapped()) return;
+    for (auto* ancestor = window->GetParent(); ancestor && !ancestor->IsRoot(); ancestor = ancestor->GetParent()) {
+        if (!ancestor->IsMapped()) return;   // not visible inside that target
+        if (!targets(ancestor)) continue;
+        // Keep the copied pixels as the target's own content (below its children).
+        if (auto* d = ancestor->GetDrawable()) MutateDrawable(d, [] {});
+        else std::erase_if(aliases, [&](const Alias& a) { return a.target == ancestor->id; });
     }
 }
 void NativeScreen::Subscribe(sp<Subscription> sub) {

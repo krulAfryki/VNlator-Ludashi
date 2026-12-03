@@ -298,6 +298,10 @@
     <string name="update_vn_patches">Update Wine patches &amp; VN Probe</string>
     <string name="update_vn_patches_summary">Download the newest Wine fixes and test app from the latest CI build (no app reinstall)</string>
     <string name="update_vn_patches_checking">Checking for Wine patches…</string>
+    <string name="missing_runtime_title">Missing Windows component</string>
+    <string name="missing_runtime_message">%1$s needs %2$s from the %3$s, which Wine does not include. Install it now? The game closes; the install (catalog component "%4$s") runs in the background, then start the game again.</string>
+    <string name="missing_runtime_install">Install &amp; close</string>
+    <string name="missing_runtime_not_now">Not now</string>
     <string name="export">Export</string>
     <string name="logs_exported_to">Logs exported to</string>
     <string name="general">General</string>
