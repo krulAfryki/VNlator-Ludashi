@@ -120,15 +120,16 @@ private fun VndbScreen() {
             LandscapeMainNavigation(activity = activity, selected = R.id.main_menu_vndb, title = "VNDB")
         }
         TabRow(selectedTabIndex = tab, containerColor = MaterialTheme.colorScheme.background) {
-            listOf("Search", "My list", "Account").forEachIndexed { index, label ->
+            listOf("Search", "My list", "Reading", "Account").forEachIndexed { index, label ->
                 Tab(selected = tab == index, onClick = { tab = index }, text = { Text(label) })
             }
         }
         Box(Modifier.weight(1f)) {
             // The search state lives here so the result list survives switching tabs.
             if (tab == 0) SearchTab(searchState, account, hideExplicit)
-            if (tab == 1) MyListTab(account, hideExplicit, onLogin = { tab = 2 })
-            if (tab == 2) AccountTab(
+            if (tab == 1) MyListTab(account, hideExplicit, onLogin = { tab = 3 })
+            if (tab == 2) com.winlator.cmod.reading.ReadingTab()
+            if (tab == 3) AccountTab(
                 account = account,
                 hideExplicit = hideExplicit,
                 onAccount = { account = it },
