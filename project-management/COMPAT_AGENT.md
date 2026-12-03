@@ -69,3 +69,8 @@ Keep entries short: what was done, commit, status.
 ## Ready for merge
 - [ ] yes — summary (what changed, how to test, what may break):
   Not ready. Issue #1 open; needs a build with the performance log and an owner test.
+
+## 2026-12-03 status: ready to merge
+Owner confirmed the tested games work; AIR (Steam, 64-bit) runs well with the FEX Performance
+preset (default preset's TSO cost was the cutscene lag). Compat debugging paused until a new issue
+is reported. Branch `claude/visual-novel-winlator-compat-2xmuv8` is ready for the PM to merge.
