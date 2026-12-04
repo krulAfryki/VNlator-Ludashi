@@ -83,6 +83,11 @@ object WinlatorThemeManager {
     private val currentState = mutableStateOf(WinlatorThemeType.BLACK)
     private var initialized = false
     private var appContext: Context? = null
+    // The Application context keeps the system palette it was created with, so after a wallpaper or
+    // palette change Compose read stale Material You colours while the Views (activity theme) were current.
+    // Always prefer the newest Activity context for system colours.
+    private var liveContext: java.lang.ref.WeakReference<Context>? = null
+    private fun colorContext(): Context? = liveContext?.get() ?: appContext
 
     private fun systemIsNight(context: Context): Boolean =
         context.resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
@@ -93,7 +98,7 @@ object WinlatorThemeManager {
      * [WinlatorThemeType.DYNAMIC]. Null before the first theme read or below Android 12.
      */
     internal fun dynamicScheme(theme: WinlatorThemeType = WinlatorThemeType.DYNAMIC): ColorScheme? {
-        val context = appContext ?: return null
+        val context = colorContext() ?: return null
         if (!WinlatorThemeType.dynamicSupported) return null
         return if (isLight(theme)) dynamicLightColorScheme(context) else dynamicDarkColorScheme(context)
     }
@@ -101,7 +106,7 @@ object WinlatorThemeManager {
     /** Whether [theme] has light surfaces (dark status bar icons, light dialogs). */
     fun isLight(theme: WinlatorThemeType): Boolean = when (theme) {
         WinlatorThemeType.WHITE, WinlatorThemeType.DYNAMIC_LIGHT -> true
-        WinlatorThemeType.DYNAMIC -> appContext?.let { !systemIsNight(it) } ?: false
+        WinlatorThemeType.DYNAMIC -> colorContext()?.let { !systemIsNight(it) } ?: false
         else -> false
     }
 
@@ -132,6 +137,7 @@ object WinlatorThemeManager {
 
     private fun ensureInitialized(context: Context) {
         if (appContext == null) appContext = context.applicationContext
+        if (context !is android.app.Application && context.applicationContext !== context) liveContext = java.lang.ref.WeakReference(context)
         if (initialized) return
         val prefs = PreferenceManager.getDefaultSharedPreferences(context.applicationContext)
         currentState.value = WinlatorThemeType.fromId(prefs.getString(PREF_KEY, WinlatorThemeType.BLACK.id))
