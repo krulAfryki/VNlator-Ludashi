@@ -752,6 +752,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
             pendingFrameGenRefreshRate = Math.max(0.0f, refreshRate);
             applyPendingFrameGeneration();
         }
+        notifyPacing();
     }
 
     public boolean setFrameGenerationEnabled(boolean enabled) {
@@ -772,6 +773,7 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
             }
             pendingFrameGenEnabled = enabled;
             applyPendingFrameGeneration();
+            notifyPacing();
             return !enabled || effectiveFrameGenEnabled || nativeHandle == 0;
         }
     }
@@ -871,7 +873,14 @@ public class VulkanXServerView extends XServerRendererView implements SurfaceHol
         // must not disable it; the Vulkan renderer itself has no FPS cap here.
         return fpsLimit;
     }
-    public void setFpsLimit(int limit) { this.fpsLimit = Math.max(0, Math.min(1000, limit)); }
+    public void setFpsLimit(int limit) { this.fpsLimit = Math.max(0, Math.min(1000, limit)); notifyPacing(); }
+    /** Lets the activity pick the panel refresh rate for this FPS limit (see PanelRefresh). */
+    private void notifyPacing() {
+        boolean frameGeneration;
+        synchronized (lock) { frameGeneration = pendingFrameGenEnabled; }
+        if (getContext() instanceof com.winlator.cmod.XServerDisplayActivity)
+            ((com.winlator.cmod.XServerDisplayActivity) getContext()).onRendererPacingChanged(fpsLimit, frameGeneration);
+    }
     public void setPipMode(boolean pip) { inPipMode = pip; }
     public int getSurfaceWidth() { return surfaceWidth; }
     public int getSurfaceHeight() { return surfaceHeight; }

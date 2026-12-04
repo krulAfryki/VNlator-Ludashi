@@ -49,11 +49,13 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                     if (rejected) {
                         frameGenRequested = false;
                         applyVisualOptions();
+                        notifyPacing();
                         pending = true;
                     }
                     if (frameGenEnabled != enabled || rejected) {
                         frameGenEnabled = enabled;
                         notifyFrameGenerationStateChanged();
+                        updateBufferSize();
                     }
                 }
                 // No status timer when FG is off. Enabled sessions also detect
@@ -293,7 +295,9 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     @Override public synchronized void surfaceCreated(SurfaceHolder holder) { updateOptions(); startDisplayTimeline(); }
     @Override public synchronized void surfaceChanged(SurfaceHolder holder, int format, int w, int h) {
-        viewTransformation.update(w, h, xServer.screenInfo.width, xServer.screenInfo.height, isIntegerScaling());
+        // w/h are the buffer size, which differs from the view with a fixed buffer size.
+        viewTransformation.update(getWidth() > 0 ? getWidth() : w, getHeight() > 0 ? getHeight() : h,
+                xServer.screenInfo.width, xServer.screenInfo.height, isIntegerScaling());
         if (handle != 0) nativeSurface(handle, holder.getSurface());
         updateOptions();
     }
@@ -354,7 +358,12 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     @Override public void toggleFullscreen() { fullscreen = !fullscreen; updateOptions(); }
     @Override public boolean isFullscreen() { return fullscreen; }
     @Override public void setCursorVisible(boolean value) { cursorVisible = value; updateOptions(); }
-    @Override public void setFpsLimit(int value) { fpsLimit = Math.max(0, value); updateOptions(); }
+    @Override public void setFpsLimit(int value) { fpsLimit = Math.max(0, value); updateOptions(); notifyPacing(); }
+    /** Lets the activity pick the panel refresh rate for this FPS limit (see PanelRefresh). */
+    private synchronized void notifyPacing() {
+        if (!destroyed && getContext() instanceof com.winlator.cmod.XServerDisplayActivity)
+            ((com.winlator.cmod.XServerDisplayActivity) getContext()).onRendererPacingChanged(fpsLimit, frameGenRequested);
+    }
     @Override public int getFpsLimit() { return fpsLimit; }
     @Override public synchronized void setMagnifierZoom(float value) {
         zoom = Float.isFinite(value) ? Math.max(1f, Math.min(3f, value)) : 1f;
@@ -406,7 +415,52 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             removeCallbacks(frameGenCheck);
             post(frameGenCheck);
         }
+        updateBufferSize();
     }
+    @Override protected void onSizeChanged(int w, int h, int oldw, int oldh) {
+        super.onSizeChanged(w, h, oldw, oldh);
+        updateBufferSize();
+    }
+    private int fixedBufferWidth, fixedBufferHeight;
+    /**
+     * Composite at the game's resolution and let the display hardware scale it to the view.
+     *
+     * The X screen (VNs: usually 1280x720) is scaled to fit the view anyway. Rendering the Vulkan
+     * swapchain at view size made the compositor write, and SurfaceFlinger/the display read, a
+     * full-panel buffer every frame (2.6-4.5 MP on 1080p-1440p phones, ~0.6-1 GB/s each way at
+     * 60 fps). With a buffer at the view's aspect ratio and the game's scale (1600x720 for
+     * 1280x720 on a 20:9 panel) the game is copied 1:1 and the display's scaler does the
+     * upscale, which costs no GPU time or DRAM traffic. The transform is normalized, so letterbox,
+     * stretch, cursor and magnifier are unchanged. Only for plain linear scaling: nearest,
+     * FSR/SGSR, post effects, integer scaling and frame generation need a full-size buffer.
+     */
+    private void updateBufferSize() {
+        if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) { post(this::updateBufferSize); return; }
+        synchronized (this) {
+            if (destroyed) return;
+            int viewW = getWidth(), viewH = getHeight();
+            int screenW = xServer.screenInfo.width, screenH = xServer.screenInfo.height;
+            int bufferW = 0, bufferH = 0;
+            if (isVulkanBackend() && viewW > 0 && viewH > 0 && screenW > 0 && screenH > 0
+                    && filterMode == 0 && postFXMode == 0 && stretchMode != 2
+                    && !frameGenRequested && !frameGenEnabled) {
+                float scale = Math.min((float) viewW / screenW, (float) viewH / screenH);
+                if (scale >= 1.1f) {
+                    bufferW = Math.max(1, Math.round(viewW / scale));
+                    bufferH = Math.max(1, Math.round(viewH / scale));
+                }
+            }
+            if (bufferW == fixedBufferWidth && bufferH == fixedBufferHeight) return;
+            fixedBufferWidth = bufferW; fixedBufferHeight = bufferH;
+            if (bufferW > 0) getHolder().setFixedSize(bufferW, bufferH);
+            else getHolder().setSizeFromLayout();
+            if (diagnosticsEnabled)
+                android.util.Log.i("LudashiX11", "X11Buffer view=" + viewW + "x" + viewH + " buffer="
+                        + (bufferW > 0 ? bufferW + "x" + bufferH : "view"));
+        }
+    }
+    /** Swapchain size in use: the fixed buffer size, or 0x0 when it follows the view. */
+    public synchronized int[] getBufferSize() { return new int[]{fixedBufferWidth, fixedBufferHeight}; }
     @Override public synchronized void setFilterMode(int mode) {
         filterMode = backend == 2 ? 0 : backend == 1 ? (mode == 1 ? 1 : 0) : Math.max(0, Math.min(5, mode)); applyVisualOptions();
     }
@@ -446,6 +500,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
             (cachePath != null && !cachePath.isEmpty()));
         frameGenRefresh = refreshRate >= 1f ? refreshRate : 60f;
         setFrameGenerationSettings(multiplier, targetRate, flowScalePercent);
+        notifyPacing();
     }
     @Override public synchronized boolean setFrameGenerationEnabled(boolean enabled) {
         if (destroyed || handle == 0 || enabled && !isVulkanBackend()) return false;
@@ -456,6 +511,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         }
         frameGenRequested = enabled;
         applyVisualOptions();
+        notifyPacing();
         return true;
     }
     @Override public synchronized void setFrameGenerationSettings(int multiplier, int targetRate, int flowScalePercent) {

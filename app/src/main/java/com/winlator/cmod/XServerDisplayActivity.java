@@ -295,7 +295,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         int index = 0;
         for (short hz : distinct) rates[index++] = hz;
 
-        short activeRate = (short)Math.round(display.getRefreshRate());
+        // A requested panel mode may not be active yet; advertise the rate it switches to.
+        short activeRate = (short)Math.round(panelModeId > 0 ? refreshRate : display.getRefreshRate());
         randr.setRefreshRates(rates, activeRate);
         Log.d("XServerDisplayActivity", "RandR advertising refresh rates "
                 + java.util.Arrays.toString(rates) + ", active=" + activeRate);
@@ -337,6 +338,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         } else {
             android.view.Display display = getWindowManager().getDefaultDisplay();
             refreshRate = display.getRefreshRate();
+            // VNs need 60 Hz; the renderer views update this when the FPS limit changes.
+            applyPanelRefresh(0, false);
         }
 
         cursorLock = preferences.getBoolean("cursor_lock", true);
@@ -1555,7 +1558,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 Log.w("XServerDisplayActivity",
                         "LSFG requested but Lossless.dll shaders have not been imported");
             }
-            float panelRefreshRate = getWindowManager().getDefaultDisplay().getRefreshRate();
+            // The 60 Hz VN panel request is dropped for frame generation (PanelRefresh), and the
+            // mode switch back may not have happened yet.
+            float panelRefreshRate = frameGenRequested && panelModeId > 0
+                    ? pickHighestRefreshRate() : getWindowManager().getDefaultDisplay().getRefreshRate();
             vkRenderer.setFrameGenerationConfig(
                     frameGenRequested && (useWfg || frameGenCache != null),
                     frameGenCache != null ? frameGenCache.getAbsolutePath() : null,
@@ -3856,6 +3862,39 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     public void setRefreshRate(float refreshRate) {
         this.refreshRate = refreshRate;
+    }
+
+    private int panelModeId = -1;
+
+    /**
+     * Called by the renderer views when their FPS limit or frame generation changes: asks for the
+     * lowest panel mode that covers max(60, FPS limit), see {@link com.winlator.cmod.core.PanelRefresh}.
+     * No-op with "High refresh rate" on, which keeps requesting the panel's highest rate.
+     */
+    public void onRendererPacingChanged(int fpsLimit, boolean frameGeneration) {
+        View decor = getWindow() != null ? getWindow().peekDecorView() : null;
+        if (decor != null) decor.post(() -> applyPanelRefresh(fpsLimit, frameGeneration));
+        else runOnUiThread(() -> applyPanelRefresh(fpsLimit, frameGeneration));
+    }
+
+    private void applyPanelRefresh(int fpsLimit, boolean frameGeneration) {
+        if (isFinishing() || isDestroyed() || preferences == null) return;
+        if (preferences.getBoolean("high_refresh_rate_mode", false)) return;
+        android.view.Display display = getWindowManager().getDefaultDisplay();
+        int needed = com.winlator.cmod.core.PanelRefresh.neededRate(fpsLimit, frameGeneration);
+        android.view.Display.Mode mode = com.winlator.cmod.core.PanelRefresh.pickMode(display, needed);
+        int modeId = mode != null ? mode.getModeId() : 0;
+        if (modeId == panelModeId) return;
+        panelModeId = modeId;
+        android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
+        params.preferredDisplayModeId = modeId;
+        getWindow().setAttributes(params);
+        if (mode != null) refreshRate = mode.getRefreshRate();
+        String message = "panel: requested " + (mode != null ? Math.round(mode.getRefreshRate()) + " Hz" : "no preference")
+                + " (fps limit " + fpsLimit + (frameGeneration ? ", frame generation" : "") + "), active "
+                + Math.round(display.getRefreshRate()) + " Hz";
+        Log.i("XServerDisplayActivity", message);
+        com.winlator.cmod.core.VnPerfLog.log(message);
     }
 
     public float getRefreshRate() {

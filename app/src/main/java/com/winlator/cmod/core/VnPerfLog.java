@@ -144,6 +144,12 @@ public final class VnPerfLog {
 
             String clocks = readClocks(cores);
             if (clocks != null) log(clocks);
+            android.view.Display display = view != null ? view.getDisplay() : null;
+            if (display != null) {
+                int[] buffer = view.getBufferSize();
+                log(String.format(Locale.US, "panel %.0f Hz, compositor buffer %s", display.getRefreshRate(),
+                        buffer[0] > 0 ? buffer[0] + "x" + buffer[1] : "view size"));
+            }
 
             if (view != null) {
                 long[] copies = view.getCopyMetrics();
