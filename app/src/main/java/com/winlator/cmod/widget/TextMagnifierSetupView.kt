@@ -137,6 +137,8 @@ class TextMagnifierSetupView(
         worker.post { next(0) }
     }
 
+    private enum class Drag { NONE, DRAW, MOVE, RESIZE }
+
     private inner class RegionCanvas : View(context) {
         private val dim = Paint().apply { color = 0x66000000 }
         private val clear = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
@@ -147,7 +149,6 @@ class TextMagnifierSetupView(
         private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD54F.toInt() }
         private val handleRadius get() = dp(12).toFloat()
 
-        private enum class Drag { NONE, DRAW, MOVE, RESIZE }
         private var drag = Drag.NONE
         private var startX = 0f
         private var startY = 0f
