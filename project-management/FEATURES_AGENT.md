@@ -8,7 +8,8 @@ Keep entries short: what was done, commit, status.
 - VNDB live tag suggestions, list label sync fix (`6990dee`)
 
 ## In progress
-- Input QoL + text size (this push, untested on device, needs a build): controls profiles get a **TOUCH-AREA** element (resizable rectangle, tap sends binding(s); `ControlElement.Type.TOUCH_AREA`, area ratios reused, buttons win over areas) and **touch gestures** (profile JSON `gestures`: fingers 1-4 x swipe up/down/left/right/tap -> binding; `TouchGesture`, `widget/TouchGestureRecognizer`; editor toolbar gesture icon). Per-shortcut **Text size** slider (General tab, extra `vnTextScale`) -> env `WINE_VN_FONT_SCALE` (`core/VnTextScale.kt`); does nothing until the gdi32 patch below is in the patch set.
+- Text box magnifier (untested, not built yet): in-game menu "Text box magnifier" -> mark up to 3 text box regions per game (shortcut extra `vnTextMagnifier`, JSON); `widget/TextMagnifierOverlay` copies the region from the renderer SurfaceView with `PixelCopy` (works for every renderer), shows it enlarged only while it matches the snapshot taken at setup (`core/TextMagnifierSignature`: cell colours + top-to-bottom edge profile, 2-frame hysteresis), modes auto/always/off, max zoom, detection strictness. Touches on the strip are remapped to the original region. New binding family "App" with `APP_TEXT_MAGNIFIER` (toggle) for gestures / touch areas.
+- Touch areas + touch gestures in controls profiles (`05e2206`, untested). The per-game font scaling (gdi32 `WINE_VN_FONT_SCALE`) was reverted on owner request: it clipped text in engines with fixed line boxes.
 - Reading tab (daily goal ring, totals, streaks, 7-day chart, ranking) and Material You "System colors" theme (auto/light/dark); light-mode fixes for sidebar, stores, library icons; owner checks the build
 
 ## External services (host: what is sent)
@@ -16,99 +17,6 @@ Keep entries short: what was done, commit, status.
 - images.vndb.org: cover image download (user action: link game / match library). Bulk "match covers" sends each unlinked game's title to api.vndb.org, button press only.
 
 ## Requests for PM / compat agent
-- **Compat agent: please add a gdi32 patch for per-game text size** (owner request: small text in PC VNs, e.g. Subahibi; no zoom). Draft below, against `wine-11.9`, i386 PE build tested here (`make dlls/gdi32/i386-windows/gdi32.dll`, no warnings); not run on device. Needs `gdi32` in `MODULES` and a README row. Behaviour: with `WINE_VN_FONT_SCALE=<50..400>` every `CreateFontIndirectExW` (all CreateFont* paths, D3DX fonts) gets `lfHeight`/`lfWidth` scaled; `GetObjectW` on fonts reports the unscaled size so copied fonts are not scaled twice. Unset/100 = vanilla. The app sets the variable from the shortcut's Text size slider (only if the user did not set it in the shortcut env vars).
-```diff
-diff --git a/dlls/gdi32/gdi_private.h b/dlls/gdi32/gdi_private.h
-index ee94e5e..fdd850f 100644
---- a/dlls/gdi32/gdi_private.h
-+++ b/dlls/gdi32/gdi_private.h
-@@ -298,4 +298,6 @@ static inline int get_dib_info_size( const BITMAPINFO *info, UINT coloruse )
- 
- extern HMODULE gdi32_module;
- 
-+extern int vn_font_scale(void);
-+
- #endif /* __WINE_GDI_PRIVATE_H */
-diff --git a/dlls/gdi32/objects.c b/dlls/gdi32/objects.c
-index f2b353c..f31a1d0 100644
---- a/dlls/gdi32/objects.c
-+++ b/dlls/gdi32/objects.c
-@@ -369,6 +369,18 @@ INT WINAPI GetObjectW( HGDIOBJ handle, INT count, void *buffer )
-     TRACE( "%p %d %p\n", handle, count, buffer );
- 
-     result = NtGdiExtGetObjectW( handle, count, buffer );
-+    if (result && buffer && count >= 2 * sizeof(LONG) && get_object_type( handle ) == NTGDI_OBJ_FONT)
-+    {
-+        /* Report the size the program asked for (see CreateFontIndirectExW). */
-+        int scale = vn_font_scale();
-+        LOGFONTW *lf = buffer;
-+
-+        if (scale != 100)
-+        {
-+            lf->lfHeight = MulDiv( lf->lfHeight, 100, scale );
-+            lf->lfWidth = MulDiv( lf->lfWidth, 100, scale );
-+        }
-+    }
-     if (!result && count)
-     {
-         switch(get_object_type( handle ))
-diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
-index 0b58abe..5464d29 100644
---- a/dlls/gdi32/text.c
-+++ b/dlls/gdi32/text.c
-@@ -45,6 +45,7 @@
- 
- #include <stdarg.h>
- #include <limits.h>
-+#include <stdlib.h>
- #include <assert.h>
- 
- #include "windef.h"
-@@ -852,8 +853,43 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
- /***********************************************************************
-  *           CreateFontIndirectExW   (GDI32.@)
-  */
-+/* VNnlator: per-game text scale for programs that draw text with GDI fonts (most visual novels).
-+ * WINE_VN_FONT_SCALE is a percentage (100 = off, 50-400). Fonts are created that much larger, so
-+ * glyphs, text metrics and extents grow together and engines that measure text lay it out at the
-+ * new size. GetObject reports the size the program asked for, so copying a font does not scale twice. */
-+int vn_font_scale(void)
-+{
-+    static LONG scale;
-+    LONG value = ReadAcquire( &scale );
-+
-+    if (!value)
-+    {
-+        WCHAR buffer[16];
-+
-+        value = 100;
-+        if (GetEnvironmentVariableW( L"WINE_VN_FONT_SCALE", buffer, ARRAY_SIZE(buffer) ))
-+        {
-+            value = wcstol( buffer, NULL, 10 );
-+            if (value < 50 || value > 400) value = 100;
-+        }
-+        WriteRelease( &scale, value );
-+    }
-+    return value;
-+}
-+
- HFONT WINAPI CreateFontIndirectExW( const ENUMLOGFONTEXDVW *enumex )
- {
-+    int scale = vn_font_scale();
-+
-+    if (enumex && scale != 100)
-+    {
-+        ENUMLOGFONTEXDVW scaled = *enumex;
-+        LOGFONTW *lf = &scaled.elfEnumLogfontEx.elfLogFont;
-+
-+        lf->lfHeight = MulDiv( lf->lfHeight, scale, 100 );
-+        lf->lfWidth = MulDiv( lf->lfWidth, scale, 100 );
-+        return NtGdiHfontCreate( &scaled, sizeof(scaled), 0, 0, NULL );
-+    }
-     return NtGdiHfontCreate( enumex, sizeof(*enumex), 0, 0, NULL );
- }
- 
-```
 - Owner dropped the in-app VNDB play time vote form (low priority); Playtime dialog keeps Copy time / Open on VNDB.
 
 ## Ready for merge

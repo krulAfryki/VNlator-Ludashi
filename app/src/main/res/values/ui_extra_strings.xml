@@ -130,7 +130,16 @@
   <string name="touch_gesture_add">Add a gesture</string>
   <string name="touch_gesture_custom">Custom gesture (choose fingers and direction)</string>
   <string name="touch_area_hint">Tapping anywhere inside the area sends its binding. Set opacity to 0 to hide it while playing.</string>
-  <string name="vn_text_size">Text size</string>
-  <string name="vn_text_size_off">Off</string>
-  <string name="vn_text_size_hint">Makes text larger in games that draw it with Windows fonts (most visual novels), without zooming the picture. Needs the VN Wine patch; games with their own font renderer or pre-drawn text are not affected. Large values can overlap in engines that place characters on a fixed grid.</string>
+  <string name="text_magnifier">Text box magnifier</string>
+  <string name="text_magnifier_setup_hint">Show a scene with the text box on screen, then drag over the text box (up to 3 boxes for games with several box styles). Drag inside a box to move it, drag its yellow corner to resize. Save takes a snapshot of each box: the magnifier then appears only while that box is shown.</string>
+  <string name="text_magnifier_delete_box">Delete box</string>
+  <string name="text_magnifier_mode_auto">Show: when box is visible</string>
+  <string name="text_magnifier_mode_always">Show: always</string>
+  <string name="text_magnifier_mode_off">Show: off</string>
+  <string name="text_magnifier_zoom">Max zoom: %.1fx</string>
+  <string name="text_magnifier_detection">Detection: %d (1 strict, 10 loose)</string>
+  <string name="text_magnifier_saving">Taking snapshots…</string>
+  <string name="text_magnifier_saved_toast">Text box magnifier saved for this game</string>
+  <string name="text_magnifier_off_toast">Text box magnifier is off for this game</string>
+  <string name="text_magnifier_not_set_up">Set up the text box magnifier in the in-game menu first</string>
 </resources>
