@@ -1,0 +1,90 @@
+diff --git a/dlls/gdi32/gdi_private.h b/dlls/gdi32/gdi_private.h
+index ee94e5e..fdd850f 100644
+--- a/dlls/gdi32/gdi_private.h
++++ b/dlls/gdi32/gdi_private.h
+@@ -298,4 +298,6 @@ static inline int get_dib_info_size( const BITMAPINFO *info, UINT coloruse )
+ 
+ extern HMODULE gdi32_module;
+ 
++extern int vn_font_scale(void);
++
+ #endif /* __WINE_GDI_PRIVATE_H */
+diff --git a/dlls/gdi32/objects.c b/dlls/gdi32/objects.c
+index f2b353c..f31a1d0 100644
+--- a/dlls/gdi32/objects.c
++++ b/dlls/gdi32/objects.c
+@@ -369,6 +369,18 @@ INT WINAPI GetObjectW( HGDIOBJ handle, INT count, void *buffer )
+     TRACE( "%p %d %p\n", handle, count, buffer );
+ 
+     result = NtGdiExtGetObjectW( handle, count, buffer );
++    if (result && buffer && count >= 2 * sizeof(LONG) && get_object_type( handle ) == NTGDI_OBJ_FONT)
++    {
++        /* Report the size the program asked for (see CreateFontIndirectExW). */
++        int scale = vn_font_scale();
++        LOGFONTW *lf = buffer;
++
++        if (scale != 100)
++        {
++            lf->lfHeight = MulDiv( lf->lfHeight, 100, scale );
++            lf->lfWidth = MulDiv( lf->lfWidth, 100, scale );
++        }
++    }
+     if (!result && count)
+     {
+         switch(get_object_type( handle ))
+diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
+index 0b58abe..5464d29 100644
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -45,6 +45,7 @@
+ 
+ #include <stdarg.h>
+ #include <limits.h>
++#include <stdlib.h>
+ #include <assert.h>
+ 
+ #include "windef.h"
+@@ -852,8 +853,43 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
+ /***********************************************************************
+  *           CreateFontIndirectExW   (GDI32.@)
+  */
++/* VNnlator: per-game text scale for programs that draw text with GDI fonts (most visual novels).
++ * WINE_VN_FONT_SCALE is a percentage (100 = off, 50-400). Fonts are created that much larger, so
++ * glyphs, text metrics and extents grow together and engines that measure text lay it out at the
++ * new size. GetObject reports the size the program asked for, so copying a font does not scale twice. */
++int vn_font_scale(void)
++{
++    static LONG scale;
++    LONG value = ReadAcquire( &scale );
++
++    if (!value)
++    {
++        WCHAR buffer[16];
++
++        value = 100;
++        if (GetEnvironmentVariableW( L"WINE_VN_FONT_SCALE", buffer, ARRAY_SIZE(buffer) ))
++        {
++            value = wcstol( buffer, NULL, 10 );
++            if (value < 50 || value > 400) value = 100;
++        }
++        WriteRelease( &scale, value );
++    }
++    return value;
++}
++
+ HFONT WINAPI CreateFontIndirectExW( const ENUMLOGFONTEXDVW *enumex )
+ {
++    int scale = vn_font_scale();
++
++    if (enumex && scale != 100)
++    {
++        ENUMLOGFONTEXDVW scaled = *enumex;
++        LOGFONTW *lf = &scaled.elfEnumLogfontEx.elfLogFont;
++
++        lf->lfHeight = MulDiv( lf->lfHeight, scale, 100 );
++        lf->lfWidth = MulDiv( lf->lfWidth, scale, 100 );
++        return NtGdiHfontCreate( &scaled, sizeof(scaled), 0, 0, NULL );
++    }
+     return NtGdiHfontCreate( enumex, sizeof(*enumex), 0, 0, NULL );
+ }
+ 
