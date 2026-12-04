@@ -37,6 +37,7 @@ import androidx.compose.material.icons.automirrored.outlined.Undo
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Gesture
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -44,6 +45,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -81,6 +83,7 @@ import com.winlator.cmod.R
 import com.winlator.cmod.inputcontrols.Binding
 import com.winlator.cmod.inputcontrols.ControlElement
 import com.winlator.cmod.inputcontrols.ControlsProfile
+import com.winlator.cmod.inputcontrols.TouchGesture
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.widget.InputControlsView
 import java.io.File
@@ -126,6 +129,7 @@ private val palette = intArrayOf(
 private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callbacks: ControlsEditorComposeHost.Callbacks, revision: Int) {
     var selected by remember { mutableStateOf<ControlElement?>(null) }
     var colors by remember { mutableStateOf(false) }
+    var gestures by remember { mutableStateOf(false) }
     var localRevision by remember { mutableIntStateOf(0) }
     val history = remember(profile, canvas) { EditorHistory(profile, canvas) }
     val touchRevision: () -> Unit = {
@@ -136,7 +140,7 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
     }
     Box(Modifier.fillMaxSize()) {
         AndroidView(factory = { canvas.apply {
-            setOnEditBackgroundTapListener { colors = false; selected = null }
+            setOnEditBackgroundTapListener { colors = false; gestures = false; selected = null }
             setOnEditStartListener { history.begin() }
             setOnEditEndListener { history.commit(); localRevision++ }
             setOnEditSelectionChangedListener { if (selected != null) selected = selectedElement; localRevision++ }
@@ -179,6 +183,7 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
                 IconButton(onClick = { history.undo(); selected = null; localRevision++ }, enabled = history.canUndo) { Icon(Icons.AutoMirrored.Outlined.Undo, uiStr(R.string.ui_undo)) }
                 IconButton(onClick = { history.begin(); selected = canvas.selectedElement }) { Icon(Icons.Outlined.Settings, stringResource(R.string.settings)) }
                 IconButton(onClick = { history.begin(); colors = true }) { Icon(Icons.Outlined.Palette, uiStr(R.string.ui_text_630932a2805e)) }
+                IconButton(onClick = { selected = null; colors = false; gestures = true }) { Icon(Icons.Outlined.Gesture, uiStr(R.string.touch_gestures)) }
             }
         }
         if (colors) {
@@ -186,6 +191,11 @@ private fun Editor(profile: ControlsProfile, canvas: InputControlsView, callback
                 Text(uiStr(R.string.ui_applies_to_every_control_that_doesn_t_have_its_own_custom_color), style = MaterialTheme.typography.bodySmall)
                 ColorGrid(profile.themeColor) { color -> profile.themeColor = color; touchRevision() }
                 HexColorField(profile.themeColor) { profile.themeColor = it; touchRevision() }
+            }
+        }
+        if (gestures) {
+            EditorPanel(uiStr(R.string.touch_gestures), { profile.save(); gestures = false }) {
+                GestureFields(profile) { profile.save(); localRevision++ }
             }
         }
         selected?.let { element ->
@@ -309,7 +319,16 @@ private fun ElementFields(
             if (it != element.shape) { element.shape = it; save() }
         }
     }
-    Percent(stringResource(R.string.scale), element.scale, 5, { element.scale = it; canvas.invalidate() }, save, 0.5f..2f)
+    if (type != ControlElement.Type.TOUCH_AREA) {
+        Percent(stringResource(R.string.scale), element.scale, 5, { element.scale = it; canvas.invalidate() }, save, 0.5f..2f)
+    }
+    if (type == ControlElement.Type.TOUCH_AREA) {
+        Text(uiStr(R.string.touch_area_hint), style = MaterialTheme.typography.bodySmall)
+        RatioSlider(uiStr(R.string.ui_touch_area_width), element.areaWidthRatio, ControlElement.MIN_AREA_RATIO, 1f,
+            { element.areaWidthRatio = it; canvas.invalidate() }, save)
+        RatioSlider(uiStr(R.string.ui_touch_area_height), element.areaHeightRatio, ControlElement.MIN_AREA_RATIO, 1f,
+            { element.areaHeightRatio = it; canvas.invalidate() }, save)
+    }
     if (type == ControlElement.Type.STICK || type == ControlElement.Type.DYNAMIC_STICK) {
         var deadZone by remember(element) { mutableStateOf(element.deadZone) }
         Column {
@@ -337,6 +356,16 @@ private fun ElementFields(
     Text(uiStr(R.string.ui_theme_color), style = MaterialTheme.typography.labelMedium)
     ColorGrid(element.customColor) { element.customColor = it; save() }
     HexColorField(element.customColor) { element.customColor = it; save() }
+    if (type == ControlElement.Type.TOUCH_AREA) {
+        var areaText by remember(element) { mutableStateOf(element.text.orEmpty()) }
+        OutlinedTextField(
+            value = areaText,
+            onValueChange = { areaText = it; element.text = it.trim(); save() },
+            label = { Text(stringResource(R.string.custom_text)) },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true
+        )
+    }
     if (type == ControlElement.Type.BUTTON) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(R.string.toggle_switch), modifier = Modifier.weight(1f))
@@ -365,7 +394,7 @@ private fun ElementFields(
         }
     }
     val bindingLabels = when (type) {
-        ControlElement.Type.BUTTON -> listOf(R.string.binding, R.string.binding_secondary)
+        ControlElement.Type.BUTTON, ControlElement.Type.TOUCH_AREA -> listOf(R.string.binding, R.string.binding_secondary)
         ControlElement.Type.D_PAD, ControlElement.Type.STICK, ControlElement.Type.DYNAMIC_STICK, ControlElement.Type.TRACKPAD ->
             listOf(R.string.binding_up, R.string.binding_right, R.string.binding_down, R.string.binding_left)
         else -> emptyList()
@@ -400,9 +429,67 @@ private fun RatioSlider(
 }
 
 @Composable
-private fun BindingField(label: String, element: ControlElement, index: Int, save: () -> Unit) {
-    val current = element.getBindingAt(index)
-    var family by remember(element, index) {
+private fun BindingField(label: String, element: ControlElement, index: Int, save: () -> Unit) =
+    BindingPicker(label, element.getBindingAt(index)) {
+        if (it != element.getBindingAt(index)) { element.setBindingAt(index, it); save() }
+    }
+
+/** Gestures of the profile: each is a finger count + action that sends a binding. */
+@Composable
+private fun GestureFields(profile: ControlsProfile, save: () -> Unit) {
+    var revision by remember { mutableIntStateOf(0) }
+    val changed: () -> Unit = { revision++; save() }
+    @Suppress("UNUSED_VARIABLE") val update = revision
+    val list = profile.gestures
+    Text(uiStr(R.string.touch_gestures_hint), style = MaterialTheme.typography.bodySmall)
+    list.toList().forEachIndexed { index, gesture ->
+        key(index, revision) {
+            OutlinedCard(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(gesture.describe(), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+                        IconButton(onClick = { list.remove(gesture); changed() }) { Icon(Icons.Outlined.Delete, stringResource(R.string.remove)) }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            val minFingers = if (gesture.action == TouchGesture.Action.TAP) 2 else 1
+                            Choice(uiStr(R.string.touch_gesture_fingers), gesture.fingers, (minFingers..TouchGesture.MAX_FINGERS).toList(), { it.toString() }) {
+                                gesture.fingers = it; changed()
+                            }
+                        }
+                        Box(Modifier.weight(1.4f)) {
+                            Choice(uiStr(R.string.touch_gesture_action), gesture.action, TouchGesture.Action.values().toList(), { it.label() }) {
+                                gesture.action = it; changed()
+                            }
+                        }
+                    }
+                    BindingPicker(stringResource(R.string.binding), gesture.binding) { gesture.binding = it; changed() }
+                }
+            }
+        }
+    }
+    Text(uiStr(R.string.touch_gesture_add), style = MaterialTheme.typography.labelMedium)
+    val presets = listOf(
+        TouchGesture.Action.SWIPE_UP, TouchGesture.Action.SWIPE_DOWN,
+        TouchGesture.Action.SWIPE_LEFT, TouchGesture.Action.SWIPE_RIGHT
+    )
+    presets.chunked(2).forEach { row ->
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            row.forEach { action ->
+                OutlinedButton(onClick = { list.add(TouchGesture(1, action, Binding.NONE)); changed() }, modifier = Modifier.weight(1f)) {
+                    Text(action.label())
+                }
+            }
+        }
+    }
+    OutlinedButton(onClick = { list.add(TouchGesture(2, TouchGesture.Action.SWIPE_DOWN, Binding.NONE)); changed() }, modifier = Modifier.fillMaxWidth()) {
+        Text(uiStr(R.string.touch_gesture_custom))
+    }
+}
+
+@Composable
+private fun BindingPicker(label: String, current: Binding, onSelected: (Binding) -> Unit) {
+    var family by remember(current) {
         mutableIntStateOf(if (current.isMouse) 1 else if (current.isGamepad) 2 else 0)
     }
     val options = when (family) {
@@ -416,9 +503,7 @@ private fun BindingField(label: String, element: ControlElement, index: Int, sav
             Choice(uiStr(R.string.ui_input), family, listOf(0, 1, 2), { listOf("Keyboard", "Mouse", "Gamepad")[it] }) { family = it }
         }
         Box(Modifier.weight(1f)) {
-            Choice(uiStr(R.string.binding), current, options, { it.toString() }) {
-                if (it != element.getBindingAt(index)) { element.setBindingAt(index, it); save() }
-            }
+            Choice(uiStr(R.string.binding), current, options, { it.toString() }) { onSelected(it) }
         }
     }
 }

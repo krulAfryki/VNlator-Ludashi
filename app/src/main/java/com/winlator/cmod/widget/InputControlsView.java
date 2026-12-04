@@ -66,6 +66,7 @@ public class InputControlsView extends View {
     private ControlsProfile profile;
     private float overlayOpacity = DEFAULT_OVERLAY_OPACITY;
     private TouchpadView touchpadView;
+    private final TouchGestureRecognizer gestureRecognizer = new TouchGestureRecognizer(this);
     private XServer xServer;
     private final android.util.SparseArray<Bitmap> icons = new android.util.SparseArray<>();
     private Timer mouseMoveTimer;
@@ -653,6 +654,8 @@ public class InputControlsView extends View {
             int pointerId = event.getPointerId(actionIndex);
             int actionMasked = event.getActionMasked();
             boolean handled = false;
+            // Profiles with gestures route the touches no control takes through the recognizer.
+            boolean gestures = gestureRecognizer.isActive();
 
             switch (actionMasked) {
                 case MotionEvent.ACTION_DOWN:
@@ -665,6 +668,7 @@ public class InputControlsView extends View {
                         // Give visible buttons and other controls priority over the large
                         // invisible dynamic stick area, regardless of profile ordering.
                         if (element.getType() != ControlElement.Type.DYNAMIC_STICK &&
+                                element.getType() != ControlElement.Type.TOUCH_AREA &&
                                 element.handleTouchDown(pointerId, x, y)) {
                             handled = true;
 
@@ -687,6 +691,17 @@ public class InputControlsView extends View {
                         }
                     }
                     if (!handled) {
+                        // Touch areas sit under visible controls: a button drawn on top of an area wins.
+                        for (ControlElement element : profile.getElements()) {
+                            if (element.getType() == ControlElement.Type.TOUCH_AREA &&
+                                    element.handleTouchDown(pointerId, x, y)) {
+                                handled = true;
+                                if (hapticsEnabled) performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY);
+                                break;
+                            }
+                        }
+                    }
+                    if (!handled) {
                         for (ControlElement element : profile.getElements()) {
                             if (element.getType() == ControlElement.Type.DYNAMIC_STICK &&
                                     element.handleTouchDown(pointerId, x, y)) {
@@ -696,10 +711,28 @@ public class InputControlsView extends View {
                             }
                         }
                     }
-                    if (!handled) touchpadView.onTouchEvent(event);
+                    if (!handled) {
+                        if (gestures) gestureRecognizer.onDown(event, pointerId, x, y);
+                        else touchpadView.onTouchEvent(event);
+                    }
                     break;
                 }
                 case MotionEvent.ACTION_MOVE: {
+                    if (gestures) {
+                        boolean anyUnhandled = false;
+                        for (byte i = 0, count = (byte)event.getPointerCount(); i < count; i++) {
+                            float x = event.getX(i);
+                            float y = event.getY(i);
+                            int pid = event.getPointerId(i);
+                            boolean pointerHandled = false;
+                            for (ControlElement element : profile.getElements()) {
+                                if (element.handleTouchMove(pid, x, y)) pointerHandled = true;
+                            }
+                            if (!pointerHandled) anyUnhandled = true;
+                        }
+                        gestureRecognizer.onMove(event, anyUnhandled);
+                        break;
+                    }
                     for (byte i = 0, count = (byte)event.getPointerCount(); i < count; i++) {
                         float x = event.getX(i);
                         float y = event.getY(i);
@@ -716,14 +749,16 @@ public class InputControlsView extends View {
                 case MotionEvent.ACTION_UP:
                 case MotionEvent.ACTION_POINTER_UP:
                     for (ControlElement element : profile.getElements()) if (element.handleTouchUp(pointerId)) handled = true;
-                    if (!handled) touchpadView.onTouchEvent(event);
+                    if (gestures) gestureRecognizer.onUp(event, pointerId, handled);
+                    else if (!handled) touchpadView.onTouchEvent(event);
                     break;
                 case MotionEvent.ACTION_CANCEL:
                     for (int i = 0; i < event.getPointerCount(); i++) {
                         int cancelledPointerId = event.getPointerId(i);
                         for (ControlElement element : profile.getElements()) element.handleTouchUp(cancelledPointerId);
                     }
-                    touchpadView.onTouchEvent(event);
+                    if (gestures) gestureRecognizer.onCancel(event);
+                    else touchpadView.onTouchEvent(event);
                     break;
             }
         }

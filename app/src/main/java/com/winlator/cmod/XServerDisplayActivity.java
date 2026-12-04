@@ -1270,6 +1270,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             if (shortcut != null)
                 envVars.putAll(shortcut.getExtra("envVars"));
+            if (shortcut != null) com.winlator.cmod.core.VnTextScale.apply(shortcut, envVars);
 
             applyOpenGLDriverEnvVars();
 

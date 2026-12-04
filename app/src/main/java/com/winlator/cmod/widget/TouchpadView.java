@@ -265,6 +265,15 @@ public class TouchpadView extends View {
 
 
 
+    /** Ends any click or drag in progress (used when a gesture takes over the touch). */
+    public void releasePointerButtons() {
+        continueClick = false;
+        if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT))
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+        if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_RIGHT))
+            xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
+    }
+
     private boolean handleTouchpadEvent(MotionEvent event) {
         int actionIndex = event.getActionIndex();
         int pointerId = event.getPointerId(actionIndex);

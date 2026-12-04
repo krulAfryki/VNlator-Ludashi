@@ -36,8 +36,12 @@ public class ControlElement {
     public static final float TRACKPAD_MAX_SPEED = 20.0f;
     public static final byte TRACKPAD_ACCELERATION_THRESHOLD = 4;
     public static final short BUTTON_MIN_TIME_TO_KEEP_PRESSED = 300;
+    /** Smallest touch area side, as a fraction of the screen (the dynamic stick's editor keeps its own 15% minimum). */
+    public static final float MIN_AREA_RATIO = 0.03f;
     public enum Type {
-        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, DYNAMIC_STICK;
+        BUTTON, D_PAD, RANGE_BUTTON, STICK, TRACKPAD, DYNAMIC_STICK,
+        /** A resizable rectangle: tapping anywhere inside sends its bindings (like a button). Added last: stored by name. */
+        TOUCH_AREA;
 
         public static String[] names() {
             Type[] types = values();
@@ -136,6 +140,10 @@ public class ControlElement {
         }
         else if (type == Type.RANGE_BUTTON) {
             scroller = new RangeScroller(inputControlsView, this);
+        }
+        else if (type == Type.TOUCH_AREA) {
+            areaWidthRatio = 0.3f;
+            areaHeightRatio = 0.25f;
         }
 
         text = "";
@@ -269,14 +277,14 @@ public class ControlElement {
     public float getAreaWidthRatio() { return areaWidthRatio; }
     public void setAreaWidthRatio(float value) {
         if (Float.isNaN(value) || Float.isInfinite(value)) return;
-        areaWidthRatio = Math.max(0.15f, Math.min(1f, value));
+        areaWidthRatio = Math.max(MIN_AREA_RATIO, Math.min(1f, value));
         boundingBoxNeedsUpdate = true;
     }
 
     public float getAreaHeightRatio() { return areaHeightRatio; }
     public void setAreaHeightRatio(float value) {
         if (Float.isNaN(value) || Float.isInfinite(value)) return;
-        areaHeightRatio = Math.max(0.15f, Math.min(1f, value));
+        areaHeightRatio = Math.max(MIN_AREA_RATIO, Math.min(1f, value));
         boundingBoxNeedsUpdate = true;
     }
 
@@ -391,6 +399,7 @@ public class ControlElement {
                 halfHeight = snappingSize * 8;
                 break;
             }
+            case TOUCH_AREA:
             case DYNAMIC_STICK: {
                 halfWidth = (int)(inputControlsView.getMaxWidth() * areaWidthRatio * 0.5f);
                 halfHeight = (int)(inputControlsView.getMaxHeight() * areaHeightRatio * 0.5f);
@@ -415,7 +424,7 @@ public class ControlElement {
             }
         }
 
-        if (type != Type.DYNAMIC_STICK) {
+        if (type != Type.DYNAMIC_STICK && type != Type.TOUCH_AREA) {
             halfWidth *= scale;
             halfHeight *= scale;
         }
@@ -440,7 +449,7 @@ public class ControlElement {
         if (text != null && !text.isEmpty()) {
             return text;
         }
-        else if (type == Type.BUTTON) {
+        else if (type == Type.BUTTON || type == Type.TOUCH_AREA) {
             StringBuilder sb = new StringBuilder();
             for (int i = 0; i < bindings.length; i++) {
                 if (bindings[i] != Binding.NONE) {
@@ -800,6 +809,24 @@ public class ControlElement {
                 break;
             }
 
+            case TOUCH_AREA: {
+                boolean editing = inputControlsView.isEditMode();
+                float corner = snappingSize * 0.8f;
+                // Playing: a faint outline (opacity 0 makes the area invisible); pressed: a brief highlight.
+                int fillAlpha = editing ? (selected ? 56 : 30) : (active ? 70 : 14);
+                int strokeAlpha = editing ? (selected ? 220 : 120) : (active ? 160 : 60);
+                setupPaint(paint, Paint.Style.FILL, withAlpha(getThemeColor(), fillAlpha), 0);
+                canvas.drawRoundRect(boundingBox.left, boundingBox.top, boundingBox.right, boundingBox.bottom, corner, corner, paint);
+                setupPaint(paint, Paint.Style.STROKE, withAlpha(getThemeColor(), strokeAlpha), Math.max(1f, snappingSize * 0.12f));
+                canvas.drawRoundRect(boundingBox.left, boundingBox.top, boundingBox.right, boundingBox.bottom, corner, corner, paint);
+                if (editing || (text != null && !text.isEmpty())) {
+                    drawCenteredText(canvas, getDisplayText(), boundingBox.centerX(), boundingBox.centerY(),
+                            boundingBox.width() * 0.7f, Math.min(snappingSize * 1.8f, boundingBox.height() * 0.4f),
+                            withAlpha(getThemeColor(), editing ? 220 : 150));
+                }
+                break;
+            }
+
             case DYNAMIC_STICK: {
                 if (inputControlsView.isEditMode()) {
                     float corner = snappingSize * 1.5f;
@@ -944,6 +971,10 @@ public class ControlElement {
                 elementJSONObject.put("areaHeightRatio", areaHeightRatio);
                 elementJSONObject.put("stickRadiusRatio", stickRadiusRatio);
             }
+            else if (type == Type.TOUCH_AREA) {
+                elementJSONObject.put("areaWidthRatio", areaWidthRatio);
+                elementJSONObject.put("areaHeightRatio", areaHeightRatio);
+            }
             elementJSONObject.put("x", (float)x / inputControlsView.getMaxWidth());
             elementJSONObject.put("y", (float)y / inputControlsView.getMaxHeight());
             elementJSONObject.put("toggleSwitch", toggleSwitch);
@@ -986,7 +1017,7 @@ public class ControlElement {
         if (currentPointerId == -1 && containsPoint(x, y)) {
             currentPointerId = pointerId;
             invalidateSelf();
-            if (type == Type.BUTTON) {
+            if (type == Type.BUTTON || type == Type.TOUCH_AREA) {
                 if (mouseMoveMode) {
                     setButtonBindingsActive(true);
                     inputControlsView.getTouchpadView().mouseMove(x, y, MotionEvent.ACTION_DOWN);
@@ -1030,7 +1061,7 @@ public class ControlElement {
     }
 
     public boolean handleTouchMove(int pointerId, float x, float y) {
-        if (pointerId == currentPointerId && type == Type.BUTTON && mouseMoveMode) {
+        if (pointerId == currentPointerId && (type == Type.BUTTON || type == Type.TOUCH_AREA) && mouseMoveMode) {
             inputControlsView.getTouchpadView().mouseMove(x, y, MotionEvent.ACTION_MOVE);
             return true;
         }
@@ -1263,7 +1294,7 @@ public class ControlElement {
 
     public boolean handleTouchUp(int pointerId) {
         if (pointerId == currentPointerId) {
-            if (type == Type.BUTTON) {
+            if (type == Type.BUTTON || type == Type.TOUCH_AREA) {
                 if (mouseMoveMode) {
                     inputControlsView.getTouchpadView().mouseMove(0, 0, MotionEvent.ACTION_UP);
                     setButtonBindingsActive(false);

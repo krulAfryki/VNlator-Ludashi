@@ -292,6 +292,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var sharpnessLevel by mutableStateOf(shortcut.getExtra("sharpnessLevel", "100"))
     var sharpnessDenoise by mutableStateOf(shortcut.getExtra("sharpnessDenoise", "100"))
     var lcAll by mutableStateOf(shortcut.getExtra("lc_all", container.getLC_ALL()))
+    var textScale by mutableIntStateOf(shortcut.getExtra(com.winlator.cmod.core.VnTextScale.EXTRA, "100").toIntOrNull()?.coerceIn(100, 250) ?: 100)
     var midiSoundFont by mutableStateOf(shortcut.getExtra("midiSoundFont", container.getMIDISoundFont()))
     var gameSavesEnabled by mutableStateOf(GameSaveManager.isEnabled(shortcut))
     var autoSaveBackup by mutableStateOf(GameSaveManager.isAutoBackupEnabled(shortcut))
@@ -1031,6 +1032,12 @@ private fun ShortcutCategoryV2(
                     s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont.ifBlank { null })
                 }
             }
+            SettingsCard {
+                VnTextScaleSlider(s.textScale) {
+                    s.textScale = it
+                    s.extra(com.winlator.cmod.core.VnTextScale.EXTRA, if (it == 100) null else it.toString())
+                }
+            }
             ShortcutGameSavesCard(s, context)
         }
 
@@ -1384,6 +1391,26 @@ private fun ShortcutCategoryV2(
                 }
             }
         }
+    }
+}
+
+/** Text size for games that draw text with Windows fonts (see VnTextScale). */
+@Composable
+private fun VnTextScaleSlider(value: Int, onChanged: (Int) -> Unit) {
+    var current by remember(value) { mutableIntStateOf(value) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(uiStr(R.string.vn_text_size), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (current == 100) uiStr(R.string.vn_text_size_off) else "$current%", fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = current.toFloat(),
+            onValueChange = { current = ((it / 10f).roundToInt() * 10).coerceIn(100, 250) },
+            onValueChangeFinished = { onChanged(current) },
+            valueRange = 100f..250f,
+            steps = 14
+        )
+        Text(uiStr(R.string.vn_text_size_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

@@ -26,6 +26,8 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
     private final ArrayList<ControlElement> elements = new ArrayList<>();
     private final ArrayList<ExternalController> controllers = new ArrayList<>();
     private final List<ControlElement> immutableElements = Collections.unmodifiableList(elements);
+    /** Touch gestures; loaded and saved together with the elements. */
+    private final ArrayList<TouchGesture> gestures = new ArrayList<>();
     private boolean elementsLoaded = false;
     private boolean controllersLoaded = false;
     private boolean virtualGamepad = false;
@@ -127,6 +129,14 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
             else for (ControlElement element : elements) elementsJSONArray.put(element.toJSONObject());
             data.put("elements", elementsJSONArray);
 
+            JSONArray gesturesJSONArray = new JSONArray();
+            if (!elementsLoaded && file.isFile()) {
+                JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
+                if (profileJSONObject.has("gestures")) gesturesJSONArray = profileJSONObject.getJSONArray("gestures");
+            }
+            else for (TouchGesture gesture : gestures) gesturesJSONArray.put(gesture.toJSONObject());
+            if (gesturesJSONArray.length() > 0) data.put("gestures", gesturesJSONArray);
+
             JSONArray controllersJSONArray = new JSONArray();
             if (!controllersLoaded && file.isFile()) {
                 JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
@@ -161,6 +171,11 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public List<ControlElement> getElements() {
         return immutableElements;
+    }
+
+    /** The profile's gestures (live list; call {@link #save()} after changing it). Empty until the elements are loaded. */
+    public List<TouchGesture> getGestures() {
+        return gestures;
     }
 
     public boolean isTemplate() {
@@ -205,6 +220,7 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
 
     public void loadElements(InputControlsView inputControlsView) {
         elements.clear();
+        gestures.clear();
         elementsLoaded = false;
         virtualGamepad = false;
 
@@ -214,6 +230,14 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
         try {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
             if (profileJSONObject.has("themeColor")) themeColor = profileJSONObject.getInt("themeColor");
+            JSONArray gesturesJSONArray = profileJSONObject.optJSONArray("gestures");
+            if (gesturesJSONArray != null) {
+                for (int i = 0; i < gesturesJSONArray.length(); i++) {
+                    JSONObject gestureJSONObject = gesturesJSONArray.optJSONObject(i);
+                    TouchGesture gesture = gestureJSONObject != null ? TouchGesture.fromJSONObject(gestureJSONObject) : null;
+                    if (gesture != null) gestures.add(gesture);
+                }
+            }
             JSONArray elementsJSONArray = profileJSONObject.getJSONArray("elements");
             for (int i = 0; i < elementsJSONArray.length(); i++) {
                 JSONObject elementJSONObject = elementsJSONArray.getJSONObject(i);
@@ -227,6 +251,12 @@ public class ControlsProfile implements Comparable<ControlsProfile> {
                 if ((element.getType() == ControlElement.Type.STICK ||
                         element.getType() == ControlElement.Type.DYNAMIC_STICK) && elementJSONObject.has("deadZone"))
                     element.setDeadZone((float)elementJSONObject.getDouble("deadZone"));
+                if (element.getType() == ControlElement.Type.TOUCH_AREA) {
+                    if (elementJSONObject.has("areaWidthRatio"))
+                        element.setAreaWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
+                    if (elementJSONObject.has("areaHeightRatio"))
+                        element.setAreaHeightRatio((float)elementJSONObject.getDouble("areaHeightRatio"));
+                }
                 if (element.getType() == ControlElement.Type.DYNAMIC_STICK) {
                     if (elementJSONObject.has("areaWidthRatio"))
                         element.setAreaWidthRatio((float)elementJSONObject.getDouble("areaWidthRatio"));
