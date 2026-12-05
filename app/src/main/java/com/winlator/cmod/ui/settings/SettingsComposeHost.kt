@@ -753,6 +753,7 @@ private fun FontSettingsCard() {
     var smoothing by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.smoothingMode(context)) }
     var fontStatus by remember { mutableStateOf("") }
     var fontBusy by remember { mutableStateOf(false) }
+    var ipaStatus by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.ipaStatus(context)) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun installFonts(uris: List<android.net.Uri>) {
         if (fontBusy) return
@@ -773,6 +774,7 @@ private fun FontSettingsCard() {
                 "Font install failed: ${e.message}"
             } finally {
                 fontBusy = false
+                ipaStatus = com.winlator.cmod.core.WineFontManager.ipaStatus(context)
             }
         }
     }
@@ -783,8 +785,10 @@ private fun FontSettingsCard() {
         ToggleRow(
             "Install CJK fonts",
             install,
-            "Copies the Noto Sans/Serif CJK fonts of this device into every container and maps MS Gothic, MS Mincho, Meiryo, Yu Gothic and similar names to them. " +
-                "Fonts you put in Winlator/fonts are installed too."
+            "Installs Japanese fonts into every container: IPA Gothic/Mincho (bundled, same size and spacing as MS Gothic / MS Mincho, " +
+                "which most visual novels ask for) and this device's Noto Sans/Serif CJK for Meiryo, Yu Gothic and Chinese/Korean names. " +
+                "Fonts you put in Winlator/fonts and font files in a game's folder are installed too." +
+                if (ipaStatus.isNotBlank()) "\n\n" + context.getString(com.winlator.cmod.R.string.vn_fonts_ipa_status, ipaStatus) else ""
         ) {
             install = it
             com.winlator.cmod.core.WineFontManager.setInstallFontsEnabled(context, it)

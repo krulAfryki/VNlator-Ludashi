@@ -513,6 +513,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
         }));
+        // Fonts the game asked for that no installed font provides (gdi32 VN patch prints them once each).
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingFonts.Detector(names -> {
+            runOnUiThread(() -> showMissingFonts(names));
+            return kotlin.Unit.INSTANCE;
+        }));
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
@@ -743,7 +748,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     }
                     changeWineAudioDriver();
                     applyGameRefreshRateUnlock();
-                    com.winlator.cmod.core.WineFontManager.apply(this, imageFs.getRootDir().getPath() + ImageFs.WINEPREFIX);
+                    com.winlator.cmod.core.WineFontManager.apply(this, imageFs.getRootDir().getPath() + ImageFs.WINEPREFIX,
+                            shortcut != null ? com.winlator.cmod.ui.library.GameStatsLoader.gameFolder(shortcut) : null);
                     try {
                         setupXEnvironment();
                     } catch (PackageManager.NameNotFoundException e) {
@@ -963,6 +969,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         int playCount = playtimePrefs.getInt(playCountKey, 0) + 1;
         editor.putInt(playCountKey, playCount);
         editor.apply();
+    }
+
+    private void showMissingFonts(java.util.List<String> names) {
+        if (exiting.get() || names.isEmpty()) return;
+        android.widget.Toast.makeText(this, getString(R.string.vn_missing_fonts, String.join(", ", names)),
+                android.widget.Toast.LENGTH_LONG).show();
     }
 
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
@@ -1265,6 +1277,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             if (shortcut != null)
                 envVars.putAll(shortcut.getExtra("envVars"));
+            // Per-game Text size / Game font (gdi32 VN patch).
+            if (shortcut != null) com.winlator.cmod.core.VnFontSettings.apply(shortcut, envVars);
 
             applyOpenGLDriverEnvVars();
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Bundles the IPA fonts (IPA Font License v1.0) as assets/fonts/ipafont.txz.
+# Bundles the IPA fonts (IPA Font License v1.0) as plain assets in assets/fonts/ipa/ (the APK deflates
+# them; a tar.xz needed unpacking on the phone, which failed silently in build 44).
 # They are metric-compatible with MS Gothic / MS PGothic / MS Mincho / MS PMincho (1 em line height,
 # half-width Latin), unlike Noto CJK (~1.45 em, full-width average), which made text tiny and widely
 # spaced in engines that size fonts by cell height (Subarashiki Hibi). WineFontManager maps the
@@ -25,6 +26,7 @@ ab923870b9ea047179c14fa78eede8d3957b6bfed26577253b5f08f75c102a34  ipam.ttf
 75c2fd0b6f3f2b2c56a95b7ac2236034a04e0b83605ffb6d149b6dcbbcfb06fb  ipamp.ttf
 SUMS
 )
-mkdir -p "$out_dir"
-tar -C ipafont -cf - . | xz -9 -T0 > "$out_dir/ipafont.txz"
-ls -la "$out_dir/ipafont.txz"
+rm -rf "$out_dir/ipa" "$out_dir/ipafont.txz"
+mkdir -p "$out_dir/ipa"
+cp ipafont/* "$out_dir/ipa/"
+ls -la "$out_dir/ipa"

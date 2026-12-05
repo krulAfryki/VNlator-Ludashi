@@ -53,8 +53,9 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      # Published from the VN (compat) branch and the features branch (gdi32 font patch); both carry all patches.
       - name: Package (and publish on the VN branch)
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8' && '1' || '0' }}
+          PUBLISH: ${{ (github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8' || github.ref_name == 'claude/winlator-vn-features-2hu48b') && '1' || '0' }}
         run: bash .github/scripts/publish-vn-patches.sh wine_patches "$RUNNER_TEMP/vn-patches"

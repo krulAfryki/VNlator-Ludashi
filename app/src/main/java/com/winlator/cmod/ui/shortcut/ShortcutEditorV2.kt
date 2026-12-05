@@ -292,6 +292,8 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var sharpnessDenoise by mutableStateOf(shortcut.getExtra("sharpnessDenoise", "100"))
     var lcAll by mutableStateOf(shortcut.getExtra("lc_all", container.getLC_ALL()))
     var midiSoundFont by mutableStateOf(shortcut.getExtra("midiSoundFont", container.getMIDISoundFont()))
+    var textScale by mutableIntStateOf(com.winlator.cmod.core.VnFontSettings.scale(shortcut))
+    var gameFont by mutableStateOf(com.winlator.cmod.core.VnFontSettings.face(shortcut))
     var gameSavesEnabled by mutableStateOf(GameSaveManager.isEnabled(shortcut))
     var autoSaveBackup by mutableStateOf(GameSaveManager.isAutoBackupEnabled(shortcut))
     var execArgs by mutableStateOf(shortcut.getExtra("execArgs"))
@@ -1025,6 +1027,26 @@ private fun ShortcutCategoryV2(
                     s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont.ifBlank { null })
                 }
             }
+            SettingsCard {
+                VnTextScaleSlider(s.textScale) {
+                    s.textScale = it
+                    s.extra(com.winlator.cmod.core.VnFontSettings.EXTRA_SCALE, if (it == 100) null else it.toString())
+                }
+                SettingsDivider()
+                val defaultLabel = uiStr(R.string.vn_game_font_default)
+                val families = remember { com.winlator.cmod.core.WineFontManager.selectableFamilies(context) }
+                val entries = listOf(defaultLabel) + (families + listOfNotNull(s.gameFont.ifBlank { null })).distinct()
+                SettingChoice(uiStr(R.string.vn_game_font), s.gameFont.ifBlank { defaultLabel }, entries) {
+                    s.gameFont = if (it == defaultLabel) "" else it
+                    s.extra(com.winlator.cmod.core.VnFontSettings.EXTRA_FACE, s.gameFont.ifBlank { null })
+                }
+                Text(
+                    uiStr(R.string.vn_game_font_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                )
+            }
             ShortcutGameSavesCard(s, context)
         }
 
@@ -1522,5 +1544,27 @@ private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
     if (oldLink.isFile) {
         val newLink = File(parent, "$clean.lnk")
         if (!newLink.exists()) oldLink.renameTo(newLink)
+    }
+}
+
+/** Text size for games that draw text with Windows fonts (see VnFontSettings). */
+@Composable
+private fun VnTextScaleSlider(value: Int, onChanged: (Int) -> Unit) {
+    val min = com.winlator.cmod.core.VnFontSettings.MIN_SCALE
+    val max = com.winlator.cmod.core.VnFontSettings.MAX_SCALE
+    var current by remember(value) { mutableIntStateOf(value) }
+    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
+        Row(Modifier.fillMaxWidth()) {
+            Text(uiStr(R.string.vn_text_size), modifier = Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(if (current == 100) uiStr(R.string.vn_text_size_off) else "$current%", fontWeight = FontWeight.SemiBold)
+        }
+        Slider(
+            value = current.toFloat(),
+            onValueChange = { current = ((it / 10f).roundToInt() * 10).coerceIn(min, max) },
+            onValueChangeFinished = { onChanged(current) },
+            valueRange = min.toFloat()..max.toFloat(),
+            steps = (max - min) / 10 - 1
+        )
+        Text(uiStr(R.string.vn_text_size_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

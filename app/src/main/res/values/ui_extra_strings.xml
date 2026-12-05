@@ -130,4 +130,12 @@
   <string name="touch_gesture_add">Add a gesture</string>
   <string name="touch_gesture_custom">Custom gesture (choose fingers and direction)</string>
   <string name="touch_area_hint">Tapping anywhere inside the area sends its binding. Set opacity to 0 to hide it while playing.</string>
+  <string name="vn_text_size">Text size</string>
+  <string name="vn_text_size_off">Default</string>
+  <string name="vn_text_size_hint">Changes the size of text in games that draw it with Windows fonts (most visual novels), without zooming the picture. Engines with fixed text boxes can clip or overlap text at large sizes. 32-bit games only.</string>
+  <string name="vn_game_font">Game font</string>
+  <string name="vn_game_font_default">Default (game\'s choice)</string>
+  <string name="vn_game_font_hint">Forces one font for all text the game draws with Windows fonts. IPA fonts match the size and spacing of MS Gothic / MS Mincho. Install more with Settings → Fonts → Install font files.</string>
+  <string name="vn_missing_fonts">The game asked for fonts that are not installed: %1$s. Install them in Settings → Fonts, or choose a Game font in the shortcut settings.</string>
+  <string name="vn_fonts_ipa_status">Japanese fonts matching MS Gothic/Mincho (IPA): %1$s</string>
 </resources>

@@ -58,12 +58,14 @@ object WineFontManager {
     private val SERIF_REPLACES = listOf("Yu Mincho", "\u6E38\u660E\u671D", "SimSun", "NSimSun", "MingLiU", "PMingLiU", "Batang")
 
     /*
-     * IPA fonts (bundled as assets/fonts/ipafont.txz by CI) are metric-compatible with the MS fonts: 1 em line
+     * IPA fonts (bundled as plain assets in assets/fonts/ipa/ by CI) are metric-compatible with the MS fonts: 1 em line
      * height and half-width Latin, like MS Gothic. Noto CJK has a ~1.45 em line and full-width average width, so
      * an engine that asks for a cell height or spaces characters by tmAveCharWidth got ~30% smaller glyphs with
      * wide gaps (Subarashiki Hibi). Without the asset the MS names fall back to Noto CJK.
      */
-    private const val IPA_ASSET = "fonts/ipafont.txz"
+    private const val IPA_ASSET_DIR = "fonts/ipa"
+    private const val IPA_MARKER = ".vn_ipa_fonts"
+    private const val PREF_IPA_STATUS = "font_ipa_status"
     private val IPA_FONTS = linkedMapOf(
         "ipag.ttf" to ("IPAGothic" to MS_GOTHIC),
         "ipagp.ttf" to ("IPAPGothic" to MS_PGOTHIC),
@@ -141,7 +143,14 @@ object WineFontManager {
      * when missing or changed, and the registry is only rewritten with the same values. Never throws.
      */
     @JvmStatic
-    fun apply(context: Context, winePrefix: String) {
+    fun apply(context: Context, winePrefix: String) = apply(context, winePrefix, null)
+
+    /**
+     * Same, and also installs font files shipped in [gameDir] (fan translations often ship the fonts they need and
+     * expect them to be installed into Windows). [gameDir] may be null.
+     */
+    @JvmStatic
+    fun apply(context: Context, winePrefix: String, gameDir: File?) {
         try {
             val prefix = File(winePrefix)
             val fontsDir = File(prefix, "drive_c/windows/Fonts").apply { mkdirs() }
@@ -151,13 +160,7 @@ object WineFontManager {
             if (installFontsEnabled(context)) {
                 if (install(SANS_SOURCES, fontsDir, "NotoSansCJK-Regular")) installed.add(SANS_FAMILY)
                 if (install(SERIF_SOURCES, fontsDir, "NotoSerifCJK-Regular")) installed.add(SERIF_FAMILY)
-                val ipaDir = ipaFontsDir(context)
-                for ((file, entry) in IPA_FONTS) {
-                    val source = File(ipaDir, file)
-                    if (!source.isFile) continue
-                    copyIfChanged(source, File(fontsDir, file))
-                    if (File(fontsDir, file).isFile) installed.add(entry.first)
-                }
+                for (family in installIpaFonts(context, fontsDir)) installed.add(family)
                 installUserFonts(userFontsDir(), fontsDir)
 
                 for ((_, entry) in IPA_FONTS) {
@@ -171,6 +174,12 @@ object WineFontManager {
             }
             // Fonts installed with the button are always copied.
             installUserFonts(importedFontsDir(context), fontsDir)
+            val storageRoots = listOf(Environment.getExternalStorageDirectory(),
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), File("/"))
+            if (gameDir != null && gameDir.isDirectory && storageRoots.none { it.absolutePath == gameDir.absolutePath }) {
+                val shipped = installGameFonts(gameDir, fontsDir)
+                if (shipped.isNotEmpty()) ProcessHelper.emitDebugLine("[fonts] installed from the game folder: ${shipped.joinToString()}")
+            }
 
             WineRegistryEditor(File(prefix, "user.reg")).use { registry ->
                 registry.setCreateKeyIfNotExist(true)
@@ -185,37 +194,103 @@ object WineFontManager {
                     } else if (registry.getStringValue(FONTS_KEY, name) in OUR_FAMILIES) registry.removeValue(FONTS_KEY, name)
                 }
             }
-        } catch (e: Exception) {
-            Log.w(TAG, "Font setup failed: ${e.message}")
+        } catch (e: Throwable) {
+            Log.w(TAG, "Font setup failed", e)
+            ProcessHelper.emitDebugLine("[fonts] font setup failed: $e")
         }
     }
 
-    /** Unpacks the bundled IPA fonts once per APK (they are small enough to keep unpacked). */
-    private fun ipaFontsDir(context: Context): File {
-        val dir = File(context.filesDir, "ipafont")
-        val stamp = try {
-            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
-        } catch (e: Exception) { "0" }
-        val marker = File(dir, ".unpacked")
-        if (marker.isFile && marker.readText() == stamp) return dir
-        synchronized(this) {
-            if (marker.isFile && marker.readText() == stamp) return dir
-            val hasAsset = try { context.assets.list("fonts")?.contains("ipafont.txz") == true } catch (e: Exception) { false }
-            if (!hasAsset) return dir
-            val pending = File(context.filesDir, "ipafont.part")
-            FileUtils.delete(pending)
-            pending.mkdirs()
-            if (TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, context, IPA_ASSET, pending) &&
-                IPA_FONTS.keys.all { File(pending, it).isFile }) {
-                File(pending, ".unpacked").writeText(stamp)
-                FileUtils.delete(dir)
-                if (!pending.renameTo(dir)) Log.w(TAG, "Could not install the IPA fonts")
+    /** Last result of installing the bundled IPA fonts, for Settings ("" before the first game start). */
+    @JvmStatic
+    fun ipaStatus(context: Context): String =
+        PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_IPA_STATUS, "") ?: ""
+
+    /**
+     * Copies the bundled IPA fonts straight from the APK assets into [fontsDir] (once per APK install/update, tracked
+     * by a marker in the folder). Returns the families that are installed. Reports the result to the game log.
+     */
+    private fun installIpaFonts(context: Context, fontsDir: File): List<String> {
+        val families = ArrayList<String>()
+        var status = ""
+        try {
+            val bundled = context.assets.list(IPA_ASSET_DIR)?.toSet() ?: emptySet()
+            if (bundled.none { it in IPA_FONTS }) {
+                status = "not bundled in this APK"
             } else {
-                Log.w(TAG, "Could not unpack the IPA fonts")
+                val stamp = try {
+                    context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+                } catch (e: Exception) { "0" }
+                val marker = File(fontsDir, IPA_MARKER)
+                val current = marker.isFile && marker.readText() == stamp
+                val failed = ArrayList<String>()
+                for ((file, entry) in IPA_FONTS) {
+                    if (file !in bundled) continue
+                    val target = File(fontsDir, file)
+                    if (!current || !target.isFile || target.length() == 0L) {
+                        val pending = File(fontsDir, "$file.part")
+                        try {
+                            context.assets.open("$IPA_ASSET_DIR/$file").use { input -> pending.outputStream().use { input.copyTo(it) } }
+                            if (!pending.renameTo(target)) throw java.io.IOException("rename failed")
+                        } catch (e: Exception) {
+                            failed.add("$file: ${e.message}")
+                        } finally {
+                            if (pending.exists()) pending.delete()
+                        }
+                    }
+                    if (target.isFile && target.length() > 0L) families.add(entry.first)
+                }
+                if (failed.isEmpty()) marker.writeText(stamp)
+                status = if (failed.isEmpty()) "installed (${families.joinToString()})" else "failed: ${failed.joinToString("; ")}"
             }
-            FileUtils.delete(pending)
+        } catch (e: Throwable) {
+            Log.w(TAG, "Could not install the IPA fonts", e)
+            return families.also { reportIpaStatus(context, "failed: $e") }
         }
-        return dir
+        reportIpaStatus(context, status)
+        return families
+    }
+
+    private fun reportIpaStatus(context: Context, status: String) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putString(PREF_IPA_STATUS, status).apply()
+        ProcessHelper.emitDebugLine("[fonts] metric-compatible Japanese fonts (IPA): $status")
+    }
+
+    /** Installs .ttf/.otf/.ttc files from [gameDir] and its subfolders named like "fonts". Returns the new files. */
+    private fun installGameFonts(gameDir: File, fontsDir: File): List<String> {
+        val added = ArrayList<String>()
+        val dirs = listOf(gameDir) +
+            (gameDir.listFiles { f -> f.isDirectory && f.name.contains("font", ignoreCase = true) }?.toList() ?: emptyList())
+        for (dir in dirs.take(8)) {
+            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS && f.length() in 1..64L * 1024 * 1024 } ?: continue
+            for (source in files) {
+                val target = File(fontsDir, source.name)
+                val fresh = !target.isFile
+                copyIfChanged(source, target)
+                if (fresh && target.isFile) added.add(source.name)
+            }
+        }
+        return added
+    }
+
+    /**
+     * Font families a game can be forced to use (Game font in the shortcut settings): the bundled metric-compatible
+     * fonts first, then Noto CJK and fonts the user installed. Never throws.
+     */
+    @JvmStatic
+    fun selectableFamilies(context: Context): List<String> {
+        val names = LinkedHashSet<String>()
+        try {
+            val bundled = context.assets.list(IPA_ASSET_DIR)?.toSet() ?: emptySet()
+            for ((file, entry) in IPA_FONTS) if (file in bundled) names.add(entry.first)
+        } catch (e: Exception) {
+        }
+        if (SANS_SOURCES.any { File(it).isFile }) names.add(SANS_FAMILY)
+        if (SERIF_SOURCES.any { File(it).isFile }) names.add(SERIF_FAMILY)
+        for (dir in listOf(importedFontsDir(context), userFontsDir())) {
+            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS } ?: continue
+            for (file in files.sortedBy { it.name.lowercase() }) FontNames.familyName(file)?.let { names.add(it) }
+        }
+        return names.toList()
     }
 
     private fun applySmoothing(registry: WineRegistryEditor, mode: String) {

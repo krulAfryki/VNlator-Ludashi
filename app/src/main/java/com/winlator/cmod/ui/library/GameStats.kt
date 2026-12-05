@@ -107,7 +107,9 @@ object GameStatsLoader {
         return roots.map { File(it, relative) }.firstOrNull { it.isFile }
     }
 
-    private fun gameFolder(shortcut: Shortcut): File? {
+    /** The game's folder on Android storage (above bin/x64/... folders), or null when it cannot be resolved. */
+    @JvmStatic
+    fun gameFolder(shortcut: Shortcut): File? {
         val exe = resolveExeFile(shortcut) ?: return null
         var dir = exe.parentFile ?: return null
         var up = 0
