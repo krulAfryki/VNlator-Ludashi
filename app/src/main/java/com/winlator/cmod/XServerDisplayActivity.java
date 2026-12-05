@@ -1615,7 +1615,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
         }
 
-        // Text box magnifier (per game), above the controls so its strip can take touches and remap them.
+        // Text magnifier (per game): draws the game's text larger above everything; never takes touches.
         textMagnifier = new com.winlator.cmod.widget.TextMagnifierController(this, rootView, renderer, shortcut);
         InputControlsView.setTextMagnifierToggle(() -> { if (textMagnifier != null) textMagnifier.toggle(); });
 

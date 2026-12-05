@@ -2,22 +2,15 @@ package com.winlator.cmod.widget
 
 import android.annotation.SuppressLint
 import android.content.Context
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.DashPathEffect
 import android.graphics.Paint
-import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.MotionEvent
-import android.view.PixelCopy
-import android.view.SurfaceView
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
@@ -26,18 +19,17 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import com.winlator.cmod.R
 import com.winlator.cmod.core.TextMagnifierConfig
-import com.winlator.cmod.core.TextMagnifierSignature
 import kotlin.math.abs
 
 /**
- * Full-screen editor for the text box magnifier: drag to mark a text box (up to [TextMagnifierConfig.MAX_REGIONS]),
- * drag inside a box to move it, drag its corner to resize it. Saving takes the snapshot of each box that automatic
- * showing compares against, so the text box must be visible on screen when saving.
+ * Settings of the text magnifier for the running game: when to enlarge (dialogue only, all text, off), how much, how
+ * strict the text detection is, and optional areas: drag to mark an area where text is searched (if any are marked,
+ * only there) or, after switching the kind, an area never searched (menus, buttons). Drag inside an area to move it,
+ * drag its corner to resize it.
  */
 @SuppressLint("ViewConstructor")
 class TextMagnifierSetupView(
     context: Context,
-    private val source: SurfaceView,
     initial: TextMagnifierConfig,
     private val onDone: (TextMagnifierConfig?) -> Unit
 ) : FrameLayout(context) {
@@ -47,7 +39,10 @@ class TextMagnifierSetupView(
     private val modeButton: Button
     private val zoomButton: Button
     private val detectionButton: Button
+    private val kindButton: Button
     private var selected = config.regions.lastIndex
+    /** Kind of the next area drawn. */
+    private var drawIgnore = false
 
     init {
         isClickable = true
@@ -72,13 +67,22 @@ class TextMagnifierSetupView(
             refreshLabels()
         }
         detectionButton = button { config.sensitivity = config.sensitivity % 10 + 1; refreshLabels() }
+        kindButton = button {
+            drawIgnore = !drawIgnore
+            // Switching the kind also switches the selected area, the usual intent right after drawing it.
+            config.regions.getOrNull(selected)?.ignore = drawIgnore
+            canvasView.invalidate()
+            refreshLabels()
+        }
         val delete = button { if (selected in config.regions.indices) { config.regions.removeAt(selected); selected = config.regions.lastIndex; canvasView.invalidate() } }
         delete.text = context.getString(R.string.text_magnifier_delete_box)
+        val forget = button { config.slots = FloatArray(0); hint.text = context.getString(R.string.text_magnifier_forgot) }
+        forget.text = context.getString(R.string.text_magnifier_forget)
         val cancel = button { onDone(null) }
         cancel.text = context.getString(R.string.cancel)
-        val save = button { save() }
+        val save = button { onDone(config) }
         save.text = context.getString(R.string.save)
-        listOf(modeButton, zoomButton, detectionButton, delete, cancel, save).forEach {
+        listOf(modeButton, zoomButton, detectionButton, kindButton, delete, forget, cancel, save).forEach {
             buttons.addView(it, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { marginEnd = dp(6) })
         }
         panel.addView(HorizontalScrollView(context).apply { addView(buttons) })
@@ -101,41 +105,10 @@ class TextMagnifierSetupView(
         })
         zoomButton.text = context.getString(R.string.text_magnifier_zoom, config.maxZoom)
         detectionButton.text = context.getString(R.string.text_magnifier_detection, config.sensitivity)
+        kindButton.text = context.getString(if (drawIgnore) R.string.text_magnifier_area_ignore else R.string.text_magnifier_area_search)
     }
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
-
-    /** Takes the snapshot of each box, then hands the config back. */
-    private fun save() {
-        val regions = config.regions.toList()
-        if (regions.isEmpty() || source.width <= 0 || !source.holder.surface.isValid) { onDone(config); return }
-        hint.text = context.getString(R.string.text_magnifier_saving)
-        val thread = HandlerThread("vn-text-magnifier-setup").apply { start() }
-        val worker = Handler(thread.looper)
-        val main = Handler(Looper.getMainLooper())
-        fun next(index: Int) {
-            if (index >= regions.size) {
-                thread.quitSafely()
-                main.post { onDone(config) }
-                return
-            }
-            val r = regions[index].rect
-            val rect = Rect((r.left * source.width).toInt(), (r.top * source.height).toInt(), (r.right * source.width).toInt(), (r.bottom * source.height).toInt())
-            if (rect.width() < 8 || rect.height() < 8) { next(index + 1); return }
-            val bitmap = Bitmap.createBitmap(rect.width(), rect.height(), Bitmap.Config.ARGB_8888)
-            try {
-                PixelCopy.request(source, rect, bitmap, { result ->
-                    if (result == PixelCopy.SUCCESS) regions[index].reference = TextMagnifierSignature.compute(bitmap)
-                    bitmap.recycle()
-                    next(index + 1)
-                }, worker)
-            } catch (e: IllegalArgumentException) {
-                bitmap.recycle()
-                next(index + 1)
-            }
-        }
-        worker.post { next(0) }
-    }
 
     private enum class Drag { NONE, DRAW, MOVE, RESIZE }
 
@@ -144,6 +117,7 @@ class TextMagnifierSetupView(
         private val clear = Paint().apply { xfermode = android.graphics.PorterDuffXfermode(android.graphics.PorterDuff.Mode.CLEAR) }
         private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat(); color = 0xFF4FC3F7.toInt() }
         private val outlineSelected = Paint(outline).apply { color = 0xFFFFD54F.toInt(); pathEffect = null }
+        private val ignoreFill = Paint().apply { color = 0x55FF5252 }
         private val dashed = Paint(outline).apply { pathEffect = DashPathEffect(floatArrayOf(dp(8).toFloat(), dp(6).toFloat()), 0f) }
         private val label = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; textSize = dp(14).toFloat() }
         private val handle = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFFFD54F.toInt() }
@@ -163,6 +137,7 @@ class TextMagnifierSetupView(
             config.regions.forEachIndexed { i, region ->
                 val r = pixels(region.rect)
                 canvas.drawRect(r, clear)
+                if (region.ignore) canvas.drawRect(r, ignoreFill)
                 canvas.drawRect(r, if (i == selected) outlineSelected else dashed)
                 canvas.drawText("${i + 1}", r.left + dp(6), r.top + dp(18), label)
                 if (i == selected) canvas.drawCircle(r.right, r.bottom, handleRadius, handle)
@@ -180,9 +155,9 @@ class TextMagnifierSetupView(
                     val hit = config.regions.indexOfLast { pixels(it.rect).contains(x, y) }
                     drag = when {
                         current != null && abs(x - current.right) < handleRadius * 2 && abs(y - current.bottom) < handleRadius * 2 -> Drag.RESIZE
-                        hit >= 0 -> { selected = hit; Drag.MOVE }
+                        hit >= 0 -> { selected = hit; drawIgnore = config.regions[hit].ignore; refreshLabels(); Drag.MOVE }
                         config.regions.size < TextMagnifierConfig.MAX_REGIONS -> {
-                            config.regions.add(TextMagnifierConfig.Region(RectF(x / width, y / height, x / width, y / height), null))
+                            config.regions.add(TextMagnifierConfig.Region(RectF(x / width, y / height, x / width, y / height), drawIgnore))
                             selected = config.regions.lastIndex
                             Drag.DRAW
                         }
@@ -204,7 +179,6 @@ class TextMagnifierSetupView(
                         Drag.RESIZE -> region.rect.set(startRect.left, startRect.top, maxOf(startRect.left + 0.03f, fx), maxOf(startRect.top + 0.03f, fy))
                         Drag.NONE -> {}
                     }
-                    region.reference = null
                     invalidate()
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
