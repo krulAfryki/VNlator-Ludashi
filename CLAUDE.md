@@ -275,7 +275,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- Alpha prep (2026-12-05, this branch): VN defaults + slim APK + store removal pushed; owner to verify a fresh install (new ImageFS/Wine archives only reach a phone on a fresh install or ImageFS reinstall) and that the library/settings work without stores. Next size candidates from `apk-build-status.txt`: OpenXR (Quest VR), LSFG frame generation, old DXVK/VKD3D/nglide assets.
+- Alpha prep (2026-12-05, this branch): VN defaults + slim APK + store removal pushed; owner to verify a fresh install (new ImageFS/Wine archives only reach a phone on a fresh install or ImageFS reinstall) and that the library/settings work without stores. Build 41 APK: 433 MB (ImageFS 96, Wine 82, container pattern 40, d3d components 31, Zink 17). Next size candidates: dex is ~70 MB unminified (classes.dex 42 MB; material-icons-extended etc.): R8 for debug needs keep rules for JNI/Gson/Retrofit classes and a device test; then OpenXR (Quest VR), LSFG, old DXVK 1.10.3/VKD3D 2.8/nglide assets.
 - [ ] Owner: Muv-Luv on the next APK should offer "Install & close" for the Visual C++ 2015-2022
       runtime; then start it again.
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
