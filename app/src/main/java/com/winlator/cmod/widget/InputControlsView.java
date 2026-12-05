@@ -909,20 +909,8 @@ public class InputControlsView extends View {
         handleInputEvent(controller, binding, isActionDown, offset, true);
     }
 
-    private static volatile Runnable textMagnifierToggle;
-
-    /** Action run by {@link Binding#APP_TEXT_MAGNIFIER} (set by the game activity). */
-    public static void setTextMagnifierToggle(Runnable action) {
-        textMagnifierToggle = action;
-    }
-
     public void handleInputEvent(ExternalController controller, Binding binding, boolean isActionDown, float offset, boolean sendUpdate) {
         if (binding == Binding.NONE) return;
-        if (binding.isApp()) {
-            Runnable action = binding == Binding.APP_TEXT_MAGNIFIER ? textMagnifierToggle : null;
-            if (isActionDown && action != null) post(action);
-            return;
-        }
 
         WinHandler winHandler = xServer != null ? xServer.getWinHandler() : null;
         if (binding.isGamepad()) {

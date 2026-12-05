@@ -130,20 +130,4 @@
   <string name="touch_gesture_add">Add a gesture</string>
   <string name="touch_gesture_custom">Custom gesture (choose fingers and direction)</string>
   <string name="touch_area_hint">Tapping anywhere inside the area sends its binding. Set opacity to 0 to hide it while playing.</string>
-  <string name="text_magnifier">Text magnifier</string>
-  <string name="text_magnifier_setup_hint">Finds the game\'s text anywhere on screen and draws only the text larger; the box and the picture stay as they are. \"Dialogue\" enlarges text that appears or changes (it learns where the text box is after the first lines). Optional: drag to mark areas to search (then only there) or, with the kind switched to \"ignore\", areas to skip such as menu buttons. Drag inside an area to move it, drag its yellow corner to resize.</string>
-  <string name="text_magnifier_delete_box">Delete area</string>
-  <string name="text_magnifier_mode_auto">Enlarge: dialogue</string>
-  <string name="text_magnifier_mode_always">Enlarge: all text</string>
-  <string name="text_magnifier_mode_off">Enlarge: off</string>
-  <string name="text_magnifier_zoom">Max zoom: %.1fx</string>
-  <string name="text_magnifier_detection">Detection: %d (1 strict, 10 loose)</string>
-  <string name="text_magnifier_area_search">New area: search here</string>
-  <string name="text_magnifier_area_ignore">New area: ignore</string>
-  <string name="text_magnifier_forget">Forget text box position</string>
-  <string name="text_magnifier_forgot">Learned text box positions cleared (saved with Save).</string>
-  <string name="text_magnifier_saved_toast">Text magnifier saved for this game</string>
-  <string name="text_magnifier_off_toast">Text magnifier is off for this game</string>
-  <string name="text_magnifier_on_toast">Text magnifier on</string>
-  <string name="text_magnifier_paused_toast">Text magnifier off</string>
 </resources>

@@ -192,7 +192,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private float globalCursorSpeed = 1.0f;
     private float refreshRate = 60.0f;
     private MagnifierView magnifierView;
-    private com.winlator.cmod.widget.TextMagnifierController textMagnifier;
     private boolean softStretchEnabled = false;
     private volatile com.winlator.cmod.core.RuntimeBackendProbe.FexMode runtimeFexMode = com.winlator.cmod.core.RuntimeBackendProbe.FexMode.NA;
     private volatile boolean runtimeStatusProbeRunning;
@@ -886,7 +885,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             if (xServerView != null) xServerView.onResume();
         }
-        if (textMagnifier != null) textMagnifier.onResume();
         startTime = System.currentTimeMillis();
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
@@ -895,7 +893,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     public void onPause() {
         if (taskManagerSidebar != null) taskManagerSidebar.stop();
-        if (textMagnifier != null && !isInPictureInPictureMode()) textMagnifier.onPause();
         super.onPause();
 
         if (!isInPictureInPictureMode()) {
@@ -1068,11 +1065,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
-        InputControlsView.setTextMagnifierToggle(null);
-        if (textMagnifier != null) {
-            textMagnifier.release();
-            textMagnifier = null;
-        }
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         com.winlator.cmod.core.VnPerfLog.stop();
@@ -1106,7 +1098,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
-        if (textMagnifier != null && textMagnifier.onBackPressed()) return;
         if (environment != null) {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -1601,7 +1592,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 classicHud = new FrameRating(this, graphicsDriverConfig);
                 classicHud.setVisibility(View.GONE);
                 rootView.addView(classicHud);
-                if (textMagnifier != null) textMagnifier.bringToFront();
                 renderer.setFrameRating(classicHud);
                 classicHud.enableByUser();
             } else if (hudMode == 2) {
@@ -1609,15 +1599,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 modernHud = new WinlatorHUD(this);
                 modernHud.setVisibility(View.GONE);
                 rootView.addView(modernHud);
-                if (textMagnifier != null) textMagnifier.bringToFront();
                 modernHud.enableByUser();
                 renderer.setFrameRating(modernHud);
             }
         }
-
-        // Text magnifier (per game): draws the game's text larger above everything; never takes touches.
-        textMagnifier = new com.winlator.cmod.widget.TextMagnifierController(this, rootView, renderer, shortcut);
-        InputControlsView.setTextMagnifierToggle(() -> { if (textMagnifier != null) textMagnifier.toggle(); });
 
         String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
 
@@ -1829,14 +1814,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     }
                 }
                 drawerLayout.closeDrawers();
-            });
-        }
-
-        View btItemTextMagnifier = findViewById(R.id.BTItemTextMagnifier);
-        if (btItemTextMagnifier != null) {
-            btItemTextMagnifier.setOnClickListener(v -> {
-                drawerLayout.closeDrawers();
-                if (textMagnifier != null) textMagnifier.openSetup();
             });
         }
 
@@ -2218,7 +2195,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 modernHud = new WinlatorHUD(this);
                 modernHud.setVisibility(View.GONE);
                 rootView.addView(modernHud);
-                if (textMagnifier != null) textMagnifier.bringToFront();
                 if (rendererAlreadyActive) {
 
                     frameRatingWindowId = activeRendererWindowId;
@@ -2235,7 +2211,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 classicHud = new FrameRating(this, graphicsDriverConfig);
                 classicHud.setVisibility(View.GONE);
                 rootView.addView(classicHud);
-                if (textMagnifier != null) textMagnifier.bringToFront();
                 if (rendererAlreadyActive) {
                     frameRatingWindowId = activeRendererWindowId;
                     renderer.setFpsWindowId(frameRatingWindowId);

@@ -490,18 +490,17 @@ private fun GestureFields(profile: ControlsProfile, save: () -> Unit) {
 @Composable
 private fun BindingPicker(label: String, current: Binding, onSelected: (Binding) -> Unit) {
     var family by remember(current) {
-        mutableIntStateOf(if (current.isMouse) 1 else if (current.isGamepad) 2 else if (current.isApp) 3 else 0)
+        mutableIntStateOf(if (current.isMouse) 1 else if (current.isGamepad) 2 else 0)
     }
     val options = when (family) {
         1 -> Binding.mouseBindingValues().toList()
         2 -> Binding.gamepadBindingValues().toList()
-        3 -> listOf(Binding.NONE) + Binding.appBindingValues().toList()
         else -> Binding.keyboardBindingValues().toList()
     }
     Text(label, style = MaterialTheme.typography.labelMedium)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Box(Modifier.weight(1f)) {
-            Choice(uiStr(R.string.ui_input), family, listOf(0, 1, 2, 3), { listOf("Keyboard", "Mouse", "Gamepad", "App")[it] }) { family = it }
+            Choice(uiStr(R.string.ui_input), family, listOf(0, 1, 2), { listOf("Keyboard", "Mouse", "Gamepad")[it] }) { family = it }
         }
         Box(Modifier.weight(1f)) {
             Choice(uiStr(R.string.binding), current, options, { it.toString() }) { onSelected(it) }
