@@ -156,10 +156,19 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           set -o pipefail
-          bash gradlew assembleDebug --no-daemon --max-workers=2 \
-            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
-            -Pkotlin.compiler.execution.strategy=in-process \
-            --no-configuration-cache --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+          # Maven Central sometimes answers 429 (rate limit) while resolving plugins/deps: retry
+          # only for download failures, never for compile errors.
+          for attempt in 1 2 3; do
+            if bash gradlew assembleDebug --no-daemon --max-workers=2 \
+                -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+                -Pkotlin.compiler.execution.strategy=in-process \
+                --no-configuration-cache --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            grep -qE 'status code (429|5[0-9][0-9])|Could not (GET|HEAD|resolve)|Connection reset|timed out' "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "dependency download failed (attempt $attempt), retrying in $((attempt * 60)) s"; sleep $((attempt * 60))
+          done
+          exit 1
 
       # The APK result is also published as a small text file on the public release, so agents
       # without Actions API access can read compile errors and the APK size breakdown.
