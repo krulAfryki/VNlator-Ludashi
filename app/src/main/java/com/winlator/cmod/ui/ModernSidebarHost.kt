@@ -130,9 +130,6 @@ private fun Sidebar(state: ModernSidebarController) {
                         Icon(painterResource(section.icon), stringResource(section.label), Modifier.size(23.dp))
                     }
                 }
-                if (com.winlator.cmod.steam.SteamSocial.enabled(state.activity)) RailButton(state.selected == -310, { state.selected = -310 }, cellSize) {
-                    Icon(Icons.Outlined.People, stringResource(R.string.steam_friends))
-                }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = dividerColor())
                 RailButton(false, state::pause, cellSize) {
                     Icon(if (state.paused) Icons.Outlined.PlayArrow else Icons.Outlined.Pause, stringResource(if (state.paused) R.string.ui_resume else R.string.ui_pause))
@@ -156,7 +153,7 @@ private fun Sidebar(state: ModernSidebarController) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     val revision = state.revision
-                    if (panel == -310) { if (state.opened) com.winlator.cmod.steam.SteamFriendsScreen() } else if (panel == R.id.LLSubTaskManager && source != null) {
+                    if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {
                         Text(stringResource(section.label),

@@ -33,6 +33,8 @@ import java.security.MessageDigest
 /** Opt-in checks. Patches save bandwidth; Android still installs a normally signed APK. */
 object UpstreamUpdates {
     const val MANIFEST = "https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/upstream-updates/update.json"
+    /** Until VNnlator publishes releases, updates come only from GitHub Actions builds. */
+    internal const val ACTIONS_ONLY = true
 
     @JvmStatic fun show(activity: Activity) {
         show(activity, onDismiss = {})
@@ -56,7 +58,8 @@ object UpstreamUpdates {
 
     internal suspend fun available(activity: Activity, development: Boolean): AvailableUpdate? =
         withContext(Dispatchers.IO) {
-            if (development) {
+            // No releases yet: every check uses the GitHub Actions builds of this repository.
+            if (development || ACTIONS_ONLY) {
                 val installed = ActionsUpdates.installedBuild(activity)
                 // A CI build can update in place; non-CI builds need a higher versionCode.
                 val next = ActionsUpdates.latest(installed, installed?.let { ApkPatcher.sha256(File(activity.applicationInfo.sourceDir)) })
@@ -122,7 +125,7 @@ object UpstreamUpdates {
         }
         var development by remember {
             mutableStateOf(transfer?.update?.development ?: initial?.development ?:
-                (forceDevelopment || preferences.getBoolean("app_update_development", false)))
+                (ACTIONS_ONLY || forceDevelopment || preferences.getBoolean("app_update_development", false)))
         }
         var found by remember { mutableStateOf(initial) }
         var checked by remember { mutableStateOf(initial != null) }
@@ -168,7 +171,10 @@ object UpstreamUpdates {
                         }
                     }
                     HorizontalDivider()
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    if (ACTIONS_ONLY) Text("Updates come from the newest successful GitHub Actions build of " +
+                        ActionsUpdates.sourceBranch(installedBuild) + ".", style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(selected = !development, onClick = { selectChannel(false) },
                             modifier = Modifier.weight(0.85f), shape = SegmentedButtonDefaults.itemShape(0, 2),
                             enabled = !locked, icon = {}) { Text(uiStr(R.string.app_info_stable)) }

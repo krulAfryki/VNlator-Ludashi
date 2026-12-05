@@ -355,7 +355,7 @@ static bool currentImage(IGraphBuilder* g, int& r, int& gg, int& b, HRESULT& hr)
     return dibCenter(bih, dibBits(bih), r, gg, b);
 }
 
-static Result dsPlay(const Clip& c, Renderer rk) {
+static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
     std::wstring path = mediaPath(c.file);
     if (!fileExists(path)) return res(ST_SKIP, "media missing");
     const int W = 640, H = 360;
@@ -438,6 +438,10 @@ static Result dsPlay(const Clip& c, Renderer rk) {
     g->QueryInterface(IID_IMediaControl, PPV(mc)); g->QueryInterface(IID_IMediaEventEx, PPV(ev));
     double t0 = nowMs();
     hr = mc->Run();
+    // Majikoi resizes the movie window right after Run(), while the first frame is presented
+    // (the window belongs to the graph's window thread): that deadlocked the graph.
+    HRESULT moveHr = S_OK;
+    if (moveAfterRun && vw) moveHr = vw->SetWindowPosition(13, 0, W - 26, H);
     if (FAILED(hr)) return fail("Run " + hrs(hr));
     GraphEvents ge;
     bool sampled = false;
@@ -493,6 +497,7 @@ static Result dsPlay(const Clip& c, Renderer rk) {
 
     std::string img = c.video && !ap ? (SUCCEEDED(ihr) ? fmt("image=%s(%s) ", rgbStr(ir, ig, ib).c_str(), judgeColor(ir, ig, ib)) : fmt("image=n/a(%s) ", hrs(ihr).c_str())) : "";
     if (!colorOk(ir, ig, ib)) img += imgInfo;
+    if (moveAfterRun) setup += "move-after-Run=" + hrs(moveHr) + " ";
     std::string msg = fmt("%s%s%s%splayed %.1fs of %.1fs %s%s%sfilters: %s", setup.c_str(), renderNote.c_str(), apInfo.c_str(), stats.c_str(),
                           el / 1000, c.seconds, img.c_str(), scr.c_str(), ge.text.empty() ? "" : (" events: " + ge.text).c_str(), chain.c_str());
     if (ge.error) return res(ST_FAIL, "graph error; %s", msg.c_str());
@@ -547,5 +552,10 @@ void registerDirectShowTests() {
         const Clip& c = clip(p.file);
         Renderer r = p.r;
         addTest(fmt("ds.play.%s.%s", shortName[r], p.file).c_str(), p.used, (DWORD)(c.seconds * 1000) + 25000, [&c, r] { return dsPlay(c, r); });
+    }
+    for (const char* f : {"mpeg1_mp2.mpg", "wmv2_wma.wmv"}) {
+        const Clip& c = clip(f);
+        addTest(fmt("ds.play.default_move_after_run.%s", f).c_str(), "games resizing the movie window after Run (Majikoi)",
+                (DWORD)(c.seconds * 1000) + 25000, [&c] { return dsPlay(c, R_DEFAULT, true); });
     }
 }

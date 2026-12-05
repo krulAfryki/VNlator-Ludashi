@@ -1,7 +1,9 @@
 package com.winlator.cmod.core
 
 import android.content.Context
+import android.net.Uri
 import android.os.Environment
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.preference.PreferenceManager
 import java.io.File
@@ -54,6 +56,46 @@ object WineFontManager {
     @JvmStatic
     fun userFontsDir(): File = File(Environment.getExternalStorageDirectory(), "Winlator/fonts")
 
+    /** Fonts the user installed with the "Install font files" button (kept by the app). */
+    @JvmStatic
+    fun importedFontsDir(context: Context): File = File(context.filesDir, "fonts")
+
+    /**
+     * Copies the picked font files into the app's font folder (only .ttf/.otf/.ttc). Returns how many were added.
+     * Run off the UI thread.
+     */
+    @JvmStatic
+    fun importFonts(context: Context, uris: List<Uri>): Int {
+        val dir = importedFontsDir(context).apply { mkdirs() }
+        var count = 0
+        for (uri in uris) {
+            try {
+                val name = displayName(context, uri)?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._ ()+-]"), "_")
+                    ?: continue
+                if (name.substringAfterLast('.', "").lowercase() !in FONT_EXTENSIONS || name.startsWith(".")) continue
+                val pending = File(dir, "$name.part")
+                context.contentResolver.openInputStream(uri)?.use { input -> pending.outputStream().use { input.copyTo(it) } } ?: continue
+                if (pending.length() > 0 && pending.renameTo(File(dir, name))) count++ else pending.delete()
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not import font $uri: ${e.message}")
+            }
+        }
+        return count
+    }
+
+    private fun displayName(context: Context, uri: Uri): String? =
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: uri.lastPathSegment
+
+    /** Applies the font setup to every container now (it is also applied when a game starts). Returns the count. */
+    @JvmStatic
+    fun applyToAllContainers(context: Context): Int {
+        val containers = com.winlator.cmod.container.ContainerManager(context).containers
+        for (container in containers) apply(context, File(container.rootDir, ".wine").path)
+        return containers.size
+    }
+
     @JvmStatic
     fun smoothingMode(context: Context): String =
         PreferenceManager.getDefaultSharedPreferences(context).getString(PREF_SMOOTHING, SMOOTHING_GRAYSCALE) ?: SMOOTHING_GRAYSCALE
@@ -86,8 +128,10 @@ object WineFontManager {
             if (installFontsEnabled(context)) {
                 if (install(SANS_SOURCES, fontsDir, "NotoSansCJK-Regular")) installed.add(SANS_FAMILY)
                 if (install(SERIF_SOURCES, fontsDir, "NotoSerifCJK-Regular")) installed.add(SERIF_FAMILY)
-                installUserFonts(fontsDir)
+                installUserFonts(userFontsDir(), fontsDir)
             }
+            // Fonts installed with the button are always copied.
+            installUserFonts(importedFontsDir(context), fontsDir)
 
             WineRegistryEditor(File(prefix, "user.reg")).use { registry ->
                 registry.setCreateKeyIfNotExist(true)
@@ -133,8 +177,8 @@ object WineFontManager {
         return target.isFile
     }
 
-    private fun installUserFonts(fontsDir: File) {
-        val files = userFontsDir().listFiles { file -> file.isFile && file.extension.lowercase() in FONT_EXTENSIONS } ?: return
+    private fun installUserFonts(sourceDir: File, fontsDir: File) {
+        val files = sourceDir.listFiles { file -> file.isFile && file.extension.lowercase() in FONT_EXTENSIONS } ?: return
         for (source in files) copyIfChanged(source, File(fontsDir, source.name))
     }
 

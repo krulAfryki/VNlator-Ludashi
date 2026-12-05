@@ -1,22 +1,52 @@
 name: Build debug APK
 
-# Simple build for day-to-day work: no signing secrets needed, no heavy test suites.
-# Run it from the Actions tab (Run workflow) or just push to your branch.
+# Debug APK only (no signing secrets). Wine patches and VNprobe have their own workflows
+# (wine-patches.yml, vnprobe.yml) that publish to the rolling release vn-patches-latest; this
+# build bundles the set published there. Run it from the Actions tab or push to a claude/ branch.
 on:
-  workflow_dispatch:   # always builds the APK
+  workflow_dispatch:
   push:
     branches:
       - "claude/**"
+    paths-ignore:
+      - "wine-patches/**"
+      - "tools/vnprobe/**"
+      - "project-management/**"
+      - "**.md"
+      - ".github/workflows/wine-patches.yml"
+      - ".github/workflows/vnprobe.yml"
+      - ".github/workflows/build.yml"
+      - ".github/workflows/steam-port.yml"
+      - ".github/workflows/native-x11-test.yml"
+      - ".github/scripts/build-wine-patches.sh"
+      - ".github/scripts/package-vn-patches.sh"
+      - ".github/scripts/publish-vn-patches.sh"
 
 permissions:
-  contents: write   # publishes the vn-patches-latest release (Wine patches + VNprobe for the in-app updater)
-  actions: read     # finds the last commit that got an APK
+  contents: write   # publishes apk-build-status.txt to the vn-patches-latest release
 
 concurrency:
   group: debug-apk-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Host build of the native X server with its regression tests; runs next to the APK build.
+  x11-host-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Native X server tests (host build)
+        run: |
+          cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
+          cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
+          host="$RUNNER_TEMP/x11-host/ludashix11_host"
+          for t in test_offscreen_present_readback test_gdi_over_present test_pixmap_frame test_alias_child_present test_wire test_compat test_drawable test_shm \
+                   test_present_scene test_hidden_present test_window_visibility test_composition \
+                   test_extensions test_drawable_scene; do
+            echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
+          done
+
   debug-apk:
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -24,148 +54,81 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: recursive
-          fetch-depth: 0
-
-      # Pushes that only touch Wine patches, VNprobe or docs since the last APK of this branch skip
-      # the app build: the phone gets those through Settings → Update Wine patches & VN Probe.
-      # Manual runs (workflow_dispatch) always build the APK.
-      - name: Decide what to build
-        id: scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          app=true
-          if [ "${{ github.event_name }}" = push ]; then
-            base=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=100" \
-              --jq '[.artifacts[] | select((.name | startswith("VNnlator-debug-")) and (.expired | not) and .workflow_run.head_branch == "${{ github.ref_name }}")][0].workflow_run.head_sha // empty' || true)
-            if [ -n "$base" ] && git cat-file -e "$base^{commit}" 2>/dev/null && git merge-base --is-ancestor "$base" HEAD; then
-              changed=$(git diff --name-only "$base" HEAD)
-              echo "last APK built from $base; changed since:"; echo "$changed"
-              if ! echo "$changed" | grep -v '^$' | grep -qvE '^(wine-patches/|tools/vnprobe/|project-management/|\.github/workflows/build-apk\.yml$|\.github/scripts/(build-wine-patches|package-vn-patches)\.sh$|.*\.md$)'; then
-                app=false
-              fi
-            else
-              echo "no earlier APK of this branch in history: full build"
-            fi
-          fi
-          echo "app=$app" | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/setup-java@v4
-        if: steps.scope.outputs.app == 'true'
         with:
           distribution: temurin
           java-version: '17'
           cache: gradle
 
       - name: Cache native shader tools
-        if: steps.scope.outputs.app == 'true'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/ludashi-ci-tools
           key: native-tools-${{ runner.os }}-${{ hashFiles('.github/scripts/prepare-native-tools.sh') }}
       - name: Prepare native tools without apt
-        if: steps.scope.outputs.app == 'true'
         run: bash .github/scripts/prepare-native-tools.sh
 
-      - name: Install Rust Android target
-        if: steps.scope.outputs.app == 'true'
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
+      # Wine patches + VNprobe come prebuilt from the release (their workflows publish them).
+      # Without a published set the APK still works; Settings → Update fetches one later.
+      - name: Bundle the published Wine patches + VNprobe
+        run: bash .github/scripts/fetch-vn-patches.sh app/src/main/assets || echo "::warning::no published Wine patch/VNprobe set; APK built without one"
 
-      - name: Verify bundled Steam launcher
-        if: steps.scope.outputs.app == 'true'
-        run: bash .github/scripts/prepare-steam-launcher.sh
-
-      - name: Native X server tests (host build)
-        if: steps.scope.outputs.app == 'true'
-        run: |
-          cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
-          cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
-          host="$RUNNER_TEMP/x11-host/ludashix11_host"
-          for t in test_offscreen_present_readback test_gdi_over_present test_pixmap_frame test_wire test_compat test_drawable test_shm \
-                   test_present_scene test_hidden_present test_window_visibility test_composition \
-                   test_extensions test_drawable_scene; do
-            echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
-          done
-
-      - name: Cache VNprobe test clips
-        id: clips
-        uses: actions/cache@v4
-        with:
-          path: app/src/main/assets/vnprobe/media
-          key: vnprobe-clips-${{ hashFiles('tools/vnprobe/media.sh') }}
-
-      - name: Install build tools
-        # ffmpeg (111 packages) only when the clips are not cached; a slow mirror once stalled this for 20 min.
-        timeout-minutes: 12
-        run: |
-          pkgs="gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison"
-          [ "${{ steps.clips.outputs.cache-hit }}" = true ] || pkgs="$pkgs ffmpeg"
-          for attempt in 1 2 3; do
-            timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 && \
-            timeout 300 sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 $pkgs && break
-            echo "apt attempt $attempt failed, retrying"; sleep 10
-          done
-          command -v i686-w64-mingw32-g++ >/dev/null
-
-      - name: Build patched Wine DLLs (wine-patches/)
-        timeout-minutes: 12
-        run: bash .github/scripts/build-wine-patches.sh
-
-      - name: Build VNprobe (VN compatibility test app, bundled in the APK)
-        timeout-minutes: 10
-        run: bash tools/vnprobe/build.sh app/src/main/assets/vnprobe
-
-      - name: Upload VNprobe
-        uses: actions/upload-artifact@v4
-        with:
-          name: vnprobe-${{ github.run_number }}
-          path: app/src/main/assets/vnprobe/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Upload patched Wine DLLs
-        uses: actions/upload-artifact@v4
-        with:
-          name: wine-patches-${{ github.run_number }}
-          path: app/src/main/assets/wine_patches/
-          if-no-files-found: error
-          retention-days: 30
-
-      - name: Package Wine patches + VNprobe for the in-app updater
-        run: bash .github/scripts/package-vn-patches.sh "$RUNNER_TEMP/vn-patches"
-
-      - name: Publish Wine patches + VNprobe (release vn-patches-latest)
-        if: github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if ! gh release view vn-patches-latest >/dev/null 2>&1; then
-            gh release create vn-patches-latest --prerelease --target "$GITHUB_SHA" \
-              --title "Wine patches + VN Probe (latest CI build)" \
-              --notes "Rolling release used by the app's Settings → Update Wine patches & VN Probe. Replaced by every CI build of the VN branch."
-          fi
-          # zip first: a manifest never points at a zip that is not uploaded yet
-          gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches.zip" --clobber
-          gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches-manifest.json" --clobber
+      - name: Strip debug info from the bundled Wine runtime and ImageFS
+        timeout-minutes: 25
+        run: bash .github/scripts/slim-runtime-assets.sh
 
       - name: Download verified Gradle distribution with fallback
-        if: steps.scope.outputs.app == 'true'
         run: bash .github/scripts/prepare-gradle.sh
 
       - name: Build debug APK
-        if: steps.scope.outputs.app == 'true'
+        id: apk
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: >-
-          bash gradlew assembleDebug --no-daemon --max-workers=2
-          -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
-          -Pkotlin.compiler.execution.strategy=in-process
-          --no-configuration-cache --stacktrace
+        run: |
+          set -o pipefail
+          # Maven Central sometimes answers 429 (rate limit) while resolving plugins/deps: retry
+          # only for download failures, never for compile errors.
+          for attempt in 1 2 3; do
+            if bash gradlew assembleDebug --no-daemon --max-workers=2 \
+                -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+                -Pkotlin.compiler.execution.strategy=in-process \
+                --no-configuration-cache --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"; then
+              exit 0
+            fi
+            grep -qE 'status code (429|5[0-9][0-9])|Could not (GET|HEAD|resolve)|Connection reset|timed out' "$RUNNER_TEMP/gradle.log" || exit 1
+            echo "dependency download failed (attempt $attempt), retrying in $((attempt * 60)) s"; sleep $((attempt * 60))
+          done
+          exit 1
+
+      # The APK result is also published as a small text file on the public release, so agents
+      # without Actions API access can read compile errors and the APK size breakdown.
+      - name: Publish APK build status (release vn-patches-latest)
+        if: always() && github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/apk-build-status.txt"
+          {
+            echo "run=${{ github.run_number }} sha=$GITHUB_SHA apk_step=${{ steps.apk.outcome }}"
+            apk=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
+            if [ -n "$apk" ]; then
+              echo "apk_bytes=$(stat -c %s "$apk")"
+              echo "--- largest APK entries (compressed bytes) ---"
+              unzip -lv "$apk" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {print $3, $1, $8}' | sort -rn | head -60
+            fi
+            if [ -f "$RUNNER_TEMP/gradle.log" ]; then
+              echo "--- compiler errors ---"
+              grep -E '^e: |error:|FAILURE|What went wrong' -A3 "$RUNNER_TEMP/gradle.log" | head -200 || true
+              echo "--- gradle log tail ---"
+              tail -80 "$RUNNER_TEMP/gradle.log"
+            fi
+          } > "$out" 2>&1
+          gh release view vn-patches-latest >/dev/null 2>&1 || gh release create vn-patches-latest --prerelease --target "$GITHUB_SHA" \
+              --title "Wine patches + VN Probe (latest CI build)" --notes "Rolling release used by the app's updater."
+          gh release upload vn-patches-latest "$out" --clobber
 
       - name: Upload APK
-        if: steps.scope.outputs.app == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: VNnlator-debug-${{ github.run_number }}

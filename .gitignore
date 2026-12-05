@@ -18,6 +18,7 @@ app/src/main/assets/proton-9.0-x86_64.txz
 # Downloaded at build time
 app/src/main/assets/imagefs.tar.zst
 app/src/main/assets/wine-*.tar.xz
+app/src/main/assets/*.slim
 app/src/main/assets/proton-*.tar.zst
 app/src/main/assets/wine_patches/
 app/src/main/assets/vnprobe/

@@ -62,18 +62,6 @@ object GameDetailComposeHost {
         }
     }
     @JvmStatic
-    fun createSteam(context: Context, title: String, artwork: String?, id: Int, callbacks: GameDetailCallbacks): ComposeView =
-        ComposeView(context).apply {
-            setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
-            setContent { WinZTheme {
-                val revision = com.winlator.cmod.steam.SteamGames.version
-                val shortcut by produceState<Shortcut?>(null, id, revision) {
-                    value = withContext(Dispatchers.IO) { com.winlator.cmod.steam.SteamGames.shortcut(context, id) }
-                }
-                GameDetailScreen(title, "Steam", artwork, null, context.getSharedPreferences("steam-settings", 0).getBoolean("favorite-$id", false), shortcut, callbacks, id)
-            } }
-        }
-    @JvmStatic
     fun create(context: Context, title: String, subtitle: String, artworkPath: String?, fallback: Bitmap?, favorite: Boolean, shortcut: Shortcut, callbacks: GameDetailCallbacks): ComposeView {
         applyAppFullscreen(context as? MainActivity)
         return ComposeView(context).apply {
@@ -107,7 +95,7 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
         onDispose { }
     }
     val artworkRevision = LibraryImageCache.revision
-    val steamArtwork = if (steamId != null && artworkPath == null) com.winlator.cmod.steam.rememberSteamArtwork(steamId, "banner") else null
+    val steamArtwork = if (steamId != null && artworkPath == null) null as String? else null
     val imagePath = artworkPath ?: steamArtwork
     val key = LibraryImageCache.keyFor(imagePath)
     val artwork by produceState(LibraryImageCache.peek(key) ?: fallback, key, fallback, artworkRevision) {
@@ -125,13 +113,13 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
         onDispose { owner.lifecycle.removeObserver(observer) }
     }
     val storeSize = LocalStoreSize.current
-    val steamDataRevision = if (steamId != null) com.winlator.cmod.steam.SteamUserData.contentRevision.intValue else 0
+    val steamDataRevision = 0
     val stats by produceState(GameStats(), shortcut?.file?.path, steamId, steamDataRevision, resumeSerial) {
         val loaded = withContext(Dispatchers.IO) {
             shortcut?.let { GameStatsLoader.load(context, it) } ?: GameStats()
         }
         val steamPlay = withContext(Dispatchers.IO) {
-            steamId?.let { com.winlator.cmod.steam.SteamUserData.game(context, it) }
+            null as JSONObject?
         }
         val basic = loaded.copy(
             playtimeMillis = maxOf(loaded.playtimeMillis,
@@ -152,7 +140,7 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
     val toggle = { favorite = !favorite; callbacks.onFavorite(favorite) }
     val configured = true
     val executable = shortcut?.getExtra("steamExecutable").orEmpty()
-    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides (steamId?.let { com.winlator.cmod.steam.SteamSettings.mode(context, it) } ?: "RealSteam")) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides "RealSteam") {
     if (landscape) LandscapeDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     else PortraitDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     }
@@ -220,9 +208,6 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                 ) {
                     if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
                     LocalStoreInformation.current()
-                    LocalSteamInfoId.current?.let {
-                        com.winlator.cmod.steam.SteamGameInfoPanel(it, landscape = true, onArtwork = true)
-                    }
                 }
             }
         }
@@ -243,13 +228,12 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth())
-            LocalSteamInfoId.current?.let { com.winlator.cmod.steam.SteamGameInfoPanel(it) }
             if (LocalStoreInstalled.current) {
                 PlayButton(callbacks::onPlay, { mode -> (callbacks as? SteamDetailCallbacks)?.onSteamMode(mode) }, { if (callbacks is StoreDetailCallbacks) callbacks.onStoreExecutable() else (callbacks as? SteamDetailCallbacks)?.onSteamExecutable() })
                 val steamId = LocalSteamInfoId.current
                 val context = LocalContext.current
                 if (steamId != null) DetailAction(Icons.Outlined.FileUpload, stringResource(R.string.export), click = {
-                    com.winlator.cmod.steam.SteamLibrary.exportShortcut(context, steamId)
+                    Unit
                 })
                 DetailAction(Icons.Outlined.Settings, stringResource(R.string.ui_configure), callbacks::onConfigure)
                 DetailAction(Icons.Outlined.Dns, stringResource(R.string.ui_enter_container), callbacks::onArguments)
@@ -271,7 +255,7 @@ private fun savesLabel(): String = if (LocalSteamDetail.current && LocalSteamMod
 private fun PlayButton(click: () -> Unit, chooseMode: (String) -> Unit, chooseExecutable: () -> Unit) {
     val steam = LocalSteamDetail.current
     val mode = LocalSteamMode.current
-    val modeProgress = LocalSteamInfoId.current?.let { com.winlator.cmod.steam.SteamLaunch.modeStatus(it) }
+    val modeProgress: ModeProgress? = null
     val modeBusy = modeProgress?.busy == true
     var expanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth()) {
@@ -286,7 +270,7 @@ private fun PlayButton(click: () -> Unit, chooseMode: (String) -> Unit, chooseEx
             Icon(Icons.Outlined.FolderOpen, stringResource(R.string.steam_ui_choose_exe), Modifier.size(20.dp))
         }
         if (steam) Box {
-            FilledTonalIconButton(onClick = { expanded = true }, enabled = !com.winlator.cmod.steam.SteamSession.gameActive && !modeBusy) {
+            FilledTonalIconButton(onClick = { expanded = true }, enabled = !modeBusy) {
                 Icon(Icons.Outlined.ArrowDropDown, stringResource(R.string.steam_ui_launch))
             }
             DropdownMenu(expanded, { expanded = false }) {
@@ -301,7 +285,7 @@ private fun PlayButton(click: () -> Unit, chooseMode: (String) -> Unit, chooseEx
         val configuration = LocalConfiguration.current
         if (steamId != null && configuration.screenWidthDp > configuration.screenHeightDp) {
             IconButton(
-                onClick = { com.winlator.cmod.steam.SteamLibrary.exportShortcut(context, steamId) },
+                onClick = { Unit },
                 enabled = !modeBusy,
                 modifier = Modifier.size(40.dp)
             ) { Icon(Icons.Outlined.FileUpload, stringResource(R.string.export)) }
@@ -381,17 +365,8 @@ private fun StatsGrid(stats: GameStats, modifier: Modifier = Modifier, onArtwork
     }
 }
 
-private fun installedSteamSizeText(context: Context, id: Int): String? = runCatching {
-    val record = File(context.filesDir, "steam-library/$id.json")
-    if (!record.isFile) return@runCatching null
-    val dir = com.winlator.cmod.steam.SteamStorage.directory(context, JSONObject(record.readText()))
-    if (!dir.isDirectory || Files.isSymbolicLink(dir.toPath())) return@runCatching null
-    val deadline = android.os.SystemClock.uptimeMillis() + 3000L
-    var size = 0L
-    var examined = 0
-    for (file in dir.walkTopDown().onEnter { !Files.isSymbolicLink(it.toPath()) }) {
-        if (++examined > 150000 || android.os.SystemClock.uptimeMillis() > deadline) break
-        if (file.isFile && !Files.isSymbolicLink(file.toPath())) size += file.length()
-    }
-    if (size > 0) formatBinarySize(size) else null
-}.getOrNull()
+@Suppress("UNUSED_PARAMETER")
+private fun installedSteamSizeText(context: Context, id: Int): String? = null
+
+/** Former Steam launch-mode progress; store support was removed, so it is always absent. */
+private data class ModeProgress(val stage: String = "", val done: Long = 0, val total: Long = 0, val busy: Boolean = false, val error: String = "")

@@ -431,7 +431,7 @@ public class SettingsFragment extends Fragment {
 
         return new SettingsModel(
                 box64Choices,
-                preferences.getString("box64_preset", Box64Preset.COMPATIBILITY),
+                preferences.getString("box64_preset", Box64Preset.PERFORMANCE_TSO),
                 fexChoices,
                 preferences.getString("fexcore_preset", FEXCorePreset.COMPATIBILITY),
                 soundFontChoices,
@@ -658,7 +658,7 @@ public class SettingsFragment extends Fragment {
                             if (box64) {
                                 Box64PresetManager.removePreset("box64", context, id);
                                 if (id.equals(preferences.getString("box64_preset", ""))) {
-                                    preferences.edit().putString("box64_preset", Box64Preset.COMPATIBILITY).apply();
+                                    preferences.edit().putString("box64_preset", Box64Preset.PERFORMANCE_TSO).apply();
                                 }
                             } else {
                                 FEXCorePresetManager.removePreset(context, id);
@@ -767,7 +767,7 @@ public class SettingsFragment extends Fragment {
         final Context context = getContext();
 
         Callback<String> updateSpinner = (prefix) -> {
-            Box64PresetManager.loadSpinner(prefix, spinners.get(prefix), preferences.getString(prefix+"_preset", Box64Preset.COMPATIBILITY));
+            Box64PresetManager.loadSpinner(prefix, spinners.get(prefix), preferences.getString(prefix+"_preset", Box64Preset.PERFORMANCE_TSO));
         };
 
         Callback<String> onAddPreset = (prefix) -> {
@@ -1040,7 +1040,7 @@ public class SettingsFragment extends Fragment {
                             if (isLegacyMode() && getView() != null) {
                                 Spinner spinner = getView().findViewById(R.id.SBox64Preset);
                                 Box64PresetManager.loadSpinner("box64", spinner,
-                                        preferences.getString("box64_preset", Box64Preset.COMPATIBILITY));
+                                        preferences.getString("box64_preset", Box64Preset.PERFORMANCE_TSO));
                             }
                             refreshCompose();
                         } catch (FileNotFoundException e) {

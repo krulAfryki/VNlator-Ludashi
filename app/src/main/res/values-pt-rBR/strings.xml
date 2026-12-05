@@ -182,6 +182,7 @@
   <string name="compatibility">"Compatibilidade"</string>
   <string name="intermediate">"Intermediário"</string>
   <string name="performance">"Desempenho"</string>
+  <string name="performance_tso">"Desempenho (TSO)"</string>
   <string name="preset">"Predefinição"</string>
   <string name="you_cannot_remove_this_preset">"Esta predefinição não pode ser removida"</string>
   <string name="dxwrapper_help_content">"&lt;i&gt;&lt;b&gt;WineD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do DirectX 1–11 para OpenGL.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;DXVK&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do Direct3D 9–11 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;VKD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução da API Direct3D 12 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;CNC DDraw&lt;/b&gt;&lt;/i&gt; é uma implementação do DirectDraw para melhorar a compatibilidade com jogos clássicos."</string>
@@ -240,6 +241,10 @@
     <string name="update_vn_patches">"Atualizar patches do Wine e VN Probe"</string>
     <string name="update_vn_patches_summary">"Baixa as correções do Wine e o app de teste da última build do CI (sem reinstalar o app)"</string>
     <string name="update_vn_patches_checking">"Verificando patches do Wine…"</string>
+    <string name="missing_runtime_title">"Componente do Windows ausente"</string>
+    <string name="missing_runtime_message">"%1$s precisa de %2$s do %3$s, que o Wine não inclui. Instalar agora? O jogo fecha; a instalação (componente "%4$s") roda em segundo plano, depois inicie o jogo de novo."</string>
+    <string name="missing_runtime_install">"Instalar e fechar"</string>
+    <string name="missing_runtime_not_now">"Agora não"</string>
   <string name="export">"Exportar"</string>
   <string name="logs_exported_to">"Logs exportados para"</string>
   <string name="general">"Geral"</string>

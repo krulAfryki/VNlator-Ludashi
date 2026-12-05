@@ -235,8 +235,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private SharedPreferences playtimePrefs;
     private String shortcutName;
     private Handler handler;
-    private volatile boolean ownsSteamSessionPause;
-    public void markSteamSessionPaused() { ownsSteamSessionPause = true; }
     private Runnable savePlaytimeRunnable;
     private static final long SAVE_INTERVAL_MS = 60000;
 
@@ -467,15 +465,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             finish(); return;
         }
         ownsPrefixLease = true;
-        com.winlator.cmod.stores.StoreSessions.pauseForGame();
         containerManager.activateContainer(container);
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
-            if (!com.winlator.cmod.steam.SteamLaunch.canLaunch(this, shortcut)) {
-                android.widget.Toast.makeText(this, "Configure the Steam game first, then enable Steam and sign in if required.", android.widget.Toast.LENGTH_LONG).show();
-                finish(); return;
-            }
             final Shortcut launchedShortcut = shortcut;
             final android.content.Context appContext = getApplicationContext();
             new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
@@ -515,6 +508,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();
+        // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
+            runOnUiThread(() -> showMissingRuntime(suggestion));
+            return kotlin.Unit.INSTANCE;
+        }));
         if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
@@ -870,8 +868,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     static boolean shouldSuspendGuestOnPause(Shortcut shortcut) {
-        return shortcut == null || shortcut.getExtra("steamAppId").isEmpty()
-                || !"RealSteam".equals(shortcut.getExtra("steamLaunchMode", "RealSteam"));
+        return true;
     }
 
     @Override
@@ -899,7 +896,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             boolean suspendGuest = shouldSuspendGuestOnPause(shortcut);
             if (environment != null) {
                 if (xServerView != null) xServerView.onPause();
-                // The Steam client needs to keep exchanging heartbeats while the app is backgrounded.
                 if (suspendGuest) environment.onPause();
             }
 
@@ -969,7 +965,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         editor.apply();
     }
 
-    public void exitSteamLaunchFailure() { exit(); }
+    private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
+        if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
+        if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.missing_runtime_title)
+                .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel(), s.getComponent()))
+                .setPositiveButton(R.string.missing_runtime_install, (dialog, which) -> {
+                    com.winlator.cmod.core.MissingRuntime.installAfterExit(this, container, s.getComponent(), s.getLabel());
+                    exit();
+                })
+                .setNegativeButton(R.string.missing_runtime_not_now, null)
+                .show();
+    }
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
@@ -987,11 +995,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 synchronized (startupLock) { }
                 runOnUiThread(this::finishExitAfterSteam);
             }, "CancelGameLaunch").start();
-        } else if (shortcut != null && "RealSteam".equals(shortcut.getExtra("steamLaunchMode")) && !shortcut.getExtra("steamAppId").isEmpty()) {
-            new Thread(() -> {
-                com.winlator.cmod.steam.SteamCloud.awaitShutdown(this, shortcut);
-                runOnUiThread(this::finishExitAfterSteam);
-            }, "SteamCloudShutdown").start();
         } else finishExitAfterSteam();
     }
 
@@ -1077,14 +1080,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
-        }
-        if (ownsSteamSessionPause) {
-            ownsSteamSessionPause = false;
-            if (shortcut != null && !shortcut.getExtra("steamAppId").isEmpty()) {
-                com.winlator.cmod.steam.SteamSocial.closeGuest();
-                com.winlator.cmod.steam.SteamAchievements.stop();
-            }
-            com.winlator.cmod.steam.SteamSession.endGame(getApplicationContext());
         }
         super.onDestroy();
     }
@@ -1350,7 +1345,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (exiting.get()) return;
-        com.winlator.cmod.steam.SteamLaunch.apply(this, shortcut, envVars);
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
 
@@ -3627,7 +3621,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String args = "";
 
         if (shortcut != null) {
-            String execArgs = com.winlator.cmod.steam.SteamLaunch.launcherArguments(shortcut);
+            String execArgs = shortcut.getExtra("execArgs");
             execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
 
             if (shortcut.path.endsWith(".lnk")) {

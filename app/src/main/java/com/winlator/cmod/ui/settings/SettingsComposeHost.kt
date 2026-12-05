@@ -66,6 +66,7 @@ import androidx.preference.PreferenceManager
 import com.winlator.cmod.core.UpstreamUpdates
 import com.winlator.cmod.core.ActionsUpdateService
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
@@ -177,7 +178,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         val host = activity ?: return@LaunchedEffect
         if (ActionsUpdateService.state.value.active) return@LaunchedEffect
         val development = PreferenceManager.getDefaultSharedPreferences(host)
-            .getBoolean("app_update_development", false)
+            .getBoolean("app_update_development", false) || UpstreamUpdates.ACTIONS_ONLY
         try {
             val available = UpstreamUpdates.available(host, development)
             val prefs = PreferenceManager.getDefaultSharedPreferences(host)
@@ -244,11 +245,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("theme") { WinlatorThemePreferenceCard() }
             item("language") { GroupCard { AppLanguagePreference() } }
 
-            item("stores") {
-                NavigationRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
-                    context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
-                }
-            }
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
             item("components") {
                 NavigationRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, callbacks::onOpenComponents)
@@ -755,6 +751,34 @@ private fun FontSettingsCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     var install by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.installFontsEnabled(context)) }
     var smoothing by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.smoothingMode(context)) }
+    var fontStatus by remember { mutableStateOf("") }
+    var fontBusy by remember { mutableStateOf(false) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    fun installFonts(uris: List<android.net.Uri>) {
+        if (fontBusy) return
+        fontBusy = true
+        fontStatus = "Installing fonts…"
+        scope.launch {
+            fontStatus = try {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val added = if (uris.isEmpty()) 0 else com.winlator.cmod.core.WineFontManager.importFonts(context, uris)
+                    val containers = com.winlator.cmod.core.WineFontManager.applyToAllContainers(context)
+                    when {
+                        uris.isNotEmpty() && added == 0 -> "No font files added (only .ttf, .otf and .ttc are supported)."
+                        uris.isNotEmpty() -> "Installed $added font file(s) into $containers container(s)."
+                        else -> "Fonts installed into $containers container(s)."
+                    }
+                }
+            } catch (e: Exception) {
+                "Font install failed: ${e.message}"
+            } finally {
+                fontBusy = false
+            }
+        }
+    }
+    val fontPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) installFonts(uris)
+    }
     GroupCard {
         ToggleRow(
             "Install CJK fonts",
@@ -764,6 +788,22 @@ private fun FontSettingsCard() {
         ) {
             install = it
             com.winlator.cmod.core.WineFontManager.setInstallFontsEnabled(context, it)
+        }
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {
+            Text("Install fonts", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Adds font files (.ttf, .otf, .ttc) to every container now and to new ones when a game starts. " +
+                    "\"Install now\" applies the CJK fonts and font settings to all containers without starting a game.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.heightIn(min = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { fontPicker.launch(arrayOf("*/*")) }, enabled = !fontBusy) { Text("Install font files…") }
+                androidx.compose.material3.OutlinedButton(onClick = { installFonts(emptyList()) }, enabled = !fontBusy) { Text("Install now") }
+            }
+            if (fontStatus.isNotBlank()) Text(fontStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         }
         GroupDivider()
         Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {

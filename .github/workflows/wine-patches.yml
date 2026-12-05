@@ -1,0 +1,60 @@
+name: Wine patches
+
+# Builds the patched Wine DLLs (wine-patches/) and publishes them, together with the current
+# VNprobe, to the rolling release vn-patches-latest (Settings → Update Wine patches & VN Probe).
+# The debug APK workflow bundles whatever set is published there.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "claude/**"
+    paths:
+      - "wine-patches/**"
+      - ".github/scripts/build-wine-patches.sh"
+      - ".github/scripts/package-vn-patches.sh"
+      - ".github/scripts/publish-vn-patches.sh"
+      - ".github/scripts/fetch-vn-patches.sh"
+      - ".github/workflows/wine-patches.yml"
+
+permissions:
+  contents: write   # vn-patches-latest release
+
+concurrency:
+  group: wine-patches-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  wine-patches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install build tools
+        timeout-minutes: 10
+        run: |
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 && \
+            timeout 300 sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 \
+              gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison && break
+            echo "apt attempt $attempt failed, retrying"; sleep 10
+          done
+          command -v i686-w64-mingw32-gcc >/dev/null
+
+      - name: Build patched Wine DLLs
+        timeout-minutes: 20
+        run: bash .github/scripts/build-wine-patches.sh
+
+      - name: Upload patched Wine DLLs
+        uses: actions/upload-artifact@v4
+        with:
+          name: wine-patches-${{ github.run_number }}
+          path: app/src/main/assets/wine_patches/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Package (and publish on the VN branch)
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISH: ${{ github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8' && '1' || '0' }}
+        run: bash .github/scripts/publish-vn-patches.sh wine_patches "$RUNNER_TEMP/vn-patches"

@@ -72,6 +72,11 @@ tasks.register("downloadBundledWine") {
 
         boolean valid = bundledWine.isFile() && bundledWine.length() == wineSize
                 && fileSHA256(bundledWine).equalsIgnoreCase(wineSHA256)
+        // CI replaces the archive with a debug-stripped repack (.github/scripts/slim-runtime-assets.sh)
+        // and records its SHA-256 in a .slim marker next to it.
+        File slimMarker = new File(assetDir, bundledWine.name + ".slim")
+        if (!valid && bundledWine.isFile() && slimMarker.isFile())
+            valid = fileSHA256(bundledWine).equalsIgnoreCase(slimMarker.text.trim())
         if (valid) return
         if (bundledWine.exists()) bundledWine.delete()
         println("Wine 11.9 arm64ec was not present or failed validation, downloading...\n")
@@ -223,8 +228,8 @@ android {
         def ciSha = System.getenv("GITHUB_SHA") ?: ""
         def ciRun = System.getenv("GITHUB_RUN_NUMBER") ?: ""
         def ciAttempt = System.getenv("GITHUB_RUN_ATTEMPT") ?: ""
-        def officialCi = System.getenv("GITHUB_REPOSITORY") == "StevenMXZ/Winlator-Ludashi" &&
-                (ciBranch in ["5.0", "feature/actions-updater"]) &&
+        def officialCi = System.getenv("GITHUB_REPOSITORY") == "krulAfryki/VNlator-Ludashi" &&
+                (ciBranch ==~ /claude\/[A-Za-z0-9._-]+/) &&
                 (ciSha ==~ /[0-9a-f]{40}/) && (ciRun ==~ /[1-9][0-9]*/) && (ciAttempt ==~ /[1-9][0-9]*/)
         manifestPlaceholders["ludashiActionsBuild"] = officialCi ? "v1:${ciBranch}:${ciSha}:${ciRun}:${ciAttempt}" : "local"
 
@@ -313,7 +318,6 @@ android {
 }
 
 dependencies {
-    implementation 'com.jakewharton.timber:timber:5.0.1'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
     testImplementation 'org.conscrypt:conscrypt-openjdk-uber:2.5.2'
@@ -333,7 +337,6 @@ dependencies {
     implementation 'com.google.android.material:material:1.4.0'
     implementation 'com.github.luben:zstd-jni:1.5.2-3@aar'
     implementation 'org.tukaani:xz:1.7'
-    implementation 'org.jsoup:jsoup:1.18.3'
     implementation 'org.apache.commons:commons-compress:1.20'
     implementation 'androidx.activity:activity-ktx:1.4.0'
     implementation 'androidx.fragment:fragment-ktx:1.4.0'
@@ -343,14 +346,8 @@ dependencies {
     implementation 'com.squareup.retrofit2:converter-gson:2.9.0'
     implementation 'com.squareup.okhttp3:okhttp:4.9.3'
     implementation 'com.google.code.gson:gson:2.8.8'
-    implementation 'com.google.zxing:core:3.5.3'
-    implementation 'org.conscrypt:conscrypt-android:2.5.2'
-    implementation 'org.bouncycastle:bcprov-jdk15on:1.68'
-    implementation 'org.openjsse:openjsse:1.1.7'
     implementation 'androidx.core:core:1.0.1'
     implementation 'com.github.bumptech.glide:glide:4.11.0'
-    implementation 'com.kohlschutter.junixsocket:junixsocket-common:2.6.0'
-    implementation 'com.kohlschutter.junixsocket:junixsocket-native-common:2.6.0'
     annotationProcessor 'com.github.bumptech.glide:compiler:4.11.0'
 }
 

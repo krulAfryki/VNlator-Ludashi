@@ -21,11 +21,13 @@ not by switching Wine versions per game.
   active, work on a new branch `claude/<topic>` from it and say so here.
 - **Don't collide:** one agent per branch. Record what you are doing in
   "Open work" (with your branch) when you start, and clear it when done.
-- **Builds:** push → `.github/workflows/build-apk.yml` builds a debug APK
-  (artifact `VNnlator-debug-<run>`) and the patched Wine DLLs
-  (artifact `wine-patches-<run>`). Workflow runs on pushes to `claude/**`.
-  `build.yml`/`steam-port.yml`/`native-x11-test.yml` are upstream workflows
-  (need upstream signing secrets / other branches): ignore them.
+- **Builds:** three workflows on pushes to `claude/**` (path-filtered, all also manual):
+  `build-apk.yml` (debug APK `VNnlator-debug-<run>` + X++ host tests job; bundles the Wine
+  patch/VNprobe set currently published on release `vn-patches-latest`), `wine-patches.yml`
+  (artifact `wine-patches-<run>`) and `vnprobe.yml` (artifact `vnprobe-<run>`); the last two
+  publish to that release from this branch. A patch/probe change therefore needs no APK build:
+  the phone gets it via Settings → Update. `build.yml`/`steam-port.yml`/`native-x11-test.yml`
+  are upstream workflows (need upstream signing secrets / other branches): ignore them.
 - **Signing:** debug builds use the committed `app/vnnlator-debug.keystore`
   (password `android`, alias `androiddebugkey`). Never change it, or users
   must uninstall to update.
@@ -46,7 +48,10 @@ not by switching Wine versions per game.
 | Log capture cost | `contentdialog/DebugDialog.java`, `ProcessHelper` | Log lines batched (one UI update and one file flush per 150 ms, not per line); guest output no longer echoed to logcat. |
 | VNprobe (compat test app) | `tools/vnprobe/` (C++, mingw i686), `core/VnProbeInstaller.java` | Windows exe + generated test clips (ffmpeg in CI) testing the API paths VNs use: DirectShow decode + playback through every renderer (default, VR, VMR7, ASF reader, VMR9 windowed, VMR9 renderless incl. mixing/texture surfaces like krmovie, EVR), Media Foundation (source reader, session+EVR, MFPlay), WMP control, MCI, VfW/AVIFile, ACM, waveOut/DirectSound/XAudio2/DirectMusic/MIDI, D3D8/9/9Ex/11, DirectDraw, OpenGL, GDI/layered windows, fonts (JP faces, metrics, GetGlyphOutline), dialog units, locale/Shift-JIS/files/registry/address space/DLLs, display mode changes. Each test runs in its own thread with a timeout (HANG/CRASH reported). Bundled in the APK (`assets/vnprobe`, gitignored, CI-built), copied to `C:\vnprobe` per container with a "VN Probe" shortcut; log is `D:\vnprobe-log.txt` (Android Download). Artifact `vnprobe-<run>`. Every clip has a #C83C28 box in the centre: tests check decoded/presented colour (`judgeColor`). Run subsets: `vnprobe.exe ds.play mf.` |
 | Patch/probe updates without reinstall | `core/VnUpdates.java`, Settings → "Update Wine patches & VN Probe", `.github/scripts/package-vn-patches.sh` | CI publishes `vn-patches.zip` + `vn-patches-manifest.json` (run, commit, SHA-256 of zip and every file) to the rolling public release `vn-patches-latest` (only from this branch). The button downloads them (github.com only, on tap), verifies all hashes, stores them in `files/vn_updates`. `VnUpdates.source()` returns the newer of that and the APK's bundled set (assets carry the same manifest); `WinePatchOverlay` and `VnProbeInstaller` read from it. The overlay keeps originals in `<runtime>/.vn_originals` and restores a DLL that a later set no longer patches. |
-| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, VNprobe, debug APK. No secrets. **Skips the APK** when everything changed since the last APK artifact of the branch is under `wine-patches/`, `tools/vnprobe/`, `project-management/`, `build-wine-patches.sh` or `*.md` (manual runs and re-runs always build it); patches/probe still get built and published. Needs `contents: write` (release) and `actions: read`. VNprobe test clips (`tools/vnprobe/media.sh`, ffmpeg) are cached; ffmpeg is installed only on a cache miss (installing it on the CI mirror once stalled the step for 20 min). |
+| Missing runtime detection | `core/MissingRuntime.kt`, `XServerDisplayActivity.showMissingRuntime`, `VnMediaDebug.wineDebug` | `WINEDEBUG` keeps `err+module` (default `-all,err+module`); a always-on ProcessHelper callback matches `import_dll Library X (which is needed by …) not found` for redistributables Wine lacks (mfc140u/msvcp140… → `vcredist2022_dll`, 2005-2013 runtimes, mfc42/mfc40, msvbvm60 → `vbrun6`, PhysXLoader → `physx`, xlive → `XLiveRedist`) and shows "Install & close". The game exits; `MissingRuntime.installAfterExit` waits for the container session lease and wineserver to end, installs the catalog component (`OfflineComponentInstaller`), records it like Win Components and toasts the result. Not offered again once recorded. |
+| VN defaults (alpha) | `Container.DEFAULT_EMULATOR` (`Box64` = WoWBox64 for 32-bit code), `DefaultVersion.WOWBOX64` (0.4.4, `assets/wowbox64/wowbox64-0.4.4.tzst` from StevenMXZ/Winlator-Contents), `Box64Preset.PERFORMANCE_TSO`, `Container.getFallbackCPUList` | New containers: WoWBox64 0.4.4, Box64 preset **Performance (TSO)** (Performance flags + `DYNAREC_STRONGMEM=1`), CPU affinity cores 0,1 (64- and 32-bit lists), graphics driver version **System** (no longer Turnip when supported; editor/onboarding/shortcut defaults). FEX preset default unchanged (Intermediate). |
+| Slim APK | `.github/scripts/slim-runtime-assets.sh`, `.github/scripts/pe-compare.py`, `app/build.gradle` (`.slim` marker) | CI repacks the bundled Wine 11.9 (239 → ~83 MB: PE DLLs had full DWARF; `llvm-strip --strip-all`, every DLL verified identical in loaded sections/headers; `*.a` dropped; unix `.so` untouched) and the ImageFS (193 → ~96 MB: ELF `--strip-debug`, no docs/man/locale/headers/encoder CLIs). Steam/GOG/itch integrations removed entirely (Kotlin packages, Rust Steam client, `assets/ludashisteam`, Goldberg install, store UI, their tests and Java deps zxing/jsoup/bouncycastle/conscrypt/openjsse/junixsocket/timber). `proton-9.0-x86_64_container_pattern.tzst` removed (falls back to the runtime's prefixPack). ELF strip keeps any file whose program headers change and `elf-align-check.py` fails the build on misaligned LOAD segments (see key finding *build 41 containers did not boot*). CI publishes `apk-build-status.txt` (APK step result, size breakdown, compiler errors) to the `vn-patches-latest` release. |
+| CI | `.github/workflows/{build-apk,wine-patches,vnprobe}.yml`, `.github/scripts/{fetch,publish,package}-vn-patches.sh` | Separate workflows, no secrets, `contents: write` (release). **APK**: `paths-ignore` for `wine-patches/`, `tools/vnprobe/`, `project-management/`, `*.md`, the other workflows/scripts; X++ host tests run as a parallel job; `fetch-vn-patches.sh` downloads and hash-checks the published set into the assets (warning only if none). **Wine patches / VNprobe**: build only their part; `publish-vn-patches.sh <part>` takes the other part from the published set, repackages with manifest `run` = previous + 1 (per-workflow run numbers restart, the app picks the higher `run`), uploads zip then manifest. Set 41 was the last one from the old combined workflow. VNprobe clips cached; ffmpeg only installed on a cache miss. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -214,6 +219,22 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   ~13/s. Build 26 adds per-opcode dispatch time (`top=` name/req/KB/ms), fork count/MB/ms/reuse, and
   reuses the forked-away buffer for the next fork (no fresh 8 MB allocation + page faults per fork).
   The strips are not Xlib's limit (X++ offers BIG-REQUESTS up to 16 MB): Wine/DXVK send them that way.
+- **Majikoi opening movie hang (2026-12-02 log)**: MPEG-1 via `RenderFile` → default Video Renderer
+  (VMR7). The game calls `IVideoWindow::SetWindowPosition` right after `Run()`. The video window belongs
+  to quartz's graph window thread (0130); the main thread waited in `SetWindowPos` holding the graph
+  lock, 0130 stopped after `move_window_bits`, wined3d's CS thread (0148) was presenting the first
+  frame to that window and the streaming thread waited in VMR7 `PresentImage` (DirectDraw Blt); the
+  async Run thread timed out on the graph lock. Fix: `wine-patches/quartz/0002` (cross-thread window
+  moves/shows asynchronous). VNprobe `ds.play.default_move_after_run.*` reproduces the call pattern.
+- **Majikoi after quartz/0002 (patch set 28 logs)**: movie plays; afterwards the game kept running
+  (DXVK presented ~1160 more frames to its client window, graph torn down cleanly) but the screen
+  stayed on the last movie frame. During the movie Wine rendered the game window offscreen and copied
+  the movie into the toplevel: X++ alias layers (`copy_alias_total`/`pixmap_frames_total` 2731), drawn
+  above the target's subtree. After the movie the game's client window went back onscreen and
+  presented directly, under the stale alias. Fix: `NativeScreen::RetireAliasesUnder` (called from
+  `Present`): a Present on a mapped window inside an alias target folds the alias into the target's
+  own pixels (below its children); a Present on the target itself drops it. Test
+  `tests/test_alias_child_present.py` (fails without the fix).
 - **VNprobe run 3 (patch set 24)**: wmp/winmm patches confirmed (WMP plays, MCI opens mp4).
   Remaining: MF source-reader RGB32 output (`bytes@centre=fd0000ff` for every YUV clip) and EVR
   `GetCurrentImage` (`96571b` for every clip) colours wrong; DS EVR with the WMV DMO is right; the
@@ -232,6 +253,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   calls). Fix: `wine-patches/evr/0001-...` forwards to the wrapped sample. Affects any MF
   playback through the EVR that needs a conversion.
 
+- **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
+  Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
+  libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
+  libadrenotools, the `lib*_hook` preloads, cairo, MangoHud, 2 GStreamer plugins…) carry a LOAD segment
+  appended after linking (`.note.android.ident` + `.dynstr` at a 64 KB aligned vaddr). `llvm-strip
+  --strip-debug` packed it to an unaligned file offset (e.g. libFLAC: offset 0x45904, vaddr 0x60000,
+  align 0x10000); bionic refuses such files. Fix: keep the original when the program headers change,
+  `elf-align-check.py` guard, `ImageFsInstaller.LATEST_VERSION` 23 (reinstalls system files + Wine on
+  next start, keeps `home`/containers).
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -241,8 +272,14 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on every display server incl. X++, ~1.4 W during movies (owner, build 21) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works on X++ (native X server). Static scenes (GDI) ~4-8 fps at 1080p → dirty-row uploads, **awaiting test with DXVK 2.7.1**; DXVK 1.9.4 is smoother but shows only the changed rect (DXVK bug, see findings). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
+| Making Lovers | (smee) | Works out of the box incl. movies (owner, 2026-12-02) |
+| Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Works incl. opening movie (owner, build 29: `quartz/0002` + X++ alias fix) |
+| Rance 7 | AliceSoft | Works (owner) |
+| Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
+| Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
+| AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
 playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodically.
@@ -250,8 +287,10 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Grisaia static CGs with DXVK 2.7.1 on the build with the copy-on-write fix (perf log on,
-      VN debug off); check `pixel_forks` (should be ~0) and the X11VulkanMetrics stage times.
+- [ ] Owner: build ≥ 42 APK reinstalls the system files on first start (ImageFS v23); containers should boot again.
+- Alpha prep (2026-12-05, this branch): VN defaults + slim APK + store removal pushed; owner to verify a fresh install (new ImageFS/Wine archives only reach a phone on a fresh install or ImageFS reinstall) and that the library/settings work without stores. Build 41 APK: 433 MB (ImageFS 96, Wine 82, container pattern 40, d3d components 31, Zink 17). Next size candidates: dex is ~70 MB unminified (classes.dex 42 MB; material-icons-extended etc.): R8 for debug needs keep rules for JNI/Gson/Retrofit classes and a device test; then OpenXR (Quest VR), LSFG, old DXVK 1.10.3/VKD3D 2.8/nglide assets.
+- [ ] Owner: Muv-Luv on the next APK should offer "Install & close" for the Visual C++ 2015-2022
+      runtime; then start it again.
 - [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.

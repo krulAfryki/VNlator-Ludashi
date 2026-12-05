@@ -96,7 +96,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
-import com.winlator.cmod.steam.SteamActivity
 import com.winlator.cmod.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -133,7 +132,7 @@ internal fun LibraryRoot(
         }
     }
     val visible = remember(items, filter, query, storeMask) {
-        val source = filterLibraryStores(filterLibraryItems(items, filter), storeMask)
+        val source = filterLibraryItems(items, filter)
         if (query.isBlank()) source else source.filter { it.name.contains(query, true) }
     }
     val configuration = LocalConfiguration.current
@@ -159,10 +158,6 @@ internal fun LibraryRoot(
                 Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 30.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                LibraryAddGamesChoice("Stores", Icons.Outlined.Storefront) {
-                    showAddGames.value = false
-                    activity?.startActivity(Intent(activity, com.winlator.cmod.steam.StoresActivity::class.java))
-                }
                 LibraryAddGamesChoice("File Manager", Icons.Outlined.FolderOpen) {
                     showAddGames.value = false
                     activity?.navigateToMainDestination(R.id.main_menu_file_manager)
@@ -383,20 +378,8 @@ private fun LibraryAddGamesChoice(label: String, icon: ImageVector, onClick: () 
 
 @Composable
 private fun LibraryStoreLabel(item: LibraryItem, onArtwork: Boolean) {
-    val gog = item.shortcutPath.startsWith("gog://")
-    val steam = item.shortcutPath.startsWith("steam://")
-    val extra = com.winlator.cmod.stores.LudashiStore.fromPath(item.shortcutPath)
     val color = if (onArtwork) Color.White.copy(.75f) else MaterialTheme.colorScheme.onSurfaceVariant
-    if (!gog && !steam && extra == null) { Text(item.containerName, color = color, maxLines = 1); return }
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Surface(shape = RoundedCornerShape(16.dp), color = if (gog) Color(0xFF654080).copy(.75f) else MaterialTheme.colorScheme.surfaceVariant) {
-            Row(Modifier.padding(horizontal = 8.dp, vertical = 3.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Icon(painterResource(if (gog) R.drawable.ic_gog else extra?.icon ?: R.drawable.ic_steam), null, Modifier.size(16.dp), tint = if (gog || extra != null) Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(if (gog) "GOG" else extra?.title ?: "Steam", style = MaterialTheme.typography.labelSmall)
-            }
-        }
-        Text("· " + uiStr(if (item.containerName.endsWith("· Installed")) R.string.gog_installed else R.string.gog_not_installed), color = color, style = MaterialTheme.typography.bodySmall, maxLines = 1)
-    }
+    Text(item.containerName, color = color, maxLines = 1)
 }
 
 @Composable
@@ -407,27 +390,6 @@ private fun LibraryFilters(filter: LibraryFilter, select: (LibraryFilter) -> Uni
     Row(Modifier.padding(vertical = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
         listOf(LibraryFilter.All, LibraryFilter.Favorites, LibraryFilter.Recent).forEach { option ->
             LibraryFilterChip(option.name, option == filter) { select(option) }
-        }
-        Box {
-            OutlinedButton(onClick = { expanded = true }, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
-                Icon(Icons.Outlined.SportsEsports, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp)); Text(uiStr(R.string.steam_ui_stores)); Icon(Icons.Outlined.ExpandMore, null)
-            }
-            DropdownMenu(expanded, { expanded = false }) {
-                DropdownMenuItem(text = { Text(uiStr(R.string.gog_all_stores)) }, leadingIcon = { Checkbox(mask == 15, null) }, onClick = { stores(if (mask == 15) 0 else 15) })
-                listOf(1 to uiStr(R.string.gog_local_games), 2 to "Steam", 4 to "GOG", 8 to "itch.io").forEach { (bit, name) ->
-                    DropdownMenuItem(text = { Text(name) }, leadingIcon = { Checkbox(mask and bit != 0, null) }, onClick = { stores(mask xor bit) })
-                }
-                androidx.compose.material3.HorizontalDivider()
-                DropdownMenuItem(text = { Text(uiStr(R.string.library_show_uninstalled)) },
-                    leadingIcon = { Checkbox(showUninstalled.value, null) }, onClick = {
-                        showUninstalled.value = !showUninstalled.value
-                        context.getSharedPreferences("library_compose_state", 0).edit().putBoolean("show-uninstalled", showUninstalled.value).apply()
-                    })
-                DropdownMenuItem(text = { Text(uiStr(R.string.gog_manage_stores)) }, onClick = {
-                    expanded = false; context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
-                })
-            }
         }
     }
 }

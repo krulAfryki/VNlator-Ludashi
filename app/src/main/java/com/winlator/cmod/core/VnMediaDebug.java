@@ -52,7 +52,9 @@ public final class VnMediaDebug {
                 if (!channel.trim().isEmpty()) channels.add(channel.trim());
         if (vnDebugEnabled)
             for (String channel : WINE_CHANNELS.split(",")) channels.add(channel);
-        if (channels.isEmpty()) return "-all";
+        // Keep loader errors: "import_dll Library X not found" tells MissingRuntime which
+        // redistributable a game that does not start needs (cheap: only printed on failures).
+        if (channels.isEmpty()) return "-all,err+module";
         return "+" + String.join(",+", channels);
     }
 

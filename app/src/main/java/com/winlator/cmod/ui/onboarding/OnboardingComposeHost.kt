@@ -185,11 +185,7 @@ private fun prepareInitialContainer(
     preparing.value = true
     ready.value = false
     try {
-        val defaultDriver = if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, activity)) {
-            DefaultVersion.WRAPPER_ADRENO
-        } else {
-            DefaultVersion.WRAPPER
-        }
+        val defaultDriver = DefaultVersion.WRAPPER // VNnlator: the phone's own Vulkan driver by default
         val graphicsConfig = Container.DEFAULT_GRAPHICSDRIVERCONFIG.replace(
             ";version=;",
             ";version=$defaultDriver;"
@@ -205,11 +201,11 @@ private fun prepareInitialContainer(
             put("dxwrapper", Container.DEFAULT_DXWRAPPER)
             put("dxwrapperConfig", Container.DEFAULT_DXWRAPPERCONFIG)
             put("audioDriver", Container.DEFAULT_AUDIO_DRIVER)
-            put("emulator", if (wineInfo.isArm64EC) "FEXCore" else "Box64")
+            put("emulator", "Box64")
             put("wincomponents", Container.DEFAULT_WINCOMPONENTS)
             put("drives", Container.DEFAULT_DRIVES)
             put("box64Version", if (wineInfo.isArm64EC) DefaultVersion.WOWBOX64 else DefaultVersion.BOX64)
-            put("box64Preset", Box64Preset.COMPATIBILITY)
+            put("box64Preset", Box64Preset.PERFORMANCE_TSO)
             put("fexcoreVersion", DefaultVersion.FEXCORE)
             put("fexcorePreset", FEXCorePreset.INTERMEDIATE)
             put("wineVersion", runtimeIdentifier)

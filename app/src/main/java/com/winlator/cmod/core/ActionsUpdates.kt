@@ -13,12 +13,19 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 
-/** The development channel never needs an embedded GitHub credential. */
+/**
+ * App updates from this repository's GitHub Actions builds (no releases yet): the newest successful
+ * "Build debug APK" run on the branch the installed APK was built from. Artifacts are fetched through
+ * nightly.link, so no GitHub credential is embedded.
+ */
 internal object ActionsUpdates {
-    const val REPO = "StevenMXZ/Winlator-Ludashi"
-    const val BRANCH = "5.0"
-    const val TEST_BRANCH = "feature/actions-updater"
-    private const val REPO_ID = 1042203784L
+    const val REPO = "krulAfryki/VNlator-Ludashi"
+    /** Followed by APKs that were not built by this repository's CI (local builds). */
+    const val BRANCH = "claude/winlator-vn-features-2hu48b"
+    private const val WORKFLOW = "build-apk.yml"
+    private const val ARTIFACT_PREFIX = "VNnlator-debug-"
+    private const val REPO_ID = 1478418835L
+    private val branchPattern = Regex("claude/[A-Za-z0-9._-]+")
     private const val METADATA = "com.winlator.cmod.ACTIONS_BUILD"
     private const val MAX_BYTES = 2L * 1024 * 1024 * 1024
     private const val RESERVE = 64L * 1024 * 1024
@@ -34,7 +41,7 @@ internal object ActionsUpdates {
             fun parse(value: String?): Build? {
                 val parts = value?.split(':') ?: return null
                 if (parts.size != 5 || parts[0] != "v1" ||
-                    parts[1] !in listOf(BRANCH, TEST_BRANCH) || !shaPattern.matches(parts[2])) return null
+                    !branchPattern.matches(parts[1]) || !shaPattern.matches(parts[2])) return null
                 val number = parts[3].toLongOrNull()?.takeIf { it > 0 } ?: return null
                 val attempt = parts[4].toLongOrNull()?.takeIf { it > 0 } ?: return null
                 return Build(parts[1], parts[2], number, attempt)
@@ -58,12 +65,12 @@ internal object ActionsUpdates {
     fun installedBuild(activity: Context): Build? =
         installedBuild(activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_META_DATA))
 
-    // Only APKs built on the explicit test branch follow test artifacts. Production follows 5.0.
-    fun sourceBranch(current: Build?): String = if (current?.branch == TEST_BRANCH) TEST_BRANCH else BRANCH
+    // A CI build follows the branch it was built from; other builds follow the main app branch.
+    fun sourceBranch(current: Build?): String = current?.branch ?: BRANCH
 
     internal fun parseRun(run: JSONObject, branch: String): Build? {
         if (run.optString("head_branch") != branch ||
-            run.optString("path") != ".github/workflows/build.yml" ||
+            run.optString("path") != ".github/workflows/$WORKFLOW" ||
             run.optString("status") != "completed" || run.optString("conclusion") != "success" ||
             run.optString("event") !in listOf("push", "workflow_dispatch") ||
             run.optJSONObject("repository")?.optLong("id") != REPO_ID ||
@@ -77,7 +84,7 @@ internal object ActionsUpdates {
     }
 
     internal fun parseArtifact(entry: JSONObject, run: JSONObject, build: Build): Artifact? {
-        val expectedName = "Winlator-Ludashi-5.0-" + build.number + "-r" + build.attempt
+        val expectedName = ARTIFACT_PREFIX + build.number
         val origin = entry.optJSONObject("workflow_run") ?: return null
         if (entry.optString("name") != expectedName || entry.optBoolean("expired", true) ||
             origin.optLong("id") != run.optLong("id") ||
@@ -98,7 +105,7 @@ internal object ActionsUpdates {
     private fun jsonBody(path: String): String {
         val request = Request.Builder().url("https://api.github.com/repos/" + REPO + "/" + path)
             .header("Accept", "application/vnd.github+json")
-            .header("User-Agent", "Winlator-Ludashi-Updater").build()
+            .header("User-Agent", "VNnlator-Updater").build()
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "GitHub update check failed (HTTP " + response.code + ")" }
             response.body?.string() ?: error("Empty GitHub response")
@@ -147,7 +154,7 @@ internal object ActionsUpdates {
     fun latest(current: Build?, installedHash: String? = null): Artifact? {
         val branch = sourceBranch(current)
         val encodedBranch = java.net.URLEncoder.encode(branch, "UTF-8")
-        val runs = json("actions/workflows/build.yml/runs?branch=" + encodedBranch +
+        val runs = json("actions/workflows/$WORKFLOW/runs?branch=" + encodedBranch +
             "&status=success&per_page=10").getJSONArray("workflow_runs")
         val candidates = (0 until runs.length()).mapNotNull { i ->
             val run = runs.getJSONObject(i)
@@ -167,7 +174,7 @@ internal object ActionsUpdates {
                             val e = entries.getJSONObject(i)
                             if (e.optString("name") != artifactName) null else {
                                 val copy = JSONObject(e.toString()).put("name",
-                                    "Winlator-Ludashi-5.0-" + build.number + "-r" + build.attempt)
+                                    ARTIFACT_PREFIX + build.number)
                                 parseArtifact(copy, run, build)?.takeIf { it.size < full.size }
                                     ?.let { Delta(it.id, it.size, it.digest) }
                             }
@@ -183,6 +190,10 @@ internal object ActionsUpdates {
         return null
     }
 
+    /** The artifact holds exactly one APK (app-debug.apk from the debug build). */
+    private fun apkEntry(archive: ZipFile) = archive.entries().asSequence().singleOrNull()
+        ?.takeIf { !it.isDirectory && it.name.endsWith(".apk") && !it.name.contains('/') }
+
     private fun checkCancelled(cancelled: AtomicBoolean) = check(!cancelled.get()) { "Cancelled" }
 
     internal fun extract(zip: File, out: File, limit: Long, cancelled: AtomicBoolean) {
@@ -190,7 +201,7 @@ internal object ActionsUpdates {
         try {
             ZipFile(zip).use { archive ->
                 check(archive.size() == 1) { "Unexpected update archive contents" }
-                val entry = archive.getEntry("app-release.apk") ?: error("APK missing from artifact")
+                val entry = apkEntry(archive) ?: error("APK missing from artifact")
                 check(!entry.isDirectory && entry.size in 1..limit) { "Invalid APK size" }
                 archive.getInputStream(entry).use { input ->
                     out.outputStream().use { output ->
@@ -220,8 +231,8 @@ internal object ActionsUpdates {
         }.toSet()
 
     internal fun acceptableVersion(installedCode: Long, nextCode: Long, current: Build?, next: Build): Boolean =
-        nextCode >= installedCode && if (current == null) nextCode > installedCode else
-            next.newerThan(current) && next.branch == sourceBranch(current)
+        // Same signing key is checked separately; a build without CI identity (local) may move to any CI build.
+        nextCode >= installedCode && (current == null || next.newerThan(current) && next.branch == sourceBranch(current))
 
     @Suppress("DEPRECATION")
     private fun validateApk(activity: Context, apk: File, artifact: Artifact) {
@@ -307,7 +318,7 @@ internal object ActionsUpdates {
                 error("Artifact checksum does not match GitHub")
             }
             status("Extracting APK…")
-            val unpacked = ZipFile(zip).use { it.getEntry("app-release.apk")?.size ?: -1L }
+            val unpacked = ZipFile(zip).use { apkEntry(it)?.size ?: -1L }
             check(unpacked in 1..MAX_BYTES && directory.usableSpace >= unpacked + RESERVE) { "Invalid APK size or insufficient storage" }
             extract(zip, apk, MAX_BYTES, cancelled)
             status("Verifying APK…")

@@ -8,6 +8,9 @@ Keep entries short: what was done, commit, status.
 - VNDB live tag suggestions, list label sync fix (`6990dee`)
 
 ## In progress
+- Merged compat branch (slim APK, store integrations removed, split CI, missing-runtime prompt). Store screens removed here too (`steam/*` incl. StoreStyle light-mode tweaks); VNDB "mark Playing" kept in XServerDisplayActivity without the Steam launch check.
+- App updates now come from this repo's GitHub Actions (`core/ActionsUpdates.kt`: krulAfryki/VNlator-Ludashi, workflow `build-apk.yml`, artifact `VNnlator-debug-<run>`, via nightly.link; the APK follows the `claude/` branch it was built from, CI stamps `ACTIONS_BUILD` metadata in `app/build.gradle`). Stable channel hidden (`UpstreamUpdates.ACTIONS_ONLY`) until releases exist. nightly.link must be able to read this repo's artifacts (its GitHub App installed on the repo).
+- Settings > Fonts: "Install font files…" (picked .ttf/.otf/.ttc kept in app files/fonts, installed into every container) and "Install now" (applies CJK fonts + settings to all containers).
 - Text scaling dropped entirely (owner, 2026-12-05): per-game font scaling and the text magnifier (both versions: box zoom, then text detection + redraw) are removed; the magnifier jumped around on device. Don't re-add without an owner request.
 - Touch areas + touch gestures in controls profiles (`05e2206`, untested). The per-game font scaling (gdi32 `WINE_VN_FONT_SCALE`) was reverted on owner request: it clipped text in engines with fixed line boxes.
 - Reading tab (daily goal ring, totals, streaks, 7-day chart, ranking) and Material You "System colors" theme (auto/light/dark); light-mode fixes for sidebar, stores, library icons; owner checks the build

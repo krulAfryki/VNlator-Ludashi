@@ -517,7 +517,6 @@ public class ShortcutsFragment extends Fragment {
             if (generation != libraryLoadGeneration.get()) return;
             ArrayList<Shortcut> shortcuts = new ContainerManager(appContext).loadShortcuts();
             shortcuts.removeIf(shortcut -> shortcut == null || shortcut.file == null || shortcut.file.getName().isEmpty());
-            shortcuts.removeIf(shortcut -> !com.winlator.cmod.stores.StoreInstalls.INSTANCE.isPublishedShortcut(appContext, shortcut));
             Bitmap defaultIcon = BitmapFactory.decodeResource(appContext.getResources(), R.drawable.icon_wine);
             for (Shortcut shortcut : shortcuts) if (shortcut.icon == null) shortcut.icon = defaultIcon;
             libraryHandler.post(() -> {
@@ -562,8 +561,7 @@ public class ShortcutsFragment extends Fragment {
                         cover.exists() ? cover.getPath() : null, banner.exists() ? banner.getPath() : null,
                         iconPath, shortcut.icon, "1".equals(shortcut.getExtra("favorite", "0")), parseLastRunAt(shortcut),
                         shortcut.container != null ? shortcut.container.getWineVersion() : null,
-                        shortcut.getUseDisplayX() ? "DisplayX" : shortcut.getRendererNative() ? "EGL" : "Vulkan",
-                        com.winlator.cmod.steam.SteamLibrary.shortcutAppId(shortcut)));
+                        shortcut.getUseDisplayX() ? "DisplayX" : shortcut.getRendererNative() ? "EGL" : "Vulkan"));
             }
             libraryHandler.post(() -> {
                 if (isAdded() && libraryController != null && generation == libraryModelGeneration.get()) libraryController.setItems(items);
@@ -635,10 +633,6 @@ public class ShortcutsFragment extends Fragment {
     }
 
     private void openGameDetails(Shortcut shortcut) {
-        if (!shortcut.getExtra("steamAppId").isEmpty()) {
-            com.winlator.cmod.steam.SteamLibrary.INSTANCE.open(requireContext(), "steam://" + shortcut.getExtra("steamAppId"));
-            return;
-        }
         String baseName = FileUtils.getBasename(shortcut.file.getPath());
         File banner = new File(getBannerDir(), baseName + ".png");
         if (isLegacyLowResolutionBanner(banner)) requestBanner(shortcut, banner);

@@ -53,7 +53,7 @@
   <string name="ui_changed">"Changed"</string>
   <string name="ui_changes_apply_to_this_container">"Changes apply to this container"</string>
   <string name="ui_changes_are_saved_with_this_container">"Changes are saved with this container"</string>
-  <string name="ui_check_for_upstream_updates">"Check for upstream updates"</string>
+  <string name="ui_check_for_upstream_updates">"Check for new builds (GitHub Actions)"</string>
   <string name="ui_choose">"Choose"</string>
   <string name="ui_choose_a_version">"Choose a version"</string>
   <string name="ui_choose_an_option">"Choose an option"</string>
