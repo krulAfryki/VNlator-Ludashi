@@ -1034,9 +1034,18 @@ private fun ShortcutCategoryV2(
                 }
                 SettingsDivider()
                 val defaultLabel = uiStr(R.string.vn_game_font_default)
-                val families = remember { com.winlator.cmod.core.WineFontManager.selectableFamilies(context, s.shortcut.container?.rootDir) }
-                val entries = listOf(defaultLabel) + (families + listOfNotNull(s.gameFont.ifBlank { null })).distinct()
-                SettingChoice(uiStr(R.string.vn_game_font), s.gameFont.ifBlank { defaultLabel }, entries) {
+                // Fonts and their previews load off the main thread; each name is shown in its own font.
+                val fontChoices by androidx.compose.runtime.produceState(emptyList<Pair<String, androidx.compose.ui.text.font.FontFamily?>>()) {
+                    value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        com.winlator.cmod.core.WineFontManager.selectableFonts(context, s.shortcut.container?.rootDir).map { choice ->
+                            choice.name to com.winlator.cmod.core.WineFontManager.previewTypeface(context, choice)
+                                ?.let { androidx.compose.ui.text.font.FontFamily(it) }
+                        }
+                    }
+                }
+                val previews = fontChoices.toMap()
+                val entries = listOf(defaultLabel) + (fontChoices.map { it.first } + listOfNotNull(s.gameFont.ifBlank { null })).distinct()
+                SettingChoice(uiStr(R.string.vn_game_font), s.gameFont.ifBlank { defaultLabel }, entries, fontFor = { previews[it] }) {
                     s.gameFont = if (it == defaultLabel) "" else it
                     s.extra(com.winlator.cmod.core.VnFontSettings.EXTRA_FACE, s.gameFont.ifBlank { null })
                 }

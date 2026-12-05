@@ -478,6 +478,7 @@ internal fun SettingChoice(
     label: String,
     selected: String,
     entries: List<String>,
+    fontFor: ((String) -> androidx.compose.ui.text.font.FontFamily?)? = null,
     onSelected: (String) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
@@ -501,6 +502,7 @@ internal fun SettingChoice(
                             settingDisplayLabel(displaySelected),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Medium,
+                            fontFamily = fontFor?.invoke(displaySelected),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -515,7 +517,7 @@ internal fun SettingChoice(
             ) {
                 displayEntries.distinct().forEach { value ->
                     DropdownMenuItem(
-                        text = { Text(settingDisplayLabel(value), maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                        text = { Text(settingDisplayLabel(value), maxLines = 2, overflow = TextOverflow.Ellipsis, fontFamily = fontFor?.invoke(value)) },
                         trailingIcon = { if (value == displaySelected) Icon(Icons.Outlined.Check, null) },
                         onClick = {
                             expanded = false

@@ -272,33 +272,54 @@ object WineFontManager {
         return added
     }
 
+    /** A font the Game font picker offers: its family name and where to load it from for the preview. */
+    data class FontChoice(val name: String, val file: File? = null, val asset: String? = null)
+
     /**
      * Font families a game can be forced to use (Game font in the shortcut settings): the bundled metric-compatible
-     * fonts first, then Noto CJK and fonts the user installed. Never throws.
+     * fonts first, then Noto CJK, then (alphabetically) fonts the user installed and fonts already in the container
+     * at [containerRoot]. Never throws.
      */
+    @JvmStatic
+    fun selectableFonts(context: Context, containerRoot: File?): List<FontChoice> {
+        val choices = LinkedHashMap<String, FontChoice>()
+        try {
+            val bundled = context.assets.list(IPA_ASSET_DIR)?.toSet() ?: emptySet()
+            for ((file, entry) in IPA_FONTS) if (file in bundled) choices[entry.first] = FontChoice(entry.first, asset = "$IPA_ASSET_DIR/$file")
+        } catch (e: Exception) {
+        }
+        SANS_SOURCES.map(::File).firstOrNull { it.isFile }?.let { choices[SANS_FAMILY] = FontChoice(SANS_FAMILY, file = it) }
+        SERIF_SOURCES.map(::File).firstOrNull { it.isFile }?.let { choices[SERIF_FAMILY] = FontChoice(SERIF_FAMILY, file = it) }
+        val skip = setOf("NotoSansCJK-Regular", "NotoSerifCJK-Regular") + IPA_FONTS.keys.map { it.substringBeforeLast('.') }
+        val dirs = listOfNotNull(importedFontsDir(context), userFontsDir(), containerRoot?.let { File(it, ".wine/drive_c/windows/Fonts") })
+        val others = java.util.TreeMap<String, FontChoice>(String.CASE_INSENSITIVE_ORDER)
+        for (dir in dirs) {
+            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS && f.nameWithoutExtension !in skip } ?: continue
+            for (file in files.take(300)) {
+                val name = FontNames.familyName(file) ?: continue
+                if (!name.startsWith("@") && name !in choices && name !in others) others[name] = FontChoice(name, file = file)
+            }
+        }
+        choices.putAll(others)
+        return choices.values.toList()
+    }
+
+    @JvmStatic
+    fun selectableFamilies(context: Context, containerRoot: File?): List<String> = selectableFonts(context, containerRoot).map { it.name }
+
     @JvmStatic
     fun selectableFamilies(context: Context): List<String> = selectableFamilies(context, null)
 
-    /** Same, plus the fonts already installed in the container at [containerRoot] (its prefix's Windows\Fonts). */
+    /** Loads [choice] for previewing its name in its own font; null when the file cannot be read. */
     @JvmStatic
-    fun selectableFamilies(context: Context, containerRoot: File?): List<String> {
-        val names = LinkedHashSet<String>()
-        try {
-            val bundled = context.assets.list(IPA_ASSET_DIR)?.toSet() ?: emptySet()
-            for ((file, entry) in IPA_FONTS) if (file in bundled) names.add(entry.first)
-        } catch (e: Exception) {
+    fun previewTypeface(context: Context, choice: FontChoice): android.graphics.Typeface? = try {
+        when {
+            choice.asset != null -> android.graphics.Typeface.createFromAsset(context.assets, choice.asset)
+            choice.file != null -> android.graphics.Typeface.Builder(choice.file).build()
+            else -> null
         }
-        if (SANS_SOURCES.any { File(it).isFile }) names.add(SANS_FAMILY)
-        if (SERIF_SOURCES.any { File(it).isFile }) names.add(SERIF_FAMILY)
-        val skip = setOf("NotoSansCJK-Regular", "NotoSerifCJK-Regular") + IPA_FONTS.keys.map { it.substringBeforeLast('.') }
-        val dirs = listOfNotNull(importedFontsDir(context), userFontsDir(), containerRoot?.let { File(it, ".wine/drive_c/windows/Fonts") })
-        val others = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
-        for (dir in dirs) {
-            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS && f.nameWithoutExtension !in skip } ?: continue
-            for (file in files.take(300)) FontNames.familyName(file)?.let { if (!it.startsWith("@")) others.add(it) }
-        }
-        names.addAll(others)
-        return names.toList()
+    } catch (e: Throwable) {
+        null
     }
 
     private fun applySmoothing(registry: WineRegistryEditor, mode: String) {
