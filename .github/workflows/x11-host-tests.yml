@@ -1,0 +1,27 @@
+name: Native X server host tests
+
+# The ludashix11 tests, split out of the APK build. Runs on pushes that touch the X server, or manually.
+on:
+  workflow_dispatch:
+  push:
+    paths: ["app/src/main/cpp/ludashix11/**"]
+
+permissions:
+  contents: read
+
+jobs:
+  x11-host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and run
+        run: |
+          cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
+          cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
+          host="$RUNNER_TEMP/x11-host/ludashix11_host"
+          for t in test_offscreen_present_readback test_gdi_over_present test_pixmap_frame test_alias_child_present test_wire test_compat test_drawable test_shm \
+                   test_present_scene test_hidden_present test_window_visibility test_composition \
+                   test_extensions test_drawable_scene; do
+            echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
+          done

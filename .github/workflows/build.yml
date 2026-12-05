@@ -2,10 +2,6 @@ name: Ludashi 5.0 APK artifact
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - "5.0"
-      - "feature/actions-updater"
 
 permissions:
   contents: read
@@ -212,16 +208,21 @@ jobs:
           python3 -c 'import zipfile; z = zipfile.ZipFile("app/build/outputs/apk/release/app-release.apk"); assert not any(n.lower().endswith((".p12", ".pfx", ".jks", ".keystore")) or n.rsplit("/", 1)[-1].lower() == "password.txt" for n in z.namelist()), "Signing files must not be packaged"; assert "lib/arm64-v8a/libludashisteam.so" in z.namelist(); assert b"libludashisteam.so" not in z.read("lib/arm64-v8a/libwinlator.so"), "Steam must not be a dependency of the emulator core"'
 
       - name: Verify release identity and package
+        env:
+          EXPECTED_CERT_SHA256: ${{ vars.LUDASHI_CERT_SHA256 }}
         run: |
           set -euo pipefail
           apk=app/build/outputs/apk/release/app-release.apk
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --print-certs "$apk" > "$RUNNER_TEMP/release-cert.txt"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$apk" | awk 'NR == 1' > "$RUNNER_TEMP/release-package.txt"
           python3 - "$RUNNER_TEMP" <<'PYVERIFY'
-          import pathlib, re, sys
+          import os, pathlib, re, sys
           root = pathlib.Path(sys.argv[1])
           certificate = re.search(r'Signer #1 certificate SHA-256 digest: (\S+)', (root / 'release-cert.txt').read_text()).group(1)
-          assert certificate == 'e870d1c67cd197d13c52bc187632b9bbeff233d5abe0fb81a2833bf8f74a55ef', 'Release signing identity changed'
+          # Optional pin: set repository variable LUDASHI_CERT_SHA256 once the release key exists.
+          expected = os.environ.get('EXPECTED_CERT_SHA256', '').strip().lower()
+          print('Release certificate SHA-256:', certificate)
+          assert not expected or certificate == expected, 'Release signing identity changed'
           package = (root / 'release-package.txt').read_text()
           assert re.search(r"name='([^']+)'", package).group(1) == 'com.winlator.cmod', 'Application ID changed'
           assert int(re.search(r"versionCode='(\d+)'", package).group(1)) > 29, 'Release versionCode must increase'

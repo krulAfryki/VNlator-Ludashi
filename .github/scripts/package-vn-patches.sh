@@ -19,7 +19,7 @@ with zipfile.ZipFile(zpath) as z:
         if not info.is_dir():
             files[info.filename] = hashlib.sha256(z.read(info)).hexdigest()
 manifest = {
-    "run": int(os.environ["GITHUB_RUN_NUMBER"]),
+    "run": int(os.environ.get("VN_PATCH_RUN") or os.environ["GITHUB_RUN_NUMBER"]),
     "sha": os.environ.get("GITHUB_SHA", ""),
     "branch": os.environ.get("GITHUB_REF_NAME", ""),
     "runtime": "wine-11.9-arm64ec",

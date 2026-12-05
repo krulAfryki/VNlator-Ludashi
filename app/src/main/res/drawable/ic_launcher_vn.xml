@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- VNlator launcher foreground. Same geometry as branding/vnlator-icon.svg (without the background). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:strokeWidth="3.6" android:pathData="M35.5,26.5h37a9,9 0 0 1 9,9v37a9,9 0 0 1 -9,9h-37a9,9 0 0 1 -9,-9v-37a9,9 0 0 1 9,-9z">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:startX="26" android:startY="26" android:endX="82" android:endY="82" android:type="linear">
+                <item android:offset="0" android:color="#F1F2F4"/>
+                <item android:offset="0.5" android:color="#A9ACB2"/>
+                <item android:offset="1" android:color="#6E7178"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M34.4,31.2h14.7a3.2,3.2 0 0 1 3.2,3.2v39.2a3.2,3.2 0 0 1 -3.2,3.2h-14.7a3.2,3.2 0 0 1 -3.2,-3.2v-39.2a3.2,3.2 0 0 1 3.2,-3.2z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="31" android:endX="0" android:endY="77" android:type="linear">
+                <item android:offset="0" android:color="#D3D5D9"/>
+                <item android:offset="1" android:color="#9B9EA4"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M58.7,31.2h14.9a3.2,3.2 0 0 1 3.2,3.2v39.2a3.2,3.2 0 0 1 -3.2,3.2h-14.9a3.2,3.2 0 0 1 -3.2,-3.2v-39.2a3.2,3.2 0 0 1 3.2,-3.2z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:startX="0" android:startY="31" android:endX="0" android:endY="77" android:type="linear">
+                <item android:offset="0" android:color="#D3D5D9"/>
+                <item android:offset="1" android:color="#9B9EA4"/>
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path android:fillColor="#15171C" android:pathData="M34,42h5.2l2.8,10.5L44.8,42H50l-5.3,22h-5.4z"/>
+    <path android:fillColor="#15171C" android:pathData="M58,64V42h5.4l5.9,12.2V42h5.2v22h-5.4l-5.9,-12.2V64z"/>
+</vector>

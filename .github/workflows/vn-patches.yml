@@ -1,0 +1,83 @@
+name: Build Wine patches + VNprobe
+
+# Builds the patched Wine DLLs and VNprobe and publishes them to the rolling release
+# vn-patches-latest. The app downloads them from Settings -> Update Wine patches & VN Probe,
+# and build-apk.yml bundles the latest set. No APK is built here.
+on:
+  workflow_dispatch:
+  push:
+    branches: ["5.0", "claude/visual-novel-winlator-compat-2xmuv8"]
+    paths:
+      - "wine-patches/**"
+      - "tools/vnprobe/**"
+      - ".github/scripts/build-wine-patches.sh"
+      - ".github/scripts/package-vn-patches.sh"
+      - ".github/workflows/vn-patches.yml"
+
+permissions:
+  contents: write   # publishes the vn-patches-latest release
+
+concurrency:
+  group: vn-patches
+  cancel-in-progress: true
+
+jobs:
+  vn-patches:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache VNprobe test clips
+        id: clips
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/vnprobe/media
+          key: vnprobe-clips-${{ hashFiles('tools/vnprobe/media.sh') }}
+
+      - name: Install build tools
+        # ffmpeg only when the clips are not cached; a slow mirror once stalled this for 20 min.
+        timeout-minutes: 12
+        run: |
+          pkgs="gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison"
+          [ "${{ steps.clips.outputs.cache-hit }}" = true ] || pkgs="$pkgs ffmpeg"
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 && \
+            timeout 300 sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 $pkgs && break
+            echo "apt attempt $attempt failed, retrying"; sleep 10
+          done
+          command -v i686-w64-mingw32-g++ >/dev/null
+
+      - name: Build patched Wine DLLs (wine-patches/)
+        timeout-minutes: 12
+        run: bash .github/scripts/build-wine-patches.sh
+
+      - name: Build VNprobe
+        timeout-minutes: 10
+        run: bash tools/vnprobe/build.sh app/src/main/assets/vnprobe
+
+      - name: Package
+        run: |
+          # This workflow is newer than the APK builds that bundled earlier sets: keep run numbers rising.
+          echo "VN_PATCH_RUN=$((GITHUB_RUN_NUMBER + 200))" >> "$GITHUB_ENV"
+          VN_PATCH_RUN=$((GITHUB_RUN_NUMBER + 200)) bash .github/scripts/package-vn-patches.sh "$RUNNER_TEMP/vn-patches"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vn-patches-${{ github.run_number }}
+          path: ${{ runner.temp }}/vn-patches/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish (release vn-patches-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view vn-patches-latest >/dev/null 2>&1; then
+            gh release create vn-patches-latest --prerelease --target "$GITHUB_SHA" \
+              --title "Wine patches + VN Probe (latest CI build)" \
+              --notes "Rolling release used by the app's Settings -> Update Wine patches & VN Probe."
+          fi
+          # zip first: a manifest never points at a zip that is not uploaded yet
+          gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches.zip" --clobber
+          gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches-manifest.json" --clobber
