@@ -6,7 +6,8 @@
 # spaced in engines that size fonts by cell height (Subarashiki Hibi). WineFontManager maps the
 # MS names onto them. The font files have not changed since 2011; every file is SHA-256 pinned.
 set -euo pipefail
-out_dir="${1:?assets dir}/fonts"
+mkdir -p "${1:?assets dir}"
+out_dir="$(cd "$1" && pwd)/fonts"   # absolute: the script cd's into a temp dir below
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 cd "$work"

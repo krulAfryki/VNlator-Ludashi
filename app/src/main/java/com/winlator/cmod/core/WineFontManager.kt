@@ -277,7 +277,11 @@ object WineFontManager {
      * fonts first, then Noto CJK and fonts the user installed. Never throws.
      */
     @JvmStatic
-    fun selectableFamilies(context: Context): List<String> {
+    fun selectableFamilies(context: Context): List<String> = selectableFamilies(context, null)
+
+    /** Same, plus the fonts already installed in the container at [containerRoot] (its prefix's Windows\Fonts). */
+    @JvmStatic
+    fun selectableFamilies(context: Context, containerRoot: File?): List<String> {
         val names = LinkedHashSet<String>()
         try {
             val bundled = context.assets.list(IPA_ASSET_DIR)?.toSet() ?: emptySet()
@@ -286,10 +290,14 @@ object WineFontManager {
         }
         if (SANS_SOURCES.any { File(it).isFile }) names.add(SANS_FAMILY)
         if (SERIF_SOURCES.any { File(it).isFile }) names.add(SERIF_FAMILY)
-        for (dir in listOf(importedFontsDir(context), userFontsDir())) {
-            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS } ?: continue
-            for (file in files.sortedBy { it.name.lowercase() }) FontNames.familyName(file)?.let { names.add(it) }
+        val skip = setOf("NotoSansCJK-Regular", "NotoSerifCJK-Regular") + IPA_FONTS.keys.map { it.substringBeforeLast('.') }
+        val dirs = listOfNotNull(importedFontsDir(context), userFontsDir(), containerRoot?.let { File(it, ".wine/drive_c/windows/Fonts") })
+        val others = sortedSetOf(String.CASE_INSENSITIVE_ORDER)
+        for (dir in dirs) {
+            val files = dir.listFiles { f -> f.isFile && f.extension.lowercase() in FONT_EXTENSIONS && f.nameWithoutExtension !in skip } ?: continue
+            for (file in files.take(300)) FontNames.familyName(file)?.let { if (!it.startsWith("@")) others.add(it) }
         }
+        names.addAll(others)
         return names.toList()
     }
 

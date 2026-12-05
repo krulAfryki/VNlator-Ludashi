@@ -1034,7 +1034,7 @@ private fun ShortcutCategoryV2(
                 }
                 SettingsDivider()
                 val defaultLabel = uiStr(R.string.vn_game_font_default)
-                val families = remember { com.winlator.cmod.core.WineFontManager.selectableFamilies(context) }
+                val families = remember { com.winlator.cmod.core.WineFontManager.selectableFamilies(context, s.shortcut.container?.rootDir) }
                 val entries = listOf(defaultLabel) + (families + listOfNotNull(s.gameFont.ifBlank { null })).distinct()
                 SettingChoice(uiStr(R.string.vn_game_font), s.gameFont.ifBlank { defaultLabel }, entries) {
                     s.gameFont = if (it == defaultLabel) "" else it

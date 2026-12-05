@@ -10,31 +10,27 @@ index ee94e5e..fdd850f 100644
 +
  #endif /* __WINE_GDI_PRIVATE_H */
 diff --git a/dlls/gdi32/objects.c b/dlls/gdi32/objects.c
-index f2b353c..ab70927 100644
+index f2b353c..11b3dcb 100644
 --- a/dlls/gdi32/objects.c
 +++ b/dlls/gdi32/objects.c
-@@ -369,6 +369,19 @@ INT WINAPI GetObjectW( HGDIOBJ handle, INT count, void *buffer )
+@@ -369,6 +369,15 @@ INT WINAPI GetObjectW( HGDIOBJ handle, INT count, void *buffer )
      TRACE( "%p %d %p\n", handle, count, buffer );
  
      result = NtGdiExtGetObjectW( handle, count, buffer );
-+    if (result >= 2 * sizeof(LONG) && buffer && count >= 2 * sizeof(LONG) &&
++    if (result >= sizeof(LONG) && buffer && count >= sizeof(LONG) &&
 +        get_object_type( handle ) == NTGDI_OBJ_FONT)
 +    {
 +        /* VNnlator: report the size the program asked for (see CreateFontIndirectExW). */
 +        int scale = vn_font_scale();
 +        LOGFONTW *lf = buffer;
 +
-+        if (scale != 100)
-+        {
-+            lf->lfHeight = MulDiv( lf->lfHeight, 100, scale );
-+            lf->lfWidth = MulDiv( lf->lfWidth, 100, scale );
-+        }
++        if (scale != 100) lf->lfHeight = MulDiv( lf->lfHeight, 100, scale );
 +    }
      if (!result && count)
      {
          switch(get_object_type( handle ))
 diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
-index 0b58abe..045ea8a 100644
+index 0b58abe..685b397 100644
 --- a/dlls/gdi32/text.c
 +++ b/dlls/gdi32/text.c
 @@ -45,6 +45,7 @@
@@ -45,14 +41,19 @@ index 0b58abe..045ea8a 100644
  #include <assert.h>
  
  #include "windef.h"
-@@ -852,9 +853,116 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
+@@ -852,9 +853,134 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
  /***********************************************************************
   *           CreateFontIndirectExW   (GDI32.@)
   */
 +/* VNnlator: per-game font settings for visual novels, read once from the environment.
-+ *   WINE_VN_FONT_SCALE  percentage (50-400, 100 = off): fonts are created that much larger, so glyphs,
-+ *                       metrics and extents grow together; GetObject reports the requested size.
-+ *   WINE_VN_FONT_FACE   face name used for every font except symbol fonts ("force a font").
++ *   WINE_VN_FONT_SCALE  percentage (50-400, 100 = off): fonts are created that much taller; GetObject
++ *                       reports the requested height. An explicit lfWidth is kept: engines that ask for a
++ *                       width place characters on a fixed grid of that width (BGI: lfWidth = lfHeight / 2),
++ *                       and wider glyphs would overlap and be clipped there.
++ *   WINE_VN_FONT_FACE   face name used for every font except symbol fonts ("force a font"). When that face
++ *                       lacks the requested charset (Comic Sans for SHIFTJIS_CHARSET), the request becomes
++ *                       DEFAULT_CHARSET, as the font mapper would otherwise ignore the name and pick a font
++ *                       that has the charset.
 + * Without a forced face, the first request for a face name that no installed font, substitute or
 + * replacement provides prints "vnfont: missing L"<name>"" once, so the app can tell the user. */
 +static LONG vn_font_initialized;
@@ -99,6 +100,21 @@ index 0b58abe..045ea8a 100644
 +    for (i = 0; i < ARRAY_SIZE(names); i++)
 +        if (!lstrcmpiW( face, names[i] )) return TRUE;
 +    return FALSE;
++}
++
++static BOOL vn_forced_face_has_charset( BYTE charset )
++{
++    static LONG known[256]; /* 0 unknown, 1 yes, 2 no */
++    LONG state = ReadAcquire( &known[charset] );
++    ULONG count = 0;
++    HDC hdc;
++
++    if (state) return state == 1;
++    if (!(hdc = NtGdiCreateCompatibleDC( 0 ))) return TRUE;
++    state = NtGdiEnumFonts( hdc, 0, 0, lstrlenW( vn_font_face ), vn_font_face, charset, &count, NULL ) && count ? 1 : 2;
++    DeleteDC( hdc );
++    WriteRelease( &known[charset], state );
++    return state == 1;
 +}
 +
 +static void vn_check_face( const WCHAR *name )
@@ -151,14 +167,12 @@ index 0b58abe..045ea8a 100644
 +        if (vertical && len + 1 >= LF_FACESIZE) vertical = FALSE;
 +        lf->lfFaceName[0] = '@';
 +        memcpy( lf->lfFaceName + vertical, vn_font_face, (len + 1) * sizeof(WCHAR) );
++        if (lf->lfCharSet != DEFAULT_CHARSET && !vn_forced_face_has_charset( lf->lfCharSet ))
++            lf->lfCharSet = DEFAULT_CHARSET;
 +    }
 +    else vn_check_face( lf->lfFaceName );
 +
-+    if (scale != 100)
-+    {
-+        lf->lfHeight = MulDiv( lf->lfHeight, scale, 100 );
-+        lf->lfWidth = MulDiv( lf->lfWidth, scale, 100 );
-+    }
++    if (scale != 100) lf->lfHeight = MulDiv( lf->lfHeight, scale, 100 );
 +    return NtGdiHfontCreate( &copy, sizeof(copy), 0, 0, NULL );
  }
  

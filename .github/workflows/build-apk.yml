@@ -132,6 +132,11 @@ jobs:
               --title "Wine patches + VN Probe (latest CI build)" --notes "Rolling release used by the app's updater."
           gh release upload vn-patches-latest "$out" --clobber
 
+      - name: Check bundled fonts are in the APK
+        run: |
+          apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          unzip -l "$apk" | grep "assets/fonts/" || { echo "::error::IPA fonts missing from the APK"; exit 1; }
+
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
