@@ -53,12 +53,41 @@ public class WineRegistryEditor implements Closeable {
         } else FileUtils.copy(file, cloneFile);
     }
 
+    /** Wine's .reg format: backslash and quote escaped, UTF-16 units outside ASCII as \xNNNN (as wineserver writes them). */
     private static String escape(String str) {
-        return str.replace("\\", "\\\\").replace("\"", "\\\"");
+        StringBuilder sb = new StringBuilder(str.length() + 8);
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            if (c == '\\' || c == '"') sb.append('\\').append(c);
+            else if (c > 0x7f) sb.append(String.format(java.util.Locale.ROOT, "\\x%04x", (int)c));
+            else sb.append(c);
+        }
+        return sb.toString();
     }
 
     private static String unescape(String str) {
-        return str.replace("\\\"", "\"").replace("\\\\", "\\");
+        if (str.indexOf('\\') == -1) return str;
+        StringBuilder sb = new StringBuilder(str.length());
+        for (int i = 0; i < str.length(); i++) {
+            char c = str.charAt(i);
+            if (c != '\\' || i + 1 >= str.length()) {
+                sb.append(c);
+                continue;
+            }
+            char next = str.charAt(++i);
+            if (next == 'x') {
+                int end = i + 1, value = 0;
+                while (end < str.length() && end < i + 5 && Character.digit(str.charAt(end), 16) != -1)
+                    value = value * 16 + Character.digit(str.charAt(end++), 16);
+                if (end == i + 1) sb.append('\\').append(next);
+                else {
+                    sb.append((char)value);
+                    i = end - 1;
+                }
+            } else if (next == '\\' || next == '"') sb.append(next);
+            else sb.append('\\').append(next);
+        }
+        return sb.toString();
     }
 
     private static boolean lineHasName(String line) {

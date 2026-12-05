@@ -74,6 +74,10 @@ jobs:
       - name: Bundle the published Wine patches + VNprobe
         run: bash .github/scripts/fetch-vn-patches.sh app/src/main/assets || echo "::warning::no published Wine patch/VNprobe set; APK built without one"
 
+      # Metric-compatible Japanese fonts for MS Gothic/Mincho (WineFontManager); falls back to Noto CJK without.
+      - name: Bundle IPA fonts
+        run: bash .github/scripts/fetch-ipa-fonts.sh app/src/main/assets || echo "::warning::IPA fonts not bundled; MS Gothic/Mincho fall back to Noto CJK"
+
       - name: Strip debug info from the bundled Wine runtime and ImageFS
         timeout-minutes: 25
         run: bash .github/scripts/slim-runtime-assets.sh

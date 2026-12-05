@@ -44,11 +44,33 @@ object WineFontManager {
     private const val SANS_FAMILY = "Noto Sans CJK JP"
     private const val SERIF_FAMILY = "Noto Serif CJK JP"
 
+    // The MS Japanese fonts by their English and Japanese names (games ask for either).
+    private val MS_GOTHIC = listOf("MS Gothic", "\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF")                  // ＭＳ ゴシック
+    private val MS_PGOTHIC = listOf("MS PGothic", "\uFF2D\uFF33 \uFF30\u30B4\u30B7\u30C3\u30AF", "MS UI Gothic") // ＭＳ Ｐゴシック
+    private val MS_MINCHO = listOf("MS Mincho", "\uFF2D\uFF33 \u660E\u671D")                                // ＭＳ 明朝
+    private val MS_PMINCHO = listOf("MS PMincho", "\uFF2D\uFF33 \uFF30\u660E\u671D")                       // ＭＳ Ｐ明朝
+
+    // Fonts that are tall on Windows too (Meiryo ~1.5 em line height, Yu ~1.3), plus Chinese/Korean faces: Noto CJK.
     private val SANS_REPLACES = listOf(
-        "MS Gothic", "MS PGothic", "MS UI Gothic", "Meiryo", "Meiryo UI", "Yu Gothic", "Yu Gothic UI",
+        "Meiryo", "\u30E1\u30A4\u30EA\u30AA", "Meiryo UI", "Yu Gothic", "\u6E38\u30B4\u30B7\u30C3\u30AF", "Yu Gothic UI",
         "SimHei", "Microsoft YaHei", "Microsoft JhengHei", "Malgun Gothic", "Gulim", "Dotum"
     )
-    private val SERIF_REPLACES = listOf("MS Mincho", "MS PMincho", "Yu Mincho", "SimSun", "NSimSun", "MingLiU", "PMingLiU", "Batang")
+    private val SERIF_REPLACES = listOf("Yu Mincho", "\u6E38\u660E\u671D", "SimSun", "NSimSun", "MingLiU", "PMingLiU", "Batang")
+
+    /*
+     * IPA fonts (bundled as assets/fonts/ipafont.txz by CI) are metric-compatible with the MS fonts: 1 em line
+     * height and half-width Latin, like MS Gothic. Noto CJK has a ~1.45 em line and full-width average width, so
+     * an engine that asks for a cell height or spaces characters by tmAveCharWidth got ~30% smaller glyphs with
+     * wide gaps (Subarashiki Hibi). Without the asset the MS names fall back to Noto CJK.
+     */
+    private const val IPA_ASSET = "fonts/ipafont.txz"
+    private val IPA_FONTS = linkedMapOf(
+        "ipag.ttf" to ("IPAGothic" to MS_GOTHIC),
+        "ipagp.ttf" to ("IPAPGothic" to MS_PGOTHIC),
+        "ipam.ttf" to ("IPAMincho" to MS_MINCHO),
+        "ipamp.ttf" to ("IPAPMincho" to MS_PMINCHO)
+    )
+    private val OUR_FAMILIES = setOf(SANS_FAMILY, SERIF_FAMILY) + IPA_FONTS.values.map { it.first }
 
     private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
 
@@ -125,10 +147,27 @@ object WineFontManager {
             val fontsDir = File(prefix, "drive_c/windows/Fonts").apply { mkdirs() }
             val installed = mutableSetOf<String>()
 
+            val mapping = linkedMapOf<String, String>() // replaced name -> family
             if (installFontsEnabled(context)) {
                 if (install(SANS_SOURCES, fontsDir, "NotoSansCJK-Regular")) installed.add(SANS_FAMILY)
                 if (install(SERIF_SOURCES, fontsDir, "NotoSerifCJK-Regular")) installed.add(SERIF_FAMILY)
+                val ipaDir = ipaFontsDir(context)
+                for ((file, entry) in IPA_FONTS) {
+                    val source = File(ipaDir, file)
+                    if (!source.isFile) continue
+                    copyIfChanged(source, File(fontsDir, file))
+                    if (File(fontsDir, file).isFile) installed.add(entry.first)
+                }
                 installUserFonts(userFontsDir(), fontsDir)
+
+                for ((_, entry) in IPA_FONTS) {
+                    val (family, names) = entry
+                    val fallback = if (family.contains("Mincho")) SERIF_FAMILY else SANS_FAMILY
+                    val target = if (family in installed) family else fallback.takeIf { it in installed } ?: continue
+                    for (name in names) mapping[name] = target
+                }
+                if (SANS_FAMILY in installed) for (name in SANS_REPLACES) mapping[name] = SANS_FAMILY
+                if (SERIF_FAMILY in installed) for (name in SERIF_REPLACES) mapping[name] = SERIF_FAMILY
             }
             // Fonts installed with the button are always copied.
             installUserFonts(importedFontsDir(context), fontsDir)
@@ -136,18 +175,47 @@ object WineFontManager {
             WineRegistryEditor(File(prefix, "user.reg")).use { registry ->
                 registry.setCreateKeyIfNotExist(true)
                 applySmoothing(registry, smoothingMode(context))
-                // Replacements point at fonts that exist; otherwise the entries are removed so Wine's own fallback stays.
-                val replacements = mapOf(SANS_FAMILY to SANS_REPLACES, SERIF_FAMILY to SERIF_REPLACES)
-                for ((family, names) in replacements) {
-                    for (name in names) {
-                        if (family in installed) registry.setStringValue(FONTS_KEY, name, family)
-                        else if (registry.getStringValue(FONTS_KEY, name) in replacements.keys) registry.removeValue(FONTS_KEY, name)
-                    }
+                // Replacements point at fonts that exist; entries we wrote earlier that no longer apply are removed so
+                // Wine's own fallback stays.
+                val allNames = MS_GOTHIC + MS_PGOTHIC + MS_MINCHO + MS_PMINCHO + SANS_REPLACES + SERIF_REPLACES
+                for (name in allNames) {
+                    val family = mapping[name]
+                    if (family != null) {
+                        if (registry.getStringValue(FONTS_KEY, name) != family) registry.setStringValue(FONTS_KEY, name, family)
+                    } else if (registry.getStringValue(FONTS_KEY, name) in OUR_FAMILIES) registry.removeValue(FONTS_KEY, name)
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "Font setup failed: ${e.message}")
         }
+    }
+
+    /** Unpacks the bundled IPA fonts once per APK (they are small enough to keep unpacked). */
+    private fun ipaFontsDir(context: Context): File {
+        val dir = File(context.filesDir, "ipafont")
+        val stamp = try {
+            context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime.toString()
+        } catch (e: Exception) { "0" }
+        val marker = File(dir, ".unpacked")
+        if (marker.isFile && marker.readText() == stamp) return dir
+        synchronized(this) {
+            if (marker.isFile && marker.readText() == stamp) return dir
+            val hasAsset = try { context.assets.list("fonts")?.contains("ipafont.txz") == true } catch (e: Exception) { false }
+            if (!hasAsset) return dir
+            val pending = File(context.filesDir, "ipafont.part")
+            FileUtils.delete(pending)
+            pending.mkdirs()
+            if (TarCompressorUtils.extract(TarCompressorUtils.Type.XZ, context, IPA_ASSET, pending) &&
+                IPA_FONTS.keys.all { File(pending, it).isFile }) {
+                File(pending, ".unpacked").writeText(stamp)
+                FileUtils.delete(dir)
+                if (!pending.renameTo(dir)) Log.w(TAG, "Could not install the IPA fonts")
+            } else {
+                Log.w(TAG, "Could not unpack the IPA fonts")
+            }
+            FileUtils.delete(pending)
+        }
+        return dir
     }
 
     private fun applySmoothing(registry: WineRegistryEditor, mode: String) {
