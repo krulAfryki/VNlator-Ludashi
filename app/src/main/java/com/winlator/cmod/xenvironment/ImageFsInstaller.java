@@ -29,7 +29,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 public abstract class ImageFsInstaller {
-    public static final byte LATEST_VERSION = 22;
+    public static final byte LATEST_VERSION = 23; // 23: rebuilt slim ImageFS (build 41 had misaligned bionic libraries)
     
     public abstract interface onInstallationFinish {
         public void call();

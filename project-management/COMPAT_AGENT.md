@@ -82,3 +82,8 @@ is reported. Branch `claude/visual-novel-winlator-compat-2xmuv8` is ready for th
   assets. The features branch should drop any store-related UI it adds on merge.
 - APK slimmed in CI: Wine 11.9 and ImageFS repacked without debug info (verified), Java deps used only by
   stores removed. CI writes `apk-build-status.txt` to the `vn-patches-latest` release.
+- Build 41 regression fixed: the slim ImageFS had 30 misaligned bionic libraries (llvm-strip moved an
+  appended LOAD segment), so containers did not boot. ImageFS version bumped to 23 (auto reinstall,
+  containers kept). Features branch: on merge keep `ImageFsInstaller.LATEST_VERSION` ≥ 23.
+- CI split into `build-apk.yml` (APK only, bundles the published patch set), `wine-patches.yml`,
+  `vnprobe.yml`. Patch set `run` numbers now continue from the published set, not the workflow run.

@@ -66,13 +66,27 @@ mkdir -p "$work/img"
 zstd -dc "$work/imagefs.tar.zst" | tar -x -C "$work/img"
 rm -f "$work/imagefs.tar.zst"
 cd "$work/img"
-stripped=0
+# Some bionic libraries carry a LOAD segment that was appended after linking (patchelf-style
+# .dynstr/.note.android.ident at a 64 KB aligned address). llvm-strip packs that segment down
+# to an unaligned file offset, and Android's linker then refuses the library (p_offset and
+# p_vaddr not congruent): libX11, libpulse, libandroid-* etc. broke every container in build 41.
+# Keep the original whenever stripping changes any program header.
+phdrs() { readelf -lW "$1" 2>&1 | sed -n '/Program Headers/,/^$/p'; }
+stripped=0; kept=0
 while IFS= read -r -d '' f; do
   if [ "$(head -c4 "$f" | od -An -tx1 | tr -d ' \n')" = "7f454c46" ]; then
-    if "$strip_tool" --strip-debug "$f" 2>/dev/null; then stripped=$((stripped + 1)); else echo "not stripped: $f"; fi
+    cp -p "$f" "$work/orig.elf"
+    before="$(phdrs "$f")"
+    if "$strip_tool" --strip-debug "$f" 2>/dev/null && [ "$(phdrs "$f")" = "$before" ]; then
+      stripped=$((stripped + 1))
+    else
+      cp -p "$work/orig.elf" "$f"; kept=$((kept + 1)); echo "kept unstripped: $f"
+    fi
   fi
 done < <(find . -type f -size +4k -print0)
-echo "ELF files stripped: $stripped"
+rm -f "$work/orig.elf"
+echo "ELF files stripped: $stripped, kept original: $kept"
+python3 -I "$root/.github/scripts/elf-align-check.py" .
 rm -rf usr/share/doc usr/share/man usr/share/info usr/share/gtk-doc usr/include usr/lib/pkgconfig usr/lib/cmake
 find usr/share/locale -mindepth 1 -maxdepth 1 -type d -exec rm -rf {} + 2>/dev/null || true
 rm -f usr/bin/rsvg-convert usr/bin/rubberband usr/bin/rubberband-r3 usr/bin/x264 usr/bin/aomenc usr/bin/aomdec \

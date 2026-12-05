@@ -21,11 +21,13 @@ not by switching Wine versions per game.
   active, work on a new branch `claude/<topic>` from it and say so here.
 - **Don't collide:** one agent per branch. Record what you are doing in
   "Open work" (with your branch) when you start, and clear it when done.
-- **Builds:** push → `.github/workflows/build-apk.yml` builds a debug APK
-  (artifact `VNnlator-debug-<run>`) and the patched Wine DLLs
-  (artifact `wine-patches-<run>`). Workflow runs on pushes to `claude/**`.
-  `build.yml`/`steam-port.yml`/`native-x11-test.yml` are upstream workflows
-  (need upstream signing secrets / other branches): ignore them.
+- **Builds:** three workflows on pushes to `claude/**` (path-filtered, all also manual):
+  `build-apk.yml` (debug APK `VNnlator-debug-<run>` + X++ host tests job; bundles the Wine
+  patch/VNprobe set currently published on release `vn-patches-latest`), `wine-patches.yml`
+  (artifact `wine-patches-<run>`) and `vnprobe.yml` (artifact `vnprobe-<run>`); the last two
+  publish to that release from this branch. A patch/probe change therefore needs no APK build:
+  the phone gets it via Settings → Update. `build.yml`/`steam-port.yml`/`native-x11-test.yml`
+  are upstream workflows (need upstream signing secrets / other branches): ignore them.
 - **Signing:** debug builds use the committed `app/vnnlator-debug.keystore`
   (password `android`, alias `androiddebugkey`). Never change it, or users
   must uninstall to update.
@@ -48,8 +50,8 @@ not by switching Wine versions per game.
 | Patch/probe updates without reinstall | `core/VnUpdates.java`, Settings → "Update Wine patches & VN Probe", `.github/scripts/package-vn-patches.sh` | CI publishes `vn-patches.zip` + `vn-patches-manifest.json` (run, commit, SHA-256 of zip and every file) to the rolling public release `vn-patches-latest` (only from this branch). The button downloads them (github.com only, on tap), verifies all hashes, stores them in `files/vn_updates`. `VnUpdates.source()` returns the newer of that and the APK's bundled set (assets carry the same manifest); `WinePatchOverlay` and `VnProbeInstaller` read from it. The overlay keeps originals in `<runtime>/.vn_originals` and restores a DLL that a later set no longer patches. |
 | Missing runtime detection | `core/MissingRuntime.kt`, `XServerDisplayActivity.showMissingRuntime`, `VnMediaDebug.wineDebug` | `WINEDEBUG` keeps `err+module` (default `-all,err+module`); a always-on ProcessHelper callback matches `import_dll Library X (which is needed by …) not found` for redistributables Wine lacks (mfc140u/msvcp140… → `vcredist2022_dll`, 2005-2013 runtimes, mfc42/mfc40, msvbvm60 → `vbrun6`, PhysXLoader → `physx`, xlive → `XLiveRedist`) and shows "Install & close". The game exits; `MissingRuntime.installAfterExit` waits for the container session lease and wineserver to end, installs the catalog component (`OfflineComponentInstaller`), records it like Win Components and toasts the result. Not offered again once recorded. |
 | VN defaults (alpha) | `Container.DEFAULT_EMULATOR` (`Box64` = WoWBox64 for 32-bit code), `DefaultVersion.WOWBOX64` (0.4.4, `assets/wowbox64/wowbox64-0.4.4.tzst` from StevenMXZ/Winlator-Contents), `Box64Preset.PERFORMANCE_TSO`, `Container.getFallbackCPUList` | New containers: WoWBox64 0.4.4, Box64 preset **Performance (TSO)** (Performance flags + `DYNAREC_STRONGMEM=1`), CPU affinity cores 0,1 (64- and 32-bit lists), graphics driver version **System** (no longer Turnip when supported; editor/onboarding/shortcut defaults). FEX preset default unchanged (Intermediate). |
-| Slim APK | `.github/scripts/slim-runtime-assets.sh`, `.github/scripts/pe-compare.py`, `app/build.gradle` (`.slim` marker) | CI repacks the bundled Wine 11.9 (239 → ~83 MB: PE DLLs had full DWARF; `llvm-strip --strip-all`, every DLL verified identical in loaded sections/headers; `*.a` dropped; unix `.so` untouched) and the ImageFS (193 → ~96 MB: ELF `--strip-debug`, no docs/man/locale/headers/encoder CLIs). Steam/GOG/itch integrations removed entirely (Kotlin packages, Rust Steam client, `assets/ludashisteam`, Goldberg install, store UI, their tests and Java deps zxing/jsoup/bouncycastle/conscrypt/openjsse/junixsocket/timber). `proton-9.0-x86_64_container_pattern.tzst` removed (falls back to the runtime's prefixPack). CI publishes `apk-build-status.txt` (APK step result, size breakdown, compiler errors) to the `vn-patches-latest` release. |
-| CI | `.github/workflows/build-apk.yml` | Native X server host tests, patched Wine DLLs, VNprobe, debug APK. No secrets. **Skips the APK** when everything changed since the last APK artifact of the branch is under `wine-patches/`, `tools/vnprobe/`, `project-management/`, `build-wine-patches.sh` or `*.md` (manual runs and re-runs always build it); patches/probe still get built and published. Needs `contents: write` (release) and `actions: read`. VNprobe test clips (`tools/vnprobe/media.sh`, ffmpeg) are cached; ffmpeg is installed only on a cache miss (installing it on the CI mirror once stalled the step for 20 min). |
+| Slim APK | `.github/scripts/slim-runtime-assets.sh`, `.github/scripts/pe-compare.py`, `app/build.gradle` (`.slim` marker) | CI repacks the bundled Wine 11.9 (239 → ~83 MB: PE DLLs had full DWARF; `llvm-strip --strip-all`, every DLL verified identical in loaded sections/headers; `*.a` dropped; unix `.so` untouched) and the ImageFS (193 → ~96 MB: ELF `--strip-debug`, no docs/man/locale/headers/encoder CLIs). Steam/GOG/itch integrations removed entirely (Kotlin packages, Rust Steam client, `assets/ludashisteam`, Goldberg install, store UI, their tests and Java deps zxing/jsoup/bouncycastle/conscrypt/openjsse/junixsocket/timber). `proton-9.0-x86_64_container_pattern.tzst` removed (falls back to the runtime's prefixPack). ELF strip keeps any file whose program headers change and `elf-align-check.py` fails the build on misaligned LOAD segments (see key finding *build 41 containers did not boot*). CI publishes `apk-build-status.txt` (APK step result, size breakdown, compiler errors) to the `vn-patches-latest` release. |
+| CI | `.github/workflows/{build-apk,wine-patches,vnprobe}.yml`, `.github/scripts/{fetch,publish,package}-vn-patches.sh` | Separate workflows, no secrets, `contents: write` (release). **APK**: `paths-ignore` for `wine-patches/`, `tools/vnprobe/`, `project-management/`, `*.md`, the other workflows/scripts; X++ host tests run as a parallel job; `fetch-vn-patches.sh` downloads and hash-checks the published set into the assets (warning only if none). **Wine patches / VNprobe**: build only their part; `publish-vn-patches.sh <part>` takes the other part from the published set, repackages with manifest `run` = previous + 1 (per-workflow run numbers restart, the app picks the higher `run`), uploads zip then manifest. Set 41 was the last one from the old combined workflow. VNprobe clips cached; ffmpeg only installed on a cache miss. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
@@ -251,6 +253,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   calls). Fix: `wine-patches/evr/0001-...` forwards to the wrapped sample. Affects any MF
   playback through the EVR that needs a conversion.
 
+- **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
+  Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
+  libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
+  libadrenotools, the `lib*_hook` preloads, cairo, MangoHud, 2 GStreamer plugins…) carry a LOAD segment
+  appended after linking (`.note.android.ident` + `.dynstr` at a 64 KB aligned vaddr). `llvm-strip
+  --strip-debug` packed it to an unaligned file offset (e.g. libFLAC: offset 0x45904, vaddr 0x60000,
+  align 0x10000); bionic refuses such files. Fix: keep the original when the program headers change,
+  `elf-align-check.py` guard, `ImageFsInstaller.LATEST_VERSION` 23 (reinstalls system files + Wine on
+  next start, keeps `home`/containers).
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -275,6 +287,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] Owner: build ≥ 42 APK reinstalls the system files on first start (ImageFS v23); containers should boot again.
 - Alpha prep (2026-12-05, this branch): VN defaults + slim APK + store removal pushed; owner to verify a fresh install (new ImageFS/Wine archives only reach a phone on a fresh install or ImageFS reinstall) and that the library/settings work without stores. Build 41 APK: 433 MB (ImageFS 96, Wine 82, container pattern 40, d3d components 31, Zink 17). Next size candidates: dex is ~70 MB unminified (classes.dex 42 MB; material-icons-extended etc.): R8 for debug needs keep rules for JNI/Gson/Retrofit classes and a device test; then OpenXR (Quest VR), LSFG, old DXVK 1.10.3/VKD3D 2.8/nglide assets.
 - [ ] Owner: Muv-Luv on the next APK should offer "Install & close" for the Visual C++ 2015-2022
       runtime; then start it again.

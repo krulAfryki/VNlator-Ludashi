@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Packages the patched Wine DLLs and VNprobe (already built into app/src/main/assets) for the
+# Packages the patched Wine DLLs and VNprobe (wine_patches/ and vnprobe/ under $VN_ASSETS,
+# default app/src/main/assets) for the
 # in-app "Update Wine patches & VN Probe" button: vn-patches.zip + vn-patches-manifest.json
 # (build number, commit, SHA-256 of the zip and of every file). The manifest is also put into
-# the APK assets so the app knows which build it bundles.
+# the assets dir. The manifest "run" is $VN_RUN (publish-vn-patches.sh: previous set + 1, so it keeps
+# increasing across the separate patch/probe workflows), else GITHUB_RUN_NUMBER.
 set -euo pipefail
-assets="app/src/main/assets"
+assets="${VN_ASSETS:-app/src/main/assets}"
 out="${1:?output dir}"
 mkdir -p "$out"
 rm -f "$out/vn-patches.zip"
@@ -19,7 +21,7 @@ with zipfile.ZipFile(zpath) as z:
         if not info.is_dir():
             files[info.filename] = hashlib.sha256(z.read(info)).hexdigest()
 manifest = {
-    "run": int(os.environ["GITHUB_RUN_NUMBER"]),
+    "run": int(os.environ.get("VN_RUN") or os.environ["GITHUB_RUN_NUMBER"]),
     "sha": os.environ.get("GITHUB_SHA", ""),
     "branch": os.environ.get("GITHUB_REF_NAME", ""),
     "runtime": "wine-11.9-arm64ec",
