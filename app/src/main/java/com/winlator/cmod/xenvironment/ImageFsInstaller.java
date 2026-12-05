@@ -48,17 +48,6 @@ public abstract class ImageFsInstaller {
         }
     }
 
-    private static void installOptionalGoldberg(Context context) {
-        Thread worker = new Thread(() -> {
-            try {
-                com.winlator.cmod.steam.SteamGoldberg.INSTANCE.ensureInstalled(context.getApplicationContext());
-            } catch (Exception error) {
-                android.util.Log.w("ImageFsInstaller", "Optional Goldberg installation failed", error);
-            }
-        }, "GoldbergComponentInstall");
-        worker.start();
-    }
-
     public static boolean installWineArchive(final Context context, String version, File archiveFile) {
         File rootDir = ImageFs.find(context).getRootDir();
         File outFile = new File(rootDir, "opt/" + version);
@@ -133,7 +122,7 @@ public abstract class ImageFsInstaller {
         
         Executors.newSingleThreadExecutor().execute(() -> {
             clearRootDir(rootDir);
-            final byte compressionRatio = 22;
+            final byte compressionRatio = 29; // VNnlator ships a stripped ImageFS (~3.4x)
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.tar.zst") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
 
@@ -149,7 +138,6 @@ public abstract class ImageFsInstaller {
             if (success) {
                 installWineFromAssets(dialog, activity);
                 installDriversFromAssets(dialog, activity);
-                installOptionalGoldberg(activity);
                 imageFs.createImgVersionFile(LATEST_VERSION);
                 FileUtils.symlink("libSDL2-2.0.so", new File(imageFs.getLibDir(), "libSDL2-2.0.so.0").getAbsolutePath());
                 resetContainerImgVersions(activity);
@@ -171,7 +159,7 @@ public abstract class ImageFsInstaller {
         Executors.newSingleThreadExecutor().execute(() -> {
             android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
             clearRootDir(rootDir);
-            final byte compressionRatio = 22;
+            final byte compressionRatio = 29; // VNnlator ships a stripped ImageFS (~3.4x)
             final long contentLength = (long)(FileUtils.getSize(activity, "imagefs.tar.zst") * (100.0f / compressionRatio));
             AtomicLong totalSizeRef = new AtomicLong();
             AtomicLong lastProgressDispatch = new AtomicLong(0L);
@@ -201,7 +189,6 @@ public abstract class ImageFsInstaller {
                 installWineFromAssets(null, activity);
                 if (listener != null) activity.runOnUiThread(() -> listener.onProgress(88));
                 installDriversFromAssets(null, activity);
-                installOptionalGoldberg(activity);
                 if (listener != null) activity.runOnUiThread(() -> listener.onProgress(96));
                 imageFs.createImgVersionFile(LATEST_VERSION);
                 FileUtils.symlink("libSDL2-2.0.so",

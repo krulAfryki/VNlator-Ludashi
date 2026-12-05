@@ -67,16 +67,6 @@ jobs:
         if: steps.scope.outputs.app == 'true'
         run: bash .github/scripts/prepare-native-tools.sh
 
-      - name: Install Rust Android target
-        if: steps.scope.outputs.app == 'true'
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android
-
-      - name: Verify bundled Steam launcher
-        if: steps.scope.outputs.app == 'true'
-        run: bash .github/scripts/prepare-steam-launcher.sh
-
       - name: Native X server tests (host build)
         if: steps.scope.outputs.app == 'true'
         run: |
@@ -150,19 +140,53 @@ jobs:
           gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches.zip" --clobber
           gh release upload vn-patches-latest "$RUNNER_TEMP/vn-patches/vn-patches-manifest.json" --clobber
 
+      - name: Strip debug info from the bundled Wine runtime and ImageFS
+        if: steps.scope.outputs.app == 'true'
+        timeout-minutes: 25
+        run: bash .github/scripts/slim-runtime-assets.sh
+
       - name: Download verified Gradle distribution with fallback
         if: steps.scope.outputs.app == 'true'
         run: bash .github/scripts/prepare-gradle.sh
 
       - name: Build debug APK
+        id: apk
         if: steps.scope.outputs.app == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: >-
-          bash gradlew assembleDebug --no-daemon --max-workers=2
-          -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8"
-          -Pkotlin.compiler.execution.strategy=in-process
-          --no-configuration-cache --stacktrace
+        run: |
+          set -o pipefail
+          bash gradlew assembleDebug --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            --no-configuration-cache --stacktrace 2>&1 | tee "$RUNNER_TEMP/gradle.log"
+
+      # The APK result is also published as a small text file on the public release, so agents
+      # without Actions API access can read compile errors and the APK size breakdown.
+      - name: Publish APK build status (release vn-patches-latest)
+        if: always() && steps.scope.outputs.app == 'true' && github.ref_name == 'claude/visual-novel-winlator-compat-2xmuv8'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          out="$RUNNER_TEMP/apk-build-status.txt"
+          {
+            echo "run=${{ github.run_number }} sha=$GITHUB_SHA apk_step=${{ steps.apk.outcome }}"
+            apk=$(ls app/build/outputs/apk/debug/*.apk 2>/dev/null | head -1 || true)
+            if [ -n "$apk" ]; then
+              echo "apk_bytes=$(stat -c %s "$apk")"
+              echo "--- largest APK entries (compressed bytes) ---"
+              unzip -lv "$apk" | awk 'NR>3 && $1 ~ /^[0-9]+$/ {print $3, $1, $8}' | sort -rn | head -60
+            fi
+            if [ -f "$RUNNER_TEMP/gradle.log" ]; then
+              echo "--- compiler errors ---"
+              grep -E '^e: |error:|FAILURE|What went wrong' -A3 "$RUNNER_TEMP/gradle.log" | head -200 || true
+              echo "--- gradle log tail ---"
+              tail -80 "$RUNNER_TEMP/gradle.log"
+            fi
+          } > "$out" 2>&1
+          gh release view vn-patches-latest >/dev/null 2>&1 || gh release create vn-patches-latest --prerelease --target "$GITHUB_SHA" \
+              --title "Wine patches + VN Probe (latest CI build)" --notes "Rolling release used by the app's updater."
+          gh release upload vn-patches-latest "$out" --clobber
 
       - name: Upload APK
         if: steps.scope.outputs.app == 'true'

@@ -7,6 +7,8 @@ public class Box64Preset {
     public static final String COMPATIBILITY = "COMPATIBILITY";
     public static final String INTERMEDIATE = "INTERMEDIATE";
     public static final String PERFORMANCE = "PERFORMANCE";
+    /** VNnlator default: Performance, but with strong memory ordering (TSO emulation) kept on. */
+    public static final String PERFORMANCE_TSO = "PERFORMANCE_TSO";
     public static final String CUSTOM = "CUSTOM";
     public final String id;
     public final String name;

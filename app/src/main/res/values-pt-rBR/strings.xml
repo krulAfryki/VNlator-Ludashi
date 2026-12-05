@@ -182,6 +182,7 @@
   <string name="compatibility">"Compatibilidade"</string>
   <string name="intermediate">"Intermediário"</string>
   <string name="performance">"Desempenho"</string>
+  <string name="performance_tso">"Desempenho (TSO)"</string>
   <string name="preset">"Predefinição"</string>
   <string name="you_cannot_remove_this_preset">"Esta predefinição não pode ser removida"</string>
   <string name="dxwrapper_help_content">"&lt;i&gt;&lt;b&gt;WineD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do DirectX 1–11 para OpenGL.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;DXVK&lt;/b&gt;&lt;/i&gt; é uma camada de tradução do Direct3D 9–11 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;VKD3D&lt;/b&gt;&lt;/i&gt; é uma camada de tradução da API Direct3D 12 para Vulkan.&lt;br /&gt;&lt;br /&gt;&lt;i&gt;&lt;b&gt;CNC DDraw&lt;/b&gt;&lt;/i&gt; é uma implementação do DirectDraw para melhorar a compatibilidade com jogos clássicos."</string>

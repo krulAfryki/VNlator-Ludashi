@@ -93,7 +93,6 @@ import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.GameSaveManager
 import com.winlator.cmod.core.OpenGLDriverDefaults
 import com.winlator.cmod.core.StringUtils
-import com.winlator.cmod.steam.SteamLaunch
 import com.winlator.cmod.ui.library.GameSaveLocationsButton
 import com.winlator.cmod.fexcore.FEXCorePresetManager
 import com.winlator.cmod.inputcontrols.InputControlsManager
@@ -174,10 +173,10 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     val container: Container = shortcut.container
     val arm64 = container.getWineVersion().contains("arm64ec", true)
     var skipSteamPrerequisites by mutableStateOf(
-        shortcut.getExtra(SteamLaunch.SKIP_PREREQUISITES) == "1"
+        shortcut.getExtra("steamSkipPrerequisites") == "1"
     )
 
-    var name by mutableStateOf(com.winlator.cmod.steam.SteamGames.displayName(shortcut))
+    var name by mutableStateOf(shortcut.name)
     var screen by mutableStateOf(normalizeResolution(shortcut.getExtra("screenSize", container.getScreenSize())))
     var displayServer by mutableStateOf(
         if (shortcut.getExtra("displayServer", container.getExtra("displayServer", "native")) == "native")
@@ -216,7 +215,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var graphicsDriver by mutableStateOf(StringUtils.parseIdentifier(shortcut.getExtra("graphicsDriver", container.getGraphicsDriver())))
     private val defaultDriverVersion = runCatching {
         val context = container.manager.context
-        if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)) DefaultVersion.WRAPPER_ADRENO else DefaultVersion.WRAPPER
+        DefaultVersion.WRAPPER // VNnlator: the phone's own Vulkan driver by default
     }.getOrDefault(DefaultVersion.WRAPPER)
     var graphicsConfig by mutableStateOf(
         shortcut.getExtra("graphicsDriverConfig", container.getGraphicsDriverConfig()).let { raw ->
@@ -295,7 +294,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var midiSoundFont by mutableStateOf(shortcut.getExtra("midiSoundFont", container.getMIDISoundFont()))
     var gameSavesEnabled by mutableStateOf(GameSaveManager.isEnabled(shortcut))
     var autoSaveBackup by mutableStateOf(GameSaveManager.isAutoBackupEnabled(shortcut))
-    var execArgs by mutableStateOf(SteamLaunch.gameArguments(shortcut))
+    var execArgs by mutableStateOf(shortcut.getExtra("execArgs"))
     var envVars by mutableStateOf(shortcut.getExtra("envVars", container.getEnvVars()))
     var winlatorHudMode by mutableIntStateOf(
         shortcut.getExtra("hudMode", container.getExtra("hudMode", if (container.isShowFPS) "2" else "0")).toIntOrNull() ?: 0
@@ -538,11 +537,6 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
         val target = containers.firstOrNull { it.id == targetId } ?: return
         if (target.id == state.container.id) return
         if (shortcut.cloneToContainer(target)) {
-            shortcut.getExtra("steamAppId").toIntOrNull()?.let { steamId ->
-                Shortcut(target, java.io.File(target.desktopDir, shortcut.file.name)).apply { putExtra("steamConfigured", "0"); saveData() }
-                context.getSharedPreferences("steam-settings", 0).edit().putInt("steam-container-$steamId", target.id).apply()
-                com.winlator.cmod.steam.SteamGames.changed()
-            }
             Toast.makeText(context, uiStr(R.string.ui_shortcut_copied_to_1_s, target.name), Toast.LENGTH_SHORT).show()
             if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
             close()
@@ -989,7 +983,7 @@ private fun ShortcutCategoryV2(
                 SettingsCard {
                     SettingToggle(uiStr(R.string.steam_skip_prerequisites), s.skipSteamPrerequisites) {
                         s.skipSteamPrerequisites = it
-                        s.extra(SteamLaunch.SKIP_PREREQUISITES, if (it) "1" else null)
+                        s.extra("steamSkipPrerequisites", if (it) "1" else null)
                     }
                 }
             }

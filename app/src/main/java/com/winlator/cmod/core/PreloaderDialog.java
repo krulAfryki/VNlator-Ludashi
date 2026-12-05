@@ -229,7 +229,7 @@ public class PreloaderDialog {
             }
         }
 
-        return TextUtils.isEmpty(title) ? activity.getString(R.string.app_name) : com.winlator.cmod.steam.SteamGames.launchTitle(activity, shortcutPath, title);
+        return TextUtils.isEmpty(title) ? activity.getString(R.string.app_name) : title;
     }
 
     private String resolveLaunchBaseName() {

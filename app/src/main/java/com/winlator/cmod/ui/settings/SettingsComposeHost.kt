@@ -244,11 +244,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
             item("theme") { WinlatorThemePreferenceCard() }
             item("language") { GroupCard { AppLanguagePreference() } }
 
-            item("stores") {
-                NavigationRow(Icons.Outlined.Storefront, uiStr(R.string.steam_ui_stores), null) {
-                    context.startActivity(Intent(context, com.winlator.cmod.steam.StoresActivity::class.java))
-                }
-            }
             item("environment-title") { SectionTitle(uiStr(R.string.ui_environments)) }
             item("components") {
                 NavigationRow(Icons.Outlined.Apps, uiStr(R.string.ui_components), null, callbacks::onOpenComponents)

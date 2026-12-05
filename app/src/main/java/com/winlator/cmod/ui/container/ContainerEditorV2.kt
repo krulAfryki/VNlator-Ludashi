@@ -139,9 +139,7 @@ private class ContainerEditorStateV2(
     manager: ContainerManager,
     val editing: Container?
 ) {
-    private val preferredDriver = if (GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)) {
-        DefaultVersion.WRAPPER_ADRENO
-    } else DefaultVersion.WRAPPER
+    private val preferredDriver = DefaultVersion.WRAPPER // VNnlator: the phone's own Vulkan driver by default
 
     var runtime by mutableStateOf(editing?.wineVersion.orEmpty())
     var name by mutableStateOf(editing?.name ?: "Container-${manager.nextContainerId}")
@@ -243,11 +241,11 @@ private class ContainerEditorStateV2(
     var asyncCache by mutableStateOf(readConfig(wrapperConfig, "asyncCache", ',') == "1")
     var ddrawWrapper by mutableStateOf(readConfig(wrapperConfig, "ddrawrapper", ',').ifBlank { "none" })
 
-    var emulator by mutableStateOf(editing?.emulator ?: "FEXCore")
+    var emulator by mutableStateOf(editing?.emulator ?: "WOWBox64")
     var fexVersion by mutableStateOf(editing?.fexCoreVersion ?: DefaultVersion.FEXCORE)
     var boxVersion by mutableStateOf(editing?.box64Version ?: DefaultVersion.BOX64)
     var fexPreset by mutableStateOf(editing?.fexCorePreset ?: FEXCorePreset.INTERMEDIATE)
-    var boxPreset by mutableStateOf(editing?.box64Preset ?: Box64Preset.COMPATIBILITY)
+    var boxPreset by mutableStateOf(editing?.box64Preset ?: Box64Preset.PERFORMANCE_TSO)
 
     var exclusive by mutableStateOf(editing?.isExclusiveXInput ?: true)
     var forceSsbs by mutableStateOf(editing?.isForceSsbs ?: true)
@@ -257,12 +255,12 @@ private class ContainerEditorStateV2(
 
     private val cpuCount = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
     val cpu64 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUList(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
-        repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
+        val set = (editing?.getCPUList(true) ?: Container.getFallbackCPUList()).split(',').map(String::trim).filter(String::isNotEmpty).toSet()
+        repeat(cpuCount) { add(set.isEmpty() || it.toString() in set) }
     }
     val cpu32 = mutableStateListOf<Boolean>().apply {
-        val set = editing?.getCPUListWoW64(true)?.split(',')?.map(String::trim)?.filter(String::isNotEmpty)?.toSet()
-        repeat(cpuCount) { add(set == null || set.isEmpty() || it.toString() in set) }
+        val set = (editing?.getCPUListWoW64(true) ?: Container.getFallbackCPUListWoW64()).split(',').map(String::trim).filter(String::isNotEmpty).toSet()
+        repeat(cpuCount) { add(set.isEmpty() || it.toString() in set) }
     }
 
     var startup by mutableIntStateOf(editing?.startupSelection?.toInt() ?: Container.STARTUP_SELECTION_ESSENTIAL.toInt())
@@ -371,7 +369,7 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     LaunchedEffect(arm64, editing?.id) {
         if (editing == null) {
             if (arm64) {
-                if (state.emulator != "FEXCore" && state.emulator != "WOWBox64") state.emulator = "FEXCore"
+                if (state.emulator != "FEXCore" && state.emulator != "WOWBox64") state.emulator = "WOWBox64"
                 if (state.boxVersion == DefaultVersion.BOX64) state.boxVersion = DefaultVersion.WOWBOX64
             } else {
                 state.emulator = "Box64"

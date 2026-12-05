@@ -235,8 +235,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private SharedPreferences playtimePrefs;
     private String shortcutName;
     private Handler handler;
-    private volatile boolean ownsSteamSessionPause;
-    public void markSteamSessionPaused() { ownsSteamSessionPause = true; }
     private Runnable savePlaytimeRunnable;
     private static final long SAVE_INTERVAL_MS = 60000;
 
@@ -467,15 +465,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             finish(); return;
         }
         ownsPrefixLease = true;
-        com.winlator.cmod.stores.StoreSessions.pauseForGame();
         containerManager.activateContainer(container);
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
-            if (!com.winlator.cmod.steam.SteamLaunch.canLaunch(this, shortcut)) {
-                android.widget.Toast.makeText(this, "Configure the Steam game first, then enable Steam and sign in if required.", android.widget.Toast.LENGTH_LONG).show();
-                finish(); return;
-            }
         }
 
         taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
@@ -871,8 +864,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     static boolean shouldSuspendGuestOnPause(Shortcut shortcut) {
-        return shortcut == null || shortcut.getExtra("steamAppId").isEmpty()
-                || !"RealSteam".equals(shortcut.getExtra("steamLaunchMode", "RealSteam"));
+        return true;
     }
 
     @Override
@@ -900,7 +892,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             boolean suspendGuest = shouldSuspendGuestOnPause(shortcut);
             if (environment != null) {
                 if (xServerView != null) xServerView.onPause();
-                // The Steam client needs to keep exchanging heartbeats while the app is backgrounded.
                 if (suspendGuest) environment.onPause();
             }
 
@@ -969,8 +960,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         editor.apply();
     }
 
-    public void exitSteamLaunchFailure() { exit(); }
-
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
         if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
         if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) return;
@@ -1001,11 +990,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 synchronized (startupLock) { }
                 runOnUiThread(this::finishExitAfterSteam);
             }, "CancelGameLaunch").start();
-        } else if (shortcut != null && "RealSteam".equals(shortcut.getExtra("steamLaunchMode")) && !shortcut.getExtra("steamAppId").isEmpty()) {
-            new Thread(() -> {
-                com.winlator.cmod.steam.SteamCloud.awaitShutdown(this, shortcut);
-                runOnUiThread(this::finishExitAfterSteam);
-            }, "SteamCloudShutdown").start();
         } else finishExitAfterSteam();
     }
 
@@ -1091,14 +1075,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (ownsPrefixLease && environment == null && container != null) {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
-        }
-        if (ownsSteamSessionPause) {
-            ownsSteamSessionPause = false;
-            if (shortcut != null && !shortcut.getExtra("steamAppId").isEmpty()) {
-                com.winlator.cmod.steam.SteamSocial.closeGuest();
-                com.winlator.cmod.steam.SteamAchievements.stop();
-            }
-            com.winlator.cmod.steam.SteamSession.endGame(getApplicationContext());
         }
         super.onDestroy();
     }
@@ -1364,7 +1340,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (exiting.get()) return;
-        com.winlator.cmod.steam.SteamLaunch.apply(this, shortcut, envVars);
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
 
@@ -3641,7 +3616,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String args = "";
 
         if (shortcut != null) {
-            String execArgs = com.winlator.cmod.steam.SteamLaunch.launcherArguments(shortcut);
+            String execArgs = shortcut.getExtra("execArgs");
             execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
 
             if (shortcut.path.endsWith(".lnk")) {

@@ -29,14 +29,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.repeatOnLifecycle
 import com.winlator.cmod.R
-import com.winlator.cmod.steam.ImmersiveSteamActivity
-import com.winlator.cmod.steam.SteamGames
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.*
 import java.util.Locale
 
-class StorageActivity : ImmersiveSteamActivity() {
+class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent { WinZTheme { Screen() } }
@@ -87,7 +85,6 @@ class StorageActivity : ImmersiveSteamActivity() {
                         else StorageBackup.backup(applicationContext, uri, backupParts) { job.ensureActive() }
                     }
                     message = uiStr(if (restore) R.string.storage_restore_done else R.string.storage_backup_done)
-                    SteamGames.changed()
                 } catch (cancelled: CancellationException) { throw cancelled }
                 catch (failure: Exception) { error = failure.message.orEmpty() }
                 finally { working = false; refresh++ }
@@ -217,7 +214,7 @@ class StorageActivity : ImmersiveSteamActivity() {
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { runCatching { entries.forEach { StorageRepository.remove(applicationContext, it) } } }
                         working = false; confirmation = null
-                        result.onSuccess { SteamGames.changed(); refresh++ }.onFailure { error = it.message.orEmpty(); refresh++ }
+                        result.onSuccess { refresh++ }.onFailure { error = it.message.orEmpty(); refresh++ }
                     }
                 }) { Text(uiStr(if (game) R.string.steam_ui_uninstall else R.string.remove)) } },
                 dismissButton = { TextButton(enabled = !working, onClick = { confirmation = null }) { Text(uiStr(R.string.cancel)) } })

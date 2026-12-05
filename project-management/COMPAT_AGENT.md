@@ -74,3 +74,11 @@ Keep entries short: what was done, commit, status.
 Owner confirmed the tested games work; AIR (Steam, 64-bit) runs well with the FEX Performance
 preset (default preset's TSO cost was the cutscene lag). Compat debugging paused until a new issue
 is reported. Branch `claude/visual-novel-winlator-compat-2xmuv8` is ready for the PM to merge.
+
+## 2026-12-05: alpha prep (compat branch)
+- Defaults for new containers: WoWBox64 0.4.4 (bundled), Box64 preset "Performance (TSO)", CPU cores 0,1,
+  graphics driver System. FEX preset default unchanged.
+- Store integrations (Steam, GOG, itch.io) removed from the app, including the Rust Steam client and its
+  assets. The features branch should drop any store-related UI it adds on merge.
+- APK slimmed in CI: Wine 11.9 and ImageFS repacked without debug info (verified), Java deps used only by
+  stores removed. CI writes `apk-build-status.txt` to the `vn-patches-latest` release.

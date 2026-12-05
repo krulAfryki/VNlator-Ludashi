@@ -624,7 +624,7 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
 
         final Spinner sBox64Preset = view.findViewById(R.id.SBox64Preset);
         Box64PresetManager.loadSpinner("box64", sBox64Preset, isEditMode() ? container.getBox64Preset()
-                : preferences.getString("box64_preset", Box64Preset.COMPATIBILITY));
+                : preferences.getString("box64_preset", Box64Preset.PERFORMANCE_TSO));
 
         final Spinner sFEXCoreVersion = view.findViewById(R.id.SFEXCoreVersion);
         FEXCoreManager.loadFEXCoreVersion(context, contentsManager, sFEXCoreVersion,
@@ -738,10 +738,7 @@ public class ContainerDetailFragment extends Fragment implements DXVKConfigDialo
                 HashMap<String, String> config = GraphicsDriverConfigDialog
                         .parseGraphicsDriverConfig(graphicsDriverConfig);
                 if (config.get("version").isEmpty()) {
-                    config.put("version",
-                            GPUInformation.isDriverSupported(DefaultVersion.WRAPPER_ADRENO, context)
-                                    ? DefaultVersion.WRAPPER_ADRENO
-                                    : DefaultVersion.WRAPPER);
+                    config.put("version", DefaultVersion.WRAPPER);
                     graphicsDriverConfig = GraphicsDriverConfigDialog.toGraphicsDriverConfig(config);
                 }
                 String dxwrapper = StringUtils.parseIdentifier(sDXWrapper.getSelectedItem());
