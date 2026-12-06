@@ -253,6 +253,13 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   calls). Fix: `wine-patches/evr/0001-...` forwards to the wrapped sample. Affects any MF
   playback through the EVR that needs a conversion.
 
+- **Ever17 (2002, KID) movies white (2026-12-06 logs)**: both movies (`movie/sdr640.e17`, `ever17.e17`,
+  MPEG-1) go `RenderFile` → default Video Renderer (VMR7 windowed presenter); the game makes the video
+  window 801x601 at (0,0) in an 800x600 mode (Wine emulates the mode: 1280x720 physical, ×1.5 scaling
+  seen in x11drv rects). The presenter blits to the primary at the window's screen rect with no
+  clipper, so ddraw returned `DDERR_INVALIDRECT` (0x88760096) for every frame (297/297). Frames were
+  decoded at ~30 fps. Fix: `wine-patches/quartz/0003` clips dst to the primary and trims src.
+
 - **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
   Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
   libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
@@ -279,6 +286,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Rance 7 | AliceSoft | Works (owner) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
+| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies white (blit rejected): `quartz/0003`, owner to test |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -286,6 +294,8 @@ playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodi
 Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
+
+- [ ] Owner: Ever17 with patch set ≥ 44 (Settings → Update Wine patches): logo + opening movie visible? If the logo is still laggy, send a log with Performance log on and VN debug off.
 
 - [ ] Features branch (`claude/winlator-vn-features-2hu48b`, 2026-12-05) added `wine-patches/gdi32/0001` (per-game font scale/face + missing-font report) and publishes Wine patch sets from that branch too. Compat branch: merge that patch and `gdi32` in `MODULES` before the next Wine-patch publish, or gdi32 is dropped from the set.
 - [ ] Owner: build ≥ 42 APK reinstalls the system files on first start (ImageFS v23); containers should boot again.

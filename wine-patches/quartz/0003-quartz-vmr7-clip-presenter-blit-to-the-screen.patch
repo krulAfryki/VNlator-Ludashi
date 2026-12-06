@@ -1,0 +1,55 @@
+diff --git a/dlls/quartz/vmr7_presenter.c b/dlls/quartz/vmr7_presenter.c
+index 2931dc4..3a3ffa6 100644
+--- a/dlls/quartz/vmr7_presenter.c
++++ b/dlls/quartz/vmr7_presenter.c
+@@ -111,9 +111,11 @@ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+         DWORD_PTR cookie, VMRPRESENTATIONINFO *info)
+ {
+     struct vmr7_presenter *presenter = impl_from_IVMRImagePresenter(iface);
++    DDSURFACEDESC2 primary_desc = {.dwSize = sizeof(primary_desc)};
++    DDSURFACEDESC2 src_desc = {.dwSize = sizeof(src_desc)};
++    RECT rect, clipped, src;
+     POINT point;
+     HRESULT hr;
+-    RECT rect;
+ 
+     TRACE("iface %p, cookie %#Ix, info %p.\n", iface, cookie, info);
+ 
+@@ -131,7 +133,36 @@ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+     point.x = point.y = 0;
+     ClientToScreen(presenter->window, &point);
+     OffsetRect(&rect, point.x, point.y);
+-    if (FAILED(hr = IDirectDrawSurface7_Blt(presenter->primary, &rect, info->lpSurf, NULL, DDBLT_WAIT, NULL)))
++
++    /* Native blits through a clipper, so a video window that extends past the screen is
++     * clipped. Without one, ddraw rejects any rect outside the primary (DDERR_INVALIDRECT)
++     * and nothing is shown: Ever17 sizes its video window 801x601 in an 800x600 mode. */
++    if (FAILED(IDirectDrawSurface7_GetSurfaceDesc(presenter->primary, &primary_desc))
++            || FAILED(IDirectDrawSurface7_GetSurfaceDesc(info->lpSurf, &src_desc)))
++    {
++        ERR("Failed to get surface descriptions.\n");
++        return S_OK;
++    }
++    SetRect(&clipped, 0, 0, primary_desc.dwWidth, primary_desc.dwHeight);
++    if (!IntersectRect(&clipped, &clipped, &rect))
++        return S_OK;
++    SetRect(&src, 0, 0, src_desc.dwWidth, src_desc.dwHeight);
++    if (!EqualRect(&clipped, &rect))
++    {
++        LONG w = rect.right - rect.left, h = rect.bottom - rect.top;
++        RECT full = src;
++
++        src.left = full.left + MulDiv(clipped.left - rect.left, full.right, w);
++        src.top = full.top + MulDiv(clipped.top - rect.top, full.bottom, h);
++        src.right = full.right - MulDiv(rect.right - clipped.right, full.right, w);
++        src.bottom = full.bottom - MulDiv(rect.bottom - clipped.bottom, full.bottom, h);
++        if (IsRectEmpty(&src))
++            return S_OK;
++        TRACE("Clipped dst %s to %s, src %s.\n", wine_dbgstr_rect(&rect),
++                wine_dbgstr_rect(&clipped), wine_dbgstr_rect(&src));
++    }
++
++    if (FAILED(hr = IDirectDrawSurface7_Blt(presenter->primary, &clipped, info->lpSurf, &src, DDBLT_WAIT, NULL)))
+         ERR("Failed to blit, hr %#lx.\n", hr);
+ 
+     return S_OK;
