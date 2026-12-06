@@ -270,6 +270,13 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   fixed the ×1.5 scaling); video clipped accordingly. Font: the game asks for `ＭＳ ゴシック` via the ANSI
   API in Shift-JIS → mojibake with ACP 1252 → `gdi32/0002`. cnc-ddraw: movies posterized.
 
+- **Ever17 builtin movies choppy = DirectShow QoS frame skipping (2026-12-06 logs, patch set 47).** With
+  quartz/0004 + dd7to9 the movie shows, but presented sample times step 0.1 s (10 of 30 fps); native quartz
+  draws ~30 full frames/s (240 `PutImage`/s of 235 KB). Every presented frame arrived ~12 ms late; strmbase sent
+  a Famine QoS (late = jitter + duration ≈ 46 ms), winegstreamer forwarded it and GstVideoDecoder dropped all
+  frames before timestamp + 2·late + duration, so the next decoded frame was late again. No thread was busy
+  (game ≤ 18%). Fix: `winegstreamer/0002` ignores lateness < 200 ms (MPEG video decoder and parser pins).
+
 - **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
   Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
   libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
@@ -305,7 +312,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Ever17 with the next patch set (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.
+- [ ] Owner: Ever17 movies with builtin quartz after `winegstreamer/0002` (should be 30 fps like native). Earlier: Ever17 with patch set 47 (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.
 
 - [ ] Features branch (`claude/winlator-vn-features-2hu48b`, 2026-12-05) added `wine-patches/gdi32/0001` (per-game font scale/face + missing-font report) and publishes Wine patch sets from that branch too. Compat branch: merge that patch and `gdi32` in `MODULES` before the next Wine-patch publish, or gdi32 is dropped from the set.
 - [ ] Owner: build ≥ 42 APK reinstalls the system files on first start (ImageFS v23); containers should boot again.

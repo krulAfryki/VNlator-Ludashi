@@ -1,0 +1,55 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Ignore small lateness in DirectShow quality messages.
+
+A frame arriving a few ms late made the GStreamer decoder skip the next
+two frames; MPEG-1 movies (Ever17) locked at 10 fps. Only forward
+lateness of 200 ms or more.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 38971f2..3aea2ca 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2227,6 +2227,19 @@ static HRESULT WINAPI GST_QualityControl_Notify(IQualityControl *iface, IBaseFil
+         return S_OK;
+     }
+ 
++    /* VNnlator: do not let a slightly late frame make the decoder skip frames.
++     * A frame that reaches the renderer a few ms late makes the GStreamer video
++     * decoder drop every frame up to timestamp + 2 * late + duration (two frames
++     * at 30 fps); decoding resumes at the next reference frame, which is late
++     * again, and playback locks at a third of the frame rate (Ever17's MPEG-1
++     * movies played at 10 fps). Only forward lateness when playback is really
++     * behind. */
++    if (q.Type == Famine && q.Late > 0 && q.Late < 2000000)
++    {
++        TRACE("Ignoring lateness %s below 200 ms.\n", debugstr_time(q.Late));
++        return S_OK;
++    }
++
+     /* GST_QOS_TYPE_OVERFLOW is also used for buffers that arrive on time, but
+      * DirectShow filters might use Famine, so check that there actually is an
+      * underrun. */
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index 63451f5..80b56cc 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -670,6 +670,19 @@ static HRESULT handle_source_qc_notify(struct transform *filter, IBaseFilter *se
+         return S_OK;
+     }
+ 
++    /* VNnlator: do not let a slightly late frame make the decoder skip frames.
++     * A frame that reaches the renderer a few ms late makes the GStreamer video
++     * decoder drop every frame up to timestamp + 2 * late + duration (two frames
++     * at 30 fps); decoding resumes at the next reference frame, which is late
++     * again, and playback locks at a third of the frame rate (Ever17's MPEG-1
++     * movies played at 10 fps). Only forward lateness when playback is really
++     * behind. */
++    if (q.Type == Famine && q.Late > 0 && q.Late < 2000000)
++    {
++        TRACE("Ignoring lateness %s below 200 ms.\n", debugstr_time(q.Late));
++        return S_OK;
++    }
++
+     /* GST_QOS_TYPE_OVERFLOW is also used for buffers that arrive on time, but
+      * DirectShow filters might use Famine, so check that there actually is an
+      * underrun. */
