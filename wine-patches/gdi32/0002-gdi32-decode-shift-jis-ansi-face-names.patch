@@ -1,0 +1,89 @@
+diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
+index 685b397..9a80031 100644
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -836,6 +836,67 @@ DWORD WINAPI GdiGetCodePage( HDC hdc )
+     return dc_attr ? dc_attr->font_code_page : CP_ACP;
+ }
+ 
++/* VNnlator: Japanese games pass Shift-JIS face names to the ANSI font functions. With a
++ * non-Japanese ANSI code page the name decodes to mojibake that names no font
++ * (",l,r ƒSƒVƒbƒN" for "ＭＳ ゴシック", Ever17), and the game gets a default font. When the
++ * name has non-ASCII bytes, the ACP decoding names no font and the code page 932 decoding
++ * names one (fonts, substitutes and replacements count), use the code page 932 name. */
++static BOOL vn_face_exists( const WCHAR *name )
++{
++    const WCHAR *face = name[0] == '@' ? name + 1 : name;
++    ULONG count = 0;
++    BOOL ret;
++    HDC hdc;
++
++    if (!face[0] || !(hdc = NtGdiCreateCompatibleDC( 0 ))) return FALSE;
++    ret = NtGdiEnumFonts( hdc, 0, 0, lstrlenW( face ), face, DEFAULT_CHARSET, &count, NULL ) && count;
++    DeleteDC( hdc );
++    return ret;
++}
++
++static void vn_fix_ansi_face( const char *faceA, WCHAR *faceW )
++{
++    static SRWLOCK lock = SRWLOCK_INIT;
++    static struct { char a[LF_FACESIZE]; WCHAR w[LF_FACESIZE]; } cache[64];
++    static unsigned int cache_count, cache_next;
++    WCHAR sjis[LF_FACESIZE], result[LF_FACESIZE] = {0};
++    unsigned int i, lenA = 0;
++    BOOL high = FALSE;
++    int len;
++
++    while (lenA < LF_FACESIZE && faceA[lenA])
++        if ((unsigned char)faceA[lenA++] >= 0x80) high = TRUE;
++    if (!high || lenA >= LF_FACESIZE || GetACP() == 932) return;
++
++    AcquireSRWLockShared( &lock );
++    for (i = 0; i < cache_count; i++)
++    {
++        if (strcmp( cache[i].a, faceA )) continue;
++        if (cache[i].w[0]) memcpy( faceW, cache[i].w, sizeof(cache[i].w) );
++        ReleaseSRWLockShared( &lock );
++        return;
++    }
++    ReleaseSRWLockShared( &lock );
++
++    len = MultiByteToWideChar( 932, MB_ERR_INVALID_CHARS, faceA, lenA, sjis, LF_FACESIZE - 1 );
++    if (len > 0)
++    {
++        sjis[len] = 0;
++        if (wcscmp( sjis, faceW ) && !vn_face_exists( faceW ) && vn_face_exists( sjis ))
++        {
++            memcpy( result, sjis, (len + 1) * sizeof(WCHAR) );
++            MESSAGE( "vnfont: Shift-JIS face name %s\n", debugstr_w(result) );
++        }
++    }
++
++    AcquireSRWLockExclusive( &lock );
++    i = cache_count < ARRAY_SIZE(cache) ? cache_count++ : cache_next++ % ARRAY_SIZE(cache);
++    memcpy( cache[i].a, faceA, lenA + 1 );
++    memcpy( cache[i].w, result, sizeof(result) );
++    ReleaseSRWLockExclusive( &lock );
++    if (result[0]) memcpy( faceW, result, sizeof(result) );
++}
++
+ /***********************************************************************
+  *           CreateFontIndirectExA   (GDI32.@)
+  */
+@@ -846,6 +907,8 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
+     if (!enumexA) return 0;
+ 
+     logfontex_AtoW( &enumexA->elfEnumLogfontEx, &enumexW.elfEnumLogfontEx );
++    vn_fix_ansi_face( enumexA->elfEnumLogfontEx.elfLogFont.lfFaceName,
++                      enumexW.elfEnumLogfontEx.elfLogFont.lfFaceName );
+     enumexW.elfDesignVector = enumexA->elfDesignVector;
+     return CreateFontIndirectExW( &enumexW );
+ }
+@@ -993,6 +1056,7 @@ HFONT WINAPI CreateFontIndirectA( const LOGFONTA *lfA )
+     if (!lfA) return 0;
+ 
+     logfont_AtoW( lfA, &lfW );
++    vn_fix_ansi_face( lfA->lfFaceName, lfW.lfFaceName );
+     return CreateFontIndirectW( &lfW );
+ }
+ 

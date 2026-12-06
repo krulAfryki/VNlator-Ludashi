@@ -260,6 +260,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   clipper, so ddraw returned `DDERR_INVALIDRECT` (0x88760096) for every frame (297/297). Frames were
   decoded at ~30 fps. Fix: `wine-patches/quartz/0003` clips dst to the primary and trims src.
 
+- **Ever17 after quartz/0003 (2026-12-06 logs, 19 runs)**: movies visible but choppy with builtin
+  DirectShow, smooth with native quartz; everything else (wipes) choppy too: the game thread runs 75-93%
+  of a core, ~10 frames/s reach X++ (DirectDraw via wined3d on wow64 OpenGL). dd7to9/d7vk DirectDraw
+  wrappers fix the game's own drawing, but builtin quartz then showed white: its VMR7 presenter negotiated
+  YV12/YUY2 and blitted through the wrapper's ddraw. Fix: `quartz/0004` (default presenter takes 32-bit RGB
+  and draws with `StretchDIBits`, independent of ddraw). The game creates its 818x618 window at
+  (-204,-174) on an 800x600 desktop (the game's own position; container DPI had been changed, default DPI
+  fixed the ×1.5 scaling); video clipped accordingly. Font: the game asks for `ＭＳ ゴシック` via the ANSI
+  API in Shift-JIS → mojibake with ACP 1252 → `gdi32/0002`. cnc-ddraw: movies posterized.
+
 - **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
   Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
   libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
@@ -286,7 +296,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Rance 7 | AliceSoft | Works (owner) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
-| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies white (blit rejected): `quartz/0003`, owner to test |
+| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies show with `quartz/0003`; smooth game drawing with DDraw wrapper dd7to9/d7vk + native quartz. `quartz/0004` (GDI presenter) for builtin quartz with wrappers, `gdi32/0002` (Shift-JIS font name): owner to test. Window placed partly off-screen by the game |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -295,7 +305,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Ever17 with patch set ≥ 44 (Settings → Update Wine patches): logo + opening movie visible? If the logo is still laggy, send a log with Performance log on and VN debug off.
+- [ ] Owner: Ever17 with the next patch set (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.
 
 - [ ] Features branch (`claude/winlator-vn-features-2hu48b`, 2026-12-05) added `wine-patches/gdi32/0001` (per-game font scale/face + missing-font report) and publishes Wine patch sets from that branch too. Compat branch: merge that patch and `gdi32` in `MODULES` before the next Wine-patch publish, or gdi32 is dropped from the set.
 - [ ] Owner: build ≥ 42 APK reinstalls the system files on first start (ImageFS v23); containers should boot again.

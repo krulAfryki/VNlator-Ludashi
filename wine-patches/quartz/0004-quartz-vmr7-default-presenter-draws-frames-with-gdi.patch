@@ -1,0 +1,91 @@
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index cb38a18..6d96d3a 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -330,6 +330,17 @@ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_
+             && !IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2))
+         return S_FALSE;
+ 
++    /* The default presenter draws frames with GDI (see vmr7_presenter.c), which needs
++     * 32-bit RGB; it cannot allocate other RGB depths. Custom allocators (renderless)
++     * keep the full format list. */
++    if (filter->mode != VMRMode_Renderless)
++    {
++        if ((bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
++                && bitmap_header->biBitCount == 32)
++            return S_OK;
++        return S_FALSE;
++    }
++
+     if (bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
+         return S_OK;
+ 
+diff --git a/dlls/quartz/vmr7_presenter.c b/dlls/quartz/vmr7_presenter.c
+index 3a3ffa6..5a9a4c1 100644
+--- a/dlls/quartz/vmr7_presenter.c
++++ b/dlls/quartz/vmr7_presenter.c
+@@ -107,6 +107,54 @@ static HRESULT WINAPI image_presenter_StopPresenting(IVMRImagePresenter *iface,
+     return E_NOTIMPL;
+ }
+ 
++/* Draw an RGB frame into the video window with GDI. Native's renderer falls back to GDI as
++ * well. This does not depend on the DirectDraw implementation: a DirectDraw wrapper
++ * (dd7to9, d7vk, ...) replacing ddraw.dll showed only white, and Wine's ddraw presents
++ * through wined3d, which is slow for 32-bit apps on wow64 OpenGL (Ever17 movies). */
++static BOOL present_with_gdi(struct vmr7_presenter *presenter, IDirectDrawSurface7 *surface)
++{
++    DDSURFACEDESC2 desc = {.dwSize = sizeof(desc)};
++    struct
++    {
++        BITMAPINFOHEADER header;
++        DWORD masks[3];
++    } bmi = {{0}};
++    BOOL ret = FALSE;
++    RECT rect;
++    HDC dc;
++
++    if (FAILED(IDirectDrawSurface7_Lock(surface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL)))
++        return FALSE;
++
++    if ((desc.ddpfPixelFormat.dwFlags & DDPF_RGB) && desc.ddpfPixelFormat.dwRGBBitCount == 32
++            && desc.lPitch > 0 && !(desc.lPitch % 4))
++    {
++        bmi.header.biSize = sizeof(bmi.header);
++        bmi.header.biWidth = desc.lPitch / 4;
++        bmi.header.biHeight = -(LONG)desc.dwHeight;
++        bmi.header.biPlanes = 1;
++        bmi.header.biBitCount = 32;
++        bmi.header.biCompression = BI_BITFIELDS;
++        bmi.masks[0] = desc.ddpfPixelFormat.dwRBitMask;
++        bmi.masks[1] = desc.ddpfPixelFormat.dwGBitMask;
++        bmi.masks[2] = desc.ddpfPixelFormat.dwBBitMask;
++
++        GetClientRect(presenter->window, &rect);
++        if (IsRectEmpty(&rect))
++            ret = TRUE;
++        else if ((dc = GetDC(presenter->window)))
++        {
++            SetStretchBltMode(dc, COLORONCOLOR);
++            ret = StretchDIBits(dc, 0, 0, rect.right, rect.bottom, 0, 0, desc.dwWidth, desc.dwHeight,
++                    desc.lpSurface, (BITMAPINFO *)&bmi, DIB_RGB_COLORS, SRCCOPY) != 0;
++            ReleaseDC(presenter->window, dc);
++        }
++    }
++
++    IDirectDrawSurface7_Unlock(surface, NULL);
++    return ret;
++}
++
+ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+         DWORD_PTR cookie, VMRPRESENTATIONINFO *info)
+ {
+@@ -129,6 +177,9 @@ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+     if (info->dwFlags & VMRSample_SrcDstRectsValid)
+         FIXME("Ignoring src/dst rects.\n");
+ 
++    if (present_with_gdi(presenter, info->lpSurf))
++        return S_OK;
++
+     GetClientRect(presenter->window, &rect);
+     point.x = point.y = 0;
+     ClientToScreen(presenter->window, &point);
