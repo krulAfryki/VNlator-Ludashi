@@ -138,7 +138,10 @@ public class WineD3DConfigDialog extends ContentDialog {
     public static void setEnvVars(Context context, KeyValueSet config, EnvVars vars) {
         String deviceID = getDeviceIdFromGPUName(context, config.get("gpuName"));
         String vendorID = getVendorIdFromGPUName(context, config.get("vendorID"));
-        String wined3dConfig = "csmt=0x" + config.get("csmt") + ",strict_shader_math=0x" + config.get("strict_shader_math") + ",OffscreenRenderingMode=" + config.get("OffscreenRenderingMode") + ",VideoMemorySize=" + config.get("videoMemorySize") + ",VideoPciDeviceID=" + deviceID + ",VideoPciVendorID=" + vendorID + ",renderer=" + config.get("renderer");
+        // The stored value for "Enabled" is "3", but bit 0x2 is WINED3D_CSMT_SERIALIZE (a debug
+        // mode: the CS thread runs every command synchronously). Pass plain 0x1 like upstream Wine.
+        String csmt = "0".equals(config.get("csmt")) ? "0" : "1";
+        String wined3dConfig = "csmt=0x" + csmt + ",strict_shader_math=0x" + config.get("strict_shader_math") + ",OffscreenRenderingMode=" + config.get("OffscreenRenderingMode") + ",VideoMemorySize=" + config.get("videoMemorySize") + ",VideoPciDeviceID=" + deviceID + ",VideoPciVendorID=" + vendorID + ",renderer=" + config.get("renderer");
         vars.put("WINE_D3D_CONFIG", wined3dConfig);
     }
 }
