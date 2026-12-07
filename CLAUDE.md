@@ -290,6 +290,11 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   container screen size larger than the game (1024x768, 1280x720+) avoids it, and Fit game window then crops to the client
   (frame detection). The "fit font was not found" box was the game's own check through `EnumFontFamiliesA` with the
   Shift-JIS name (gdi32/0002 only covered `CreateFontIndirectA`): extended.
+- **Ever17 builtin movie white bar = quartz IVideoWindow coordinate bug (2026-12-08 logs, 1280x720, crop on)**: the game
+  owns the video window (`put_Owner`, `WS_CHILD`) and sets Top 0, Left 0, 801x601. Upstream quartz reads the position with
+  `GetWindowRect` (screen) and writes it with `SetWindowPos` (parent client): `put_Top(0)` → (243,0), `put_Left(0)` → (0,73),
+  73 = the owner's client top on the desktop. Native quartz was correct. Fix: `quartz/0005`. Affects any game that positions
+  an owned video window with put_Left/put_Top while its window is not at the desktop origin.
 - **wined3d CSMT "Enabled" was serialize mode**: `WineD3DConfigDialog` passed `csmt=0x3`; bit 0x2 is
   `WINED3D_CSMT_SERIALIZE` (CS thread runs each command synchronously, debug only). Now passes 0x1 like upstream
   (stored value stays "3"). Affects containers with dxwrapper = WineD3D only (DXVK containers set no WINE_D3D_CONFIG).
@@ -330,7 +335,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Ever17 with sidebar → Fit game window on (X++), container screen size 1024x768 or larger, windowed mode: only the 800x600 client shown (no caption), taps land correctly? Font box gone (patch set after 48)?
+- [ ] Owner: Ever17 builtin quartz movies after `quartz/0005`: no white bar at the top? Font box gone (gdi32/0002 enumeration)? Fit game window crop confirmed working (owner, 2026-12-08, 1280x720).
 
 - [ ] Owner: Ever17 movies with builtin quartz after `winegstreamer/0002` (should be 30 fps like native). Earlier: Ever17 with patch set 47 (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.
 

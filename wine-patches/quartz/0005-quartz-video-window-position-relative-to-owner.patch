@@ -1,0 +1,65 @@
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -42,6 +42,17 @@
+     return GetWindowThreadProcessId(hwnd, NULL) != GetCurrentThreadId();
+ }
+ 
++/* IVideoWindow positions are relative to the owner's client area for an owned (child) video
++ * window, and SetWindowPos takes them that way. Reading them back with GetWindowRect gave screen
++ * coordinates, so put_Top kept the screen x and put_Left the screen y: Ever17 (owner client at
++ * (243,73) on the desktop) moved its movie window to (0,73), leaving a white bar above it. */
++static void video_window_get_rect(HWND hwnd, RECT *rect)
++{
++    GetWindowRect(hwnd, rect);
++    if (GetWindowLongW(hwnd, GWL_STYLE) & WS_CHILD)
++        MapWindowPoints(NULL, GetParent(hwnd), (POINT *)rect, 2);
++}
++
+ static BOOL video_window_set_pos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags)
+ {
+     if (cross_thread(hwnd))
+@@ -411,7 +422,7 @@
+ 
+     TRACE("window %p, left %ld.\n", window, left);
+ 
+-    GetWindowRect(window->hwnd, &rect);
++    video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, left, rect.top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+         return E_FAIL;
+@@ -426,7 +437,7 @@
+ 
+     TRACE("window %p, left %p.\n", window, left);
+ 
+-    GetWindowRect(window->hwnd, &rect);
++    video_window_get_rect(window->hwnd, &rect);
+     *left = rect.left;
+     return S_OK;
+ }
+@@ -465,7 +476,7 @@
+ 
+     TRACE("window %p, top %ld.\n", window, top);
+ 
+-    GetWindowRect(window->hwnd, &rect);
++    video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, rect.left, top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+         return E_FAIL;
+@@ -480,7 +491,7 @@
+ 
+     TRACE("window %p, top %p.\n", window, top);
+ 
+-    GetWindowRect(window->hwnd, &rect);
++    video_window_get_rect(window->hwnd, &rect);
+     *top = rect.top;
+     return S_OK;
+ }
+@@ -648,7 +659,7 @@
+ 
+     TRACE("window %p, left %p, top %p, width %p, height %p.\n", window, left, top, width, height);
+ 
+-    GetWindowRect(window->hwnd, &rect);
++    video_window_get_rect(window->hwnd, &rect);
+     *left = rect.left;
+     *top = rect.top;
+     *width = rect.right - rect.left;
