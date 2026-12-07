@@ -1,4 +1,5 @@
 #include <pthread.h>
+#include <cstring>
 #include "base/diagnostics.h"
 #include "native_screen.h"
 #include "native_displayx_visibility.h"
@@ -436,6 +437,44 @@ bool NativeScreen::ReadPresentedPixels(WindowNode& w, NativeDrawable& base, u8* 
                       s16(left - ox), s16(top - oy), u16(right - left), u16(bottom - top), dstStride);
     return true;
 }
+// Wine-drawn window frame (virtual desktop): border columns/rows of one colour each around a
+// client area of a standard game resolution below a caption. Returns the client rect relative to
+// the window. Black borders of a game's own drawing pass the colour test, so the geometry has to
+// match exactly too.
+static bool DetectWindowFrame(const u8* px, u32 stride, s32 w, s32 h, s32 out[4]) {
+    static constexpr std::pair<s32, s32> sizes[] = {
+        {640, 480}, {800, 600}, {1024, 768}, {1280, 720}, {1280, 960}, {1280, 800}, {1280, 1024},
+        {1366, 768}, {960, 540}, {1024, 576}, {1152, 864}, {1600, 900}, {1600, 1200}, {1440, 900},
+        {1680, 1050}, {1920, 1080}, {1920, 1200}, {2560, 1440}, {848, 480}, {854, 480}};
+    if (w < 300 || h < 200) return false;
+    auto at = [&](s32 x, s32 y) {
+        u32 v; std::memcpy(&v, px + size_t(y) * stride + size_t(x) * 4, 4); return v & 0xffffffu;
+    };
+    auto column = [&](s32 x, s32 y0, s32 y1) {
+        const u32 c = at(x, y0);
+        for (s32 y = y0 + 1; y < y1; ++y) if (at(x, y) != c) return false;
+        return true;
+    };
+    auto row = [&](s32 y, s32 x0, s32 x1) {
+        const u32 c = at(x0, y);
+        for (s32 x = x0 + 1; x < x1; ++x) if (at(x, y) != c) return false;
+        return true;
+    };
+    for (s32 b = 1; b <= 12 && 2 * b < w; ++b) {
+        // Columns/rows of this border width (outer ones were checked for smaller b).
+        if (!column(b - 1, b, h - b) || !column(w - b, b, h - b) || !row(h - b, b, w - b)) return false;
+        for (const auto& [cw, ch] : sizes) {
+            if (cw != w - 2 * b) continue;
+            const s32 top = h - b - ch;
+            if (top < b + 12 || top > b + 48) continue;
+            // The caption holds a title, icon or buttons; a game's black border band does not.
+            if (row(b + (top - b) / 2, b, w - b)) continue;
+            out[0] = b; out[1] = top; out[2] = cw; out[3] = ch;
+            return true;
+        }
+    }
+    return false;
+}
 void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
     bool viewable = ancestorsMapped && w->IsMapped();
     if (!viewable) return;
@@ -615,16 +654,27 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
     }
     // Fit game window: the topmost layer covering at least a quarter of the screen, clipped to
     // it. Old games size windowed or borderless windows a few pixels larger or smaller than the
-    // screen (Ever17: an 806x632 popup on 800x600) or place them partly off-screen.
+    // screen (Ever17: an 806x632 popup on 800x600) or place them partly off-screen. In a Wine
+    // virtual desktop the caption and frame are drawn inside the X window, so a layer drawn by
+    // the CPU (GDI) is checked for a window frame around a standard game resolution and cropped
+    // to its client area.
     std::array<s32, 4> fit{};
     for (size_t i = frame.entries.size(); i > 0; --i) {
         const auto& e = frame.entries[i - 1];
         const s32 w = e.windowWidth > 0 ? e.windowWidth : e.drawable->GetWidth();
         const s32 h = e.windowHeight > 0 ? e.windowHeight : e.drawable->GetHeight();
-        const s32 left = std::max<s32>(e.x, 0), top = std::max<s32>(e.y, 0);
-        const s32 right = std::min<s32>(e.x + w, info.width), bottom = std::min<s32>(e.y + h, info.height);
+        s32 rx = e.x, ry = e.y, rw = w, rh = h;
+        if (s32 client[4]; !e.ticket && !e.external && e.pixels && !e.drawable->HardwareBuffer() &&
+                e.drawable->GetWidth() == w && e.drawable->GetHeight() == h &&
+                DetectWindowFrame(e.pixels->data(), e.drawable->GetStride(), w, h, client)) {
+            rx += client[0]; ry += client[1]; rw = client[2]; rh = client[3];
+        }
+        const s32 left = std::max<s32>(rx, 0), top = std::max<s32>(ry, 0);
+        const s32 right = std::min<s32>(rx + rw, info.width), bottom = std::min<s32>(ry + rh, info.height);
         if (right <= left || bottom <= top) continue;
-        if (s64(right - left) * (bottom - top) * 4 < s64(info.width) * info.height) continue;
+        const s32 visibleW = std::min<s32>(e.x + w, info.width) - std::max<s32>(e.x, 0);
+        const s32 visibleH = std::min<s32>(e.y + h, info.height) - std::max<s32>(e.y, 0);
+        if (s64(visibleW) * visibleH * 4 < s64(info.width) * info.height) continue;
         if (left > 0 || top > 0 || right < info.width || bottom < info.height)
             fit = {left, top, right - left, bottom - top};
         break;

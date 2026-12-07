@@ -1,8 +1,8 @@
 diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
-index 685b397..9a80031 100644
+index 685b397..1042bdd 100644
 --- a/dlls/gdi32/text.c
 +++ b/dlls/gdi32/text.c
-@@ -836,6 +836,67 @@ DWORD WINAPI GdiGetCodePage( HDC hdc )
+@@ -836,6 +836,85 @@ DWORD WINAPI GdiGetCodePage( HDC hdc )
      return dc_attr ? dc_attr->font_code_page : CP_ACP;
  }
  
@@ -67,10 +67,28 @@ index 685b397..9a80031 100644
 +    if (result[0]) memcpy( faceW, result, sizeof(result) );
 +}
 +
++/* VNnlator: names the ANSI code page cannot represent (Japanese family names) reach ANSI
++ * enumeration callbacks as "??????"; a Japanese game compares them with its Shift-JIS name and
++ * reports a missing font. Give such names in code page 932 instead (a name of question marks
++ * matches nothing either way). */
++static void vn_face_WtoA( const WCHAR *nameW, char *nameA )
++{
++    BOOL lossy = FALSE;
++    char buf[LF_FACESIZE];
++    int len;
++
++    if (GetACP() == 932) return;
++    WideCharToMultiByte( CP_ACP, WC_NO_BEST_FIT_CHARS, nameW, -1, buf, sizeof(buf), NULL, &lossy );
++    if (!lossy) return;
++    len = WideCharToMultiByte( 932, WC_NO_BEST_FIT_CHARS, nameW, -1, buf, sizeof(buf), NULL, &lossy );
++    if (len <= 0 || lossy) return;
++    memcpy( nameA, buf, len );
++}
++
  /***********************************************************************
   *           CreateFontIndirectExA   (GDI32.@)
   */
-@@ -846,6 +907,8 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
+@@ -846,6 +925,8 @@ HFONT WINAPI CreateFontIndirectExA( const ENUMLOGFONTEXDVA *enumexA )
      if (!enumexA) return 0;
  
      logfontex_AtoW( &enumexA->elfEnumLogfontEx, &enumexW.elfEnumLogfontEx );
@@ -79,7 +97,7 @@ index 685b397..9a80031 100644
      enumexW.elfDesignVector = enumexA->elfDesignVector;
      return CreateFontIndirectExW( &enumexW );
  }
-@@ -993,6 +1056,7 @@ HFONT WINAPI CreateFontIndirectA( const LOGFONTA *lfA )
+@@ -993,6 +1074,7 @@ HFONT WINAPI CreateFontIndirectA( const LOGFONTA *lfA )
      if (!lfA) return 0;
  
      logfont_AtoW( lfA, &lfW );
@@ -87,3 +105,20 @@ index 685b397..9a80031 100644
      return CreateFontIndirectW( &lfW );
  }
  
+@@ -2372,6 +2454,8 @@ static INT WINAPI enum_proc_WtoA( const LOGFONTW *lf, const TEXTMETRICW *tm,
+     NEWTEXTMETRICEXA tmA;
+ 
+     logfontex_WtoA( (const ENUMLOGFONTEXW *)lf, &lfA );
++    vn_face_WtoA( lf->lfFaceName, lfA.elfLogFont.lfFaceName );
++    vn_face_WtoA( ((const ENUMLOGFONTEXW *)lf)->elfFullName, (char *)lfA.elfFullName );
+     text_metric_ex_WtoA( (const NEWTEXTMETRICEXW *)tm, &tmA );
+     return params->proc( (const LOGFONTA *)&lfA, (const TEXTMETRICA *)&tmA, type, params->lparam );
+ }
+@@ -2388,6 +2472,7 @@ INT WINAPI EnumFontFamiliesExA( HDC hdc, LOGFONTA *lf, FONTENUMPROCA efproc,
+     if (lf)
+     {
+         logfont_AtoW( lf, &lfW );
++        vn_fix_ansi_face( lf->lfFaceName, lfW.lfFaceName );
+         plfW = &lfW;
+     }
+     else plfW = NULL;
