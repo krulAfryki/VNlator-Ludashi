@@ -277,6 +277,16 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   frames before timestamp + 2·late + duration, so the next decoded frame was late again. No thread was busy
   (game ≤ 18%). Fix: `winegstreamer/0002` ignores lateness < 200 ms (MPEG video decoder and parser pins).
 
+- **Ever17 grey stripe (2026-12-06 logs, analysis only)**: container desktop 800x600 (`X11DRV_CreateDesktop shell 800x600`).
+  The game first makes a captioned window (0,-16)-(806,596) (client 800x580 at (3,13)), then a `WS_POPUP` window
+  (0,0)-(806,632): sized with frame/caption metrics but no frame, so its client is 806x632, 6 px wider and 32 px taller
+  than the screen. The stripe is most likely that extra client area (or a DirectDraw wrapper scaling 800x600 into an
+  806x632 back buffer). Candidate fix: X++ "fit game window" mode (crop the screen to the largest toplevel's
+  on-screen client rect and scale that to the display), or a user32 clamp of near-screen-sized popups. Not done yet.
+- **wined3d CSMT "Enabled" was serialize mode**: `WineD3DConfigDialog` passed `csmt=0x3`; bit 0x2 is
+  `WINED3D_CSMT_SERIALIZE` (CS thread runs each command synchronously, debug only). Now passes 0x1 like upstream
+  (stored value stays "3"). Affects containers with dxwrapper = WineD3D only (DXVK containers set no WINE_D3D_CONFIG).
+
 - **Build 41 containers did not boot: slim ImageFS broke 30 bionic libraries.** The ImageFS is
   Android/bionic-linked (`usr/lib/libc.so -> /system/lib64/libc.so`). 30 libraries (libX11, libpulse,
   libpulsecore/common, libasound, libsndfile, libFLAC, libandroid-shmem/-support/-glob/-sysv-semaphore,
@@ -303,7 +313,8 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Rance 7 | AliceSoft | Works (owner) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
-| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies show with `quartz/0003`; smooth game drawing with DDraw wrapper dd7to9/d7vk + native quartz. `quartz/0004` (GDI presenter) for builtin quartz with wrappers, `gdi32/0002` (Shift-JIS font name): owner to test. Window placed partly off-screen by the game |
+| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies show with `quartz/0003`; smooth game drawing with DDraw wrapper dd7to9/d7vk + native quartz. `quartz/0004`, `gdi32/0002`, `winegstreamer/0002` (30 fps builtin movies): owner to test. Grey stripe: the game makes an 806x632 popup on an 800x600 desktop (see key findings) |
+| Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
