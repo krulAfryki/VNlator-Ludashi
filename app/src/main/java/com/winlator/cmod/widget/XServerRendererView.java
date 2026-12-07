@@ -26,6 +26,11 @@ public abstract class XServerRendererView extends SurfaceView {
     public abstract void toggleFullscreen();
     public abstract boolean isFullscreen();
     public boolean isIntegerScaling() { return false; }
+    /** "Fit game window": crop the output to the game's main window (native X11 only). */
+    public boolean supportsFitWindow() { return false; }
+    public void setFitWindow(boolean enabled) {}
+    /** The crop {x, y, w, h} in screen pixels while fit is on and a window was found, else null. */
+    public int[] getFitRect() { return null; }
 
     public abstract void setCursorVisible(boolean visible);
     public abstract void setScreenOffsetYRelativeToCursor(boolean relative);

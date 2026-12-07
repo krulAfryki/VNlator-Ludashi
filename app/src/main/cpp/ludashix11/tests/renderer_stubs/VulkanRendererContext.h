@@ -65,6 +65,7 @@ public:
     uint64_t getGeneratedFrameCount() const { return generatedFrames; }
     void setNativeDiagnostics(bool) {}
     void setTransform(float, float, float, float) {}
+    void setTransformAndScissor(float, float, float, float, bool, int, int, int, int) {}
     void setCursorVisible(bool) {}
     void updatePointerPosition(int, int) {}
     void updateCursorImage(void*, int, int, int, int, int) {}

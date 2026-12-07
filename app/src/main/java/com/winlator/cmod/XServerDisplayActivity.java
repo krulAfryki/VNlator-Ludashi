@@ -1459,6 +1459,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                             useDisplayX ? 2 : useEGL ? 1 : 0, displayXFlags);
             nativeView.setFilterMode(shortcut != null ? shortcut.getRendererFilterMode()
                     : (container != null ? container.getRendererFilterMode() : 0));
+            nativeView.setFitWindow(preferences != null && preferences.getBoolean(PREF_FIT_GAME_WINDOW, false));
             nativeView.setReadyCallback(() -> {
                 preloaderDialog.closeOnUiThread();
                 applyCursorVisibility();
@@ -1939,6 +1940,22 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public int getSidebarDisplayMode() {
         if (xServerView != null && xServerView.isIntegerScaling()) return 3;
         return softStretchEnabled && isSidebarSoftStretchSupported() ? 2 : isSidebarFullscreenStretched() ? 1 : 0;
+    }
+
+    private static final String PREF_FIT_GAME_WINDOW = "fit_game_window";
+
+    public boolean isSidebarFitWindowSupported() {
+        return xServerView != null && xServerView.supportsFitWindow();
+    }
+
+    public boolean isSidebarFitWindow() {
+        return preferences != null && preferences.getBoolean(PREF_FIT_GAME_WINDOW, false);
+    }
+
+    /** "Fit game window": show only the game's main window, scaled to the screen (X++ only). */
+    public void setSidebarFitWindow(boolean enabled) {
+        if (preferences != null) preferences.edit().putBoolean(PREF_FIT_GAME_WINDOW, enabled).apply();
+        if (xServerView != null) xServerView.setFitWindow(enabled);
     }
 
     public void setSidebarFullscreenStretched(boolean stretch) {

@@ -829,4 +829,5 @@ E.g. <b>META</b> for <i>META key</i>, \n
     <string name="app_info_developed_by">Developed by</string>
     <string name="app_info_maintainer">Maintainer</string>
     <string name="app_info_forked_from">Forked from</string>
+    <string name="sidebar_fit_game_window">Fit game window (crop to the game)</string>
 </resources>

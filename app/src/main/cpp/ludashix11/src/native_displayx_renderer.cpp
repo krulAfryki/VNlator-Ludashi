@@ -1,3 +1,4 @@
+#include <array>
 #include "native_screen.h"
 #include "native_backend_geometry.h"
 #include <android/surface_control.h>
@@ -391,7 +392,8 @@ class DisplayXNativeRenderer final : public NativeRenderer {
             }
         } failed{frame, published};
         NativeBackendGeometry adjusted;
-        adjusted.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan);
+        adjusted.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan,
+                crop[0], crop[1], crop[2], crop[3]);
         if (adjusted != geometry) {
             geometry = adjusted;
             ++layoutRevision;
@@ -521,6 +523,8 @@ class DisplayXNativeRenderer final : public NativeRenderer {
             count += WaitCompleted(1);
         }
     }
+    void Crop(int x, int y, int w, int h) override { crop = {x, y, w, h}; }
+    std::array<int, 4> crop{};
     void Options(bool fs, bool visible, int, float hz, float value) override {
         fullscreen = fs;
         cursorVisible = visible;

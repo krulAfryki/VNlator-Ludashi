@@ -1,3 +1,5 @@
+#include <array>
+#include <cmath>
 #include <thread>
 #include "native_screen.h"
 #include "VulkanRendererContext.h"
@@ -298,24 +300,43 @@ private:
             lastCursorY = frame.cursorY;
         }
     }
+    void Crop(int x, int y, int w, int h) override {
+        const std::array<int, 4> next{x, y, w, h};
+        if (next == crop) return;
+        crop = next;
+        magnifierPan.Reset();
+        if (context) UpdateTransform();
+    }
     void UpdateTransform() {
         if (!context || context->surfaceWidth <= 0 || context->surfaceHeight <= 0) return;
         const int outW = context->surfaceWidth, outH = context->surfaceHeight;
-        float aspect = std::min(float(outW) / width, float(outH) / height);
-        const int integerFactor = std::min(outW / width, outH / height);
+        // Source rect: the whole screen, or the "fit game window" crop.
+        const bool cropped = crop[2] > 0 && crop[3] > 0;
+        const int srcX = cropped ? crop[0] : 0, srcY = cropped ? crop[1] : 0;
+        const int srcW = cropped ? crop[2] : width, srcH = cropped ? crop[3] : height;
+        float aspect = std::min(float(outW) / srcW, float(outH) / srcH);
+        const int integerFactor = std::min(outW / srcW, outH / srcH);
         const bool pixelAligned = integerScaling && integerFactor >= 1;
         if (pixelAligned) aspect = float(integerFactor);
         const bool stretch = fullscreen && !integerScaling;
-        const float baseSx = stretch ? 1.f : width * aspect / outW;
-        const float baseSy = stretch ? 1.f : height * aspect / outH;
-        const float baseX = pixelAligned ? float((outW - width * integerFactor) / 2) * width / outW
-                                         : width * (1.f - baseSx) * .5f;
-        const float baseY = pixelAligned ? float((outH - height * integerFactor) / 2) * height / outH
-                                         : height * (1.f - baseSy) * .5f;
-        magnifierPan.Update(lastCursorX, lastCursorY, width, height, zoom);
-        context->setTransform(baseX - magnifierPan.x * baseSx,
-                              baseY - magnifierPan.y * baseSy,
-                              baseSx * zoom, baseSy * zoom);
+        // Output pixels: out = ((p - src) * zoom - pan) * scale + offset.
+        const float scaleX = stretch ? float(outW) / srcW : aspect;
+        const float scaleY = stretch ? float(outH) / srcH : aspect;
+        const float offX = stretch ? 0.f : pixelAligned ? float((outW - srcW * integerFactor) / 2) : (outW - srcW * aspect) * .5f;
+        const float offY = stretch ? 0.f : pixelAligned ? float((outH - srcH * integerFactor) / 2) : (outH - srcH * aspect) * .5f;
+        magnifierPan.Update(lastCursorX - srcX, lastCursorY - srcY, srcW, srcH, zoom);
+        // The context maps screen coordinates p to p * s + o in screen units, shown over the output.
+        const float toUnitsX = float(width) / outW, toUnitsY = float(height) / outH;
+        const float sx = scaleX * zoom * toUnitsX, sy = scaleY * zoom * toUnitsY;
+        const float ox = (offX - (magnifierPan.x + srcX * zoom) * scaleX) * toUnitsX;
+        const float oy = (offY - (magnifierPan.y + srcY * zoom) * scaleY) * toUnitsY;
+        if (cropped) {
+            // Hide the rest of the screen in the letterbox bars.
+            context->setTransformAndScissor(ox, oy, sx, sy, true, int(offX), int(offY),
+                                            int(std::ceil(srcW * scaleX)), int(std::ceil(srcH * scaleY)));
+        } else {
+            context->setTransformAndScissor(ox, oy, sx, sy, false, 0, 0, 0, 0);
+        }
     }
     // The completion worker reads only immutable submission handles, never
     // mutable context state. ReadyToDraw prevents resetting a tracked slot;
@@ -344,6 +365,7 @@ private:
     const bool validation;
     const NativeRendererConfig rendererConfig;
     bool fullscreen{}, cursor{true}, integerScaling{};
+    std::array<int, 4> crop{};
     float refresh{60}, zoom{1.f};
     int lastCursorX{}, lastCursorY{};
     NativeMagnifierPan magnifierPan{};

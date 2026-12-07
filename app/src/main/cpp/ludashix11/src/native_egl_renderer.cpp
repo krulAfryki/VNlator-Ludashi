@@ -1,3 +1,4 @@
+#include <array>
 #include "native_screen.h"
 #include "native_backend_geometry.h"
 #define EGL_EGLEXT_PROTOTYPES
@@ -307,7 +308,8 @@ class EGLNativeRenderer final : public NativeRenderer {
         outerH = ANativeWindow_getHeight(window);
         if (outerW <= 0 || outerH <= 0)
             return false;
-        geometry.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan);
+        geometry.Update(outerW, outerH, width, height, fullscreen, zoom, frame.cursorX, frame.cursorY, pan,
+                crop[0], crop[1], crop[2], crop[3]);
         glViewport(0, 0, outerW, outerH);
         glDisable(GL_SCISSOR_TEST);
         glClearColor(0, 0, 0, 1);
@@ -389,6 +391,8 @@ class EGLNativeRenderer final : public NativeRenderer {
             count += WaitCompleted(1);
         }
     }
+    void Crop(int x, int y, int w, int h) override { crop = {x, y, w, h}; }
+    std::array<int, 4> crop{};
     void Options(bool fs, bool visible, int, float, float value) override {
         fullscreen = fs;
         cursorVisible = visible;

@@ -286,6 +286,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         for (int hz : rates) supported[index++] = hz;
         nativeRefreshRates(handle, supported);
         nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, refresh);
+        nativeFitWindow(handle, fitWindow);
         if (frameGenRefresh != refresh) {
             frameGenRefresh = refresh;
             if (frameGenRequested) applyVisualOptions();
@@ -414,6 +415,17 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         postFXMode = isVulkanBackend() ? Math.max(0, Math.min(20, mode)) : 0; applyVisualOptions();
     }
     @Override public boolean isIntegerScaling() { return stretchMode == 2; }
+    private volatile boolean fitWindow;
+    private final int[] fitRectBuffer = new int[4];
+    @Override public boolean supportsFitWindow() { return true; }
+    @Override public synchronized void setFitWindow(boolean enabled) {
+        fitWindow = enabled;
+        if (handle != 0) nativeFitWindow(handle, enabled);
+    }
+    @Override public synchronized int[] getFitRect() {
+        if (!fitWindow || handle == 0 || !nativeFitRect(handle, fitRectBuffer)) return null;
+        return fitRectBuffer.clone();
+    }
     @Override public synchronized void setStretchMode(int mode) {
         stretchMode = isVulkanBackend() ? Math.max(0, Math.min(2, mode)) : 0;
         viewTransformation.update(getWidth(), getHeight(), xServer.screenInfo.width,
@@ -493,6 +505,8 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native void nativeFrameTimeline(long handle, long id);
     private static native void nativeOptions(long handle, boolean fullscreen, boolean cursor, int fps, float refresh);
     private static native void nativeMagnifierZoom(long handle, float zoom);
+    private static native void nativeFitWindow(long handle, boolean enabled);
+    private static native boolean nativeFitRect(long handle, int[] out);
     private static native void nativeRefreshRates(long handle, int[] rates);
     private static native void nativeDiagnostics(long handle, boolean enabled, boolean commandCacheEnabled);
     private static native void nativeUnviewableWMClasses(long handle, String[] values);

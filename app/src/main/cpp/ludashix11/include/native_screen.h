@@ -1,5 +1,6 @@
 #pragma once
 #include "native_renderer_config.h"
+#include <array>
 #include <condition_variable>
 #include <chrono>
 #include <deque>
@@ -129,6 +130,8 @@ public:
     virtual size_t Drain() = 0;
     virtual NativeAHBMetrics TakeAHBMetrics() { return {}; }
     virtual void Options(bool fullscreen, bool cursor, int fps, float refresh, float zoom) = 0;
+    // "Fit game window": show only this screen rect (w <= 0: the whole screen), scaled like the screen.
+    virtual void Crop(int, int, int, int) {}
     virtual void VisualOptions(const NativeVisualOptions&) {}
     virtual NativeVisualState VisualState() const { return {}; }
 };
@@ -204,6 +207,10 @@ public:
     void FenceSignaled();
     void SetOptions(bool fullscreen, bool cursor, int fps, float refresh);
     void SetMagnifierZoom(float zoom);
+    // Fit game window: crop the output to the topmost large window (see PostInvalidate).
+    void SetFitWindow(bool enabled);
+    // The crop in screen pixels when fit is on and a game window was found.
+    bool FitRect(s32 out[4]);
     u64 SetVisualOptions(NativeVisualOptions options);
     std::array<u64, 3> VisualState();
     u64 MSC() const;
@@ -318,6 +325,8 @@ private:
     bool fullscreen{}, cursorVisible{true};
     int fps{};
     float magnifierZoom{1.f};
+    bool fitWindow{};
+    std::array<s32, 4> fitCandidate{}; // x, y, w, h of the topmost large window; w = 0: none
     std::atomic<int> producerLimit{0};
     std::atomic<float> refresh{60};
     std::vector<u16> randrRates{60};

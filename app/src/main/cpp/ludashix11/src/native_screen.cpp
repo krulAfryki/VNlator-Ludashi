@@ -70,6 +70,20 @@ void NativeScreen::SetMagnifierZoom(float value) {
     dirty = true;
     cv.notify_one();
 }
+void NativeScreen::SetFitWindow(bool enabled) {
+    std::lock_guard lock(state);
+    if (fitWindow == enabled) return;
+    fitWindow = enabled;
+    optionsDirty = true;
+    dirty = true;
+    cv.notify_one();
+}
+bool NativeScreen::FitRect(s32 out[4]) {
+    std::lock_guard lock(state);
+    if (!fitWindow || fitCandidate[2] <= 0) return false;
+    for (int i = 0; i < 4; ++i) out[i] = fitCandidate[i];
+    return true;
+}
 void NativeScreen::UpdateCursor(const sp<NativeDrawable>& image, s16 x, s16 y) {
     // PointerSprite publishes a new image when recolored. A scene or GPU
     // frame can retain the previous raster without cloning its pixels.
@@ -599,6 +613,22 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
             break;
         }
     }
+    // Fit game window: the topmost layer covering at least a quarter of the screen, clipped to
+    // it. Old games size windowed or borderless windows a few pixels larger or smaller than the
+    // screen (Ever17: an 806x632 popup on 800x600) or place them partly off-screen.
+    std::array<s32, 4> fit{};
+    for (size_t i = frame.entries.size(); i > 0; --i) {
+        const auto& e = frame.entries[i - 1];
+        const s32 w = e.windowWidth > 0 ? e.windowWidth : e.drawable->GetWidth();
+        const s32 h = e.windowHeight > 0 ? e.windowHeight : e.drawable->GetHeight();
+        const s32 left = std::max<s32>(e.x, 0), top = std::max<s32>(e.y, 0);
+        const s32 right = std::min<s32>(e.x + w, info.width), bottom = std::min<s32>(e.y + h, info.height);
+        if (right <= left || bottom <= top) continue;
+        if (s64(right - left) * (bottom - top) * 4 < s64(info.width) * info.height) continue;
+        if (left > 0 || top > 0 || right < info.width || bottom < info.height)
+            fit = {left, top, right - left, bottom - top};
+        break;
+    }
     frame.Reindex();
     frame.cursor = cursor;
     frame.cursorPixels = cursor ? cursor->Pixels() : nullptr;
@@ -616,6 +646,10 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
     }
     if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine == 1)
         frame.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
+    if (fit != fitCandidate) {
+        fitCandidate = fit;
+        if (fitWindow) optionsDirty = true;
+    }
     latest = std::move(frame);
     sceneCurrent = true;
     // A pending scene is replaced in place; it needs no additional wake.
@@ -1155,6 +1189,7 @@ void NativeScreen::Worker() {
         NativeVisualOptions nextVisual;
         u64 nextVisualRevision{};
         int limit{}, selectedFrameGenEngine{}; float rate{}, zoom{};
+        std::array<s32, 4> crop{};
         {
             std::unique_lock lock(state);
             cv.wait(lock, [&] {
@@ -1200,6 +1235,7 @@ void NativeScreen::Worker() {
             if (changeVisual) { nextVisual = visualOptions; nextVisualRevision = visualRevision; }
             fs = fullscreen; visible = cursorVisible; limit = fps; rate = refresh;
             zoom = magnifierZoom;
+            crop = fitWindow ? fitCandidate : std::array<s32, 4>{};
         }
         bool submitted = false;
         const bool trace = DiagnosticsEnabled();
@@ -1219,7 +1255,10 @@ void NativeScreen::Worker() {
                 renderer->Surface(std::exchange(nextSurface, nullptr));
                 hasSurface = nextHasSurface;
             }
-            if (changeOptions) renderer->Options(fs, visible, limit, rate, zoom);
+            if (changeOptions) {
+                renderer->Options(fs, visible, limit, rate, zoom);
+                renderer->Crop(crop[0], crop[1], crop[2], crop[3]);
+            }
             if (changeVisual) {
                 // Settings can replace samplers, swapchain images and fences.
                 // Retire registered frames before invalidating those handles.

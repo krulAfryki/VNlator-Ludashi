@@ -326,6 +326,15 @@ private fun FullscreenModeSelector(state: ModernSidebarController) {
                     }
                 }
             }
+            if (state.activity.isSidebarFitWindowSupported) {
+                val fit = remember(state.revision) { state.activity.isSidebarFitWindow }
+                FilterChip(
+                    selected = fit,
+                    onClick = { state.activity.setSidebarFitWindow(!fit); state.refresh() },
+                    label = { Text(uiStr(R.string.sidebar_fit_game_window), maxLines = 1, style = MaterialTheme.typography.labelSmall) },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
         }
     }
 }
