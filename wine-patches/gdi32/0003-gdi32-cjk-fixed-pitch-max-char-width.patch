@@ -1,0 +1,35 @@
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -1745,7 +1745,31 @@
+  */
+ BOOL WINAPI GetTextMetricsW( HDC hdc, TEXTMETRICW *metrics )
+ {
+-    return NtGdiGetTextMetricsW( hdc, metrics, 0 );
++    LOGFONTW lf;
++    LONG full;
++
++    if (!NtGdiGetTextMetricsW( hdc, metrics, 0 )) return FALSE;
++
++    /* VNnlator: Wine takes tmMaxCharWidth from the font's bounding box. For MS Gothic/Mincho that
++     * is one em, i.e. one full-width character (2 x the half-width advance), and Japanese engines
++     * size their text grid with it. The fonts substituting for them here (IPAGothic, Noto CJK…)
++     * have glyphs reaching outside the em: IPAGothic reports ~2.9 x the half-width advance. Ever17
++     * looks for a width whose maximum fits 2 x lfWidth, never found one ("fit font was not found")
++     * and drew squeezed letters on a wide grid. For fixed-pitch fonts of a double-byte charset,
++     * report at most one full-width character (plus the synthetic-bold pixel, as Windows does). */
++    if ((metrics->tmCharSet == SHIFTJIS_CHARSET || metrics->tmCharSet == HANGEUL_CHARSET ||
++         metrics->tmCharSet == GB2312_CHARSET || metrics->tmCharSet == CHINESEBIG5_CHARSET) &&
++        !(metrics->tmPitchAndFamily & TMPF_FIXED_PITCH) && metrics->tmAveCharWidth > 0)
++    {
++        if (GetObjectW( GetCurrentObject( hdc, OBJ_FONT ), sizeof(lf), &lf ) == sizeof(lf) &&
++            lf.lfWidth > 0 && lf.lfWidth <= metrics->tmAveCharWidth &&
++            metrics->tmAveCharWidth - lf.lfWidth <= 1)
++            full = metrics->tmAveCharWidth + lf.lfWidth;
++        else
++            full = 2 * metrics->tmAveCharWidth;
++        if (metrics->tmMaxCharWidth > full) metrics->tmMaxCharWidth = full;
++    }
++    return TRUE;
+ }
+ 
+ /***********************************************************************

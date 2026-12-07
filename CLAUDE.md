@@ -295,6 +295,11 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   `GetWindowRect` (screen) and writes it with `SetWindowPos` (parent client): `put_Top(0)` → (243,0), `put_Left(0)` → (0,73),
   73 = the owner's client top on the desktop. Native quartz was correct. Fix: `quartz/0005`. Affects any game that positions
   an owned video window with put_Left/put_Top while its window is not at the desktop origin.
+- **Ever17 "fit font was not found" = tmMaxCharWidth of IPAGothic (2026-12-08 logs)**: not a name lookup. The game (and the
+  Himmel patch) creates `ＭＳ ゴシック` Bold -60 (and -32) with lfWidth 36 → 10 and reads GetTextMetrics until the maximum
+  width fits; IPAGothic reports MaxCharWidth ≈ 2.9 x lfWidth (bounding box, e.g. 88 at width 30; MS Gothic: 2 x width), so none
+  fits: popup, then text at width 10 (narrow letters, wide spacing). Forcing Lucida Console (per-game font face) hid the
+  layout bug but kept the popup. Fix: `gdi32/0003`. Other Japanese engines that size a text grid from tmMaxCharWidth benefit.
 - **wined3d CSMT "Enabled" was serialize mode**: `WineD3DConfigDialog` passed `csmt=0x3`; bit 0x2 is
   `WINED3D_CSMT_SERIALIZE` (CS thread runs each command synchronously, debug only). Now passes 0x1 like upstream
   (stored value stays "3"). Affects containers with dxwrapper = WineD3D only (DXVK containers set no WINE_D3D_CONFIG).
@@ -357,4 +362,5 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the Wine patches.
+- [ ] Owner: Ever17 with per-game font face override OFF after `gdi32/0003`: no popup, normal text width?
 - [ ] Candidates found by source audit (not seen in a game yet): quartz `IVideoWindow::put_FullScreenMode` is E_NOTIMPL (games asking DirectShow for fullscreen movies); `IVideoFrameStep` stubbed; amstream (DirectShow multimedia streams, some 2000s engines) has many stubs.
