@@ -37,7 +37,7 @@ import java.util.zip.ZipInputStream;
 public final class VnUpdates {
     private static final String TAG = "VnUpdates";
     public static final String RELEASE_TAG = "vn-patches-latest";
-    private static final String BASE = "https://github.com/krulAfryki/VNnlator-Ludashi/releases/download/" + RELEASE_TAG + "/";
+    private static final String BASE = "https://github.com/krulAfryki/VNlator-Ludashi/releases/download/" + RELEASE_TAG + "/";
     static final String MANIFEST = "vn-patches-manifest.json";
     private static final String ZIP = "vn-patches.zip";
     private static final String DIR = "vn_updates";

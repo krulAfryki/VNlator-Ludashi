@@ -71,7 +71,10 @@ internal object ActionsUpdates {
     internal fun parseRun(run: JSONObject, branch: String): Build? {
         if (run.optString("head_branch") != branch ||
             run.optString("path") != ".github/workflows/$WORKFLOW" ||
-            run.optString("status") != "completed" || run.optString("conclusion") != "success" ||
+            // The run also holds the X++ host-test job; a failed test job marks the whole run
+            // failed although the APK job uploaded its artifact. The artifact is what counts
+            // (only a successful APK job uploads it; the APK is checked again before install).
+            run.optString("status") != "completed" || run.optString("conclusion") !in listOf("success", "failure") ||
             run.optString("event") !in listOf("push", "workflow_dispatch") ||
             run.optJSONObject("repository")?.optLong("id") != REPO_ID ||
             run.optJSONObject("head_repository")?.optLong("id") != REPO_ID) return null
@@ -155,7 +158,7 @@ internal object ActionsUpdates {
         val branch = sourceBranch(current)
         val encodedBranch = java.net.URLEncoder.encode(branch, "UTF-8")
         val runs = json("actions/workflows/$WORKFLOW/runs?branch=" + encodedBranch +
-            "&status=success&per_page=10").getJSONArray("workflow_runs")
+            "&status=completed&per_page=20").getJSONArray("workflow_runs")
         val candidates = (0 until runs.length()).mapNotNull { i ->
             val run = runs.getJSONObject(i)
             parseRun(run, branch)?.let { run to it }
