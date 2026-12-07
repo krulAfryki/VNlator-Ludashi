@@ -325,7 +325,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Rance 7 | AliceSoft | Works (owner) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
-| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 | Movies show with `quartz/0003`; smooth game drawing with DDraw wrapper dd7to9/d7vk + native quartz. `quartz/0004`, `gdi32/0002`, `winegstreamer/0002` (30 fps builtin movies): owner to test. Grey stripe: the game makes an 806x632 popup on an 800x600 desktop (see key findings) |
+| Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 (owned child video window) | Works perfectly with builtin quartz incl. movies (owner, patch set 50: quartz/0003-0005, winegstreamer/0002, gdi32/0002). Use a container screen larger than 800x600 plus X++ Fit game window for borderless fullscreen |
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
@@ -335,7 +335,6 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] Owner: Ever17 builtin quartz movies after `quartz/0005`: no white bar at the top? Font box gone (gdi32/0002 enumeration)? Fit game window crop confirmed working (owner, 2026-12-08, 1280x720).
 
 - [ ] Owner: Ever17 movies with builtin quartz after `winegstreamer/0002` (should be 30 fps like native). Earlier: Ever17 with patch set 47 (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.
 
@@ -357,4 +356,5 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Grisaia settings dialog overflow: likely font metrics; the features branch maps JP UI fonts
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
-- [ ] Possible: upstream the two Wine patches.
+- [ ] Possible: upstream the Wine patches.
+- [ ] Candidates found by source audit (not seen in a game yet): quartz `IVideoWindow::put_FullScreenMode` is E_NOTIMPL (games asking DirectShow for fullscreen movies); `IVideoFrameStep` stubbed; amstream (DirectShow multimedia streams, some 2000s engines) has many stubs.
