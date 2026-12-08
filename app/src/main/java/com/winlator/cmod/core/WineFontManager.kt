@@ -74,25 +74,10 @@ object WineFontManager {
     )
     private val OUR_FAMILIES = setOf(SANS_FAMILY, SERIF_FAMILY) + IPA_FONTS.values.map { it.first }
 
-    /*
-     * Western fonts that came with Windows Vista and later but are not in a Wine prefix. Fan translations pick them
-     * and check for them by name: Ever17 Himmel Edition looks up "Consolas" with EnumFontFamilies and, without it,
-     * shows "fit font was not found" and lays text out for a fallback font. Each maps to the first font of its list
-     * that exists in the prefix's Fonts folder (file name, family name). Wine's own Tahoma is always there.
-     */
-    private val WESTERN_REPLACES = linkedMapOf(
-        "Consolas" to listOf("lucon.ttf" to "Lucida Console", "cour.ttf" to "Courier New"),
-        "Segoe UI" to listOf("tahoma.ttf" to "Tahoma"),
-        "Calibri" to listOf("arial.ttf" to "Arial"),
-        "Cambria" to listOf("times.ttf" to "Times New Roman"),
-        "Candara" to listOf("verdana.ttf" to "Verdana", "arial.ttf" to "Arial"),
-        "Constantia" to listOf("georgia.ttf" to "Georgia", "times.ttf" to "Times New Roman"),
-        "Corbel" to listOf("verdana.ttf" to "Verdana", "arial.ttf" to "Arial")
-    )
-    private val WESTERN_TARGETS = WESTERN_REPLACES.values.flatten().map { it.second }.toSet()
-    // The real fonts' file names: when one is installed (user fonts, game folder), no replacement is written.
-    private val WESTERN_FILES = mapOf("Consolas" to "consola", "Segoe UI" to "segoeui", "Calibri" to "calibri",
-        "Cambria" to "cambria", "Candara" to "candara", "Constantia" to "constan", "Corbel" to "corbel")
+    private val LEGACY_WESTERN_REPLACES = mapOf(
+        "Consolas" to setOf("Lucida Console", "Courier New"), "Segoe UI" to setOf("Tahoma"), "Calibri" to setOf("Arial"),
+        "Cambria" to setOf("Times New Roman"), "Candara" to setOf("Verdana", "Arial"),
+        "Constantia" to setOf("Georgia", "Times New Roman"), "Corbel" to setOf("Verdana", "Arial"))
 
     private val FONT_EXTENSIONS = setOf("ttf", "otf", "ttc")
 
@@ -192,12 +177,6 @@ object WineFontManager {
                 if (SANS_FAMILY in installed) for (name in SANS_REPLACES) mapping[name] = SANS_FAMILY
                 if (SERIF_FAMILY in installed) for (name in SERIF_REPLACES) mapping[name] = SERIF_FAMILY
             }
-            // A Western font the game asks for that the prefix lacks (unless the user installed the real one).
-            val present = fontsDir.list()?.map { it.lowercase() }?.toSet() ?: emptySet()
-            for ((name, candidates) in WESTERN_REPLACES) {
-                val target = candidates.firstOrNull { (file, _) -> file in present || file == "tahoma.ttf" } ?: continue
-                mapping[name] = target.second
-            }
             // Fonts installed with the button are always copied.
             installUserFonts(importedFontsDir(context), fontsDir)
             val storageRoots = listOf(Environment.getExternalStorageDirectory(),
@@ -212,17 +191,17 @@ object WineFontManager {
                 applySmoothing(registry, smoothingMode(context))
                 // Replacements point at fonts that exist; entries we wrote earlier that no longer apply are removed so
                 // Wine's own fallback stays.
-                val allNames = MS_GOTHIC + MS_PGOTHIC + MS_MINCHO + MS_PMINCHO + SANS_REPLACES + SERIF_REPLACES +
-                    WESTERN_REPLACES.keys
-                // A real font of that name installed later (user/game folder) wins over the replacement.
-                val realFamilies = fontsDir.list()?.map { it.substringBeforeLast('.').lowercase() }?.toSet() ?: emptySet()
+                val allNames = MS_GOTHIC + MS_PGOTHIC + MS_MINCHO + MS_PMINCHO + SANS_REPLACES + SERIF_REPLACES
                 for (name in allNames) {
-                    val family = mapping[name]?.takeUnless { WESTERN_FILES[name] in realFamilies }
+                    val family = mapping[name]
                     if (family != null) {
                         if (registry.getStringValue(FONTS_KEY, name) != family) registry.setStringValue(FONTS_KEY, name, family)
-                    } else if (registry.getStringValue(FONTS_KEY, name).let { it in OUR_FAMILIES || it in WESTERN_TARGETS })
-                        registry.removeValue(FONTS_KEY, name)
+                    } else if (registry.getStringValue(FONTS_KEY, name) in OUR_FAMILIES) registry.removeValue(FONTS_KEY, name)
                 }
+                // Earlier builds replaced missing Vista-era Western fonts (Consolas → Lucida Console, ...); dropped
+                // because games then took font paths tuned for the real fonts. Remove those entries.
+                for ((name, family) in LEGACY_WESTERN_REPLACES)
+                    if (registry.getStringValue(FONTS_KEY, name) in family) registry.removeValue(FONTS_KEY, name)
             }
         } catch (e: Throwable) {
             Log.w(TAG, "Font setup failed", e)

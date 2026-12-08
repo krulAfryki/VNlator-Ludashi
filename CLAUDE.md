@@ -297,17 +297,14 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   an owned video window with put_Left/put_Top while its window is not at the desktop origin.
 - **Ever17 "fit font was not found" = Himmel Edition looks up Consolas (2026-12-08 logs, patch set 51)**: right before the
   popup the game calls `EnumFontFamilies("Consolas")` (`font_EnumFonts facename = L"Consolas"`); the prefix has no Consolas
-  (Vista+ font). Forcing Lucida Console fixed the text layout but not the check. Fix: `WineFontManager` writes Wine font
-  Replacements for Vista-era Western fonts the prefix lacks (Consolas → Lucida Console/Courier New, Segoe UI → Tahoma,
-  Calibri → Arial, Cambria → Times New Roman, Candara/Corbel → Verdana, Constantia → Georgia), skipped when the real font
-  file is installed. A replacement is a real family to Wine, so name checks pass. `gdi32/0003` (tmMaxCharWidth of
-  fixed-pitch CJK fonts capped at one full-width cell) was an earlier wrong guess for this popup; kept since it matches
-  MS Gothic, not confirmed to matter for any game.
+  (Vista+ font). A `WineFontManager` replacement (Consolas → Lucida Console etc.) removed the popup but made the game draw
+  text through GDI with clipped letters (next finding). **Reverted** (owner decision: click OK on the popup); `WineFontManager` now
+  only deletes those legacy Replacements. `gdi32/0003` (CJK fixed-pitch tmMaxCharWidth cap, an earlier wrong guess) reverted too.
 - **Ever17 Himmel clipped letters = tmMaxCharWidth ratio (2026-12-08 logs, real Consolas test)**: once "Consolas" is found the patch
   draws each letter with `ExtTextOut` into a 128x128 32bpp DIB (read directly, no blits) and places letters at a fixed pitch. It picks
   lfWidth by narrowing until `tmMaxCharWidth` <= its cell (50 for -50). Real Consolas Bold: Max = 1.52 x Ave → stops at Ave 33 (fits);
   Lucida Console (Max ~ Ave) stopped at 46 → right third of every letter cut off. The earlier "Lucida works when forced" was the
-  game's own fallback renderer (font not found → no GDI text, but the popup). Fix: `gdi32/0005` gives Consolas substitutes Consolas's ratio.
+  game's own fallback renderer (font not found → no GDI text, but the popup). `gdi32/0005` gave Consolas substitutes Consolas's ratio; reverted with the replacement (owner: just click OK on the popup).
 - **wined3d CSMT "Enabled" was serialize mode**: `WineD3DConfigDialog` passed `csmt=0x3`; bit 0x2 is
   `WINED3D_CSMT_SERIALIZE` (CS thread runs each command synchronously, debug only). Now passes 0x1 like upstream
   (stored value stays "3"). Affects containers with dxwrapper = WineD3D only (DXVK containers set no WINE_D3D_CONFIG).
@@ -370,5 +367,5 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the Wine patches.
-- [ ] Owner: Ever17 Himmel text with `gdi32/0005` (Consolas → Lucida replacement, no installed Consolas, no font override): letters complete, no popup?
+- Ever17 Himmel "fit font was not found" popup: **owner decision (2026-12-08): leave it, click OK.** The game then uses its own text renderer, which looks right. The Consolas replacement and `gdi32/0003`/`0005` were reverted (per-font metric fixes do not scale across VNs).
 - [ ] Candidates found by source audit (not seen in a game yet): quartz `IVideoWindow::put_FullScreenMode` is E_NOTIMPL (games asking DirectShow for fullscreen movies); `IVideoFrameStep` stubbed; amstream (DirectShow multimedia streams, some 2000s engines) has many stubs.
