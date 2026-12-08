@@ -754,6 +754,7 @@ private fun FontSettingsCard() {
     var fontStatus by remember { mutableStateOf("") }
     var fontBusy by remember { mutableStateOf(false) }
     var ipaStatus by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.ipaStatus(context)) }
+    var importedFonts by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.importedFonts(context)) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun installFonts(uris: List<android.net.Uri>) {
         if (fontBusy) return
@@ -775,6 +776,7 @@ private fun FontSettingsCard() {
             } finally {
                 fontBusy = false
                 ipaStatus = com.winlator.cmod.core.WineFontManager.ipaStatus(context)
+                importedFonts = com.winlator.cmod.core.WineFontManager.importedFonts(context)
             }
         }
     }
@@ -807,28 +809,40 @@ private fun FontSettingsCard() {
                 Button(onClick = { fontPicker.launch(arrayOf("*/*")) }, enabled = !fontBusy) { Text("Install font files…") }
                 androidx.compose.material3.OutlinedButton(onClick = { installFonts(emptyList()) }, enabled = !fontBusy) { Text("Install now") }
             }
-            androidx.compose.material3.OutlinedButton(
-                onClick = {
-                    if (!fontBusy) {
-                        fontBusy = true
-                        scope.launch {
-                            fontStatus = try {
-                                val removed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                                    com.winlator.cmod.core.WineFontManager.removeImportedFonts(context)
+            if (importedFonts.isNotEmpty()) {
+                Text(
+                    "Installed font files (installed again on every start until removed):",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                for (name in importedFonts) {
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                        Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.TextButton(
+                            onClick = {
+                                if (!fontBusy) {
+                                    fontBusy = true
+                                    scope.launch {
+                                        fontStatus = try {
+                                            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                                com.winlator.cmod.core.WineFontManager.removeImportedFont(context, name)
+                                            }
+                                            if (ok) "Removed $name from the app and every container." else "Could not remove $name."
+                                        } catch (e: Exception) {
+                                            "Font removal failed: ${e.message}"
+                                        } finally {
+                                            importedFonts = com.winlator.cmod.core.WineFontManager.importedFonts(context)
+                                            fontBusy = false
+                                        }
+                                    }
                                 }
-                                if (removed.isEmpty()) "No installed font files to remove. Fonts in Winlator/fonts or a game's folder are installed again on every start: delete them there."
-                                else "Removed ${removed.joinToString()} from the app and every container."
-                            } catch (e: Exception) {
-                                "Font removal failed: ${e.message}"
-                            } finally {
-                                fontBusy = false
-                            }
-                        }
+                            },
+                            enabled = !fontBusy
+                        ) { Text("Remove") }
                     }
-                },
-                enabled = !fontBusy,
-                modifier = Modifier.padding(top = 4.dp)
-            ) { Text("Remove installed fonts") }
+                }
+            }
             if (fontStatus.isNotBlank()) Text(fontStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         }
         GroupDivider()
