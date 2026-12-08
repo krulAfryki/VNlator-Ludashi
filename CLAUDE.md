@@ -365,5 +365,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the Wine patches.
-- [ ] Owner: Ever17 on the next APK (Consolas replacement), per-game font face override OFF: no popup, text like with Lucida?
+- [ ] Ever17 Himmel text clipped with the Consolas replacement (2026-12-08 logs, APK with WineFontManager Consolas → Lucida Console):
+      popup gone, but finding "Consolas" switches the patch to a GDI path: per letter `ExtTextOut` (Consolas Bold, -50 x lfWidth 45,
+      Lucida synthetic bold, advance 46, ink 0..49) at (4,4) and (0,0) into DC 0x24100b2; each letter shows with its right ~third
+      missing ("Fe was ir the niccle"). Width search: lfWidth from start down until `tmMaxCharWidth` <= cell (cell = start-6: 50 for -50,
+      60 for -60/-120, 32 for -28, 40 for -36, 8 for -16). Wine output checked (glyph metrics/bitmaps fine, ClearType HRGB). Cause not found:
+      `gdi32/0004` (diagnostic) logs the glyph DIB sizes/blits; need one log with VN debug ON reaching dialogue. Hypothesis: real Consolas
+      reports a larger tmMaxCharWidth so the game ends at a narrower lfWidth (~25-27) that fits its letter pitch.
 - [ ] Candidates found by source audit (not seen in a game yet): quartz `IVideoWindow::put_FullScreenMode` is E_NOTIMPL (games asking DirectShow for fullscreen movies); `IVideoFrameStep` stubbed; amstream (DirectShow multimedia streams, some 2000s engines) has many stubs.
