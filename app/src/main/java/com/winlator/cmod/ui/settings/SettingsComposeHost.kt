@@ -807,6 +807,28 @@ private fun FontSettingsCard() {
                 Button(onClick = { fontPicker.launch(arrayOf("*/*")) }, enabled = !fontBusy) { Text("Install font files…") }
                 androidx.compose.material3.OutlinedButton(onClick = { installFonts(emptyList()) }, enabled = !fontBusy) { Text("Install now") }
             }
+            androidx.compose.material3.OutlinedButton(
+                onClick = {
+                    if (!fontBusy) {
+                        fontBusy = true
+                        scope.launch {
+                            fontStatus = try {
+                                val removed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                    com.winlator.cmod.core.WineFontManager.removeImportedFonts(context)
+                                }
+                                if (removed.isEmpty()) "No installed font files to remove. Fonts in Winlator/fonts or a game's folder are installed again on every start: delete them there."
+                                else "Removed ${removed.joinToString()} from the app and every container."
+                            } catch (e: Exception) {
+                                "Font removal failed: ${e.message}"
+                            } finally {
+                                fontBusy = false
+                            }
+                        }
+                    }
+                },
+                enabled = !fontBusy,
+                modifier = Modifier.padding(top = 4.dp)
+            ) { Text("Remove installed fonts") }
             if (fontStatus.isNotBlank()) Text(fontStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))
         }
         GroupDivider()

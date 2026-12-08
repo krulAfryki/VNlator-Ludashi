@@ -112,6 +112,24 @@ object WineFontManager {
         return count
     }
 
+    /**
+     * Deletes the fonts added with "Install font files" (the app's copy and the copies in every container's Fonts
+     * folder), so they are not installed again on the next start. Returns the font file names removed.
+     * Run off the UI thread.
+     */
+    @JvmStatic
+    fun removeImportedFonts(context: Context): List<String> {
+        val dir = importedFontsDir(context)
+        val files = dir.listFiles { file -> file.isFile } ?: return emptyList()
+        val names = files.map { it.name }
+        for (container in com.winlator.cmod.container.ContainerManager(context).containers) {
+            val fontsDir = File(container.rootDir, ".wine/drive_c/windows/Fonts")
+            for (name in names) File(fontsDir, name).delete()
+        }
+        for (file in files) file.delete()
+        return names.filter { FONT_EXTENSIONS.contains(it.substringAfterLast('.', "").lowercase()) }
+    }
+
     private fun displayName(context: Context, uri: Uri): String? =
         context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
