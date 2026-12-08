@@ -303,6 +303,11 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   file is installed. A replacement is a real family to Wine, so name checks pass. `gdi32/0003` (tmMaxCharWidth of
   fixed-pitch CJK fonts capped at one full-width cell) was an earlier wrong guess for this popup; kept since it matches
   MS Gothic, not confirmed to matter for any game.
+- **Ever17 Himmel clipped letters = tmMaxCharWidth ratio (2026-12-08 logs, real Consolas test)**: once "Consolas" is found the patch
+  draws each letter with `ExtTextOut` into a 128x128 32bpp DIB (read directly, no blits) and places letters at a fixed pitch. It picks
+  lfWidth by narrowing until `tmMaxCharWidth` <= its cell (50 for -50). Real Consolas Bold: Max = 1.52 x Ave → stops at Ave 33 (fits);
+  Lucida Console (Max ~ Ave) stopped at 46 → right third of every letter cut off. The earlier "Lucida works when forced" was the
+  game's own fallback renderer (font not found → no GDI text, but the popup). Fix: `gdi32/0005` gives Consolas substitutes Consolas's ratio.
 - **wined3d CSMT "Enabled" was serialize mode**: `WineD3DConfigDialog` passed `csmt=0x3`; bit 0x2 is
   `WINED3D_CSMT_SERIALIZE` (CS thread runs each command synchronously, debug only). Now passes 0x1 like upstream
   (stored value stays "3"). Affects containers with dxwrapper = WineD3D only (DXVK containers set no WINE_D3D_CONFIG).
@@ -365,11 +370,5 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the Wine patches.
-- [ ] Ever17 Himmel text clipped with the Consolas replacement (2026-12-08 logs, APK with WineFontManager Consolas → Lucida Console):
-      popup gone, but finding "Consolas" switches the patch to a GDI path: per letter `ExtTextOut` (Consolas Bold, -50 x lfWidth 45,
-      Lucida synthetic bold, advance 46, ink 0..49) at (4,4) and (0,0) into DC 0x24100b2; each letter shows with its right ~third
-      missing ("Fe was ir the niccle"). Width search: lfWidth from start down until `tmMaxCharWidth` <= cell (cell = start-6: 50 for -50,
-      60 for -60/-120, 32 for -28, 40 for -36, 8 for -16). Wine output checked (glyph metrics/bitmaps fine, ClearType HRGB). Cause not found:
-      `gdi32/0004` (diagnostic) logs the glyph DIB sizes/blits; need one log with VN debug ON reaching dialogue. Hypothesis: real Consolas
-      reports a larger tmMaxCharWidth so the game ends at a narrower lfWidth (~25-27) that fits its letter pitch.
+- [ ] Owner: Ever17 Himmel text with `gdi32/0005` (Consolas → Lucida replacement, no installed Consolas, no font override): letters complete, no popup?
 - [ ] Candidates found by source audit (not seen in a game yet): quartz `IVideoWindow::put_FullScreenMode` is E_NOTIMPL (games asking DirectShow for fullscreen movies); `IVideoFrameStep` stubbed; amstream (DirectShow multimedia streams, some 2000s engines) has many stubs.
