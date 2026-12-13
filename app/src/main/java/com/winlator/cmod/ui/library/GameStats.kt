@@ -85,7 +85,8 @@ object GameStatsLoader {
     private fun textOf(bytes: Long, truncated: Boolean): String? =
         if (bytes > 0L) formatBinarySize(bytes) + if (truncated) "+" else "" else null
 
-    private fun resolveExeFile(shortcut: Shortcut): File? {
+    @JvmStatic
+    fun resolveExeFile(shortcut: Shortcut): File? {
         val path = shortcut.path?.replace('\\', '/')?.trim()?.trim('"') ?: return null
         if (path.startsWith("/")) return File(path).takeIf { it.isFile }
         if (path.length < 3 || path[1] != ':' || path[2] != '/') return null

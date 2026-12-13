@@ -1241,6 +1241,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void setupXEnvironment() throws PackageManager.NameNotFoundException {
 
+        // Japanese programs (dialogs/strings in Japanese, incl. English-patched VNs) need code page 932, or their
+        // Shift-JIS text shows as "????" and their font names are not found. A locale set in the shortcut wins.
+        if (shortcut != null && shortcut.getExtra("lc_all").isEmpty() && !lc_all.startsWith("ja_")
+                && com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))) {
+            lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
+            com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
+                    + " (code page 932). Set a locale in the shortcut settings to override.");
+        }
         envVars.put("LC_ALL", lc_all);
         envVars.put("WINEPREFIX", imageFs.wineprefix);
 
