@@ -39,8 +39,8 @@ internal fun DiscPanel(state: ModernSidebarController) {
     var message by remember { mutableStateOf<String?>(null) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) VirtualDiscs.import(activity, uri) { disc ->
-            // A freshly added disc is mounted in the next free drive.
-            if (disc != null && container != null)
+            // The first disc is mounted right away; later ones wait to be swapped in ("Put in E:") or mounted.
+            if (disc != null && container != null && VirtualDiscs.mounted(container).isEmpty())
                 activity.runOnUiThread { message = VirtualDiscs.mount(activity, container, disc.id, activity.winHandler) }
         }
     }
@@ -56,9 +56,9 @@ internal fun DiscPanel(state: ModernSidebarController) {
                 else mounted.entries.joinToString("   ") { (letter, id) ->
                     "${letter.uppercaseChar()}: " + (discs.firstOrNull { it.id == id }?.let { it.label.ifEmpty { it.name } } ?: "?")
                 }, style = MaterialTheme.typography.titleMedium)
-            Text("Disc images (.iso, .bin, .img, .mdf) are unpacked once into the app. Each mounted disc is its own CD " +
-                "drive, so mount every disc of a set before installing; when the installer asks for disc 2, point it " +
-                "to the next drive (e.g. F:). Unmounting takes effect when the game restarts.",
+            Text("Disc images (.iso, .bin, .img, .mdf) are unpacked once into the app. Mount disc 1, start the installer, " +
+                "and when it asks for the next disc tap \"Put in E:\" on that disc, then OK in the installer. " +
+                "\"New drive\" mounts a disc as an extra drive instead (F:, G:, ...). Unmounting takes effect when the game restarts.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Button(onClick = { picker.launch(arrayOf("*/*")) }, enabled = VirtualDiscs.progress < 0) { Text("Add disc image…") }
         }
@@ -83,7 +83,13 @@ internal fun DiscPanel(state: ModernSidebarController) {
                 }
                 if (letter != null) TextButton(onClick = { message = VirtualDiscs.unmount(container, disc.id, true) }) { Text("Unmount") }
                 else {
-                    TextButton(onClick = { message = VirtualDiscs.mount(activity, container, disc.id, activity.winHandler) }) { Text("Mount") }
+                    // Swap into an existing drive: for installers that ask for the next disc in the same drive.
+                    for (drive in mounted.keys) TextButton(onClick = {
+                        message = VirtualDiscs.swap(activity, container, drive, disc.id, activity.winHandler != null)
+                    }) { Text("Put in ${drive.uppercaseChar()}:") }
+                    TextButton(onClick = { message = VirtualDiscs.mount(activity, container, disc.id, activity.winHandler) }) {
+                        Text(if (mounted.isEmpty()) "Mount" else "New drive")
+                    }
                     TextButton(onClick = { VirtualDiscs.delete(activity, container, disc) }) {
                         Text("Delete", color = MaterialTheme.colorScheme.error)
                     }

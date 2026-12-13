@@ -149,6 +149,26 @@ object VirtualDiscs {
         return "Disc mounted in $drive:"
     }
 
+    /**
+     * Puts [discId] into the existing drive [letter] (disc swap, e.g. "Please insert Disk 2" in the same drive). Only
+     * the drive's link changes: Wine resolves it on every file open, so the installer sees the new files at once. The
+     * drive is not redefined in mountmgr (that deletes its device and crashed Wine), so the volume label/serial stay
+     * those of the previous disc until the next start.
+     */
+    fun swap(context: Context, container: Container, letter: Char, discId: String, running: Boolean): String {
+        val dir = discDir(context, discId) ?: return "Disc not found"
+        val map = mounted(container).toMutableMap()
+        if (letter !in map) return "No drive ${letter.uppercaseChar()}:"
+        map.entries.removeAll { it.value == discId && it.key != letter }
+        map[letter] = discId
+        store(container, map)
+        FileUtils.symlink(dir.absolutePath, linkFile(container, letter).absolutePath)
+        revision++
+        val drive = letter.uppercaseChar()
+        return if (running) "Disc in $drive: swapped. Press OK/Retry in the installer (the volume label updates at the next start)."
+            else "Disc in $drive: swapped"
+    }
+
     /** Unmounts [discId]; the drive disappears at the next start (changing a defined drive can crash Wine). */
     fun unmount(container: Container, discId: String, running: Boolean): String {
         val map = mounted(container).toMutableMap()
