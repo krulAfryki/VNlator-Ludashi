@@ -1209,6 +1209,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         WineStartMenuCreator.create(this, container);
         WineUtils.createDosdevicesSymlinks(container);
+        com.winlator.cmod.core.VirtualDiscs.prepare(this, container);
 
         int inputType = container.getInputType();
         if (shortcut != null) {

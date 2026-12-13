@@ -14,6 +14,10 @@ i686-w64-mingw32-g++ -O2 -std=gnu++17 -municode -mwindows -D__USE_MINGW_ANSI_STD
   -lwinmm -lmsacm32 -lvfw32 -ldsound -lopengl32 -lgdi32 -lmsimg32 -luser32 -lshell32 -lpropsys
 i686-w64-mingw32-strip "$out/vnprobe.exe"
 
+# Disc-swap helper for the virtual CD drive (VirtualDiscs.kt); installed next to vnprobe.exe.
+i686-w64-mingw32-gcc -O2 -mwindows -static -Wall "$here"/vndisc/vndisc.c -o "$out/vndisc.exe"
+i686-w64-mingw32-strip "$out/vndisc.exe"
+
 # Test clips come from media.sh (needs ffmpeg); CI caches them. Skipped when already present.
 if [ ! -f "$out/media/.complete" ]; then
   bash "$here/media.sh" "$out/media"
