@@ -17,22 +17,23 @@ import java.io.FileInputStream
 import java.util.Locale
 
 /**
- * Virtual CD-ROM drive for disc-based installers and games (e.g. Ever17's two-CD installer).
+ * Virtual CD-ROM drives for disc-based installers and games (e.g. Ever17's or School Days' multi-CD installers).
  *
  * Android cannot mount an image without root, so a disc image (.iso, or raw .bin/.img/.mdf) is unpacked once into
  * `files/discs/<id>/` (see [IsoImage]) with `.windows-label`/`.windows-serial` files, which Wine's mountmgr reads as
- * the volume label and serial of a CD drive. A container that used the feature gets a drive (first free letter
- * from E:) of type `cdrom` (`HKLM\Software\Wine\Drives`) whose dosdevices link points at the inserted disc, or at
- * an empty folder when none is inserted.
+ * the volume label and serial of a CD drive. Every mounted disc gets its own drive (free letters from E:) of type
+ * `cdrom` (`HKLM\Software\Wine\Drives`), so a two-disc installer finds disc 2 in F: without swapping.
  *
- * Swapping discs while Wine runs: the link is repointed, then `C:\vnprobe\vndisc.exe` (built with VNprobe) asks
- * mountmgr to redefine the drive (`IOCTL_MOUNTMGR_DEFINE_UNIX_DRIVE`), so the label and serial of the new disc are
- * read; mountmgr otherwise reads them only at start.
+ * A drive never changes while Wine runs: swapping the disc of a defined drive makes mountmgr delete and recreate its
+ * device (`IoDeleteDevice`), which crashed Wine while an installer had the drive open. Mounting while Wine runs only
+ * defines a new letter (`C:\vnprobe\vndisc.exe`, `IOCTL_MOUNTMGR_DEFINE_UNIX_DRIVE`); unmounting takes effect at
+ * the next start.
  */
 object VirtualDiscs {
     private const val TAG = "VirtualDiscs"
-    private const val EXTRA_ENABLED = "vnDiscDrive"
-    private const val EXTRA_INSERTED = "vnDisc"
+    private const val EXTRA_DRIVES = "vnDiscs"
+    private const val EXTRA_OLD_ENABLED = "vnDiscDrive"
+    private const val EXTRA_OLD_INSERTED = "vnDisc"
     const val HELPER = "C:\\vnprobe\\vndisc.exe"
 
     class Disc(val id: String, val name: String, val label: String, val bytes: Long, val dir: File)
@@ -43,11 +44,13 @@ object VirtualDiscs {
     /** Import progress 0..1, or -1 when not importing. */
     var progress by mutableFloatStateOf(-1f)
         private set
-    /** Bumped when the disc list or an inserted disc changes. */
+    /** Bumped when the disc list or a mounted disc changes. */
     var revision by mutableIntStateOf(0)
         private set
     @Volatile private var cancelRequested = false
     @Volatile private var importing = false
+    /** Letters defined in the running Wine session (per container), kept until the next start. */
+    private val sessionLetters = HashMap<Int, MutableSet<Char>>()
 
     fun root(context: Context): File = File(context.filesDir, "discs")
     private fun emptyDir(context: Context): File = File(root(context), ".empty").apply { mkdirs() }
@@ -61,61 +64,104 @@ object VirtualDiscs {
                 } catch (e: Exception) { null }
             }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
 
-    fun driveLetter(container: Container): Char {
-        val used = container.drivesIterator().map { it[0].lowercase(Locale.ENGLISH).first() }.toSet()
-        return ('e'..'y').first { it !in used }
+    /** Mounted discs: drive letter -> disc id, in letter order. */
+    fun mounted(container: Container): Map<Char, String> {
+        val value = container.getExtra(EXTRA_DRIVES)
+        val map = sortedMapOf<Char, String>()
+        if (value.isNotEmpty()) {
+            for (item in value.split(',')) {
+                val letter = item.substringBefore(':', "").singleOrNull() ?: continue
+                val id = item.substringAfter(':', "")
+                if (letter in 'e'..'y' && id.isNotEmpty()) map[letter] = id
+            }
+        } else if (container.getExtra(EXTRA_OLD_ENABLED) == "1" && container.getExtra(EXTRA_OLD_INSERTED).isNotEmpty()) {
+            firstFree(container, emptySet())?.let { map[it] = container.getExtra(EXTRA_OLD_INSERTED) }
+        }
+        return map
     }
 
-    fun inserted(container: Container): String = container.getExtra(EXTRA_INSERTED)
+    private fun store(container: Container, map: Map<Char, String>) {
+        container.putExtra(EXTRA_DRIVES, map.entries.joinToString(",") { "${it.key}:${it.value}" })
+        container.putExtra(EXTRA_OLD_ENABLED, null)
+        container.putExtra(EXTRA_OLD_INSERTED, null)
+        container.saveData()
+    }
 
-    fun isEnabled(container: Container): Boolean = container.getExtra(EXTRA_ENABLED) == "1"
+    private fun containerLetters(container: Container): Set<Char> =
+        container.drivesIterator().map { it[0].lowercase(Locale.ENGLISH).first() }.toSet()
 
-    private fun linkFile(container: Container): File =
-        File(container.rootDir, ".wine/dosdevices/${driveLetter(container)}:")
+    private fun firstFree(container: Container, taken: Set<Char>): Char? {
+        val used = containerLetters(container)
+        return ('e'..'y').firstOrNull { it !in used && it !in taken }
+    }
+
+    private fun linkFile(container: Container, letter: Char): File = File(container.rootDir, ".wine/dosdevices/$letter:")
 
     private fun discDir(context: Context, id: String): File? =
         if (id.isEmpty()) null else File(root(context), "$id/disc").takeIf { it.isDirectory }
 
-    /** Called before Wine starts (after the dosdevices links are rebuilt): drive link and CD-ROM type. */
+    /** Called before Wine starts (after the dosdevices links are rebuilt): one CD-ROM drive per mounted disc. */
     @JvmStatic
     fun prepare(context: Context, container: Container) {
-        if (!isEnabled(container)) return
+        synchronized(sessionLetters) { sessionLetters.remove(container.id) }
         try {
-            val letter = driveLetter(container)
-            val target = discDir(context, inserted(container)) ?: emptyDir(context)
-            FileUtils.symlink(target.absolutePath, linkFile(container).absolutePath)
+            val map = mounted(container).filterValues { discDir(context, it) != null }
+            val own = containerLetters(container)
             WineRegistryEditor(File(container.rootDir, ".wine/system.reg")).use { reg ->
                 reg.setCreateKeyIfNotExist(true)
-                reg.setStringValue("Software\\Wine\\Drives", "$letter:", "cdrom")
+                for (letter in 'e'..'y') {
+                    val id = map[letter]
+                    if (id != null && letter !in own) {
+                        FileUtils.symlink(discDir(context, id)!!.absolutePath, linkFile(container, letter).absolutePath)
+                        reg.setStringValue("Software\\Wine\\Drives", "$letter:", "cdrom")
+                    } else if (letter !in own && reg.getStringValue("Software\\Wine\\Drives", "$letter:") == "cdrom") {
+                        reg.removeValue("Software\\Wine\\Drives", "$letter:")
+                    }
+                }
             }
+            if (map != mounted(container) || container.getExtra(EXTRA_OLD_ENABLED).isNotEmpty()) store(container, map)
+            synchronized(sessionLetters) { sessionLetters[container.id] = map.keys.toMutableSet() }
         } catch (e: Exception) {
-            Log.w(TAG, "Could not prepare the disc drive", e)
+            Log.w(TAG, "Could not prepare the disc drives", e)
         }
     }
 
     /**
-     * Inserts [discId] (or ejects with null) into [container]'s drive; while Wine runs, [winHandler] runs the
-     * helper that makes Wine re-read the drive. Returns a message for the user.
+     * Mounts [discId] in a new drive of [container]; while Wine runs, [winHandler] runs the helper that defines the
+     * drive. Returns a message for the user.
      */
-    fun insert(context: Context, container: Container, discId: String?, winHandler: WinHandler?): String {
-        val letter = driveLetter(container)
-        val target = discId?.let { discDir(context, it) } ?: emptyDir(context)
-        container.putExtra(EXTRA_ENABLED, "1")
-        container.putExtra(EXTRA_INSERTED, discId ?: "")
-        container.saveData()
-        FileUtils.symlink(target.absolutePath, linkFile(container).absolutePath)
+    fun mount(context: Context, container: Container, discId: String, winHandler: WinHandler?): String {
+        val dir = discDir(context, discId) ?: return "Disc not found"
+        val map = mounted(container).toMutableMap()
+        map.entries.firstOrNull { it.value == discId }?.let { return "Already in ${it.key.uppercaseChar()}:" }
+        val reserved = synchronized(sessionLetters) { sessionLetters[container.id]?.toSet() } ?: emptySet()
+        val letter = firstFree(container, map.keys + reserved) ?: return "No free drive letter"
+        map[letter] = discId
+        store(container, map)
         revision++
-        val helper = File(container.rootDir, ".wine/drive_c/vnprobe/vndisc.exe")
         val drive = letter.uppercaseChar()
-        val what = if (discId == null) "Disc ejected from $drive:" else "Disc inserted in $drive:"
-        if (winHandler == null) return what
-        if (!helper.isFile) return "$what. Update Wine patches & VN Probe so Wine notices the change while running; until then restart the game."
-        winHandler.exec("\"$HELPER\" $letter ${target.absolutePath}")
-        return what
+        if (winHandler == null) return "Disc mounted in $drive:"
+        synchronized(sessionLetters) { sessionLetters.getOrPut(container.id) { mutableSetOf() }.add(letter) }
+        val helper = File(container.rootDir, ".wine/drive_c/vnprobe/vndisc.exe")
+        if (!helper.isFile) return "Disc mounted in $drive: at the next start (update Wine patches & VN Probe to mount while running)."
+        FileUtils.symlink(dir.absolutePath, linkFile(container, letter).absolutePath)
+        winHandler.exec("\"$HELPER\" $letter ${dir.absolutePath}")
+        return "Disc mounted in $drive:"
     }
 
-    fun delete(context: Context, container: Container?, disc: Disc, winHandler: WinHandler?) {
-        if (container != null && inserted(container) == disc.id) insert(context, container, null, winHandler)
+    /** Unmounts [discId]; the drive disappears at the next start (changing a defined drive can crash Wine). */
+    fun unmount(container: Container, discId: String, running: Boolean): String {
+        val map = mounted(container).toMutableMap()
+        val letter = map.entries.firstOrNull { it.value == discId }?.key ?: return ""
+        map.remove(letter)
+        store(container, map)
+        revision++
+        val drive = letter.uppercaseChar()
+        return if (running) "$drive: is removed when the game is restarted" else "$drive: removed"
+    }
+
+    fun delete(context: Context, container: Container?, disc: Disc) {
+        if (container != null) unmount(container, disc.id, false)
         FileUtils.delete(File(root(context), disc.id))
         revision++
     }
