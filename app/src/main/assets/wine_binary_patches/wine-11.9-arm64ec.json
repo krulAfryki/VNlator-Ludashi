@@ -6,7 +6,24 @@
       "sha256_patched": "25334cf9a8c51a9e04c7b6642c6151bd392462bfe729af42e99377264f589d63",
       "reason": "Restore the original winex11.so: an earlier build patched needs_offscreen_rendering, which hid child-window video; the real fix is in the native X server (presented-frame readback)",
       "edits": [
-        { "offset": 265020, "from": "08008052", "to": "28008052" }
+        {
+          "offset": 265020,
+          "from": "08008052",
+          "to": "28008052"
+        }
+      ]
+    },
+    {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "26ff0138e54ca2e75e51139ed33c1a9e13dc112f4e2a11e1db8f70a78a12fbc5",
+      "sha256_patched": "5f4de17424e09411897f83505b62506cd63b68c364a22305db6723ca01c3288e",
+      "reason": "Make Wine use LC_ALL on Android: bionic setlocale() always answers \"C.UTF-8\", so unix_to_win_locale() never reached its getenv(\"LC_ALL\") fallback and every container ran as en-US (ACP 1252) whatever locale was chosen. The strcmp(name, \"C\") branch now always takes the LC_ALL path (empty LC_ALL still gives en-US).",
+      "edits": [
+        {
+          "offset": 231888,
+          "from": "00020035",
+          "to": "02000014"
+        }
       ]
     }
   ]

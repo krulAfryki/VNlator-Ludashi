@@ -45,10 +45,12 @@ object WineFontManager {
     private const val SERIF_FAMILY = "Noto Serif CJK JP"
 
     // The MS Japanese fonts by their English and Japanese names (games ask for either).
-    private val MS_GOTHIC = listOf("MS Gothic", "\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF")                  // ＭＳ ゴシック
-    private val MS_PGOTHIC = listOf("MS PGothic", "\uFF2D\uFF33 \uFF30\u30B4\u30B7\u30C3\u30AF", "MS UI Gothic") // ＭＳ Ｐゴシック
-    private val MS_MINCHO = listOf("MS Mincho", "\uFF2D\uFF33 \u660E\u671D")                                // ＭＳ 明朝
-    private val MS_PMINCHO = listOf("MS PMincho", "\uFF2D\uFF33 \uFF30\u660E\u671D")                       // ＭＳ Ｐ明朝
+    // Also the half-width "MS ゴシック" spelling some English patches use (If My Heart Had Wings, AdvHD).
+    private val MS_GOTHIC = listOf("MS Gothic", "\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF", "MS \u30B4\u30B7\u30C3\u30AF") // ＭＳ ゴシック
+    private val MS_PGOTHIC = listOf("MS PGothic", "\uFF2D\uFF33 \uFF30\u30B4\u30B7\u30C3\u30AF", "MS P\u30B4\u30B7\u30C3\u30AF",
+        "MS UI Gothic")                                                                                    // ＭＳ Ｐゴシック
+    private val MS_MINCHO = listOf("MS Mincho", "\uFF2D\uFF33 \u660E\u671D", "MS \u660E\u671D")             // ＭＳ 明朝
+    private val MS_PMINCHO = listOf("MS PMincho", "\uFF2D\uFF33 \uFF30\u660E\u671D", "MS P\u660E\u671D")   // ＭＳ Ｐ明朝
 
     // Fonts that are tall on Windows too (Meiryo ~1.5 em line height, Yu ~1.3), plus Chinese/Korean faces: Noto CJK.
     private val SANS_REPLACES = listOf(
