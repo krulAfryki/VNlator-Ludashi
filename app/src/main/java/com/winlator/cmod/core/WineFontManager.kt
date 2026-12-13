@@ -92,21 +92,54 @@ object WineFontManager {
     fun importedFontsDir(context: Context): File = File(context.filesDir, "fonts")
 
     /**
-     * Copies the picked font files into the app's font folder (only .ttf/.otf/.ttc). Returns how many were added.
-     * Run off the UI thread.
+     * Copies the picked font files into the app's font folder (only .ttf/.otf/.ttc). A picked .zip is searched through,
+     * subfolders included, and every font file in it is added (e.g. a pack of the Japanese Windows fonts). Returns how
+     * many were added; [progress] gets the running count. Run off the UI thread.
      */
     @JvmStatic
-    fun importFonts(context: Context, uris: List<Uri>): Int {
+    @JvmOverloads
+    fun importFonts(context: Context, uris: List<Uri>, progress: ((Int) -> Unit)? = null): Int {
         val dir = importedFontsDir(context).apply { mkdirs() }
         var count = 0
+        fun add(fileName: String, input: java.io.InputStream): Boolean {
+            val base = fileName.substringAfterLast('/').substringAfterLast('\\')
+            var name = base.replace(Regex("[^A-Za-z0-9._ ()+-]"), "_")
+            // Non-ASCII file names (游ゴシック.ttc) would all become "____.ttc": keep them apart with a hash.
+            if (name != base) name = name.substringBeforeLast('.') + "-" + Integer.toHexString(base.hashCode()) +
+                "." + name.substringAfterLast('.', "")
+            if (name.startsWith(".") || name.substringAfterLast('.', "").lowercase() !in FONT_EXTENSIONS) return false
+            val pending = File(dir, "$name.part")
+            try {
+                pending.outputStream().use { input.copyTo(it) }
+                if (pending.length() > 0 && pending.renameTo(File(dir, name))) {
+                    count++
+                    progress?.invoke(count)
+                    return true
+                }
+            } finally {
+                if (pending.exists()) pending.delete()
+            }
+            return false
+        }
         for (uri in uris) {
             try {
-                val name = displayName(context, uri)?.substringAfterLast('/')?.replace(Regex("[^A-Za-z0-9._ ()+-]"), "_")
-                    ?: continue
-                if (name.substringAfterLast('.', "").lowercase() !in FONT_EXTENSIONS || name.startsWith(".")) continue
-                val pending = File(dir, "$name.part")
-                context.contentResolver.openInputStream(uri)?.use { input -> pending.outputStream().use { input.copyTo(it) } } ?: continue
-                if (pending.length() > 0 && pending.renameTo(File(dir, name))) count++ else pending.delete()
+                val name = displayName(context, uri)?.substringAfterLast('/') ?: continue
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    if (name.endsWith(".zip", ignoreCase = true)) {
+                        java.util.zip.ZipInputStream(input.buffered()).use { zip ->
+                            while (true) {
+                                val entry = zip.nextEntry ?: break
+                                // Skip folders and macOS metadata (__MACOSX/._name).
+                                if (!entry.isDirectory && !entry.name.contains("__MACOSX/")) {
+                                    try { add(entry.name, zip) } catch (e: Exception) {
+                                        Log.w(TAG, "Could not import ${entry.name}: ${e.message}")
+                                    }
+                                }
+                                zip.closeEntry()
+                            }
+                        }
+                    } else add(name, input)
+                }
             } catch (e: Exception) {
                 Log.w(TAG, "Could not import font $uri: ${e.message}")
             }

@@ -763,10 +763,13 @@ private fun FontSettingsCard() {
         scope.launch {
             fontStatus = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val added = if (uris.isEmpty()) 0 else com.winlator.cmod.core.WineFontManager.importFonts(context, uris)
+                    val added = if (uris.isEmpty()) 0 else com.winlator.cmod.core.WineFontManager.importFonts(context, uris) { n ->
+                        scope.launch { fontStatus = "Installing fonts… $n added" }
+                    }
+                    if (uris.isNotEmpty()) scope.launch { fontStatus = "Copying $added font(s) into the containers…" }
                     val containers = com.winlator.cmod.core.WineFontManager.applyToAllContainers(context)
                     when {
-                        uris.isNotEmpty() && added == 0 -> "No font files added (only .ttf, .otf and .ttc are supported)."
+                        uris.isNotEmpty() && added == 0 -> "No font files added (only .ttf, .otf, .ttc, or a .zip containing them)."
                         uris.isNotEmpty() -> "Installed $added font file(s) into $containers container(s)."
                         else -> "Fonts installed into $containers container(s)."
                     }
@@ -799,14 +802,15 @@ private fun FontSettingsCard() {
         Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {
             Text("Install fonts", style = MaterialTheme.typography.bodyLarge)
             Text(
-                "Adds font files (.ttf, .otf, .ttc) to every container now and to new ones when a game starts. " +
+                "Adds font files (.ttf, .otf, .ttc, or a .zip of them, subfolders included) to every container now and to new ones " +
+                    "when a game starts. Real Windows fonts (e.g. MS Gothic) take priority over the bundled look-alikes. " +
                     "\"Install now\" applies the CJK fonts and font settings to all containers without starting a game.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
             Spacer(Modifier.heightIn(min = 8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { fontPicker.launch(arrayOf("*/*")) }, enabled = !fontBusy) { Text("Install font files…") }
+                Button(onClick = { fontPicker.launch(arrayOf("*/*")) }, enabled = !fontBusy) { Text("Install fonts / .zip…") }
                 androidx.compose.material3.OutlinedButton(onClick = { installFonts(emptyList()) }, enabled = !fontBusy) { Text("Install now") }
             }
             if (importedFonts.isNotEmpty()) {
