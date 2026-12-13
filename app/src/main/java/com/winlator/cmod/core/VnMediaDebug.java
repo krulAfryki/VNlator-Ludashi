@@ -20,6 +20,9 @@ public final class VnMediaDebug {
             "mfplat", "mf", "mfreadwrite", "mfmediaengine",
             "msacm", "msvideo", "avifile", "mci",
             "loaddll",
+            // Failed LoadLibrary calls (a plugin such as KiriKiri's krmovie.dll that is missing or
+            // does not load) and registry lookups (games that report a "registry error").
+            "warn+module", "reg",
             // Window/surface decisions: shows which windows Wine renders offscreen and
             // attaches/detaches (needed for video drawn into child windows).
             "x11drv");
@@ -55,7 +58,13 @@ public final class VnMediaDebug {
         // Keep loader errors: "import_dll Library X not found" tells MissingRuntime which
         // redistributable a game that does not start needs (cheap: only printed on failures).
         if (channels.isEmpty()) return "-all,err+module";
-        return "+" + String.join(",+", channels);
+        StringBuilder out = new StringBuilder();
+        for (String channel : channels) {
+            if (out.length() > 0) out.append(',');
+            // "warn+module" style entries already carry their class and sign.
+            out.append(channel.contains("+") || channel.contains("-") ? channel : "+" + channel);
+        }
+        return out.toString();
     }
 
     public static void apply(EnvVars envVars) {

@@ -328,6 +328,18 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   (`JapaneseGame`). First device run (APK 60) still showed mojibake: the locale never reached Wine (see Japanese locale row: ntdll.so byte patch, APK ≥ 61).
 - **If My Heart Had Wings RE_EN (AdvHD) asks for `MS ゴシック` with half-width "MS"** (vnfont report): added to the IPAGothic/IPAPGothic/IPAMincho/IPAPMincho substitute names. Its fatal `[...s:START]がオープンできません` (cannot open the START script) is a missing/unpatched script file, not a font; re-run the English patch on APK ≥ 61.
 
+- **Games on D: (Android shared storage) could not VirtualProtect their code (2026-12-13 logs: IMHHW RE_EN, Yume Miru, G-senjou)**:
+  `/storage/emulated` is mounted noexec, so `mprotect(PROT_EXEC)` on Wine's file-backed image mappings fails (EACCES). Wine logs
+  `map_image_into_view failed to set 60000020 protection ... noexec filesystem?` for each affected section (AdvHD.exe `.meru2`, RE_EN's
+  proxy `lua5.1.dll`, yumemiru.exe, KiriKiri plugins), and later `VirtualProtect` to any executable protection on those pages returns
+  STATUS_ACCESS_DENIED (`set_protection` → `set_vprot` → `mprotect_range`, which also stops at the first failing chunk). Hook/patch DLLs
+  that rewrite code (translation patches, packers) fail silently. Code itself ran because Box64/FEX only read guest code. Fix: second
+  `ntdll.so` byte patch (chained after the LC_ALL one): `mprotect_exec` (0xbc0ec, -O0 body rewritten in place) retries without
+  PROT_EXEC. Suspected cause of IMHHW `[SysVoice.arc:sys:START]がオープンできません`; owner to confirm. VN debug now also logs
+  `warn+module` (failed LoadLibrary) and `reg` (registry lookups).
+- **G-senjou no Maou (KiriKiri 2) movies (2026-12-13 logs)**: `krmovie.dll` is never loaded (no quartz either); the game only draws through
+  DrawDib. Either the file is missing from the folder or LoadLibrary fails silently: the next VN-debug log shows `warn:module`.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -355,6 +367,10 @@ playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodi
 Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
+
+- [ ] Owner (APK after 2026-12-13 noexec patch, VN debug on): IMHHW RE_EN start; Yume Miru "registry error" (log now has `reg` lookups);
+      G-senjou movie (log shows why krmovie.dll does not load; also check `plugin\krmovie.dll` or `krmovie.dll` next to the exe exists).
+      Sharin no Kuni works with a DirectDraw wrapper; ef works on FEX, crashed sometimes on WoWBox64 (no log yet).
 
 
 - [ ] Owner: Ever17 movies with builtin quartz after `winegstreamer/0002` (should be 30 fps like native). Earlier: Ever17 with patch set 47 (quartz/0004, gdi32/0002): builtin DirectShow + DDraw wrapper dd7to9 or d7vk → movies visible and smooth? Text in MS Gothic (IPAGothic) without a missing-font toast? Also re-check WA2/Majikoi movies (same VMR7 presenter). Game font picker lists container fonts only on APK ≥ 48.

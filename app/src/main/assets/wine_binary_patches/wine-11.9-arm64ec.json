@@ -25,6 +25,19 @@
           "to": "02000014"
         }
       ]
+    },
+    {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "5f4de17424e09411897f83505b62506cd63b68c364a22305db6723ca01c3288e",
+      "sha256_patched": "08ce2be54ab837799ec28ca7752c22b111df4098c1c49e43b6510e254369980d",
+      "reason": "Games on Android shared storage (D:, mounted noexec): mprotect(PROT_EXEC) on file-mapped image pages fails with EACCES, so Wine logged 'noexec filesystem?' and every VirtualProtect to an executable protection on those pages returned STATUS_ACCESS_DENIED (hook/patch DLLs such as AdvHD RE_EN's lua5.1.dll proxy, packers, plugins). mprotect_exec now retries without PROT_EXEC: guest x86 code is run by Box64/FEX, the host never executes it. Applied after the LC_ALL patch (input hash = that result).",
+      "edits": [
+        {
+          "offset": 766220,
+          "from": "e805003401000014e81740b98805003601000014e81740b9280510370100001401000014280000f0084150396802183601000014210000f021401091e80301aae80700f960008052e00700b9a4035ff8a8035ff8e90f40f90801098b050500f1c2faff9042440391c3faff90",
+          "to": "a8010034e81740b96801003648011037a0035ff8e10f40f902011e326a0b009400020034e81740b968000837000080120c000014a0035ff8e10f40f9e21740b9610b0094e0000034e21740b9a200103642781d12a0035ff8e10f40f95a0b0094fd7b43a9ff030191c0035fd6"
+        }
+      ]
     }
   ]
 }
