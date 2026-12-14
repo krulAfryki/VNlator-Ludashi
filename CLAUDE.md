@@ -368,6 +368,10 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   AdvHD thread at 87-94% and nothing else busy: CPU-bound emulated code (game logic + the i386 DXVK d3d9 frontend, both under FEX; no Wine
   traces besides the per-frame registry reads). Suggested FEX preset Performance (TSO off) and VN debug off; perf log `config:` now records
   `fexPreset=`.
+  **FEX Performance, VN debug off (20:52 log)**: the scene is still 14-25 fps with the game thread at 82-96% (t=66-81 s), another section 33 fps
+  at ~70%. Suspect the VN default CPU affinity `0,1` (`Container.getFallbackCPUList`, applied to the game process by
+  `assignNativeTaskAffinity` → `SetProcessAffinityMask`): on the owner's phone cores 0-2 are the 2.0 GHz little cores (3-6 2.8 GHz,
+  7 3.19 GHz). Owner to test the shortcut with cores 3-7; if it helps, change the default.
   The main thread also re-reads its 15 config registry values every frame (~2800 times per run): harmless without the `reg` trace.
   **Japanese locale crashes it**: after reading its registry settings under `ja-JP`, `err:msvcrt:_invalid_parameter` then 0xc0000417
   (CRT invalid-parameter abort) on the main thread. The Steam English build is Unicode and does not need the Japanese locale (auto
