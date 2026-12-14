@@ -1386,8 +1386,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset();
             String emulator = container == null ? "" : shortcut != null
                     ? shortcut.getExtra("emulator", container.getEmulator()) : container.getEmulator();
+            String fexPreset = container == null ? "" : shortcut != null
+                    ? shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()) : container.getFEXCorePreset();
             com.winlator.cmod.core.VnPerfLog.log("config: wine=" + (wineInfo != null ? wineInfo.identifier() : "?")
-                    + " emulator=" + emulator + " box64Preset=" + box64Preset
+                    + " emulator=" + emulator + " box64Preset=" + box64Preset + " fexPreset=" + fexPreset
                     + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
                     + " nativeX11=" + isNativeX11Enabled()
                     + " vnMediaDebug=" + com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences));
