@@ -352,7 +352,12 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   Stream Splitter → winegstreamer MPEG Video Decoder → the game's own renderer, which refuses YV12/YUY2/UYVY and takes RGB24 1280x720)
   decode at the full 30 fps (~90 samples per 3 s per stream), X++ presents 58-60/s, no thread above ~35% during playback. Only a 1.5-2.5 s
   freeze when a movie starts (graph build; one game thread 90-99%, presents 0). These runs had VN debug on (quartz/reg traces, ~40k quartz
-  lines per short movie, formatted in emulated code), so the stutter seen is probably debug overhead: retest with VN debug off + perf log.
+  lines per short movie, formatted in emulated code). **Wrong guess**: owner reports the hitch every ~3 s without logs too.
+  **Real cause (2026-12-14 20:15 log)**: the game plays short looping `EFMOVIE_*.DAT` clips (~0.94 s) in two graphs; on each EC_COMPLETE it calls
+  `SetPositions(0)` + Pause + Run. Every sample after the seek was stamped from 0.3947 s (mpegpsdemux keeps the first SCR/PTS; wg_parser's
+  FIXME "stream time vs buffer PTS"), so each loop sat on a frozen frame ~0.4 s. Fix: `winegstreamer/0003` rebases MPEG-I splitter times to 0
+  (PE side; the unix `wg_parser` cannot be rebuilt). Also affects first-frame delay of every MPEG-1 movie (Majikoi, Ever17).
+  The main thread also re-reads its 15 config registry values every frame (~2800 times per run): harmless without the `reg` trace.
   **Japanese locale crashes it**: after reading its registry settings under `ja-JP`, `err:msvcrt:_invalid_parameter` then 0xc0000417
   (CRT invalid-parameter abort) on the main thread. The Steam English build is Unicode and does not need the Japanese locale (auto
   detection correctly left it on default): use the default locale.
@@ -374,7 +379,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | School Days HQ | (Overflow), 2-disc installer | Installed from ISOs with the virtual CD drive + disc swap; works perfectly (owner, 2026-12-13) |
 | Kanon (RealLive, HD/English) | RealLive | Plays perfectly; Font setup box/`????` dialogs = ACP 1252, auto Japanese locale added (APK ≥ 60) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
-| If My Heart Had Wings (Steam English, AdvHD) | AdvHD; MPEG-1 `.DAT` movies via DirectShow → game renderer (RGB24) | Runs reliably on **FEXCore** (hangs at start on WoWBox64); crashes with the Japanese locale (keep default). Movie stutter report pending a log with VN debug off |
+| If My Heart Had Wings (Steam English, AdvHD) | AdvHD; MPEG-1 `.DAT` movies via DirectShow → game renderer (RGB24) | Runs reliably on **FEXCore** (hangs at start on WoWBox64); crashes with the Japanese locale (keep default). Looping movie hitch every loop: `winegstreamer/0003` (owner to test) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
 | Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 (owned child video window) | Works perfectly with builtin quartz incl. movies (owner, patch set 50: quartz/0003-0005, winegstreamer/0002, gdi32/0002). Use a container screen larger than 800x600 plus X++ Fit game window for borderless fullscreen |
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |

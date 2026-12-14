@@ -1,0 +1,107 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Start MPEG-I splitter timestamps at zero.
+
+mpegpsdemux keeps the system stream's first SCR/PTS (0.39 s in If My
+Heart Had Wings' effect movies) in its buffer timestamps; the native
+MPEG-I Stream Splitter starts the stream at 0. Every play or loop of
+such a movie froze on one frame for that long. Rebase the MPEG
+splitter's sample times on the lowest PTS seen near the start, and map
+QoS timestamps back.
+---
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -77,6 +77,14 @@
+ 
+     HANDLE read_thread;
+ 
++    /* MPEG-1 system streams: GStreamer's mpegpsdemux keeps the stream's first
++     * SCR/PTS (often 0.3-0.5 s) in its buffer timestamps, while the native
++     * MPEG-I Stream Splitter starts the stream at 0. Without rebasing, every
++     * (re)start of such a movie waits that long on a frozen frame. */
++    bool rebase_pts;
++    bool have_pts_base;
++    UINT64 pts_base;
++
+     BOOL (*init_gst)(struct parser *filter);
+     HRESULT (*source_query_accept)(struct parser_source *pin, const AM_MEDIA_TYPE *mt);
+     HRESULT (*source_get_media_type)(struct parser_source *pin, unsigned int index, AM_MEDIA_TYPE *mt);
+@@ -1274,6 +1282,27 @@
+ }
+ 
+ /* Fill and send a single IMediaSample. */
++static UINT64 parser_pts_base(struct parser *filter, UINT64 pts)
++{
++    UINT64 base;
++
++    if (!filter->rebase_pts)
++        return 0;
++
++    EnterCriticalSection(&filter->streaming_cs);
++    /* Streams start at slightly different PTS values, and MPEG video packets
++     * arrive in decode order, so keep the lowest one seen near the start. */
++    if (!filter->have_pts_base || (pts < filter->pts_base && filter->pts_base - pts < 10000000))
++    {
++        TRACE("filter %p, stream base %s.\n", filter, debugstr_time(pts));
++        filter->pts_base = pts;
++        filter->have_pts_base = true;
++    }
++    base = min(filter->pts_base, pts);
++    LeaveCriticalSection(&filter->streaming_cs);
++    return base;
++}
++
+ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+         const struct wg_parser_buffer *buffer, uint32_t offset, uint32_t size, DWORD bytes_per_second)
+ {
+@@ -1300,6 +1329,9 @@
+     {
+         UINT64 start_pts = (buffer->has_pts ? buffer->pts : pin->prev_end_pts);
+         REFERENCE_TIME start_reftime = start_pts;
++        UINT64 pts_base = parser_pts_base(impl_from_strmbase_filter(pin->pin.pin.filter), start_pts);
++
++        start_reftime -= pts_base;
+ 
+         if (offset)
+             start_reftime += scale_uint64(offset, 10000000, bytes_per_second);
+@@ -1309,7 +1341,7 @@
+         if (buffer->has_duration)
+         {
+             UINT64 end_pts = start_pts + buffer->duration;
+-            REFERENCE_TIME end_reftime = end_pts;
++            REFERENCE_TIME end_reftime = end_pts - pts_base;
+ 
+             pin->prev_end_pts = end_pts;
+             if (offset + size < buffer->size)
+@@ -1753,6 +1785,7 @@
+     IAsyncReader_Length(filter->reader, &file_size, &unused);
+ 
+     filter->sink_connected = true;
++    filter->have_pts_base = false;
+     filter->read_thread = CreateThread(NULL, 0, read_thread, filter, 0, NULL);
+ 
+     if (FAILED(hr = wg_parser_connect(filter->wg_parser, file_size, NULL)))
+@@ -2243,6 +2276,16 @@
+     /* GST_QOS_TYPE_OVERFLOW is also used for buffers that arrive on time, but
+      * DirectShow filters might use Famine, so check that there actually is an
+      * underrun. */
++    /* Map the rebased DirectShow time back to the GStreamer timestamp. */
++    {
++        struct parser *filter = impl_from_strmbase_filter(pin->pin.pin.filter);
++
++        EnterCriticalSection(&filter->streaming_cs);
++        if (filter->rebase_pts && filter->have_pts_base)
++            timestamp += filter->pts_base;
++        LeaveCriticalSection(&filter->streaming_cs);
++    }
++
+     wg_parser_stream_notify_qos(pin->wg_stream, q.Type == Famine && q.Proportion < 1000,
+             1000.0 / q.Proportion, diff, timestamp);
+ 
+@@ -2773,6 +2816,7 @@
+     object->IAMStreamSelect_iface.lpVtbl = &stream_select_vtbl;
+ 
+     object->init_gst = mpeg_splitter_filter_init_gst;
++    object->rebase_pts = true;
+     object->source_query_accept = mpeg_splitter_source_query_accept;
+     object->source_get_media_type = mpeg_splitter_source_get_media_type;
+     object->enum_sink_first = true;
