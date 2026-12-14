@@ -340,6 +340,14 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 - **G-senjou no Maou (KiriKiri 2) movies (2026-12-13 logs)**: `krmovie.dll` is never loaded (no quartz either); the game only draws through
   DrawDib. Either the file is missing from the folder or LoadLibrary fails silently: the next VN-debug log shows `warn:module`.
 
+- **IMHHW Steam copy + Steam emulator hangs at start (2026-12-14, 5 logs, WoWBox64 Performance TSO)**: the noexec patch works (no
+  `noexec filesystem?` lines). Game folder loads a `WINMM.dll` proxy, `lua5.1.dll`, an emulator `steam_api.dll` (writes
+  `HKCU\Software\Valve\Steam\ActiveProcess`) and, on a second thread, `SOVEREIGN.dll` (reads `SOVEREIGN.ini`). 4 of 5 runs: main thread
+  blocks idle at a different point each time (after `ActiveProcess\pid`, after `steam.dll`/`gameoverlayrenderer.dll` probes, in D3D setup)
+  holding a heap-range critical section; other threads time out on it, once with owner `0000` (lock state inconsistent). 1 run: main thread
+  took an unhandled exception (AeDebug lookup) and spun at 100%. No Wine error before it: timing/emulation, not a missing API. Suggested
+  FEXCore for the shortcut (ef also crashes only under WoWBox64). If FEX fixes it, consider FEX as the 32-bit default.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
