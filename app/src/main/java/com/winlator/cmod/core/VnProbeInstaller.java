@@ -14,7 +14,7 @@ import java.nio.file.Files;
 
 /**
  * Puts VNprobe (tools/vnprobe, built in CI into assets/vnprobe) into a container as
- * C:\vnprobe\vnprobe.exe and adds a "VN Probe" shortcut. The probe tests the Windows APIs
+ * C:\vnprobe\vnprobe.exe (and the 64-bit vnprobe64.exe) and adds "VN Probe" / "VN Probe 64" shortcuts. The probe tests the Windows APIs
  * visual novels use and writes D:\vnprobe-log.txt (the Download folder).
  *
  * Copies again when the app or the downloaded set changes (marker = source + APK update time). Does nothing when
@@ -25,6 +25,7 @@ public final class VnProbeInstaller {
     private static final String ASSET_DIR = "vnprobe";
     private static final String MARKER = ".vnprobe_version";
     private static final String SHORTCUT_MARKER = ".vnprobe_shortcut";
+    private static final String SHORTCUT64_MARKER = ".vnprobe64_shortcut";
 
     private VnProbeInstaller() {}
 
@@ -43,18 +44,25 @@ public final class VnProbeInstaller {
                 Files.write(marker.toPath(), version.getBytes(StandardCharsets.UTF_8));
                 Log.i(TAG, "VNprobe installed into " + target);
             }
-            File shortcutMarker = new File(target, SHORTCUT_MARKER);
             File desktop = container.getDesktopDir();
-            if (!shortcutMarker.exists() && (desktop.isDirectory() || desktop.mkdirs())) {
-                String exec = "wine " + StringUtils.escapeFileDOSPath("C:\\vnprobe\\vnprobe.exe");
-                String entry = "[Desktop Entry]\nName=VN Probe (compatibility test)\nExec=" + exec + "\nType=Application\n\n[Extra Data]\n";
-                Files.write(new File(desktop, "VN Probe.desktop").toPath(), entry.getBytes(StandardCharsets.UTF_8));
-                Files.write(shortcutMarker.toPath(), new byte[0]);
-            }
+            addShortcut(target, desktop, SHORTCUT_MARKER, "vnprobe.exe", "VN Probe", "VN Probe (compatibility test)");
+            // 64-bit build of the same probe (64-bit games take another Wine path); its own marker so
+            // containers that already have the first shortcut get this one too.
+            if (new File(target, "vnprobe64.exe").isFile())
+                addShortcut(target, desktop, SHORTCUT64_MARKER, "vnprobe64.exe", "VN Probe 64", "VN Probe 64 (64-bit compatibility test)");
         }
         catch (Throwable e) {
             Log.w(TAG, "VNprobe install failed", e);
         }
+    }
+
+    private static void addShortcut(File target, File desktop, String markerName, String exe, String file, String name) throws Exception {
+        File marker = new File(target, markerName);
+        if (marker.exists() || !(desktop.isDirectory() || desktop.mkdirs())) return;
+        String exec = "wine " + StringUtils.escapeFileDOSPath("C:\\vnprobe\\" + exe);
+        String entry = "[Desktop Entry]\nName=" + name + "\nExec=" + exec + "\nType=Application\n\n[Extra Data]\n";
+        Files.write(new File(desktop, file + ".desktop").toPath(), entry.getBytes(StandardCharsets.UTF_8));
+        Files.write(marker.toPath(), new byte[0]);
     }
 
     private static void copyFiles(VnUpdates.Source source, java.util.List<String> files, File dir) throws Exception {

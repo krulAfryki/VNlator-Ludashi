@@ -80,4 +80,5 @@ void registerAudioTests();
 void registerDirectShowTests();
 void registerMFTests();
 void registerOtherMediaTests();
+void registerTimingTests();
 void registerDisplayModeTests();

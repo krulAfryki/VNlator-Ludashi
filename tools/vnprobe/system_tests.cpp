@@ -128,6 +128,7 @@ static Result addressSpace() {
     MEMORYSTATUSEX ms = {sizeof ms}; GlobalMemoryStatusEx(&ms);
     std::vector<void*> blocks; SIZE_T total = 0, largest = 0;
     for (SIZE_T size = (SIZE_T)1 << 30; size >= (16u << 20);) {
+        if (sizeof(void*) == 8 && total >= ((SIZE_T)8 << 30)) break;   // 64-bit: plenty, stop at 8 GB
         void* p = VirtualAlloc(NULL, size, MEM_RESERVE, PAGE_NOACCESS);
         if (p) { blocks.push_back(p); total += size; if (size > largest) largest = size; }
         else size /= 2;
@@ -138,8 +139,8 @@ static Result addressSpace() {
     bool bigOk = big != NULL;
     if (big) { memset(big, 1, 256u << 20); VirtualFree(big, 0, MEM_RELEASE); }
     Status st = total < (1200u << 20) || !bigOk ? ST_WARN : ST_PASS;
-    return res(st, "32-bit address space: virtual=%lluMB, reservable now=%uMB, largest block=%uMB, 256MB commit+touch=%s",
-               ms.ullTotalVirtual >> 20, (unsigned)(total >> 20), (unsigned)(largest >> 20), bigOk ? "ok" : "FAILED");
+    return res(st, "%d-bit address space: virtual=%lluMB, reservable now=%uMB, largest block=%uMB, 256MB commit+touch=%s",
+               (int)sizeof(void*) * 8, ms.ullTotalVirtual >> 20, (unsigned)(total >> 20), (unsigned)(largest >> 20), bigOk ? "ok" : "FAILED");
 }
 
 static Result dlls() {

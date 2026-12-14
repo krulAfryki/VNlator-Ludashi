@@ -40,14 +40,14 @@ jobs:
         # ffmpeg (111 packages) only when the clips are not cached; a slow mirror once stalled this for 20 min.
         timeout-minutes: 12
         run: |
-          pkgs="gcc-mingw-w64-i686 g++-mingw-w64-i686"
+          pkgs="gcc-mingw-w64-i686 g++-mingw-w64-i686 g++-mingw-w64-x86-64"
           [ "${{ steps.clips.outputs.cache-hit }}" = true ] || pkgs="$pkgs ffmpeg"
           for attempt in 1 2 3; do
             timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 && \
             timeout 300 sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 $pkgs && break
             echo "apt attempt $attempt failed, retrying"; sleep 10
           done
-          command -v i686-w64-mingw32-g++ >/dev/null
+          command -v i686-w64-mingw32-g++ >/dev/null && command -v x86_64-w64-mingw32-g++ >/dev/null
 
       - name: Build VNprobe
         timeout-minutes: 10

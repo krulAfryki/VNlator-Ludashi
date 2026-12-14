@@ -5,7 +5,14 @@
 #include <objbase.h>
 #include <mmsystem.h>
 
-#define PROBE_VERSION "3"
+#define PROBE_VERSION "4"
+#ifdef _WIN64
+#define PROBE_ARCH "x86_64"
+#define LOG_NAME "vnprobe64-log.txt"
+#else
+#define PROBE_ARCH "i386"
+#define LOG_NAME "vnprobe-log.txt"
+#endif
 
 const Clip CLIPS[] = {
     {"wmv2_wma.wmv",        "WMV8 + WMA2 (ASF) 640x360",          true,  true,  3, true},
@@ -220,11 +227,11 @@ static const char* stName(Status s) {
 }
 
 static void openLog() {
-    const char* candidates[] = {"D:\\vnprobe-log.txt", NULL};
+    const char* candidates[] = {"D:\\" LOG_NAME, NULL};
     if (GetDriveTypeA("D:\\") > DRIVE_NO_ROOT_DIR) { g_log = fopen(candidates[0], "w"); if (g_log) g_logPath = candidates[0]; }
     if (!g_log) {
-        std::string p = utf8(exeDir()) + "\\vnprobe-log.txt";
-        std::wstring wp = exeDir() + L"\\vnprobe-log.txt";
+        std::string p = utf8(exeDir()) + "\\" LOG_NAME;
+        std::wstring wp = exeDir() + L"\\" + std::wstring(L"" LOG_NAME);
         g_log = _wfopen(wp.c_str(), L"w");
         g_logPath = p;
     }
@@ -232,7 +239,7 @@ static void openLog() {
 
 static void logHeader() {
     SYSTEMTIME st; GetLocalTime(&st);
-    logf("=== VNprobe v%s  %04d-%02d-%02d %02d:%02d ===", PROBE_VERSION, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
+    logf("=== VNprobe v%s (%s)  %04d-%02d-%02d %02d:%02d ===", PROBE_VERSION, PROBE_ARCH, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
     logf("Paste this whole file to Claude. Lines: [PASS]/[WARN]/[FAIL]/[INFO] test-id (ms) details.");
     logf("Expected video colour in the middle of every test clip: %s.", rgbStr(EXP_R, EXP_G, EXP_B).c_str());
     HMODULE nt = GetModuleHandleA("ntdll.dll");
@@ -314,7 +321,7 @@ static Result runInChild(const Test& t) {
     wchar_t exe[MAX_PATH], tmp[MAX_PATH];
     GetModuleFileNameW(NULL, exe, MAX_PATH);
     GetTempPathW(MAX_PATH, tmp);
-    std::wstring result = std::wstring(tmp) + L"vnprobe_result.txt";
+    std::wstring result = std::wstring(tmp) + L"vnprobe_result_" + std::to_wstring(GetCurrentProcessId()) + L".txt";
     DeleteFileW(result.c_str());
     std::wstring id; for (char c : t.id) id += (wchar_t)c;
     std::wstring cmd = L"\"" + std::wstring(exe) + L"\" --child " + id + L" \"" + result + L"\"";
@@ -356,6 +363,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     registerSystemTests();
     registerGraphicsTests();
     registerD3D8Tests();
+    registerTimingTests();
     registerAudioTests();
     registerOtherMediaTests();
     registerDirectShowTests();
