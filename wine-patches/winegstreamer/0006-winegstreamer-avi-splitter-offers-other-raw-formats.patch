@@ -1,0 +1,85 @@
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 79ff94f..bc5d1f1 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2612,18 +2612,68 @@ static HRESULT avi_splitter_source_query_accept(struct parser_source *pin, const
+         FreeMediaType(&pad_mt);
+     }
+ 
++    /* VNnlator: raw video (uncompressed AVI, or a codec GStreamer decodes inside the
++     * splitter such as XviD/DivX or MJPEG) goes through videoconvert, so any raw
++     * format of the same size can be produced. Only while connecting: dynamic format
++     * changes are not supported on this splitter's pins. */
++    if (hr == S_FALSE && !pin->pin.pin.peer && format.major_type == WG_MAJOR_TYPE_VIDEO)
++    {
++        struct wg_format mt_format;
++
++        if (amt_to_wg_format(mt, &mt_format) && mt_format.major_type == WG_MAJOR_TYPE_VIDEO
++                && mt_format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN
++                && mt_format.u.video.width == format.u.video.width
++                && abs(mt_format.u.video.height) == abs(format.u.video.height))
++            hr = S_OK;
++    }
++
+     return hr;
+ }
+ 
+ static HRESULT avi_splitter_source_get_media_type(struct parser_source *pin,
+         unsigned int index, AM_MEDIA_TYPE *mt)
+ {
++    /* Same list as the decodebin parser offers. */
++    static const enum wg_video_format video_formats[] =
++    {
++        WG_VIDEO_FORMAT_AYUV,
++        WG_VIDEO_FORMAT_I420,
++        WG_VIDEO_FORMAT_YV12,
++        WG_VIDEO_FORMAT_YUY2,
++        WG_VIDEO_FORMAT_UYVY,
++        WG_VIDEO_FORMAT_YVYU,
++        WG_VIDEO_FORMAT_NV12,
++        WG_VIDEO_FORMAT_BGRA,
++        WG_VIDEO_FORMAT_BGRx,
++        WG_VIDEO_FORMAT_BGR,
++        WG_VIDEO_FORMAT_RGB16,
++        WG_VIDEO_FORMAT_RGB15,
++    };
+     struct wg_format format;
+-
+-    if (index > 1)
+-        return VFW_S_NO_MORE_ITEMS;
++    unsigned int native_count;
+ 
+     wg_parser_stream_get_current_format(pin->wg_stream, &format);
++    native_count = (format.major_type == WG_MAJOR_TYPE_VIDEO
++            && format.u.video.format == WG_VIDEO_FORMAT_BGRx) ? 2 : 1;
++
++    /* VNnlator: after the stream's own format, offer the other raw formats for raw
++     * video. Windows uses decoders and the Color Space Converter for this; Wine has no
++     * such converter, so an XviD or MJPEG AVI (decoded inside the splitter to I420)
++     * could not reach an RGB32-only consumer such as a sample grabber. */
++    if (index >= native_count)
++    {
++        if (format.major_type != WG_MAJOR_TYPE_VIDEO || format.u.video.format == WG_VIDEO_FORMAT_UNKNOWN
++                || index - native_count >= ARRAY_SIZE(video_formats))
++            return VFW_S_NO_MORE_ITEMS;
++        format.u.video.format = video_formats[index - native_count];
++        format.u.video.height = abs(format.u.video.height);
++        if (wg_video_format_is_rgb(format.u.video.format))
++            format.u.video.height = -format.u.video.height;
++        if (!amt_from_wg_format(mt, &format, false))
++            return E_OUTOFMEMORY;
++        return S_OK;
++    }
++
+     if (format.major_type == WG_MAJOR_TYPE_VIDEO
+         && format.u.video.format == WG_VIDEO_FORMAT_BGRx)
+     {
+@@ -2631,8 +2681,6 @@ static HRESULT avi_splitter_source_get_media_type(struct parser_source *pin,
+         if (index == 0)
+             format.u.video.format = WG_VIDEO_FORMAT_BGRA;
+     }
+-    else if (index > 0)
+-        return VFW_S_NO_MORE_ITEMS;
+ 
+     if (wg_video_format_is_rgb(format.u.video.format))
+         format.u.video.height = -format.u.video.height;

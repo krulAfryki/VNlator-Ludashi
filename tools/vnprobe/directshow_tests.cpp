@@ -183,6 +183,10 @@ static Result dsDecode(const Clip& c) {
             else if (mt.formattype == FORMAT_VideoInfo2 && mt.pbFormat) { auto* vih = (VIDEOINFOHEADER2*)mt.pbFormat; vcb.w = vih->bmiHeader.biWidth; vcb.h = abs(vih->bmiHeader.biHeight); }
             else vcb.w = vcb.h = 0;
             mtInfo = fmt("type=%s ", mt.formattype == FORMAT_VideoInfo ? "VIH" : mt.formattype == FORMAT_VideoInfo2 ? "VIH2" : "other");
+            const BITMAPINFOHEADER* bih = mt.formattype == FORMAT_VideoInfo && mt.pbFormat ? &((VIDEOINFOHEADER*)mt.pbFormat)->bmiHeader
+                                        : mt.formattype == FORMAT_VideoInfo2 && mt.pbFormat ? &((VIDEOINFOHEADER2*)mt.pbFormat)->bmiHeader : NULL;
+            mtInfo += fmt("sub=%s ", mt.subtype == MEDIASUBTYPE_RGB32 ? "RGB32" : mt.subtype == MEDIASUBTYPE_RGB24 ? "RGB24" : "other");
+            if (bih) mtInfo += fmt("bpp=%u sizeImage=%lu ", bih->biBitCount, bih->biSizeImage);
             freeMT(mt);
         }
     }
