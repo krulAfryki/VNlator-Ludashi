@@ -34,6 +34,8 @@ import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.DeleteOutline
 import androidx.compose.material.icons.outlined.Dns
 import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.outlined.ExpandMore
+import androidx.compose.material.icons.outlined.ExpandLess
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
@@ -755,6 +757,7 @@ private fun FontSettingsCard() {
     var fontBusy by remember { mutableStateOf(false) }
     var ipaStatus by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.ipaStatus(context)) }
     var importedFonts by remember { mutableStateOf(com.winlator.cmod.core.WineFontManager.importedFonts(context)) }
+    var fontListExpanded by remember { mutableStateOf(false) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun installFonts(uris: List<android.net.Uri>) {
         if (fontBusy) return
@@ -814,12 +817,54 @@ private fun FontSettingsCard() {
                 androidx.compose.material3.OutlinedButton(onClick = { installFonts(emptyList()) }, enabled = !fontBusy) { Text("Install now") }
             }
             if (importedFonts.isNotEmpty()) {
+                // Folded by default: a font pack adds hundreds of files and the list
+                // pushed the settings below it far down.
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp)
+                        .clickable { fontListExpanded = !fontListExpanded }
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+                ) {
+                    Text(
+                        "Installed font files (${importedFonts.size})",
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        if (fontListExpanded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
+                        contentDescription = if (fontListExpanded) "Hide font list" else "Show font list"
+                    )
+                }
+                if (fontListExpanded) {
                 Text(
-                    "Installed font files (installed again on every start until removed):",
+                    "Installed again on every start until removed.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp)
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        if (!fontBusy) {
+                            fontBusy = true
+                            scope.launch {
+                                fontStatus = try {
+                                    val names = importedFonts
+                                    val removed = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                        names.count { com.winlator.cmod.core.WineFontManager.removeImportedFont(context, it) }
+                                    }
+                                    "Removed $removed of ${names.size} font files from the app and every container."
+                                } catch (e: Exception) {
+                                    "Font removal failed: ${e.message}"
+                                } finally {
+                                    importedFonts = com.winlator.cmod.core.WineFontManager.importedFonts(context)
+                                    fontBusy = false
+                                }
+                            }
+                        }
+                    },
+                    enabled = !fontBusy
+                ) { Text("Remove all") }
                 for (name in importedFonts) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                         Text(name, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
@@ -845,6 +890,7 @@ private fun FontSettingsCard() {
                             enabled = !fontBusy
                         ) { Text("Remove") }
                     }
+                }
                 }
             }
             if (fontStatus.isNotBlank()) Text(fontStatus, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 6.dp))

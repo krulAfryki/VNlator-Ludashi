@@ -419,6 +419,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
 
     fun saveCpu() {
         shortcut.putExtra("cpuList", cpu.indices.filter { cpu[it] }.joinToString(","))
+        shortcut.putExtra("cpuListV2", "1")
         shortcut.putExtra("syncCpuTopology", if (syncCpu) "1" else "0")
         save()
     }

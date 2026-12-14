@@ -481,6 +481,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (shortcut != null) {
             affinityCpuList = shortcut.getExtra("cpuList", container.getCPUList(true));
+            // Shortcuts saved before the default changed carry the old "0,1" (little cores).
+            if (shortcut.getExtra("cpuListV2").isEmpty()
+                    && com.winlator.cmod.container.Container.isLegacyCpuDefault(affinityCpuList)) {
+                affinityCpuList = container.getCPUList(true);
+            }
             taskAffinityMask = (short) ProcessHelper.getAffinityMask(affinityCpuList);
             taskAffinityMaskWoW64 = taskAffinityMask;
         }

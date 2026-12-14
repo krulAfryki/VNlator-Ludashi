@@ -513,6 +513,7 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
 
             String cpuList = cpuListView.getCheckedCPUListAsString();
             shortcut.putExtra("cpuList", cpuList);
+            shortcut.putExtra("cpuListV2", "1");
 
             boolean syncCpuTopologyChecked = cbSyncCpuTopology.isChecked();
             shortcut.putExtra("syncCpuTopology",

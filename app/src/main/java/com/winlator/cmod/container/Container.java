@@ -566,6 +566,7 @@ public class Container {
             data.put("envVars", envVars);
             data.put("cpuList", cpuList);
             data.put("cpuListWoW64", cpuListWoW64);
+            data.put("cpuDefaultsV2", true);
             if (syncCpuTopology) data.put("syncCpuTopology", true);
             data.put("graphicsDriver", graphicsDriver);
             data.put("graphicsDriverConfig", getGraphicsDriverConfig());
@@ -723,6 +724,18 @@ public class Container {
                     break;
             }
         }
+
+        // Containers created with the old VN default saved "0,1" (the little cores) explicitly;
+        // move them to the current default once.
+        if (!data.optBoolean("cpuDefaultsV2", false) && isLegacyCpuDefault(cpuList) && isLegacyCpuDefault(cpuListWoW64)) {
+            cpuList = null;
+            cpuListWoW64 = null;
+        }
+    }
+
+    /** The pre-2026-12-14 VN default affinity, cores 0 and 1. */
+    public static boolean isLegacyCpuDefault(String cpuList) {
+        return cpuList == null || "0,1".equals(cpuList.replace(" ", ""));
     }
 
     public static void checkObsoleteOrMissingProperties(JSONObject data) {
@@ -765,9 +778,39 @@ public class Container {
     }
 
     /** VNnlator default: only the first two cores. VNs need little CPU; fewer cores keep power and heat down. */
+    /**
+     * Default affinity: every core except the slowest cluster. The earlier "0,1" put games on the
+     * little cores (on Snapdragon 8-series cores 0-2 top out at ~2 GHz): If My Heart Had Wings' 3D
+     * scene ran at 14-25 fps there and at 25-39 fps on cores 3-7. Falls back to all cores when the
+     * clusters cannot be told apart.
+     */
     public static String getFallbackCPUList() {
         int numProcessors = Runtime.getRuntime().availableProcessors();
-        return numProcessors >= 2 ? "0,1" : "0";
+        long[] maxFreq = new long[numProcessors];
+        long slowest = Long.MAX_VALUE, fastest = 0;
+        for (int i = 0; i < numProcessors; i++) {
+            maxFreq[i] = readCpuMaxFreq(i);
+            if (maxFreq[i] <= 0) { slowest = 0; break; }
+            slowest = Math.min(slowest, maxFreq[i]);
+            fastest = Math.max(fastest, maxFreq[i]);
+        }
+        StringBuilder cpuList = new StringBuilder();
+        for (int i = 0; i < numProcessors; i++) {
+            if (slowest > 0 && fastest > slowest && maxFreq[i] == slowest) continue;
+            if (cpuList.length() > 0) cpuList.append(',');
+            cpuList.append(i);
+        }
+        return cpuList.length() > 0 ? cpuList.toString() : "0";
+    }
+
+    private static long readCpuMaxFreq(int cpu) {
+        File file = new File("/sys/devices/system/cpu/cpu" + cpu + "/cpufreq/cpuinfo_max_freq");
+        try (java.io.BufferedReader reader = new java.io.BufferedReader(new java.io.FileReader(file))) {
+            String line = reader.readLine();
+            return line != null ? Long.parseLong(line.trim()) : -1;
+        } catch (Exception e) {
+            return -1;
+        }
     }
 
     public static String getFallbackCPUListWoW64() {
