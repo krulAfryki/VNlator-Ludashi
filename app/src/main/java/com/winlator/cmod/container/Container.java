@@ -738,6 +738,27 @@ public class Container {
         return cpuList == null || "0,1".equals(cpuList.replace(" ", ""));
     }
 
+    /**
+     * Shortcut extra marking a shortcut's own CPU affinity. Without it a shortcut runs on its
+     * container's affinity (the container setting is the default for all its shortcuts); a
+     * "cpuList" left behind by older editors, which saved it on every change, is ignored.
+     */
+    public static final String SHORTCUT_OWN_CPU = "cpuOwn";
+
+    public static boolean hasOwnCpuList(Shortcut shortcut) {
+        return shortcut != null && "1".equals(shortcut.getExtra(SHORTCUT_OWN_CPU))
+                && !shortcut.getExtra("cpuList").isEmpty();
+    }
+
+    /** Stores a shortcut's affinity: null (or the container's own list) = follow the container. */
+    public static void setShortcutCpuList(Shortcut shortcut, String cpuList) {
+        boolean own = cpuList != null && !cpuList.isEmpty()
+                && !cpuList.equals(shortcut.container.getCPUList(true));
+        shortcut.putExtra("cpuList", own ? cpuList : null);
+        shortcut.putExtra(SHORTCUT_OWN_CPU, own ? "1" : null);
+        shortcut.putExtra("cpuListV2", null);
+    }
+
     public static void checkObsoleteOrMissingProperties(JSONObject data) {
         try {
             if (data.has("dxcomponents")) {

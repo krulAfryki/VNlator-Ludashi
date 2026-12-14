@@ -280,10 +280,21 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var disableMouse by mutableStateOf(shortcut.getExtra("disableMouse", "0") == "1")
     var simulatedTouch by mutableStateOf(shortcut.getExtra("simTouchScreen", "0") == "1")
     var syncCpu by mutableStateOf(shortcut.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "0") == "1")
+    // Off: the shortcut runs on its container's CPU affinity (the default for all shortcuts).
+    var cpuOwn by mutableStateOf(Container.hasOwnCpuList(shortcut))
     val cpu = mutableStateListOf<Boolean>().apply {
         val count = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
-        val selected = shortcut.getExtra("cpuList", container.getCPUList(true)).split(',').map(String::trim).toSet()
-        addAll(List(count) { it.toString() in selected })
+        addAll(cpuSelection(if (cpuOwn) shortcut.getExtra("cpuList") else container.getCPUList(true), count))
+    }
+
+    private fun cpuSelection(list: String, count: Int): List<Boolean> {
+        val selected = list.split(',').map(String::trim).toSet()
+        return List(count) { it.toString() in selected }
+    }
+
+    fun followContainerCpu() {
+        val defaults = cpuSelection(container.getCPUList(true), cpu.size)
+        for (i in cpu.indices) cpu[i] = defaults[i]
     }
 
     var startup by mutableIntStateOf(shortcut.getExtra("startupSelection", container.getStartupSelection().toString()).toIntOrNull()?.coerceIn(0, 2) ?: 0)
@@ -418,8 +429,13 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     }
 
     fun saveCpu() {
-        shortcut.putExtra("cpuList", cpu.indices.filter { cpu[it] }.joinToString(","))
-        shortcut.putExtra("cpuListV2", "1")
+        if (cpuOwn) {
+            shortcut.putExtra("cpuList", cpu.indices.filter { cpu[it] }.joinToString(","))
+            shortcut.putExtra(Container.SHORTCUT_OWN_CPU, "1")
+            shortcut.putExtra("cpuListV2", null)
+        } else {
+            Container.setShortcutCpuList(shortcut, null)
+        }
         shortcut.putExtra("syncCpuTopology", if (syncCpu) "1" else "0")
         save()
     }
@@ -1377,7 +1393,16 @@ private fun ShortcutCategoryV2(
             SettingsCard {
                 SettingToggle(uiStr(R.string.ui_sync_cpu_topology), s.syncCpu) { s.syncCpu = it; s.saveCpu() }
                 SettingsDivider()
-                CpuSelectorRow(uiStr(R.string.processor_affinity), s.cpu) { index, checked -> s.cpu[index] = checked; s.saveCpu() }
+                SettingToggle("Own CPU affinity (off = container's)", s.cpuOwn) {
+                    s.cpuOwn = it
+                    if (!it) s.followContainerCpu()
+                    s.saveCpu()
+                }
+                SettingsDivider()
+                CpuSelectorRow(
+                    if (s.cpuOwn) uiStr(R.string.processor_affinity) else uiStr(R.string.processor_affinity) + " (container)",
+                    s.cpu
+                ) { index, checked -> s.cpu[index] = checked; s.cpuOwn = true; s.saveCpu() }
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it; s.extra("builtinDecoder", it) },

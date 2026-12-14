@@ -479,13 +479,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         String affinityCpuList = container.getCPUList(true);
 
-        if (shortcut != null) {
-            affinityCpuList = shortcut.getExtra("cpuList", container.getCPUList(true));
-            // Shortcuts saved before the default changed carry the old "0,1" (little cores).
-            if (shortcut.getExtra("cpuListV2").isEmpty()
-                    && com.winlator.cmod.container.Container.isLegacyCpuDefault(affinityCpuList)) {
-                affinityCpuList = container.getCPUList(true);
-            }
+        // The container's affinity applies to all its shortcuts unless one has its own.
+        if (com.winlator.cmod.container.Container.hasOwnCpuList(shortcut)) {
+            affinityCpuList = shortcut.getExtra("cpuList");
             taskAffinityMask = (short) ProcessHelper.getAffinityMask(affinityCpuList);
             taskAffinityMaskWoW64 = taskAffinityMask;
         }
@@ -1397,6 +1393,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     + " emulator=" + emulator + " box64Preset=" + box64Preset + " fexPreset=" + fexPreset
                     + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
                     + " nativeX11=" + isNativeX11Enabled()
+                    + " cpus=" + (com.winlator.cmod.container.Container.hasOwnCpuList(shortcut)
+                            ? shortcut.getExtra("cpuList") + "(shortcut)"
+                            : container == null ? "" : container.getCPUList(true) + "/" + container.getCPUListWoW64(true) + "(container)")
                     + " vnMediaDebug=" + com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences));
             com.winlator.cmod.core.VnPerfLog.start(isNativeX11Enabled()
                     ? (com.winlator.cmod.widget.NativeX11View) xServerView : null);

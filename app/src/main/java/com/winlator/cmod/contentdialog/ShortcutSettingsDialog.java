@@ -422,7 +422,8 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
         });
 
         final CPUListView cpuListView = findViewById(R.id.CPUListView);
-        cpuListView.setCheckedCPUList(shortcut.getExtra("cpuList", shortcut.container.getCPUList(true)));
+        cpuListView.setCheckedCPUList(com.winlator.cmod.container.Container.hasOwnCpuList(shortcut)
+                ? shortcut.getExtra("cpuList") : shortcut.container.getCPUList(true));
 
         final CheckBox cbSyncCpuTopology = findViewById(R.id.CBSyncCpuTopology);
         boolean syncCpuTopology = shortcut.getExtra("syncCpuTopology",
@@ -511,9 +512,8 @@ public class ShortcutSettingsDialog extends ContentDialog implements DXVKConfigD
             int controlsProfile = sControlsProfile.getSelectedItemPosition() > 0 ? profiles.get(sControlsProfile.getSelectedItemPosition() - 1).id : 0;
             shortcut.putExtra("controlsProfile", controlsProfile > 0 ? String.valueOf(controlsProfile) : null);
 
-            String cpuList = cpuListView.getCheckedCPUListAsString();
-            shortcut.putExtra("cpuList", cpuList);
-            shortcut.putExtra("cpuListV2", "1");
+            // Same as the container's list = follow the container.
+            com.winlator.cmod.container.Container.setShortcutCpuList(shortcut, cpuListView.getCheckedCPUListAsString());
 
             boolean syncCpuTopologyChecked = cbSyncCpuTopology.isChecked();
             shortcut.putExtra("syncCpuTopology",
