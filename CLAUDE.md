@@ -357,6 +357,11 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   `SetPositions(0)` + Pause + Run. Every sample after the seek was stamped from 0.3947 s (mpegpsdemux keeps the first SCR/PTS; wg_parser's
   FIXME "stream time vs buffer PTS"), so each loop sat on a frozen frame ~0.4 s. Fix: `winegstreamer/0003` rebases MPEG-I splitter times to 0
   (PE side; the unix `wg_parser` cannot be rebuilt). Also affects first-frame delay of every MPEG-1 movie (Majikoi, Ever17).
+  **Still stopping after 0003 (20:30 log)**: the game restarts a loop only on the graph's EC_COMPLETE (video *and* DirectSound renderer).
+  Each seek flushes the MPEG audio decoder while its streaming thread pushes; `wg_sample_queue_flush(all)` dropped the busy sample
+  (`err:mfplat:wg_sample_release ... still in use, trouble ahead!`) and leaked its IMediaSample; after 1-2 leaks the splitter's audio thread
+  blocks in `BaseMemAllocator_GetBuffer`, no audio EOS, no EC_COMPLETE, loop stops (graph 2 after its 1st leak, graph 1 after its 2nd).
+  Fix `winegstreamer/0004`. Remaining per-loop gap ~0.14 s (video EOS → DirectSound drain → game's Pause/seek/Run), inherent to how it loops.
   The main thread also re-reads its 15 config registry values every frame (~2800 times per run): harmless without the `reg` trace.
   **Japanese locale crashes it**: after reading its registry settings under `ja-JP`, `err:msvcrt:_invalid_parameter` then 0xc0000417
   (CRT invalid-parameter abort) on the main thread. The Steam English build is Unicode and does not need the Japanese locale (auto
@@ -379,7 +384,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | School Days HQ | (Overflow), 2-disc installer | Installed from ISOs with the virtual CD drive + disc swap; works perfectly (owner, 2026-12-13) |
 | Kanon (RealLive, HD/English) | RealLive | Plays perfectly; Font setup box/`????` dialogs = ACP 1252, auto Japanese locale added (APK ≥ 60) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
-| If My Heart Had Wings (Steam English, AdvHD) | AdvHD; MPEG-1 `.DAT` movies via DirectShow → game renderer (RGB24) | Runs reliably on **FEXCore** (hangs at start on WoWBox64); crashes with the Japanese locale (keep default). Looping movie hitch every loop: `winegstreamer/0003` (owner to test) |
+| If My Heart Had Wings (Steam English, AdvHD) | AdvHD; MPEG-1 `.DAT` movies via DirectShow → game renderer (RGB24) | Runs reliably on **FEXCore** (hangs at start on WoWBox64); crashes with the Japanese locale (keep default). Looping movies: 0.4 s freeze per loop fixed by `winegstreamer/0003` (confirmed active); stop after a few loops = sample leak, `winegstreamer/0004` (owner to test) |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
 | Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 (owned child video window) | Works perfectly with builtin quartz incl. movies (owner, patch set 50: quartz/0003-0005, winegstreamer/0002, gdi32/0002). Use a container screen larger than 800x600 plus X++ Fit game window for borderless fullscreen |
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |

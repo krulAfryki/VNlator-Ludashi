@@ -1,0 +1,38 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Keep busy samples queued when flushing.
+
+wg_sample_queue_flush(queue, TRUE) removed samples that were still
+referenced (a seek flushing a DirectShow decoder while its streaming
+thread pushes), and wg_sample_release() refused to free them: the
+sample and its IMediaSample leaked. The upstream allocator ran dry
+and the stream stalled for good (If My Heart Had Wings: looping MPEG-1
+movies stopped after a few loops). Keep such samples queued; a later
+flush releases them.
+---
+--- a/dlls/winegstreamer/wg_sample.c
++++ b/dlls/winegstreamer/wg_sample.c
+@@ -303,11 +303,23 @@
+ 
+     LIST_FOR_EACH_ENTRY_SAFE(sample, next, &queue->samples, struct sample, entry)
+     {
+-        if (!InterlockedOr(&sample->wg_sample.refcount, 0) || all)
++        /* A sample can still be referenced when flushing everything: the
++         * streaming thread may be inside wg_sample_queue_begin_append() /
++         * wg_transform_push_data() while another thread flushes (a seek while
++         * a DirectShow decoder receives). wg_sample_release() refuses such a
++         * sample, so removing it here leaked it and its IMediaSample; the
++         * upstream allocator then ran dry and the stream stalled (If My Heart
++         * Had Wings' looping movies stopped after a few seeks). Keep it queued;
++         * the next flush releases it once it is unused. */
++        if (!InterlockedOr(&sample->wg_sample.refcount, 0))
+         {
+             list_remove(&sample->entry);
+             wg_sample_release(&sample->wg_sample);
+         }
++        else if (all)
++        {
++            WARN("wg_sample %p is still in use, releasing it later.\n", &sample->wg_sample);
++        }
+     }
+ 
+     LeaveCriticalSection(&queue->cs);
