@@ -1,0 +1,53 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Wait for Receive() before flushing a DirectShow transform.
+
+transform_sink_begin_flush() flushed the GStreamer transform while the
+streaming thread could still be pushing a sample into it. That sample
+stayed referenced by the decoder after the seek; the MPEG-I splitter has
+3 audio buffers and mpg123audiodec keeps 2, so the splitter blocked in
+GetBuffer() forever: no audio EOS, no EC_COMPLETE (If My Heart Had
+Wings' looping movies stopped while their audio kept going). Flush
+downstream first, then flush the transform under stream_cs, and stop
+the output loop once flushing.
+---
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -397,6 +397,12 @@
+ 
+         wg_sample_queue_flush(filter->sample_queue, false);
+ 
++        if (filter->sink.flushing)
++        {
++            IMediaSample_Release(output_sample);
++            return S_FALSE;
++        }
++
+         hr = IMemInputPin_Receive(filter->source.pMemInputPin, output_sample);
+         if (FAILED(hr))
+         {
+@@ -420,12 +426,23 @@
+ 
+     TRACE("(%p)\n", pin);
+ 
++    /* Flush downstream first, so that a streaming thread blocked in the
++     * downstream Receive() or GetBuffer() returns; then wait for it to leave
++     * transform_sink_receive() (which runs under stream_cs) before flushing
++     * the transform. Flushing it while the streaming thread pushed a sample
++     * left that sample referenced by the decoder; with the parser's 3 audio
++     * buffers of which mpg123audiodec keeps 2, the parser then blocked in
++     * GetBuffer() forever (If My Heart Had Wings' looping movies stopped). */
++    if (filter->source.pin.peer)
++        IPin_BeginFlush(filter->source.pin.peer);
++
++    EnterCriticalSection(&filter->filter.stream_cs);
++
+     hr = wg_transform_flush(filter->transform);
+ 
+     wg_sample_queue_flush(filter->sample_queue, true);
+ 
+-    if (filter->source.pin.peer)
+-        IPin_BeginFlush(filter->source.pin.peer);
++    LeaveCriticalSection(&filter->filter.stream_cs);
+ 
+     return hr;
+ }
