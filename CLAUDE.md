@@ -434,7 +434,14 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - Alpha prep (2026-12-05, this branch): VN defaults + slim APK + store removal pushed; owner to verify a fresh install (new ImageFS/Wine archives only reach a phone on a fresh install or ImageFS reinstall) and that the library/settings work without stores. Build 41 APK: 433 MB (ImageFS 96, Wine 82, container pattern 40, d3d components 31, Zink 17). Next size candidates: dex is ~70 MB unminified (classes.dex 42 MB; material-icons-extended etc.): R8 for debug needs keep rules for JNI/Gson/Retrofit classes and a device test; then OpenXR (Quest VR), LSFG, old DXVK 1.10.3/VKD3D 2.8/nglide assets.
 - [ ] Owner: Muv-Luv on the next APK should offer "Install & close" for the Visual C++ 2015-2022
       runtime; then start it again.
-- [ ] MF/EVR colour bug (VNprobe run 3) and AVI Decompressor RGB24-sized samples: need traces.
+- [ ] MF/EVR colour bugs (VNprobe run 3), analysed 2026-12-14 from source: (1) MF source reader RGB32 output inherited the YUV
+      source's `MF_MT_DEFAULT_STRIDE` (640 instead of 2560; pixels fine, readers walked a quarter pitch) → `mfreadwrite/0001`.
+      (2) EVR `GetCurrentImage` `96571b` = **DXVK < 3.2** YUY2→RGB shader with integer-divided BT.601 coefficients (R=Y'+V', G=Y',
+      B=Y'+2U'); fixed upstream in DXVK 3.2. Wine topology picks YUY2 for the EVR, so MF movies (Senren＊Banka) on DXVK 2.7.1 may
+      have slightly wrong colours. Decision pending: offer/default DXVK ≥ 3.2 for MF games, or patch that shader (Grisaia works on 2.7.1).
+      (3) AVI splitter with in-GStreamer XviD/MJPEG decode offered only I420 → AVI Decompressor + iyuv_32 (RGB24 only) →
+      `winegstreamer/0006` (raw video pins also offer the other raw formats while connecting). Owner: VNprobe `mf.decode.*`,
+      `ds.decode.xvid_mp3.avi`/`mjpeg_pcm.avi` should pass (ds.decode now logs `sub= bpp= sizeImage=`).
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
 - [ ] Owner to test WA2 movie CPU/power/mouse with the alias path: VN debug OFF, Performance
