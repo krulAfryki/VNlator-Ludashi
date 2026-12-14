@@ -348,6 +348,15 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   took an unhandled exception (AeDebug lookup) and spun at 100%. No Wine error before it: timing/emulation, not a missing API. Suggested
   FEXCore for the shortcut (ef also crashes only under WoWBox64). If FEX fixes it, consider FEX as the 32-bit default.
 
+- **IMHHW on FEXCore (2026-12-14, 7 logs)**: starts reliably on FEXCore (WoWBox64 hung, see above). Movies (`.DAT` MPEG-1 → MPEG-I
+  Stream Splitter → winegstreamer MPEG Video Decoder → the game's own renderer, which refuses YV12/YUY2/UYVY and takes RGB24 1280x720)
+  decode at the full 30 fps (~90 samples per 3 s per stream), X++ presents 58-60/s, no thread above ~35% during playback. Only a 1.5-2.5 s
+  freeze when a movie starts (graph build; one game thread 90-99%, presents 0). These runs had VN debug on (quartz/reg traces, ~40k quartz
+  lines per short movie, formatted in emulated code), so the stutter seen is probably debug overhead: retest with VN debug off + perf log.
+  **Japanese locale crashes it**: after reading its registry settings under `ja-JP`, `err:msvcrt:_invalid_parameter` then 0xc0000417
+  (CRT invalid-parameter abort) on the main thread. The Steam English build is Unicode and does not need the Japanese locale (auto
+  detection correctly left it on default): use the default locale.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -365,6 +374,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | School Days HQ | (Overflow), 2-disc installer | Installed from ISOs with the virtual CD drive + disc swap; works perfectly (owner, 2026-12-13) |
 | Kanon (RealLive, HD/English) | RealLive | Plays perfectly; Font setup box/`????` dialogs = ACP 1252, auto Japanese locale added (APK ≥ 60) |
 | Saya no Uta, ATRI, Fureraba, Summer Pockets (Siglus, Steam), 5-toubun (Steam), Kara no Shoujo, Futamata, Find Love or Die Trying, If My Heart Had Wings (AdvHD) | various | Work on the 8 Gen 2 phone (owner, 2026-12-03 logs). X++ threads ≤14%, draw max ~10 ms (Fureraba 33 ms) |
+| If My Heart Had Wings (Steam English, AdvHD) | AdvHD; MPEG-1 `.DAT` movies via DirectShow → game renderer (RGB24) | Runs reliably on **FEXCore** (hangs at start on WoWBox64); crashes with the Japanese locale (keep default). Movie stutter report pending a log with VN debug off |
 | Muv-Luv (`muvluv16.exe`) | MFC app | Does not start: needs `mfc140u.dll` (VC++ 2015-2022). Install the `vcredist2022_dll` component (catalog: direct DLL copy, MFC included, arm64ec-safe) |
 | Ever17 (2002 PC + English patch) | KID engine, DirectDraw; MPEG-1 movies via `RenderFile` → VMR7 (owned child video window) | Works perfectly with builtin quartz incl. movies (owner, patch set 50: quartz/0003-0005, winegstreamer/0002, gdi32/0002). Use a container screen larger than 800x600 plus X++ Fit game window for borderless fullscreen |
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |
