@@ -1,0 +1,350 @@
+diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
+index e683dc5..c3e45af 100644
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -92,6 +92,14 @@ struct video_window
+     struct strmbase_filter *pFilter;
+     struct strmbase_pin *pPin;
+     const struct video_window_ops *ops;
++
++    /* IVideoWindow full-screen mode: the window becomes a borderless popup covering the
++     * monitor; the windowed state is kept here and restored when it is left. */
++    BOOL fullscreen;
++    LONG saved_style, saved_exstyle;
++    HWND saved_owner;
++    RECT saved_rect, saved_dst;
++    BOOL saved_default_dst;
+ };
+ 
+ struct video_window_ops
+diff --git a/dlls/quartz/videorenderer.c b/dlls/quartz/videorenderer.c
+index bbd3467..96ab097 100644
+--- a/dlls/quartz/videorenderer.c
++++ b/dlls/quartz/videorenderer.c
+@@ -45,9 +45,6 @@ struct video_renderer
+ 
+     LONG VideoWidth;
+     LONG VideoHeight;
+-    LONG FullScreenMode;
+-
+-    DWORD saved_style;
+ };
+ 
+ static inline struct video_renderer *impl_from_video_window(struct video_window *iface)
+@@ -269,55 +266,6 @@ static const struct video_window_ops window_ops =
+     .get_current_image = video_renderer_get_current_image,
+ };
+ 
+-static HRESULT WINAPI VideoWindow_get_FullScreenMode(IVideoWindow *iface,
+-                                                     LONG *FullScreenMode)
+-{
+-    struct video_renderer *This = impl_from_IVideoWindow(iface);
+-
+-    TRACE("window %p, fullscreen %p.\n", This, FullScreenMode);
+-
+-    if (!FullScreenMode)
+-        return E_POINTER;
+-
+-    *FullScreenMode = This->FullScreenMode;
+-
+-    return S_OK;
+-}
+-
+-static HRESULT WINAPI VideoWindow_put_FullScreenMode(IVideoWindow *iface, LONG fullscreen)
+-{
+-    struct video_renderer *filter = impl_from_IVideoWindow(iface);
+-    HWND window = filter->window.hwnd;
+-
+-    FIXME("filter %p, fullscreen %ld.\n", filter, fullscreen);
+-
+-    if (fullscreen == filter->FullScreenMode)
+-        return S_FALSE;
+-
+-    if (fullscreen)
+-    {
+-        filter->saved_style = GetWindowLongW(window, GWL_STYLE);
+-        ShowWindow(window, SW_HIDE);
+-        SetParent(window, NULL);
+-        SetWindowLongW(window, GWL_STYLE, WS_POPUP);
+-        SetWindowPos(window, HWND_TOP, 0, 0,
+-                GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), SWP_SHOWWINDOW);
+-        GetWindowRect(window, &filter->window.dst);
+-    }
+-    else
+-    {
+-        ShowWindow(window, SW_HIDE);
+-        SetParent(window, filter->window.hwndOwner);
+-        SetWindowLongW(window, GWL_STYLE, filter->saved_style);
+-        GetClientRect(window, &filter->window.dst);
+-        SetWindowPos(window, 0, filter->window.dst.left, filter->window.dst.top,
+-                filter->window.dst.right, filter->window.dst.bottom, SWP_NOZORDER | SWP_SHOWWINDOW);
+-    }
+-    filter->FullScreenMode = fullscreen;
+-
+-    return S_OK;
+-}
+-
+ static const IVideoWindowVtbl IVideoWindow_VTable =
+ {
+     BaseControlWindowImpl_QueryInterface,
+@@ -355,8 +303,8 @@ static const IVideoWindowVtbl IVideoWindow_VTable =
+     BaseControlWindowImpl_get_MessageDrain,
+     BaseControlWindowImpl_get_BorderColor,
+     BaseControlWindowImpl_put_BorderColor,
+-    VideoWindow_get_FullScreenMode,
+-    VideoWindow_put_FullScreenMode,
++    BaseControlWindowImpl_get_FullScreenMode,
++    BaseControlWindowImpl_put_FullScreenMode,
+     BaseControlWindowImpl_SetWindowForeground,
+     BaseControlWindowImpl_NotifyOwnerMessage,
+     BaseControlWindowImpl_SetWindowPosition,
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index 78ef8f8..fdb5546 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -21,6 +21,7 @@
+ #include "quartz_private.h"
+ 
+ #define WM_QUARTZ_DESTROY (WM_USER + WM_DESTROY)
++#define WM_QUARTZ_FULLSCREEN (WM_USER + 0x100)
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(quartz);
+ 
+@@ -68,6 +69,85 @@ static void video_window_show(HWND hwnd, int cmd)
+         ShowWindow(hwnd, cmd);
+ }
+ 
++/* Full-screen mode. Native VMR7/VMR9 return E_NOTIMPL and the filter graph swaps in the Full Screen
++ * Renderer (a display mode change); here the video window itself becomes a borderless, topmost popup
++ * covering the monitor of its owner, and the video is stretched to it. Games that ask for full-screen
++ * movies (put_FullScreenMode(OATRUE) after RenderFile) got E_NOTIMPL and failed or showed the movie
++ * in a small window. The state is applied on the window's own thread (posted when called from another
++ * thread, see cross_thread()), the popup is never activated so the game keeps keyboard focus, and the
++ * windowed style/owner/rectangle/destination are restored on OAFALSE. */
++static void video_window_apply_fullscreen(struct video_window *window, BOOL fullscreen)
++{
++    HWND hwnd = window->hwnd, owner = window->hwndOwner;
++    BOOL visible = !!(GetWindowLongW(hwnd, GWL_STYLE) & WS_VISIBLE);
++    UINT show = visible ? SWP_SHOWWINDOW : 0;
++    LONG style;
++
++    if (owner && !IsWindow(owner))
++        owner = NULL;
++
++    if (fullscreen)
++    {
++        /* Saved on the window thread: moves posted before (SWP_ASYNCWINDOWPOS) have been applied. */
++        window->saved_style = GetWindowLongW(hwnd, GWL_STYLE);
++        window->saved_exstyle = GetWindowLongW(hwnd, GWL_EXSTYLE);
++        window->saved_owner = GetWindow(hwnd, GW_OWNER);
++        video_window_get_rect(hwnd, &window->saved_rect);
++        window->saved_dst = window->dst;
++        window->saved_default_dst = window->default_dst;
++    }
++
++    /* Hide first: SetParent() re-shows a visible window with SW_SHOW, which would activate it. */
++    if (visible)
++        SetWindowPos(hwnd, NULL, 0, 0, 0, 0, SWP_HIDEWINDOW | SWP_NOMOVE | SWP_NOSIZE
++                | SWP_NOZORDER | SWP_NOACTIVATE);
++
++    if (fullscreen)
++    {
++        MONITORINFO info = {.cbSize = sizeof(info)};
++        HWND root = owner ? GetAncestor(owner, GA_ROOT) : NULL;
++
++        GetMonitorInfoW(MonitorFromWindow(root ? root : hwnd, MONITOR_DEFAULTTOPRIMARY), &info);
++        TRACE("window %p entering full screen, monitor %s.\n", window, wine_dbgstr_rect(&info.rcMonitor));
++
++        window->default_dst = TRUE;
++        SetWindowLongW(hwnd, GWL_STYLE, WS_POPUP | WS_CLIPSIBLINGS | WS_CLIPCHILDREN);
++        SetWindowLongW(hwnd, GWL_EXSTYLE, window->saved_exstyle & ~(WS_EX_DLGMODALFRAME
++                | WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE));
++        if (GetAncestor(hwnd, GA_PARENT) != GetDesktopWindow())
++            SetParent(hwnd, NULL);
++        /* Owned by the game's window: stays above it and goes away with it. */
++        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, (LONG_PTR)root);
++        SetWindowPos(hwnd, HWND_TOPMOST, info.rcMonitor.left, info.rcMonitor.top,
++                info.rcMonitor.right - info.rcMonitor.left, info.rcMonitor.bottom - info.rcMonitor.top,
++                SWP_NOACTIVATE | SWP_FRAMECHANGED | show);
++        GetClientRect(hwnd, &window->dst);
++    }
++    else
++    {
++        RECT rect = window->saved_rect;
++
++        TRACE("window %p leaving full screen, rect %s.\n", window, wine_dbgstr_rect(&rect));
++
++        SetWindowPos(hwnd, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++        SetWindowLongPtrW(hwnd, GWLP_HWNDPARENT, owner ? 0 : (LONG_PTR)window->saved_owner);
++        style = window->saved_style & ~(WS_VISIBLE | WS_CHILD);
++        if (owner)
++            style |= WS_CHILD;
++        SetWindowLongW(hwnd, GWL_STYLE, style);
++        SetWindowLongW(hwnd, GWL_EXSTYLE, window->saved_exstyle);
++        if (owner)
++            SetParent(hwnd, owner);
++        window->default_dst = window->saved_default_dst;
++        if (!window->default_dst)
++            window->dst = window->saved_dst;
++        SetWindowPos(hwnd, HWND_TOP, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
++                SWP_NOACTIVATE | SWP_FRAMECHANGED | show);
++        if (window->default_dst)
++            GetClientRect(hwnd, &window->dst);
++    }
++}
++
+ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+     struct video_window *window = (struct video_window *)GetWindowLongPtrW(hwnd, 0);
+@@ -77,6 +157,13 @@ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM
+ 
+     switch (message)
+     {
++    case WM_WINDOWPOSCHANGING:
++        if (window->fullscreen)
++            ((WINDOWPOS *)lparam)->flags |= SWP_NOACTIVATE;
++        break;
++    case WM_QUARTZ_FULLSCREEN:
++        video_window_apply_fullscreen(window, wparam);
++        return 0;
+     case WM_KEYDOWN:
+     case WM_KEYUP:
+     case WM_LBUTTONDBLCLK:
+@@ -103,8 +190,12 @@ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM
+         if (window->hwndDrain)
+         {
+             PostMessageW(window->hwndDrain, message, wparam, lparam);
++            if (message == WM_MOUSEACTIVATE && window->fullscreen)
++                return MA_NOACTIVATE;
+             return 0;
+         }
++        if (message == WM_MOUSEACTIVATE && window->fullscreen)
++            return MA_NOACTIVATE;
+         break;
+     case WM_SIZE:
+         if (window->default_dst)
+@@ -275,6 +366,12 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
+      * Using IsWindowVisible() has the side effect that a visible child of an
+      * invisible window will be hidden by this call, but that's what native
+      * does. */
++    if (window->fullscreen)
++    {
++        window->saved_style = style;
++        return S_OK;
++    }
++
+     style = (style & ~WS_VISIBLE);
+     if (IsWindowVisible(window->hwnd))
+         style |= WS_VISIBLE;
+@@ -422,6 +519,11 @@ HRESULT WINAPI BaseControlWindowImpl_put_Left(IVideoWindow *iface, LONG left)
+ 
+     TRACE("window %p, left %ld.\n", window, left);
+ 
++    if (window->fullscreen)
++    {
++        OffsetRect(&window->saved_rect, left - window->saved_rect.left, 0);
++        return S_OK;
++    }
+     video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, left, rect.top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+@@ -449,6 +551,11 @@ HRESULT WINAPI BaseControlWindowImpl_put_Width(IVideoWindow *iface, LONG width)
+ 
+     TRACE("window %p, width %ld.\n", window, width);
+ 
++    if (window->fullscreen)
++    {
++        window->saved_rect.right = window->saved_rect.left + width;
++        return S_OK;
++    }
+     GetWindowRect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, 0, 0, width, rect.bottom - rect.top,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE))
+@@ -476,6 +583,11 @@ HRESULT WINAPI BaseControlWindowImpl_put_Top(IVideoWindow *iface, LONG top)
+ 
+     TRACE("window %p, top %ld.\n", window, top);
+ 
++    if (window->fullscreen)
++    {
++        OffsetRect(&window->saved_rect, 0, top - window->saved_rect.top);
++        return S_OK;
++    }
+     video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, rect.left, top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+@@ -503,6 +615,11 @@ HRESULT WINAPI BaseControlWindowImpl_put_Height(IVideoWindow *iface, LONG height
+ 
+     TRACE("window %p, height %ld.\n", window, height);
+ 
++    if (window->fullscreen)
++    {
++        window->saved_rect.bottom = window->saved_rect.top + height;
++        return S_OK;
++    }
+     GetWindowRect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, 0, 0, rect.right - rect.left,
+             height, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE))
+@@ -537,6 +654,8 @@ HRESULT WINAPI BaseControlWindowImpl_put_Owner(IVideoWindow *iface, OAHWND owner
+      * we do not steal focus. LEGO Island depends on this. */
+ 
+     window->hwndOwner = (HWND)owner;
++    if (window->fullscreen)
++        return S_OK;
+     if (owner)
+         SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CHILD);
+     else
+@@ -600,20 +719,38 @@ HRESULT WINAPI BaseControlWindowImpl_put_BorderColor(IVideoWindow *iface, LONG C
+     return S_OK;
+ }
+ 
+-HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *FullScreenMode)
++HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *fullscreen)
+ {
+-    TRACE("(%p)->(%p)\n", iface, FullScreenMode);
++    struct video_window *window = impl_from_IVideoWindow(iface);
++
++    TRACE("window %p, fullscreen %p.\n", window, fullscreen);
+ 
+-    return E_NOTIMPL;
++    if (!fullscreen)
++        return E_POINTER;
++
++    *fullscreen = window->fullscreen ? OATRUE : OAFALSE;
++    return S_OK;
+ }
+ 
+ HRESULT WINAPI BaseControlWindowImpl_put_FullScreenMode(IVideoWindow *iface, LONG fullscreen)
+ {
+     struct video_window *window = impl_from_IVideoWindow(iface);
++    HWND hwnd = window->hwnd;
+ 
+     TRACE("window %p, fullscreen %ld.\n", window, fullscreen);
+ 
+-    return E_NOTIMPL;
++    if (!hwnd)
++        return E_UNEXPECTED;
++    if (!fullscreen == !window->fullscreen)
++        return S_FALSE;
++
++    window->fullscreen = !!fullscreen;
++
++    if (cross_thread(hwnd))
++        PostMessageW(hwnd, WM_QUARTZ_FULLSCREEN, window->fullscreen, 0);
++    else
++        video_window_apply_fullscreen(window, window->fullscreen);
++    return S_OK;
+ }
+ 
+ HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LONG focus)
+@@ -646,6 +783,11 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
+     if (!window->pPin->peer)
+         return VFW_E_NOT_CONNECTED;
+ 
++    if (window->fullscreen)
++    {
++        SetRect(&window->saved_rect, left, top, left + width, top + height);
++        return S_OK;
++    }
+     if (!video_window_set_pos(window->hwnd, NULL, left, top, width, height, SWP_NOACTIVATE | SWP_NOZORDER))
+         return E_FAIL;
+     return S_OK;

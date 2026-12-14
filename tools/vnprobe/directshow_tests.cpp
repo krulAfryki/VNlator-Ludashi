@@ -1,9 +1,11 @@
 // DirectShow: the movie path of most VN engines. Decode checks (sample grabber, no clock)
 // and real-time playback through every renderer engines use: default Video Renderer,
 // VMR7 (WA2), VMR9 windowed, VMR9 renderless with a custom allocator-presenter (KiriKiri
-// krmovie, mixing mode), EVR, and the WM ASF Reader (WMV through wmvcore).
+// krmovie, mixing mode), EVR, and the WM ASF Reader (WMV through wmvcore). Also IVideoWindow
+// full-screen mode and DirectShow multimedia streams (amstream: movie frames into DirectDraw surfaces).
 #include "common.h"
 #include <dshow.h>
+#include <amstream.h>
 #include <dvdmedia.h>
 #include <d3d9.h>
 #include <vmr9.h>
@@ -355,7 +357,11 @@ static bool currentImage(IGraphBuilder* g, int& r, int& gg, int& b, HRESULT& hr)
     return dibCenter(bih, dibBits(bih), r, gg, b);
 }
 
-static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
+// Extra behaviour of a dsPlay run.
+enum PlayExtra { PX_NONE, PX_MOVE_AFTER_RUN, PX_FULLSCREEN };
+
+static Result dsPlay(const Clip& c, Renderer rk, PlayExtra extra = PX_NONE) {
+    const bool moveAfterRun = extra == PX_MOVE_AFTER_RUN, fullscreen = extra == PX_FULLSCREEN;
     std::wstring path = mediaPath(c.file);
     if (!fileExists(path)) return res(ST_SKIP, "media missing");
     const int W = 640, H = 360;
@@ -434,6 +440,16 @@ static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
             vw->SetWindowPosition(0, 0, W, H);
         }
     }
+    // Games that want full-screen movies call put_FullScreenMode(OATRUE) on the graph after RenderFile
+    // (Wine 11.9 returned E_NOTIMPL from VMR7/VMR9).
+    HRESULT fsHr = S_OK, fsOffHr = S_OK; long fsMode = -1, fsModeAfter = -1;
+    std::string fsInfo; bool fsBad = false;
+    if (fullscreen) {
+        if (!vw) return fail("no IVideoWindow");
+        fsHr = vw->put_FullScreenMode(OATRUE);
+        vw->get_FullScreenMode(&fsMode);
+        if (FAILED(fsHr)) fsBad = true;
+    }
     CP<IMediaControl> mc; CP<IMediaEventEx> ev;
     g->QueryInterface(IID_IMediaControl, PPV(mc)); g->QueryInterface(IID_IMediaEventEx, PPV(ev));
     double t0 = nowMs();
@@ -462,6 +478,25 @@ static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
                 }
             } else if (!ap) currentImage(g, ir, ig, ib, ihr);
             scr = screenInfo(hwnd);
+            if (fullscreen && vw) {
+                // Full screen: the video window covers the monitor and is on top of the game window.
+                long l = 0, t = 0, w = 0, h = 0, vis = 0;
+                vw->GetWindowPosition(&l, &t, &w, &h);
+                vw->get_Visible(&vis);
+                MONITORINFO mi = {}; mi.cbSize = sizeof mi;
+                GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTOPRIMARY), &mi);
+                const RECT& m = mi.rcMonitor;
+                POINT ctr = {(m.left + m.right) / 2, (m.top + m.bottom) / 2};
+                HWND top = WindowFromPoint(ctr);
+                bool onTop = top && GetAncestor(top, GA_ROOT) != GetAncestor(hwnd, GA_ROOT);
+                char cls[64] = "";
+                if (top) GetClassNameA(top, cls, sizeof cls);
+                bool covers = l == m.left && t == m.top && w == m.right - m.left && h == m.bottom - m.top;
+                fsInfo = fmt("fullscreen=%s mode=%ld window=%ld,%ld %ldx%ld monitor=%ld,%ld %ldx%ld visible=%ld top=%s%s ", hrs(fsHr).c_str(), fsMode,
+                             l, t, w, h, m.left, m.top, m.right - m.left, m.bottom - m.top, vis, cls, onTop ? "" : "(game window)");
+                if (fsMode != OATRUE || !covers || !vis || !onTop) fsBad = true;
+                fsOffHr = vw->put_FullScreenMode(OAFALSE);   // back to windowed while playing
+            }
         }
         pump(5);
     }
@@ -478,6 +513,18 @@ static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
             drawn = fd; dropped = fdr;
             stats = fmt("drawn=%d dropped=%d avgfps=%.1f jitter=%dms ", fd, fdr, afr / 100.0, jit);
         }
+    }
+    if (fullscreen && vw) {
+        // Windowed again: owned child at the position set before going full screen.
+        pump(200);
+        long l = -1, t = -1, w = 0, h = 0;
+        vw->GetWindowPosition(&l, &t, &w, &h);
+        vw->get_FullScreenMode(&fsModeAfter);
+        HWND vh = NULL;
+        if (vw) { POINT p = {W / 2, H / 2}; ClientToScreen(hwnd, &p); vh = WindowFromPoint(p); }
+        bool child = vh && vh != hwnd && GetAncestor(vh, GA_ROOT) == GetAncestor(hwnd, GA_ROOT);
+        fsInfo += fmt("off=%s mode=%ld restored=%ld,%ld %ldx%ld%s ", hrs(fsOffHr).c_str(), fsModeAfter, l, t, w, h, child ? "" : " (not inside the game window)");
+        if (FAILED(fsOffHr) || fsModeAfter != OAFALSE || l != 0 || t != 0 || w != W || h != H || !child) fsBad = true;
     }
     mc->Stop();
     if (vw) { vw->put_Visible(OAFALSE); vw->put_Owner((OAHWND)NULL); }
@@ -498,9 +545,11 @@ static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
     std::string img = c.video && !ap ? (SUCCEEDED(ihr) ? fmt("image=%s(%s) ", rgbStr(ir, ig, ib).c_str(), judgeColor(ir, ig, ib)) : fmt("image=n/a(%s) ", hrs(ihr).c_str())) : "";
     if (!colorOk(ir, ig, ib)) img += imgInfo;
     if (moveAfterRun) setup += "move-after-Run=" + hrs(moveHr) + " ";
+    setup += fsInfo;
     std::string msg = fmt("%s%s%s%splayed %.1fs of %.1fs %s%s%sfilters: %s", setup.c_str(), renderNote.c_str(), apInfo.c_str(), stats.c_str(),
                           el / 1000, c.seconds, img.c_str(), scr.c_str(), ge.text.empty() ? "" : (" events: " + ge.text).c_str(), chain.c_str());
     if (ge.error) return res(ST_FAIL, "graph error; %s", msg.c_str());
+    if (fsBad) return res(ST_FAIL, "full-screen mode wrong; %s", msg.c_str());
     if (!ge.complete) return res(ST_FAIL, "never finished (stuck/black); %s", msg.c_str());
     if (ap && (presents == 0 || apFmtBad || strcmp(judgeColor(ar, ag, ab), "ok")))
         return res(ST_FAIL, "%s%s", apFmtBad ? "texture surface is not RGB (game samples it as RGB -> garbage/black) " : presents == 0 ? "no frames presented " : "wrong frame colour ", msg.c_str());
@@ -508,6 +557,115 @@ static Result dsPlay(const Clip& c, Renderer rk, bool moveAfterRun = false) {
     bool slow = el > c.seconds * 1000 + 1500;
     bool drops = drawn + dropped > 0 && dropped * 5 > drawn + dropped;
     return res(slow || drops ? ST_WARN : ST_PASS, "%s%s", slow ? "slow (stutter/late end) " : drops ? "many dropped frames " : "", msg.c_str());
+}
+
+// ---- DirectShow multimedia streams (amstream) ----
+// 2000s engines (and the DirectX SDK samples they copied) decode movies straight into DirectDraw
+// surfaces: AMMultiMediaStream -> AddMediaStream(DirectDraw, PrimaryVideo) / (NULL, PrimaryAudio,
+// ADDDEFAULTRENDERER) -> OpenFile -> IDirectDrawMediaStream::CreateSample -> SetState(RUN) ->
+// sample->Update() per frame, then blit the sample surface themselves.
+static const GUID kCLSID_AMMultiMediaStream = {0x49c47ce5, 0x9ba4, 0x11d0, {0x82, 0x12, 0x00, 0xc0, 0x4f, 0xc3, 0x2c, 0x45}};
+static const GUID kIID_IAMMultiMediaStream = {0xbebe595c, 0x9a6f, 0x11d0, {0x8f, 0xde, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0x9d}};
+static const GUID kIID_IDirectDrawMediaStream = {0xf4104fce, 0x9a70, 0x11d0, {0x8f, 0xde, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0x9d}};
+static const GUID kMSPID_PrimaryVideo = {0xa35ff56a, 0x9fda, 0x11d0, {0x8f, 0xdf, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0x9d}};
+static const GUID kMSPID_PrimaryAudio = {0xa35ff56b, 0x9fda, 0x11d0, {0x8f, 0xdf, 0x00, 0xc0, 0x4f, 0xd9, 0x18, 0x9d}};
+
+static int maskValue(DWORD px, DWORD mask) {
+    if (!mask) return -1;
+    int shift = 0; while (!((mask >> shift) & 1)) shift++;
+    DWORD m = mask >> shift, v = (px & mask) >> shift;
+    return (int)(v * 255 / m);
+}
+
+static Result dsAmstream(const Clip& c) {
+    std::wstring path = mediaPath(c.file);
+    if (!fileExists(path)) return res(ST_SKIP, "media missing");
+    typedef HRESULT (WINAPI *PCreate)(GUID*, IDirectDraw**, IUnknown*);
+    HMODULE m = LoadLibraryW(L"ddraw.dll");
+    PCreate create = m ? (PCreate)GetProcAddress(m, "DirectDrawCreate") : NULL;
+    if (!create) return res(ST_FAIL, "ddraw.dll / DirectDrawCreate missing");
+    const int W = 640, H = 360;
+    HWND hwnd = makeWindow(fmt("VNprobe amstream %s", c.file).c_str(), W, H);
+    std::string steps;
+    auto fail = [&](const char* what, HRESULT hr) {
+        closeWindow(hwnd);
+        return res(ST_FAIL, "%s %s; %s", what, hrs(hr).c_str(), steps.c_str());
+    };
+    CP<IDirectDraw> dd;
+    HRESULT hr = create(NULL, &dd, NULL);
+    if (FAILED(hr)) return fail("DirectDrawCreate", hr);
+    dd->SetCooperativeLevel(hwnd, DDSCL_NORMAL);
+    CP<IAMMultiMediaStream> mms;
+    hr = CoCreateInstance(kCLSID_AMMultiMediaStream, NULL, CLSCTX_INPROC_SERVER, kIID_IAMMultiMediaStream, PPV(mms));
+    if (FAILED(hr)) return fail("AMMultiMediaStream", hr);
+    if (FAILED(hr = mms->Initialize(STREAMTYPE_READ, 0, NULL))) return fail("Initialize", hr);
+    if (FAILED(hr = mms->AddMediaStream(dd, &kMSPID_PrimaryVideo, 0, NULL))) return fail("AddMediaStream(video)", hr);
+    HRESULT audioHr = c.audio ? mms->AddMediaStream(NULL, &kMSPID_PrimaryAudio, AMMSF_ADDDEFAULTRENDERER, NULL) : S_OK;
+    steps += fmt("audio=%s ", hrs(audioHr).c_str());
+    if (FAILED(hr = mms->OpenFile(path.c_str(), 0))) return fail("OpenFile", hr);
+    STREAM_TIME dur = 0;
+    mms->GetDuration(&dur);
+    steps += fmt("duration=%.2fs ", dur / 1e7);
+    CP<IMediaStream> ms;
+    if (FAILED(hr = mms->GetMediaStream(kMSPID_PrimaryVideo, &ms))) return fail("GetMediaStream", hr);
+    CP<IDirectDrawMediaStream> dds;
+    if (FAILED(hr = ms->QueryInterface(kIID_IDirectDrawMediaStream, PPV(dds)))) return fail("IDirectDrawMediaStream", hr);
+    DDSURFACEDESC fmtDesc = {}; fmtDesc.dwSize = sizeof fmtDesc;
+    hr = dds->GetFormat(&fmtDesc, NULL, NULL, NULL);
+    steps += fmt("format=%s %lux%lu ", hrs(hr).c_str(), fmtDesc.dwWidth, fmtDesc.dwHeight);
+    CP<IDirectDrawStreamSample> sample;
+    if (FAILED(hr = dds->CreateSample(NULL, NULL, 0, &sample))) return fail("CreateSample", hr);
+    CP<IDirectDrawSurface> surf; RECT rc = {};
+    if (FAILED(hr = sample->GetSurface(&surf, &rc))) return fail("GetSurface", hr);
+    DDSURFACEDESC sd = {}; sd.dwSize = sizeof sd;
+    surf->GetSurfaceDesc(&sd);
+    steps += fmt("surface=%lux%lu %lubpp rect=%ld,%ld-%ld,%ld ", sd.dwWidth, sd.dwHeight, sd.ddpfPixelFormat.dwRGBBitCount, rc.left, rc.top, rc.right, rc.bottom);
+    if (FAILED(hr = mms->SetState(STREAMSTATE_RUN))) return fail("SetState(RUN)", hr);
+
+    int frames = 0, want = (int)(c.seconds * 30 / 2), r = -1, g = -1, b = -1;
+    double t0 = nowMs(), limit = c.seconds * 1000 + 10000;
+    HRESULT last = S_OK, lockHr = S_OK;
+    while (nowMs() - t0 < limit) {
+        last = sample->Update(0, NULL, NULL, 0);   // blocks until the next frame is due
+        if (last != S_OK) break;
+        frames++;
+        if (frames == want) {
+            DDSURFACEDESC ld = {}; ld.dwSize = sizeof ld;
+            if (SUCCEEDED(lockHr = surf->Lock(NULL, &ld, DDLOCK_WAIT | DDLOCK_READONLY, NULL))) {
+                int bpp = ld.ddpfPixelFormat.dwRGBBitCount / 8;
+                int x = (rc.left + rc.right) / 2, y = (rc.top + rc.bottom) / 2;
+                const BYTE* p = (const BYTE*)ld.lpSurface + (size_t)y * ld.lPitch + (size_t)x * bpp;
+                DWORD px = 0; memcpy(&px, p, bpp > 4 ? 4 : bpp);
+                r = maskValue(px, ld.ddpfPixelFormat.dwRBitMask);
+                g = maskValue(px, ld.ddpfPixelFormat.dwGBitMask);
+                b = maskValue(px, ld.ddpfPixelFormat.dwBBitMask);
+                surf->Unlock(NULL);
+            }
+        }
+        // Show it like a game would (GDI copy of the sample surface into the window).
+        HDC sdc;
+        if (SUCCEEDED(surf->GetDC(&sdc))) {
+            HDC wdc = GetDC(hwnd);
+            StretchBlt(wdc, 0, 0, W, H, sdc, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, SRCCOPY);
+            ReleaseDC(hwnd, wdc);
+            surf->ReleaseDC(sdc);
+        }
+        pump(0);
+    }
+    double el = nowMs() - t0;
+    mms->SetState(STREAMSTATE_STOP);
+    sample.reset(); surf.reset(); dds.reset(); ms.reset(); mms.reset(); dd.reset();
+    closeWindow(hwnd);
+
+    int expect = (int)(c.seconds * 30);
+    const char* j = judgeColor(r, g, b);
+    std::string msg = fmt("%sframes=%d/%d in %.1fs end=%s colour=%s(%s)%s", steps.c_str(), frames, expect, el / 1000, hrs(last).c_str(),
+                          rgbStr(r, g, b).c_str(), j, FAILED(lockHr) ? (" lock=" + hrs(lockHr)).c_str() : "");
+    if (last != MS_S_ENDOFSTREAM) return res(ST_FAIL, "%s; %s", last == S_OK ? "never reached the end" : "Update failed", msg.c_str());
+    if (frames == 0 || strcmp(j, "ok")) return res(ST_FAIL, "%s", msg.c_str());
+    if (c.audio && FAILED(audioHr)) return res(ST_FAIL, "no default audio renderer; %s", msg.c_str());
+    bool few = frames < expect * 0.8, slow = el > c.seconds * 1000 + 1500;
+    return res(few || slow ? ST_WARN : ST_PASS, "%s%s", few ? "frames missing " : slow ? "slow " : "", msg.c_str());
 }
 
 void registerDirectShowTests() {
@@ -556,6 +714,20 @@ void registerDirectShowTests() {
     for (const char* f : {"mpeg1_mp2.mpg", "wmv2_wma.wmv"}) {
         const Clip& c = clip(f);
         addTest(fmt("ds.play.default_move_after_run.%s", f).c_str(), "games resizing the movie window after Run (Majikoi)",
-                (DWORD)(c.seconds * 1000) + 25000, [&c] { return dsPlay(c, R_DEFAULT, true); });
+                (DWORD)(c.seconds * 1000) + 25000, [&c] { return dsPlay(c, R_DEFAULT, PX_MOVE_AFTER_RUN); });
+    }
+    struct { const char* file; Renderer r; } fullscreens[] = {
+        {"mpeg1_mp2.mpg", R_DEFAULT}, {"wmv2_wma.wmv", R_VR}, {"wmv2_wma.wmv", R_VMR9},
+    };
+    for (auto& f : fullscreens) {
+        const Clip& c = clip(f.file);
+        Renderer r = f.r;
+        addTest(fmt("ds.play.fullscreen.%s.%s", shortName[r], f.file).c_str(), "games asking DirectShow for full-screen movies (IVideoWindow::put_FullScreenMode)",
+                (DWORD)(c.seconds * 1000) + 25000, [&c, r] { return dsPlay(c, r, PX_FULLSCREEN); });
+    }
+    for (const char* f : {"mpeg1_mp2.mpg", "wmv2_wma.wmv", "xvid_mp3.avi", "cinepak_pcm.avi"}) {
+        const Clip& c = clip(f);
+        addTest(fmt("ds.amstream.ddraw.%s", f).c_str(), "engines decoding movies into DirectDraw surfaces (DirectShow multimedia streams)",
+                (DWORD)(c.seconds * 1000) + 25000, [&c] { return dsAmstream(c); });
     }
 }
