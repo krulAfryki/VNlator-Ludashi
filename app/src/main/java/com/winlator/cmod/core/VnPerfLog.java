@@ -144,6 +144,7 @@ public final class VnPerfLog {
 
             String clocks = readClocks(cores);
             if (clocks != null) log(clocks);
+            log(readGpu());
 
             if (view != null) {
                 long[] copies = view.getCopyMetrics();
@@ -232,6 +233,46 @@ public final class VnPerfLog {
             }
         }
         return any ? line.toString() : null;
+    }
+
+    private static final String KGSL = "/sys/class/kgsl/kgsl-3d0/";
+
+    /** Adreno load and clock (kgsl sysfs); tells a GPU-bound game from one that waits on something else. */
+    private static String readGpu() {
+        StringBuilder line = new StringBuilder("gpu:");
+        String busy = readSmall(new File(KGSL + "gpu_busy_percentage"));
+        if (busy != null) line.append(" busy=").append(busy.trim().replace(" ", ""));
+        else {
+            // "busy total" in the last sampling window
+            String gpubusy = readSmall(new File(KGSL + "gpubusy"));
+            if (gpubusy != null) {
+                String[] parts = gpubusy.trim().split("\\s+");
+                try {
+                    long b = Long.parseLong(parts[0]), t = Long.parseLong(parts[1]);
+                    line.append(" busy=").append(t > 0 ? (b * 100 / t) + "%" : "0%");
+                }
+                catch (RuntimeException ignored) {
+                    line.append(" busy=?");
+                }
+            }
+            else line.append(" busy=n/a");
+        }
+        String clock = readSmall(new File(KGSL + "gpuclk"));
+        if (clock == null) clock = readSmall(new File(KGSL + "devfreq/cur_freq"));
+        String max = readSmall(new File(KGSL + "max_gpuclk"));
+        if (max == null) max = readSmall(new File(KGSL + "devfreq/max_freq"));
+        line.append(" clock MHz=").append(mhz(clock)).append('/').append(mhz(max));
+        return line.toString();
+    }
+
+    private static String mhz(String hz) {
+        if (hz == null) return "n/a";
+        try {
+            return String.valueOf(Long.parseLong(hz.trim()) / 1000000);
+        }
+        catch (NumberFormatException e) {
+            return "?";
+        }
     }
 
     private static String readSmall(File file) {
