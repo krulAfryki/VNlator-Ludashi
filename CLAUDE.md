@@ -404,6 +404,15 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   front buffer back after each swap, which Mesa returns black → only the newest glyph visible.** Fix `ddraw/0001`: present the primary
   instead (copy to back buffer, present the window rect). ddraw1/ddraw7 conformance identical to vanilla. Same EGL path on the phone:
   possibly why Sharin no Kuni / Ever17 needed DirectDraw wrappers there (owner to try without a wrapper).
+- **KiriKiri krmovie replicated (2026-12-15, lab with the real krkr.exe + krmovie.dll from the KiriKiri 2 SDK)**: notes in
+  `tools/vnprobe/engines/kirikiri.md`, VNprobe `engine.krkr.*` (11 tests; all fail on vanilla 11.9, all pass patched). Modes: overlay
+  (default renderer + child window), layer (own RGB32 buffer renderer, frame events from graph position), mixer (VMR9 renderless +
+  own allocator, KAG3 default). Fixes: MPEG splitter accepts MPEG1Video/VideoCD input (`.mpv`/`.m1v`/`.dat`, `winegstreamer/0007`);
+  seeks in rebased time and land on the requested frame (`0008`); a seek on one pin updates every pin (`0009`); graph position no
+  longer leads the shown frame by 200 ms / re-adds paused time (`quartz/0010`); VMR9 mixing mode RGB32 only (RGB24 → R8G8B8 surface →
+  krmovie crash, `0011`); IVMRMixerControl9/IVMRMixerBitmap9 store settings instead of E_NOTIMPL (script errors, `0012`, not drawn);
+  DirectSound renderer EOS race stopped ~1 loop in 6 (`0013`); `IPin::ConnectedTo` no longer takes the filter lock (WMV mixer movie
+  end deadlock ~1 in 3, `strmbase/0001`, static lib linked into quartz/qasf). Owner: krmovie games (mixer-mode movies, loops).
 - **Gamepad registry churn is harmless**: the `{6c53d5fd}` HID interface registry reads every ~2 s are xinput's
   `update_controller_list` poll (2000 ms) and `IG_00` winmm's `joyGetPosEx` → `find_joysticks`; read-only. winedevice's ~5% CPU is the
   winebus SDL loop (`SDL_WaitEventTimeout(10)` → `SDL_Delay(1)`, ~1000 wakeups/s); a libSDL2 byte patch could cut it (not done).
