@@ -16,7 +16,7 @@
 #                       followed until the game exits).
 #   --shot-every SEC    periodic screenshot interval (default 5; 0 = only scripted + final)
 #   --keys SCRIPT       input script, commands separated by ';' or newlines:
-#                         sleep S | key KEY... | type TEXT | click X Y [BUTTON] | dblclick X Y |
+#                         sleep S | key KEY... | keydown KEY | keyup KEY | type TEXT | click X Y [BUTTON] | dblclick X Y |
 #                         move X Y | shot NAME | wait-window REGEX [SEC] | kill
 #                       X/Y are desktop pixels. Keys are xdotool names (Return, Escape, space,
 #                       ctrl+s, Down...). Example: --keys "sleep 8; click 640 400; sleep 2; key Return"
@@ -143,6 +143,8 @@ if [ -n "${keys//[; ]/}" ]; then
             case "$c" in
                 sleep) sleep "$a1" ;;
                 key) IFS=" " read -r -a ks <<< "${line#key}"; xdotool key --delay 60 "${ks[@]}" ;;
+                keydown) xdotool keydown "$a1" ;;
+                keyup) xdotool keyup "$a1" ;;
                 type) xdotool type --delay 40 -- "${line#type }" ;;
                 click) xdotool mousemove "$a1" "$a2" sleep 0.1 click "${a3:-1}" ;;
                 dblclick) xdotool mousemove "$a1" "$a2" sleep 0.1 click --repeat 2 --delay 120 1 ;;
