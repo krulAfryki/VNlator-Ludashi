@@ -505,4 +505,9 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       of the toplevel. Lab (krkr.exe 2.32 `-drawer=dd`, windowed and `fullScreen=true`) does not reproduce. Next: `+ddraw,+d3d,+win,+seh`
       log of the hang, or reproduce the windowEx-style menu removal + child resize in the lab; check whether `ddraw/0001` (present per
       primary write) is involved. Until then: use dd7to9/cnc-ddraw for this game.
+- [ ] Daitoshokan no Hitsujikai (BGI, Japanese release from an abandonware site + `kDays.dll` next to `BGI.exe`; 2026-12-15, 10 logs):
+      never shows a window. Right after `BGI.exe`/`kDays.dll` load (before any Win32 call): WoWBox64 spins at 100% forever (all presets,
+      Box64 log adds nothing), FEXCore dies with `virtual_setup_exception stack overflow` in host code. Wine flags `BGI.exe` with
+      "disabling no-exec" (unusual sections: packer/protection). Startup code breaks under emulation, not a Wine API gap. Runs with
+      `BOX64_DYNAREC=0` crashed Winlator's `winhandler.exe` instead (game never launched). Owner will test other copies later.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
