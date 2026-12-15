@@ -1,0 +1,90 @@
+diff --git a/dlls/mciqtz32/mciqtz.c b/dlls/mciqtz32/mciqtz.c
+index 6fb9c2f..153951f 100644
+--- a/dlls/mciqtz32/mciqtz.c
++++ b/dlls/mciqtz32/mciqtz.c
+@@ -449,10 +449,15 @@ static DWORD CALLBACK MCIQTZ_notifyThread(LPVOID parm)
+                     IMediaControl_Run(wma->pmctrl);
+                     continue;
+                 }
++                /* Stop before notifying: the application may play again from its
++                 * MM_MCINOTIFY handler (loops), which must not be stopped by us. */
++                hr = IMediaControl_Stop(wma->pmctrl);
++                if (FAILED(hr))
++                    ret = MCIERR_INTERNAL;
+                 old = InterlockedExchangePointer(&wma->callback, NULL);
+                 if (old)
+                     mciDriverNotify(old, wma->notify_devid, MCI_NOTIFY_SUCCESSFUL);
+-                break;
++                return ret;
+             }
+         }
+         else {
+@@ -489,6 +494,22 @@ static DWORD MCIQTZ_mciPlay(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms
+     if (!wma)
+         return MCIERR_INVALID_DEVICE_ID;
+ 
++    if (wma->thread)
++    {
++        OAFilterState state;
++
++        /* The notify thread exits after EC_COMPLETE, once it has stopped the graph.
++         * Without a new thread a replay (e.g. from the MM_MCINOTIFY handler) would
++         * never notify. */
++        if (WaitForSingleObject(wma->thread, 0) == WAIT_OBJECT_0
++                || (IMediaControl_GetState(wma->pmctrl, 0, &state) == S_OK && state == State_Stopped))
++        {
++            WaitForSingleObject(wma->thread, INFINITE);
++            CloseHandle(wma->thread);
++            wma->thread = NULL;
++        }
++    }
++
+     ResetEvent(wma->stop_event);
+     if (dwFlags & MCI_NOTIFY) {
+         HANDLE old;
+@@ -537,6 +558,21 @@ static DWORD MCIQTZ_mciPlay(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms
+             return MCIERR_INTERNAL;
+         }
+     }
++
++    /* "play ... wait": return when playback ends, like native. The yield
++     * procedure handles sent messages and the break key. */
++    if ((dwFlags & MCI_WAIT) && !(dwFlags & MCI_DGV_PLAY_REPEAT))
++    {
++        while (MsgWaitForMultipleObjects(1, &wma->thread, FALSE, 50, QS_SENDMESSAGE) != WAIT_OBJECT_0)
++        {
++            if (mciDriverYield(wma->notify_devid))
++            {
++                TRACE("wait interrupted by the break key\n");
++                MCIQTZ_mciStop(wDevID, MCI_WAIT, NULL);
++                break;
++            }
++        }
++    }
+     return 0;
+ }
+ 
+@@ -563,11 +599,19 @@ static DWORD MCIQTZ_mciSeek(UINT wDevID, DWORD dwFlags, LPMCI_SEEK_PARMS lpParms
+     if (dwFlags & MCI_SEEK_TO_START) {
+         newpos = 0;
+     } else if (dwFlags & MCI_SEEK_TO_END) {
+-        FIXME("MCI_SEEK_TO_END not implemented yet\n");
+-        return MCIERR_INTERNAL;
++        newpos = 0;
++        hr = IMediaSeeking_GetDuration(wma->seek, &newpos);
++        if (FAILED(hr)) {
++            FIXME("Cannot get duration (hr = %lx)\n", hr);
++            return MCIERR_INTERNAL;
++        }
+     } else if (dwFlags & MCI_TO) {
+-        FIXME("MCI_TO not implemented yet\n");
+-        return MCIERR_INTERNAL;
++        GUID format;
++
++        newpos = lpParms->dwTo;
++        IMediaSeeking_GetTimeFormat(wma->seek, &format);
++        if (IsEqualGUID(&format, &TIME_FORMAT_MEDIA_TIME))
++            newpos *= 10000;
+     } else {
+         WARN("dwFlag doesn't tell where to seek to...\n");
+         return MCIERR_MISSING_PARAMETER;

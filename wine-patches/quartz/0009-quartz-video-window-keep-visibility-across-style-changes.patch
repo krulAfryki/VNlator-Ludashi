@@ -1,0 +1,39 @@
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index 9896cf6..df643a9 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -69,6 +69,18 @@ static void video_window_show(HWND hwnd, int cmd)
+         ShowWindow(hwnd, cmd);
+ }
+ 
++/* Waits until the window thread has applied the asynchronous shows and moves queued above (they
++ * are sent messages, handled in order). A read-modify-write of the style must see them: otherwise
++ * GetWindowLong returns the style without WS_VISIBLE, SetWindowLong's WM_STYLECHANGING lets the
++ * queued show run, and the stale value then clears WS_VISIBLE again. mciqtz32 does put_Visible
++ * then put_Owner ("window <alias> handle"), and the movie window stayed hidden. Only used where
++ * the caller already waits for the window thread (SetWindowLong, SetParent). */
++static void video_window_sync(HWND hwnd)
++{
++    if (cross_thread(hwnd))
++        SendMessageW(hwnd, WM_NULL, 0, 0);
++}
++
+ /* Full-screen mode. Native VMR7/VMR9 return E_NOTIMPL and the filter graph swaps in the Full Screen
+  * Renderer (a display mode change); here the video window itself becomes a borderless, topmost popup
+  * covering the monitor of its owner, and the video is stretched to it. Games that ask for full-screen
+@@ -385,6 +397,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
+         return S_OK;
+     }
+ 
++    video_window_sync(window->hwnd);
+     style = (style & ~WS_VISIBLE);
+     if (IsWindowVisible(window->hwnd))
+         style |= WS_VISIBLE;
+@@ -669,6 +682,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Owner(IVideoWindow *iface, OAHWND owner
+     window->hwndOwner = (HWND)owner;
+     if (window->fullscreen)
+         return S_OK;
++    video_window_sync(hwnd);
+     if (owner)
+         SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CHILD);
+     else

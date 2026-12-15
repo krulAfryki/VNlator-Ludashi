@@ -1,0 +1,18 @@
+diff --git a/dlls/mciqtz32/mciqtz.c b/dlls/mciqtz32/mciqtz.c
+index 153951f..1319d67 100644
+--- a/dlls/mciqtz32/mciqtz.c
++++ b/dlls/mciqtz32/mciqtz.c
+@@ -1114,10 +1114,11 @@ static DWORD MCIQTZ_mciPut(UINT wDevID, DWORD dwFlags, MCI_GENERIC_PARMS *lpParm
+     rectparms = (MCI_DGV_RECT_PARMS*)lpParms;
+ 
+     if (dwFlags & MCI_DGV_PUT_DESTINATION) {
++        /* MCI rectangles are x, y, width, height ("put destination at X1 Y1 X2 Y2", where X2 Y2
++         * are the size), as mciavi32 and MCI_DGV_WHERE_WINDOW here treat them. */
+         hr = IVideoWindow_SetWindowPosition(wma->vidwin,
+                 rectparms->rc.left, rectparms->rc.top,
+-                rectparms->rc.right - rectparms->rc.left,
+-                rectparms->rc.bottom - rectparms->rc.top);
++                rectparms->rc.right, rectparms->rc.bottom);
+         if(FAILED(hr))
+             WARN("IVideoWindow_SetWindowPosition failed: 0x%lx\n", hr);
+ 

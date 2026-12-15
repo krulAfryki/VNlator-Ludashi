@@ -368,6 +368,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     registerOtherMediaTests();
     registerDirectShowTests();
     registerMFTests();
+    registerEngineTests();
     registerDisplayModeTests();
 
     int argc = 0; LPWSTR* argv = CommandLineToArgvW(GetCommandLineW(), &argc);

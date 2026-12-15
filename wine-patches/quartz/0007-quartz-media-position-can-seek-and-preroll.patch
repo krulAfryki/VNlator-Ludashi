@@ -1,0 +1,66 @@
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index 79fcc42..42774b8 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -2545,8 +2545,11 @@ static HRESULT WINAPI MediaSeeking_GetPreroll(IMediaSeeking *iface, LONGLONG *pl
+ {
+     struct filter_graph *This = impl_from_IMediaSeeking(iface);
+ 
+-    FIXME("(%p/%p)->(%p): stub !!!\n", This, iface, pllPreroll);
++    FIXME("(%p/%p)->(%p): semi-stub !!!\n", This, iface, pllPreroll);
+ 
++    if (!pllPreroll)
++        return E_POINTER;
++    *pllPreroll = 0;
+     return S_OK;
+ }
+ 
+@@ -2744,8 +2747,11 @@ static HRESULT WINAPI MediaPosition_put_StopTime(IMediaPosition * iface, REFTIME
+ 
+ static HRESULT WINAPI MediaPosition_get_PrerollTime(IMediaPosition * iface, REFTIME *pllTime)
+ {
+-    FIXME("(%p)->(%p) stub!\n", iface, pllTime);
+-    return E_NOTIMPL;
++    FIXME("(%p)->(%p) semi-stub!\n", iface, pllTime);
++    if (!pllTime)
++        return E_POINTER;
++    *pllTime = 0.0;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI MediaPosition_put_PrerollTime(IMediaPosition * iface, REFTIME llTime)
+@@ -2766,16 +2772,30 @@ static HRESULT WINAPI MediaPosition_get_Rate(IMediaPosition * iface, double *pdR
+     return IMediaSeeking_GetRate(&This->IMediaSeeking_iface, pdRate);
+ }
+ 
++static HRESULT media_position_can_seek(struct filter_graph *graph, DWORD cap, LONG *can_seek)
++{
++    if (!can_seek)
++        return E_POINTER;
++    *can_seek = IMediaSeeking_CheckCapabilities(&graph->IMediaSeeking_iface, &cap) == S_OK ? OATRUE : OAFALSE;
++    return S_OK;
++}
++
+ static HRESULT WINAPI MediaPosition_CanSeekForward(IMediaPosition * iface, LONG *pCanSeekForward)
+ {
+-    FIXME("(%p)->(%p) stub!\n", iface, pCanSeekForward);
+-    return E_NOTIMPL;
++    struct filter_graph *graph = impl_from_IMediaPosition(iface);
++
++    TRACE("graph %p, can_seek %p.\n", graph, pCanSeekForward);
++
++    return media_position_can_seek(graph, AM_SEEKING_CanSeekForwards, pCanSeekForward);
+ }
+ 
+ static HRESULT WINAPI MediaPosition_CanSeekBackward(IMediaPosition * iface, LONG *pCanSeekBackward)
+ {
+-    FIXME("(%p)->(%p) stub!\n", iface, pCanSeekBackward);
+-    return E_NOTIMPL;
++    struct filter_graph *graph = impl_from_IMediaPosition(iface);
++
++    TRACE("graph %p, can_seek %p.\n", graph, pCanSeekBackward);
++
++    return media_position_can_seek(graph, AM_SEEKING_CanSeekBackwards, pCanSeekBackward);
+ }
+ 
+ 

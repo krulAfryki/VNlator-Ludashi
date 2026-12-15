@@ -82,3 +82,4 @@ void registerMFTests();
 void registerOtherMediaTests();
 void registerTimingTests();
 void registerDisplayModeTests();
+void registerEngineTests();
