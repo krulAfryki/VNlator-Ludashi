@@ -1,0 +1,32 @@
+diff --git a/dlls/msvfw32/drawdib.c b/dlls/msvfw32/drawdib.c
+index 0acb1c3..7e35692 100644
+--- a/dlls/msvfw32/drawdib.c
++++ b/dlls/msvfw32/drawdib.c
+@@ -305,6 +305,18 @@ BOOL VFWAPI DrawDibBegin(HDRAWDIB hdd,
+ /**********************************************************************
+  *		DrawDibDraw		[MSVFW32.@]
+  */
++/* Compressed frames differ in biSizeImage (the size of each frame's data); that is not a
++ * format change. Restarting would reset the decompressor and clear the frame buffer, so
++ * every delta frame of e.g. Cinepak or MS Video 1 would be drawn onto black. */
++static BOOL same_format(const BITMAPINFOHEADER *a, const BITMAPINFOHEADER *b)
++{
++    BITMAPINFOHEADER x = *a, y = *b;
++
++    if (x.biCompression != BI_RGB)
++        x.biSizeImage = y.biSizeImage = 0;
++    return !memcmp(&x, &y, sizeof(x));
++}
++
+ BOOL VFWAPI DrawDibDraw(HDRAWDIB hdd, HDC hdc,
+                         INT xDst, INT yDst, INT dxDst, INT dyDst,
+                         LPBITMAPINFOHEADER lpbi,
+@@ -346,7 +358,7 @@ BOOL VFWAPI DrawDibDraw(HDRAWDIB hdd, HDC hdc,
+         reopen = 2;
+     else if (!(wFlags & DDF_SAME_DRAW))
+     {
+-        if (CHANGED(lpbi) && memcmp(lpbi, whdd->lpbi, sizeof(*lpbi))) reopen = 3;
++        if (CHANGED(lpbi) && !same_format(lpbi, whdd->lpbi)) reopen = 3;
+         else if (CHANGED(dxSrc)) reopen = 4;
+         else if (CHANGED(dySrc)) reopen = 5;
+         else if (CHANGED(dxDst)) reopen = 6;

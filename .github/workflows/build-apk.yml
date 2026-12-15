@@ -11,6 +11,7 @@ on:
     paths-ignore:
       - "wine-patches/**"
       - "tools/vnprobe/**"
+      - "tools/vnlab/**"
       - "project-management/**"
       - "**.md"
       - ".github/workflows/wine-patches.yml"

@@ -1,0 +1,380 @@
+[
+ {
+  "engine": "KiriKiri 2 SDK (krkr.eXe, krmovie.dll, KAG3 template, movieplayer)",
+  "title": "KiriKiri 2.32r2 SDK",
+  "url": "https://krkrz.github.io/download/kr2_232r2.zip",
+  "size": "6622114",
+  "movies": "krmovie (DirectShow; user supplies .mpg/.wmv)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri Z (tvpwin32/64.exe)",
+  "title": "krkrz 1.4.0r2",
+  "url": "https://github.com/krkrz/krkrz/releases/download/1.4.0r2/krkrz_20171225r2.7z",
+  "size": "4330388",
+  "movies": "plugin-based",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri 2 (data.xp3)",
+  "title": "Sharin no Kuni trial (akabeesoft2) *mirror*",
+  "url": "http://suezou.dyndns.org/dr/himawari/syarin_trial.zip",
+  "size": "384689915",
+  "movies": "DirectDraw-era game",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri 2 (data.xp3)",
+  "title": "Namaiki Delation web trial (Madosoft) *mirror*",
+  "url": "http://suezou.dyndns.org/dl2013/madosoft/namadere/namadere_trial_web.zip",
+  "size": "399282974",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri 2 (arc/*.xp3, movie.xp3, krmovie)",
+  "title": "Yakimochi Stream web trial (Madosoft) *mirror*",
+  "url": "http://suezou.dyndns.org/dl2014/madosoft/yakimochi/yakimochistream_trial_web.zip",
+  "size": "536922408",
+  "movies": "yes, krmovie",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri (data.xp3)",
+  "title": "Chiisana Kanojo no Serenade trial (feng)",
+  "url": "https://feng11.nyanta.jp/chiikano_trial.zip",
+  "size": "752083586",
+  "movies": "krmovie",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "KiriKiri (krkrsteam, krmovie, AlphaMovie)",
+  "title": "Yume to Iro de Dekite Iru trial (feng)",
+  "url": "http://feng11.nyanta.jp/yumeiro_trial.zip",
+  "size": "917975392",
+  "movies": "krmovie + AlphaMovie",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "CatSystem2 (cs2.exe, *.int, movie.int)",
+  "title": "Ikinari Anata ni Koishite Iru trial (Makura) *mirror*",
+  "url": "http://suezou.dyndns.org/dl2011/makura/ikikoi/ikikoi_trial.zip",
+  "size": "679546164",
+  "movies": "yes (movie.int)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "Unity + CatSystem for Unity",
+  "title": "Kyokukou no Marriage trial (Ensemble)",
+  "url": "https://www.willplus-download.com/ensemble/kyokumari/kyokumari_trial.zip",
+  "size": "853892414",
+  "movies": "CatSystem/movie",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "SiglusEngine (Gameexe.dat, g00, mov/)",
+  "title": "anemoi trial 1.1 (Key)",
+  "url": "https://va-trialdist.azureedge.net/trial-anemoi-ver1.1.zip",
+  "size": "2363467213",
+  "movies": "mov/anemoi_op.wmv + .omv (Theora)",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "SiglusEngine",
+  "title": "Summer Pockets Sunnyside Stories trial",
+  "url": "https://va-trialdist.azureedge.net/trial-SummerPocketsSS.zip",
+  "size": "1426762144",
+  "movies": ".omv",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "SiglusEngine",
+  "title": "LOOPERS PLUS trial",
+  "url": "https://va-trialdist.azureedge.net/trial-loopers-plus.zip",
+  "size": "2577562464",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "SiglusEngine",
+  "title": "Kousai Toshi trial",
+  "url": "https://va-trialdist.azureedge.net/trial-kousaitoshi.zip",
+  "size": "1766458706",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "AdvHD / Willplus (AdvHD.exe, *.arc)",
+  "title": "Sakurairo, Mau Koro ni trial (Pulltop)",
+  "url": "http://www.willplus-download.com/PULLTOP/maukoro/maukoro_trial.zip",
+  "size": "664803354",
+  "movies": "OP.dat, OP_TRIAL.dat (MPEG, DirectShow like IMHHW)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "AdvHD",
+  "title": "same, DLsite copy",
+  "url": "https://trial.dlsite.com/professional/VJ013000/VJ012270_ana_trial.zip",
+  "size": "652728511",
+  "movies": "same",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "AdvHD (DX11Effect.arc)",
+  "title": "Tengoku no Vinea trial (Ensemble)",
+  "url": "https://www.willplus-download.com/ensemble/tengoku/TengokunoVinea_trial.zip",
+  "size": "952892818",
+  "movies": "yes",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "AdvHD",
+  "title": "Otome no Ken to Himegoto Concerto trial (Ensemble)",
+  "url": "https://www.willplus-download.com/ensemble/otohime/otohime_trial.zip",
+  "size": "1230900560",
+  "movies": "OP.dat",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "AdvHD",
+  "title": "Hana wa Mijikashi, Odoreyo Otome trial (Ensemble)",
+  "url": "https://www.willplus-download.com/ensemble/hanaoto/hanaoto_trial.zip",
+  "size": "927385061",
+  "movies": "yes",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "NScripter (nscript.dat, *.ns2, dll/wcmpg.dll)",
+  "title": "Tri Anthology trial (07th Expansion)",
+  "url": "https://07th-expansion.net/trt/trt_trial.zip",
+  "size": "819803630",
+  "movies": "sys2/MOV000_OP.mpg etc. via wcmpg.dll (MPEG-1)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "PONScripter (pscript.dat, arc.nsa)",
+  "title": "Higurashi no Naku Koro ni trial (07th)",
+  "url": "https://07th-expansion.net/z6ZT4qQp.zip",
+  "size": "1029518201",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "ONScripter-RU (arc*.nsa, lib64/)",
+  "title": "Ciconia Phase 1 trial (07th)",
+  "url": "https://07th-expansion.net/cico/cicoxN2qT.zip",
+  "size": "2807693535",
+  "movies": "engine-internal",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "ONScripter-family (arc.nsa)",
+  "title": "Umineko Saku trial (07th)",
+  "url": "https://07th-expansion.net/umi_saku/saku_trial.zip",
+  "size": "610674895",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "unknown (zip -> self-extracting exe)",
+  "title": "Higanbana no Saku Yoru ni trial (07th)",
+  "url": "https://07th-expansion.net/rose/higanbana_otameshi.zip",
+  "size": "341633538",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "unknown (zip -> exe)",
+  "title": "Rose Guns Days S2 / S3 trials (07th)",
+  "url": "https://07th-expansion.net/rose/RGD_Season2_otameshi_v1.zip, .../RGD_Season3_otameshi_v1.zip",
+  "size": "1346883744 / 1490396738",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "BGI / Ethornell (BGI.exe, data*.arc)",
+  "title": "Daitoshokan no Hitsujikai web trial (August) *mirror*",
+  "url": "http://suezou.dyndns.org/dl2012/august/daitosho/daitosho_webtrial.zip",
+  "size": "1789951784",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "BGI (August house engine; listing not checked)",
+  "title": "Sen no Hatou, Tsukisome no Kouki trial (August) *mirror*",
+  "url": "http://suezou.dyndns.org/dl2016/august/hatou/senmomo_trial.zip",
+  "size": "1753364806",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "FVP / Favorite (Memoria.exe, *.hcb, *.bin)",
+  "title": "Hoshizora no Memoria prologue trial",
+  "url": "http://www.favo-soft.jp/soft/download/trial/Hoshimemo_Trial.zip",
+  "size": "624695090",
+  "movies": "movie/01.mpg (MPEG)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "FVP",
+  "title": "Sakura, Moyu. trial v1.01",
+  "url": "http://www.favo-soft.jp/soft/download/trial/Sakuramoyu_trial_v101.zip",
+  "size": "2109622226",
+  "movies": "movie/01.wmv",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "minori engine (*.paz)",
+  "title": "BSF trial (minori)",
+  "url": "https://www.minori.ph/download/files/BSF_TRIAL.zip",
+  "size": "96414784",
+  "movies": "mov.paz (86 MB)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "minori engine",
+  "title": "Haruoto web trial",
+  "url": "https://www.minori.ph/download/files/HaruotoWebTrial.zip",
+  "size": "113234820",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "minori engine",
+  "title": "Wind -a breath of heart- RP trial",
+  "url": "https://www.minori.ph/download/files/WindRP_TRIAL.zip",
+  "size": "125247429",
+  "movies": "?",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "minori engine",
+  "title": "Haruoto FD (sakusaku) trial",
+  "url": "https://www.minori.ph/download/files/sakusaku_trial.zip",
+  "size": "112126374",
+  "movies": "none (mov.paz empty)",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "Liar-soft engine (*.xfl, vorbis.acm)",
+  "title": "Mizuchi no Miko trial",
+  "url": "https://www.liar.co.jp/mizuti/download/Mizuchi_Trial.zip",
+  "size": "691308855",
+  "movies": "mov/0002.mpg, mov/0003.mpg (MPEG)",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "Liar-soft engine",
+  "title": "Taso Kare no Shapeshifter trial",
+  "url": "https://www.liar.co.jp/tasogare/download/Shapeshifter_Trial.zip",
+  "size": "1107211816",
+  "movies": "mov/*.mpg",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "Liar-soft engine",
+  "title": "Ever Maiden trial",
+  "url": "https://liar.co.jp/ever-maiden/img/special/EverMaiden_Trial.zip",
+  "size": "1129767697",
+  "movies": "mov/0001.mpg",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "System 3 (AliceSoft free-distribution declaration, system3.exe)",
+  "title": "AmbivalenZ (Windows CD version)",
+  "url": "http://retropc.net/alice/files/AMBI_CD.ZIP (needs Referer http://retropc.net/alice/21.html)",
+  "size": "5093618",
+  "movies": "none",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "System 3",
+  "title": "ALICE no Yakata 3 (Windows CD version)",
+  "url": "http://retropc.net/alice/files/YAKATA3_CD.ZIP (Referer .../24.html)",
+  "size": "9476522",
+  "movies": "none",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "System 3.x (AliceSoft free)",
+  "title": "Kichikuou Rance (Windows 95), Rance 4.1 / Gakuen KING / DPS All (multi-platform CD)",
+  "url": "http://retropc.net/alice/files/KICHIKU_WIN.RAR, RANCE41_CD.RAR, GKING_CD.RAR, DPSALL_CD.RAR",
+  "size": "479050169 / 457973661 / 481416090 / 168856651",
+  "movies": "CD audio likely",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "YU-RIS (SDK, yu-ris.exe)",
+  "title": "YU-RIS 0.495 SDK",
+  "url": "https://yu-ris.net/download/yu-ris_0495_032.zip",
+  "size": "25895825",
+  "movies": "E-mote sample",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "YU-RIS (scripts)",
+  "title": "YU-RIS 0.276 samples",
+  "url": "https://yu-ris.net/download/yu-ris_0276_sample.lzh",
+  "size": "1916594",
+  "movies": "?",
+  "downloaded": true,
+  "verified": true
+ },
+ {
+  "engine": "TyranoScript (HTML/NW.js)",
+  "title": "TyranoScript v6.03b",
+  "url": "https://tyrano.jp/download/studio/tyranoscript_v603b.zip",
+  "size": "13420269",
+  "movies": "HTML5 video in NW.js/Chromium",
+  "downloaded": false,
+  "verified": true
+ },
+ {
+  "engine": "Ren'Py",
+  "title": "Ren'Py 8.6.2 SDK (renpy.exe, The Question, tutorial)",
+  "url": "https://www.renpy.org/dl/8.6.2/renpy-8.6.2-sdk.zip",
+  "size": "164555105",
+  "movies": "own FFmpeg (no Windows media API)",
+  "downloaded": false,
+  "verified": true
+ }
+]

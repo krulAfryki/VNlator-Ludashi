@@ -1,0 +1,72 @@
+diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
+index c3e45af..1ab9ddb 100644
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -86,6 +86,7 @@ struct video_window
+     BOOL default_dst;
+ 
+     BOOL AutoShow;
++    BOOL cursor_hidden;
+     HWND hwnd;
+     HWND hwndDrain;
+     HWND hwndOwner;
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index fdb5546..9896cf6 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -187,6 +187,12 @@ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM
+     case WM_RBUTTONDBLCLK:
+     case WM_RBUTTONDOWN:
+     case WM_RBUTTONUP:
++    case WM_CHAR:
++    case WM_DEADCHAR:
++    case WM_SYSCHAR:
++    case WM_SYSDEADCHAR:
++    case WM_SYSKEYDOWN:
++    case WM_SYSKEYUP:
+         if (window->hwndDrain)
+         {
+             PostMessageW(window->hwndDrain, message, wparam, lparam);
+@@ -197,6 +203,13 @@ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM
+         if (message == WM_MOUSEACTIVATE && window->fullscreen)
+             return MA_NOACTIVATE;
+         break;
++    case WM_SETCURSOR:
++        if (window->cursor_hidden && LOWORD(lparam) == HTCLIENT)
++        {
++            SetCursor(NULL);
++            return TRUE;
++        }
++        break;
+     case WM_SIZE:
+         if (window->default_dst)
+             GetClientRect(window->hwnd, &window->dst);
+@@ -873,8 +886,14 @@ HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LON
+ HRESULT WINAPI BaseControlWindowImpl_HideCursor(IVideoWindow *iface, LONG hide)
+ {
+     struct video_window *window = impl_from_IVideoWindow(iface);
++    POINT pt;
+ 
+-    FIXME("window %p, hide %ld, stub!\n", window, hide);
++    TRACE("window %p, hide %ld.\n", window, hide);
++
++    window->cursor_hidden = (hide == OATRUE);
++    /* Apply now if the cursor is over the video window. */
++    if (GetCursorPos(&pt) && WindowFromPoint(pt) == window->hwnd)
++        SetCursor(window->cursor_hidden ? NULL : LoadCursorW(NULL, (const WCHAR *)IDC_ARROW));
+ 
+     return S_OK;
+ }
+@@ -883,8 +902,11 @@ HRESULT WINAPI BaseControlWindowImpl_IsCursorHidden(IVideoWindow *iface, LONG *C
+ {
+     struct video_window *This = impl_from_IVideoWindow(iface);
+ 
+-    FIXME("(%p/%p)->(%p): stub !!!\n", This, iface, CursorHidden);
++    TRACE("(%p/%p)->(%p)\n", This, iface, CursorHidden);
+ 
++    if (!CursorHidden)
++        return E_POINTER;
++    *CursorHidden = This->cursor_hidden ? OATRUE : OAFALSE;
+     return S_OK;
+ }
+ 
