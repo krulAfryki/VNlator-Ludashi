@@ -448,8 +448,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       (2) EVR `GetCurrentImage` `96571b` = **DXVK < 3.2** YUY2→RGB shader with integer-divided BT.601 coefficients (R=Y'+V', G=Y',
       B=Y'+2U'); fixed upstream in DXVK 3.2. Wine topology picks YUY2 for the EVR, so MF movies (Senren＊Banka) on DXVK 2.7.1 may
       have slightly wrong colours. Decision pending: offer/default DXVK ≥ 3.2 for MF games, or patch that shader (Grisaia works on 2.7.1).
-      (3) AVI splitter with in-GStreamer XviD/MJPEG decode offered only I420 → AVI Decompressor + iyuv_32 (RGB24 only) →
-      `winegstreamer/0006` (raw video pins also offer the other raw formats while connecting). Owner: VNprobe `mf.decode.*`,
+      (3) AVI XviD/MJPEG to RGB32: `msrle32/0001` + narrowed `winegstreamer/0006` (see lab conformance item). Owner: VNprobe `mf.decode.*`,
       `ds.decode.xvid_mp3.avi`/`mjpeg_pcm.avi` should pass (ds.decode now logs `sub= bpp= sizeImage=`).
 
 - [ ] Owner to test: Sabbat cutscene (white rectangle gone?), WA2 mouse with debug toggle off.
@@ -468,8 +467,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - Ever17 Himmel "fit font was not found" popup: **owner decision (2026-12-08): leave it, click OK.** The game then uses its own text renderer, which looks right. The Consolas replacement and `gdi32/0003`/`0005` were reverted (per-font metric fixes do not scale across VNs).
 - [ ] Owner: virtual CD drives (sidebar → Disc drive): School Days: disc 1 in E:, run the installer, at "Please insert Disk 2" tap "Put in E:" on disc 2, then OK (link-only swap, no mountmgr redefine). If an installer checks the volume label, it needs a mountmgr label refresh (64-bit `mountmgr.sys`, arm64ec build not set up).
 - [ ] Source audit: quartz `put_FullScreenMode` implemented (`quartz/0006`, VMR7/VMR9/old renderer: borderless owned topmost popup); device results of VNprobe `ds.play.fullscreen.*` and `ds.amstream.ddraw.*` pending. amstream's DirectDraw-stream flow (the one VNs use) already works in 11.9. `IVideoFrameStep` still stubbed.
-- [ ] Lab conformance run (2026-12-15) found our patches failing Wine tests that pass on vanilla 11.9: `quartz/0004` (vmr7 QueryAccept/
-      UYVY render, 7 fails), `quartz/0002`+`0005` (MCI_WHERE stale rect, 8 winmm fails), `qasf/0001` (asfreader wrong thread, 2), and
-      `winegstreamer/0006` makes `ds.decode.xvid/mjpeg` find no decoder path. Being fixed on a worktree agent. Lab VNprobe: 95 pass; EVR
-      colour correct and GL readback not swapped there (phone issues = DXVK < 3.2 / freedreno).
+- Lab conformance run (2026-12-15): our patches failed Wine tests that pass on vanilla 11.9; **fixed** (quartz/qasf/winmm/msvfw32/
+  msrle32/avifil32/amstream tests 0 fails, qasf 1 Windows-correct todo). quartz/0004 keeps vanilla QueryAccept, VMR7 windowed connect
+  prefers RGB32 when upstream offers it; quartz/0002 updates the default destination rect on the async path; quartz/0006 full screen
+  lives in the filter graph's IVideoWindow (renderers return E_NOTIMPL like native); qasf/0001 starts per-stream threads only when
+  downstream Receive can block (renderers do → WA2 kept); winegstreamer/0006 only for compressed AVI streams. **The "AVI Decompressor
+  RGB24-sized samples" bug was msrle32 copying RGB24 into RGB32 with memcpy** → `msrle32/0001` (depth conversion). Owner: re-check
+  Ever17/Majikoi/WA2 movies after this set.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
