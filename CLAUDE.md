@@ -490,4 +490,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
   downstream Receive can block (renderers do → WA2 kept); winegstreamer/0006 only for compressed AVI streams. **The "AVI Decompressor
   RGB24-sized samples" bug was msrle32 copying RGB24 into RGB32 with memcpy** → `msrle32/0001` (depth conversion). Owner: re-check
   Ever17/Majikoi/WA2 movies after this set.
+- [ ] Swarm paused 2026-12-15 ~16:50 (owner usage limit; hourly task disabled). Resume from checkpoints `/opt/vnlab/var/checkpoint-tester1.md`
+      (worktree branch `worktree-agent-a6214d60c742b557b` @8f776fd, run.sh keydown/keyup/press; next: Hoshimemo FVP OP movie, `Not committed`/
+      `send_buffer 0x80040211` at movie start, rebuild clone on ff1c0b4 first) and `checkpoint-tester3.md` (@0095bf3; next: anemoi OP wmv, then
+      Daitoshokan BGI). Lab passes: Yakimochi Stream (krmovie Buffer Renderer, 29.94 fps), maukoro (AdvHD), Tri Anthology (NScripter, wcmpg +
+      RenderFile). **Found, not fixed:** fullscreen display mode smaller than the desktop (1280x720 on 1600x900) stretches the picture but mouse
+      coordinates are not scaled (winex11 unix side; repro `/opt/vnlab/var/t-src/modeclick.c`); on the phone a game switching to a mode smaller
+      than the container screen may get wrong tap positions. Workaround: container screen = game resolution.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
