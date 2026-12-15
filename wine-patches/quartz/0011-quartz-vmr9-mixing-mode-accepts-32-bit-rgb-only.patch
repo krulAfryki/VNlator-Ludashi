@@ -1,0 +1,33 @@
+From: VNnlator
+Subject: [PATCH] quartz: Accept only 32-bit RGB in VMR9 renderless mixing mode.
+
+Patch 0001 refuses YUV input in mixing mode (native's mixer hands the
+allocator-presenter RGB render-target textures; Wine has no mixer). It
+still accepted 16- and 24-bit RGB. The MPEG video decoder offers RGB24
+before RGB32, so MPEG-1 movies connected as RGB24 and the VMR asked the
+allocator for D3DFMT_R8G8B8 texture surfaces, which D3D9 drivers do not
+support (wined3d: D3DERR_INVALIDCALL). AllocateSurfaceHelper() failed
+and KiriKiri's krmovie (VideoOverlay mixer mode, the KAG default for
+movies) threw an unhandled C++ exception: the game crashed when a movie
+started. Native's mixer always renders into X8R8G8B8/A8R8G8B8 surfaces,
+so accept only RGB32/ARGB32 in that mode.
+---
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -340,10 +340,12 @@ static HRESULT vmr_render(struct strmbase_renderer *iface, IMediaSample *sample)
+ 
+ static BOOL vmr_mixer_output_is_rgb(const GUID *subtype)
+ {
+-    return IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB1555) || IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB32)
+-            || IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB4444) || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB24)
+-            || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB32) || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB555)
+-            || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB565);
++    /* Native's mixer renders into X8R8G8B8/A8R8G8B8 surfaces whatever the
++     * input is. 24-bit input made the allocator ask for D3DFMT_R8G8B8 texture
++     * surfaces, which D3D9 drivers do not support: AllocateSurfaceHelper()
++     * failed and KiriKiri's krmovie threw an unhandled C++ exception (mixer
++     * mode, MPEG-1 movies: the MPEG video decoder offers RGB24 before RGB32). */
++    return IsEqualGUID(subtype, &MEDIASUBTYPE_ARGB32) || IsEqualGUID(subtype, &MEDIASUBTYPE_RGB32);
+ }
+ 
+ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_TYPE *mt)

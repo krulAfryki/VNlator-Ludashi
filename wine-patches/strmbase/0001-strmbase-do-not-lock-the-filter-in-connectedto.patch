@@ -1,0 +1,52 @@
+From: VNnlator
+Subject: [PATCH] strmbase: Do not take the filter lock in IPin::ConnectedTo().
+
+KiriKiri's krmovie (WMV through its IWMSyncReader source, DMO wrapper,
+VMR9 in mixing mode) hung at the end of about one movie in three. At end
+of stream the source thread holds the DMO wrapper's streaming lock
+(sink EndOfStream), the VMR's sink_eos() calls strmbase_passthrough_eos(),
+whose GetStopPosition() asks the DMO wrapper's seeking passthrough, which
+calls IPin_ConnectedTo() on the wrapper's input pin and waits for the
+wrapper's filter lock. At the same time the application handles
+EC_COMPLETE and calls Stop(): the graph stops the DMO wrapper, which
+holds its filter lock and waits for the streaming lock in
+cleanup_stream(). Deadlock.
+
+Native's CBasePin::ConnectedTo() takes no lock ("It's pointless to lock
+here. The caller should ensure integrity."); the peer only changes while
+the filter is stopped. Do the same.
+---
+diff --git a/libs/strmbase/pin.c b/libs/strmbase/pin.c
+index f01541a..0fc57aa 100644
+--- a/libs/strmbase/pin.c
++++ b/libs/strmbase/pin.c
+@@ -310,21 +310,16 @@ static HRESULT WINAPI pin_ConnectedTo(IPin * iface, IPin ** ppPin)
+ 
+     TRACE("pin %p %s:%s, peer %p.\n", This, debugstr_w(This->filter->name), debugstr_w(This->name), ppPin);
+ 
+-    EnterCriticalSection(&This->filter->filter_cs);
++    /* Like native's CBasePin::ConnectedTo, do not take the filter lock: the
++     * seeking passthrough calls this from the streaming thread (renderer EOS),
++     * while Stop() holds the filter lock and waits for the streaming lock. */
++    if ((*ppPin = This->peer))
+     {
+-        if (This->peer)
+-        {
+-            *ppPin = This->peer;
+-            IPin_AddRef(*ppPin);
+-            hr = S_OK;
+-        }
+-        else
+-        {
+-            hr = VFW_E_NOT_CONNECTED;
+-            *ppPin = NULL;
+-        }
++        IPin_AddRef(*ppPin);
++        hr = S_OK;
+     }
+-    LeaveCriticalSection(&This->filter->filter_cs);
++    else
++        hr = VFW_E_NOT_CONNECTED;
+ 
+     return hr;
+ }

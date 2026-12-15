@@ -1,0 +1,35 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Accept MPEG-1 video and Video CD streams in the MPEG-I splitter.
+
+The MPEG-I Stream Splitter enumerates MPEG1System, MPEG1VideoCD,
+MPEG1Video and MPEG1Audio on its input pin, as native does, but only
+accepted System and Audio. KiriKiri's krmovie.dll builds its MPEG
+graph by hand on its own async reader and labels the stream by file
+extension: .mpv/.m1v as MPEG1Video, .dat as MPEG1VideoCD, so
+connecting the reader to the splitter failed and the game got
+"Failed to call ConnectFilters( pSrc, pMPEG1Splitter )". GStreamer
+detects the container itself, so these subtypes need no special
+handling.
+---
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2712,12 +2712,15 @@ static HRESULT mpeg_splitter_sink_query_accept(struct strmbase_pin *iface, const
+ {
+     if (!IsEqualGUID(&mt->majortype, &MEDIATYPE_Stream))
+         return S_FALSE;
++    /* Native accepts all four subtypes it enumerates. GStreamer finds the
++     * actual container itself, so elementary MPEG-1 video (.mpv/.m1v) and
++     * Video CD (.dat) streams need nothing special. KiriKiri's krmovie labels
++     * .mpv/.m1v as MPEG1Video and .dat as MPEG1VideoCD. */
+     if (IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1Audio)
+-            || IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1System))
+-        return S_OK;
+-    if (IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1Video)
++            || IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1System)
++            || IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1Video)
+             || IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_MPEG1VideoCD))
+-        FIXME("Unsupported subtype %s.\n", wine_dbgstr_guid(&mt->subtype));
++        return S_OK;
+     return S_FALSE;
+ }
+ 

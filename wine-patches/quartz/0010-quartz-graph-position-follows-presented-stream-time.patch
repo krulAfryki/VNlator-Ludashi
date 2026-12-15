@@ -1,0 +1,82 @@
+From: VNnlator
+Subject: [PATCH] quartz: Report the presented stream position while running and count pauses once.
+
+graph_start() starts the filters 200 ms after the current clock time
+(to give them time to initialize), but IMediaSeeking::GetCurrentPosition
+counted from the clock time itself, so while running the graph reported
+a position 200 ms ahead of the frame the renderer shows. On native the
+position follows what is presented. Pausing also added the whole
+accumulated stream_elapsed to current_pos again, so every pause after
+the first one moved the position forward by all earlier running time.
+
+KiriKiri's krmovie (layer and mixer modes) compares the frame number of
+each EC_UPDATE with GetCurrentPosition / AvgTimePerFrame and replaces it
+when they differ by more than one frame: on Wine the first ~6 frames of
+every play and loop were renumbered and the frame counter jumped after
+a second pause/resume (VideoOverlay.frame 80 while frame 55 was shown).
+
+Subtract the presentation delay from the running position (it stays at
+the start position until the first frame is due) and add only the time
+of the run that just ended on pause.
+---
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -146,6 +146,8 @@ struct filter_graph
+     /* Respectively: the last timestamp at which we started streaming, and the
+      * current offset within the stream. */
+     REFERENCE_TIME stream_start, stream_elapsed;
++    /* Presentation delay added to the filters' start time by graph_start(). */
++    REFERENCE_TIME stream_delay;
+     REFERENCE_TIME stream_stop;
+     LONGLONG current_pos;
+ 
+@@ -1797,13 +1799,15 @@ static HRESULT graph_start(struct filter_graph *graph, REFERENCE_TIME stream_sta
+     if (graph->defaultclock && !graph->refClock)
+         IFilterGraph2_SetDefaultSyncSource(&graph->IFilterGraph2_iface);
+ 
++    graph->stream_delay = 0;
+     if (!stream_start && graph->refClock)
+     {
+         IReferenceClock_GetTime(graph->refClock, &graph->stream_start);
+         stream_start = graph->stream_start - graph->stream_elapsed;
+         /* Delay presentation time by 200 ms, to give filters time to
+          * initialize. */
+-        stream_start += 200 * 10000;
++        graph->stream_delay = 200 * 10000;
++        stream_start += graph->stream_delay;
+     }
+ 
+     if (SUCCEEDED(IMediaSeeking_GetStopPosition(&graph->IMediaSeeking_iface, &stream_stop)))
+@@ -2384,7 +2388,12 @@ static HRESULT WINAPI MediaSeeking_GetCurrentPosition(IMediaSeeking *iface, LONG
+         IReferenceClock_GetTime(graph->refClock, &time);
+         if (time)
+         {
+-            ret += time - graph->stream_start;
++            /* Report the stream time the renderers present: the filters
++             * started stream_delay after stream_start. A position 200 ms
++             * ahead of the frames made KiriKiri (which checks EC_UPDATE frame
++             * numbers against this) skip and renumber frames. */
++            if (time - graph->stream_start > graph->stream_delay)
++                ret += time - graph->stream_start - graph->stream_delay;
+             if (ret > graph->stream_stop)
+                 ret = graph->stream_stop;
+         }
+@@ -5142,9 +5151,16 @@ static HRESULT WINAPI MediaFilter_Pause(IMediaFilter *iface)
+     if (graph->state == State_Running && !graph->needs_async_run && graph->refClock)
+     {
+         REFERENCE_TIME time;
++        REFERENCE_TIME elapsed = 0;
++
+         IReferenceClock_GetTime(graph->refClock, &time);
+-        graph->stream_elapsed += time - graph->stream_start;
+-        graph->current_pos += graph->stream_elapsed;
++        if (time - graph->stream_start > graph->stream_delay)
++            elapsed = time - graph->stream_start - graph->stream_delay;
++        /* current_pos already holds the time elapsed before the last run;
++         * adding the whole stream_elapsed again counted it twice on every
++         * further pause. */
++        graph->stream_elapsed += elapsed;
++        graph->current_pos += elapsed;
+     }
+ 
+     LIST_FOR_EACH_ENTRY(filter, &graph->filters, struct filter, entry)

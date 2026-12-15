@@ -1,6 +1,6 @@
 # Engine media call patterns
 
-How visual novel engines (other than KiriKiri, see `kirikiri.md` when present) reach Windows media,
+How visual novel engines (KiriKiri: see [kirikiri.md](kirikiri.md)) reach Windows media,
 graphics and text APIs, with the evidence for each claim, and the VNprobe tests (`engine.<family>.*`)
 that replay those exact call sequences. "Verified" = read from source code or from a binary's
 imports/disassembly; "from logs" = seen in owner logs (CLAUDE.md key findings); "unverified" = common
@@ -8,6 +8,7 @@ knowledge not checked here.
 
 | Family | Movie / media path | Evidence | VNprobe |
 |---|---|---|---|
+| [KiriKiri 2 / Z](kirikiri.md) | `krmovie.dll`: own async reader + hand-built MPEG/AVI/WMV graphs into a buffer renderer (layer), VMR9 renderless mixing (mixer, KAG3 default) or VR window (overlay); krkrz MF + EVR | verified (krkr2/krkrz source, real krkr.exe + krmovie.dll in the lab) | `engine.krkr.*`, `engine.ds.seek_own_renderer.*` |
 | [HSP3](hsp.md) | MCI strings: `open` (`type MPEGVIDEO` for .mpg), `window handle`, `put destination`, `play from 0 wait/notify` | verified (OpenHSP source) | `engine.hsp.*` |
 | [YU-RIS](yuris.md) | `mciSendCommand` MCI_OPEN "MPEGVideo" with parent + child style, MCI_PUT, MCI_PLAY+NOTIFY | verified (yu-ris.exe 0.495 disassembly) | `engine.yuris.*` |
 | [Generic MCI idioms](mci.md) | replay from MM_MCINOTIFY, `seek to`, `play from to`, MCIWnd | MSDN + HSP/YU-RIS | `engine.mci.*`, `engine.vfw.mciwnd.*` |

@@ -83,3 +83,4 @@ void registerOtherMediaTests();
 void registerTimingTests();
 void registerDisplayModeTests();
 void registerEngineTests();
+void registerKiriKiriTests();

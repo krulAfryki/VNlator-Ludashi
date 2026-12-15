@@ -13,6 +13,8 @@ video() { # size
 tone="sine=f=440:d=3:sample_rate=44100"
 ff -f lavfi -i "$(video 640x360)" -f lavfi -i "$tone" -ac 2 -pix_fmt yuv420p -c:v wmv2 -b:v 1500k -c:a wmav2 -b:a 128k "$m/wmv2_wma.wmv"
 ff -f lavfi -i "$(video 640x360)" -f lavfi -i "$tone" -ac 2 -pix_fmt yuv420p -c:v mpeg1video -b:v 2500k -c:a mp2 -b:a 192k -f mpeg "$m/mpeg1_mp2.mpg"
+# KiriKiri .mpv/.m1v movies: the same video as an MPEG-1 elementary stream (engine.krkr.layer.mpeg1_es.m1v).
+ff -i "$m/mpeg1_mp2.mpg" -map 0:v -c copy -f mpeg1video "$m/mpeg1_es.m1v"
 ff -f lavfi -i "$(video 640x360)" -f lavfi -i "$tone" -ac 2 -pix_fmt yuv420p -c:v mpeg2video -b:v 3000k -c:a mp2 -b:a 192k -f vob "$m/mpeg2_mp2.mpg"
 ff -f lavfi -i "$(video 1280x720)" -f lavfi -i "$tone" -ac 2 -pix_fmt yuv420p -c:v libx264 -profile:v high -preset fast -crf 23 -c:a aac -b:a 128k -movflags +faststart "$m/h264_aac.mp4"
 ff -f lavfi -i "$(video 640x360)" -f lavfi -i "$tone" -ac 2 -pix_fmt yuv420p -c:v mpeg4 -vtag XVID -q:v 4 -c:a libmp3lame -b:a 128k "$m/xvid_mp3.avi"

@@ -1,0 +1,402 @@
+From: VNnlator
+Subject: [PATCH] quartz: Store VMR9 mixer control and alpha bitmap settings.
+
+IVMRMixerControl9 (except the mixing preferences) and IVMRMixerBitmap9
+returned E_NOTIMPL. KiriKiri's krmovie (VideoOverlay mixer mode, the KAG
+default for movies) wraps them as script properties and throws on any
+failure: setMixingLayer/resetMixingLayer (alpha bitmap), mixingMovieAlpha
+(SetAlpha), mixingMovieBGColor (SetBackgroundClr) and contrast/brightness/
+hue/saturation (ProcAmp) all raised script exceptions, so games using
+them stop with an error dialog.
+
+Wine has no VMR mixer, so the settings cannot change the output yet, but
+store them, validate like native (stream index, alpha range, dwSize) and
+return them, with native's defaults and ProcAmp ranges.
+---
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index e4ec969..59576e5 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -84,6 +84,19 @@ struct quartz_vmr
+     DWORD stream_count;
+     DWORD mixing_prefs;
+ 
++    /* Mixer settings. Wine has no mixer, so they do not change the output yet,
++     * but applications (KiriKiri's krmovie) set and read them back and treat
++     * failures as fatal. */
++    struct
++    {
++        float alpha;
++        DWORD z;
++        VMR9NormalizedRect rect;
++        VMR9ProcAmpControl procamp;
++    } mixer_streams[16];
++    COLORREF background_color;
++    VMR9AlphaBitmap alpha_bitmap;
++
+     /*
+      * The Video Mixing Renderer supports 3 modes, renderless, windowless and windowed
+      * What I do is implement windowless as a special case of renderless, and then
+@@ -1684,75 +1697,137 @@ static ULONG WINAPI mixer_control9_Release(IVMRMixerControl9 *iface)
+ static HRESULT WINAPI mixer_control9_SetAlpha(IVMRMixerControl9 *iface, DWORD stream, float alpha)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, alpha %.8e, stub!\n", filter, stream, alpha);
++    TRACE("filter %p, stream %lu, alpha %.8e.\n", filter, stream, alpha);
+ 
+-    return E_NOTIMPL;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else if (alpha < 0.0f || alpha > 1.0f)
++        hr = E_INVALIDARG;
++    else
++        filter->mixer_streams[stream].alpha = alpha;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetAlpha(IVMRMixerControl9 *iface, DWORD stream, float *alpha)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, alpha %p, stub!\n", filter, stream, alpha);
++    TRACE("filter %p, stream %lu, alpha %p.\n", filter, stream, alpha);
+ 
+-    return E_NOTIMPL;
++    if (!alpha)
++        return E_POINTER;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++        *alpha = filter->mixer_streams[stream].alpha;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_SetZOrder(IVMRMixerControl9 *iface, DWORD stream, DWORD z)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, z %lu, stub!\n", filter, stream, z);
++    TRACE("filter %p, stream %lu, z %lu.\n", filter, stream, z);
+ 
+-    return E_NOTIMPL;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++        filter->mixer_streams[stream].z = z;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetZOrder(IVMRMixerControl9 *iface, DWORD stream, DWORD *z)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, z %p, stub!\n", filter, stream, z);
++    TRACE("filter %p, stream %lu, z %p.\n", filter, stream, z);
+ 
+-    return E_NOTIMPL;
++    if (!z)
++        return E_POINTER;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++        *z = filter->mixer_streams[stream].z;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_SetOutputRect(IVMRMixerControl9 *iface,
+         DWORD stream, const VMR9NormalizedRect *rect)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, rect %s, stub!\n", filter, stream, debugstr_normalized_rect(rect));
++    TRACE("filter %p, stream %lu, rect %s.\n", filter, stream, debugstr_normalized_rect(rect));
+ 
+-    return E_NOTIMPL;
++    if (!rect)
++        return E_POINTER;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++        filter->mixer_streams[stream].rect = *rect;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetOutputRect(IVMRMixerControl9 *iface,
+         DWORD stream, VMR9NormalizedRect *rect)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, stream %lu, rect %p, stub!\n", filter, stream, rect);
++    TRACE("filter %p, stream %lu, rect %p.\n", filter, stream, rect);
+ 
+-    return E_NOTIMPL;
++    if (!rect)
++        return E_POINTER;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++        *rect = filter->mixer_streams[stream].rect;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_SetBackgroundClr(IVMRMixerControl9 *iface, COLORREF color)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, color #%06lx, stub!\n", filter, color);
++    TRACE("filter %p, color #%06lx.\n", filter, color);
+ 
+-    return E_NOTIMPL;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    filter->background_color = color;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetBackgroundClr(IVMRMixerControl9 *iface, COLORREF *color)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, color %p, stub!\n", filter, color);
++    TRACE("filter %p, color %p.\n", filter, color);
+ 
+-    return E_NOTIMPL;
++    if (!color)
++        return E_POINTER;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    *color = filter->background_color;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_SetMixingPrefs(IVMRMixerControl9 *iface, DWORD flags)
+@@ -1783,30 +1858,99 @@ static HRESULT WINAPI mixer_control9_SetProcAmpControl(IVMRMixerControl9 *iface,
+         DWORD stream, VMR9ProcAmpControl *settings)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, settings %p, stub!\n", filter, settings);
++    TRACE("filter %p, stream %lu, settings %p.\n", filter, stream, settings);
+ 
+-    return E_NOTIMPL;
++    if (!settings)
++        return E_POINTER;
++    if (settings->dwSize != sizeof(*settings))
++        return E_INVALIDARG;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++    {
++        VMR9ProcAmpControl *cur = &filter->mixer_streams[stream].procamp;
++
++        if (settings->dwFlags & ProcAmpControl9_Brightness)
++            cur->Brightness = settings->Brightness;
++        if (settings->dwFlags & ProcAmpControl9_Contrast)
++            cur->Contrast = settings->Contrast;
++        if (settings->dwFlags & ProcAmpControl9_Hue)
++            cur->Hue = settings->Hue;
++        if (settings->dwFlags & ProcAmpControl9_Saturation)
++            cur->Saturation = settings->Saturation;
++    }
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetProcAmpControl(IVMRMixerControl9 *iface,
+         DWORD stream, VMR9ProcAmpControl *settings)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, settings %p, stub!\n", filter, settings);
++    TRACE("filter %p, stream %lu, settings %p.\n", filter, stream, settings);
+ 
+-    return E_NOTIMPL;
++    if (!settings)
++        return E_POINTER;
++    if (settings->dwSize != sizeof(*settings))
++        return E_INVALIDARG;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++    {
++        *settings = filter->mixer_streams[stream].procamp;
++        settings->dwFlags = ProcAmpControl9_Mask;
++    }
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI mixer_control9_GetProcAmpControlRange(IVMRMixerControl9 *iface,
+         DWORD stream, VMR9ProcAmpControlRange *settings)
+ {
+     struct quartz_vmr *filter = impl_from_IVMRMixerControl9(iface);
++    HRESULT hr = S_OK;
+ 
+-    FIXME("filter %p, settings %p, stub!\n", filter, settings);
++    TRACE("filter %p, stream %lu, settings %p.\n", filter, stream, settings);
+ 
+-    return E_NOTIMPL;
++    if (!settings)
++        return E_POINTER;
++    if (settings->dwSize != sizeof(*settings))
++        return E_INVALIDARG;
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    if (stream >= filter->stream_count || stream >= ARRAY_SIZE(filter->mixer_streams))
++        hr = E_INVALIDARG;
++    else
++    {
++        switch (settings->dwProperty)
++        {
++            case ProcAmpControl9_Brightness:
++                settings->MinValue = -100.0f; settings->MaxValue = 100.0f;
++                settings->DefaultValue = 0.0f; settings->StepSize = 0.1f;
++                break;
++            case ProcAmpControl9_Contrast:
++                settings->MinValue = 0.0f; settings->MaxValue = 10.0f;
++                settings->DefaultValue = 1.0f; settings->StepSize = 0.01f;
++                break;
++            case ProcAmpControl9_Hue:
++                settings->MinValue = -180.0f; settings->MaxValue = 180.0f;
++                settings->DefaultValue = 0.0f; settings->StepSize = 0.1f;
++                break;
++            case ProcAmpControl9_Saturation:
++                settings->MinValue = 0.0f; settings->MaxValue = 10.0f;
++                settings->DefaultValue = 1.0f; settings->StepSize = 0.01f;
++                break;
++            default:
++                hr = E_INVALIDARG;
++        }
++    }
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return hr;
+ }
+ 
+ static const IVMRMixerControl9Vtbl mixer_control9_vtbl =
+@@ -1855,25 +1999,68 @@ static ULONG WINAPI mixer_bitmap9_Release(IVMRMixerBitmap9 *iface)
+ static HRESULT WINAPI mixer_bitmap9_SetAlphaBitmap(IVMRMixerBitmap9 *iface,
+         const VMR9AlphaBitmap *bitmap)
+ {
+-    FIXME("iface %p, bitmap %p, stub!\n", iface, bitmap);
++    struct quartz_vmr *filter = impl_from_IVMRMixerBitmap9(iface);
++
++    TRACE("filter %p, bitmap %p.\n", filter, bitmap);
++
++    if (!bitmap)
++        return E_POINTER;
+     TRACE("dwFlags %#lx, hdc %p, pDDS %p, rSrc %s, rDest %s, fAlpha %.8e, clrSrcKey #%06lx, dwFilterMode %#lx.\n",
+             bitmap->dwFlags, bitmap->hdc, bitmap->pDDS, wine_dbgstr_rect(&bitmap->rSrc),
+             debugstr_normalized_rect(&bitmap->rDest), bitmap->fAlpha, bitmap->clrSrcKey, bitmap->dwFilterMode);
+-    return E_NOTIMPL;
++    if (bitmap->fAlpha < 0.0f || bitmap->fAlpha > 1.0f)
++        return E_INVALIDARG;
++    if (!(bitmap->dwFlags & VMR9AlphaBitmap_Disable))
++        FIXME("Alpha bitmaps are not drawn.\n");
++
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    filter->alpha_bitmap = *bitmap;
++    filter->alpha_bitmap.hdc = NULL;
++    filter->alpha_bitmap.pDDS = NULL;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI mixer_bitmap9_UpdateAlphaBitmapParameters(IVMRMixerBitmap9 *iface,
+         const VMR9AlphaBitmap *bitmap)
+ {
+-    FIXME("iface %p, bitmap %p, stub!\n", iface, bitmap);
+-    return E_NOTIMPL;
++    struct quartz_vmr *filter = impl_from_IVMRMixerBitmap9(iface);
++
++    TRACE("filter %p, bitmap %p.\n", filter, bitmap);
++
++    if (!bitmap)
++        return E_POINTER;
++    if (bitmap->fAlpha < 0.0f || bitmap->fAlpha > 1.0f)
++        return E_INVALIDARG;
++
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    filter->alpha_bitmap.dwFlags = bitmap->dwFlags & ~(VMR9AlphaBitmap_hDC | VMR9AlphaBitmap_EntireDDS);
++    if (bitmap->dwFlags & VMR9AlphaBitmap_SrcRect)
++        filter->alpha_bitmap.rSrc = bitmap->rSrc;
++    filter->alpha_bitmap.rDest = bitmap->rDest;
++    filter->alpha_bitmap.fAlpha = bitmap->fAlpha;
++    if (bitmap->dwFlags & VMR9AlphaBitmap_SrcColorKey)
++        filter->alpha_bitmap.clrSrcKey = bitmap->clrSrcKey;
++    if (bitmap->dwFlags & VMR9AlphaBitmap_FilterMode)
++        filter->alpha_bitmap.dwFilterMode = bitmap->dwFilterMode;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI mixer_bitmap9_GetAlphaBitmapParameters(IVMRMixerBitmap9 *iface,
+         VMR9AlphaBitmap *bitmap)
+ {
+-    FIXME("iface %p, bitmap %p, stub!\n", iface, bitmap);
+-    return E_NOTIMPL;
++    struct quartz_vmr *filter = impl_from_IVMRMixerBitmap9(iface);
++
++    TRACE("filter %p, bitmap %p.\n", filter, bitmap);
++
++    if (!bitmap)
++        return E_POINTER;
++
++    EnterCriticalSection(&filter->renderer.filter.filter_cs);
++    *bitmap = filter->alpha_bitmap;
++    LeaveCriticalSection(&filter->renderer.filter.filter_cs);
++    return S_OK;
+ }
+ 
+ static const IVMRMixerBitmap9Vtbl mixer_bitmap9_vtbl =
+@@ -2185,6 +2372,7 @@ static const IOverlayVtbl overlay_vtbl =
+ HRESULT vmr9_create(IUnknown *outer, IUnknown **out)
+ {
+     struct quartz_vmr *object;
++    unsigned int i;
+     HRESULT hr;
+ 
+     if (!(object = calloc(1, sizeof(*object))))
+@@ -2227,6 +2415,19 @@ HRESULT vmr9_create(IUnknown *outer, IUnknown **out)
+     object->mixing_prefs = MixerPref9_NoDecimation | MixerPref9_ARAdjustXorY
+             | MixerPref9_BiLinearFiltering | MixerPref9_RenderTargetRGB;
+ 
++    for (i = 0; i < ARRAY_SIZE(object->mixer_streams); ++i)
++    {
++        object->mixer_streams[i].alpha = 1.0f;
++        object->mixer_streams[i].z = i;
++        object->mixer_streams[i].rect.right = 1.0f;
++        object->mixer_streams[i].rect.bottom = 1.0f;
++        object->mixer_streams[i].procamp.dwSize = sizeof(VMR9ProcAmpControl);
++        object->mixer_streams[i].procamp.dwFlags = ProcAmpControl9_Mask;
++        object->mixer_streams[i].procamp.Contrast = 1.0f;
++        object->mixer_streams[i].procamp.Saturation = 1.0f;
++    }
++    object->alpha_bitmap.dwFlags = VMR9AlphaBitmap_Disable;
++
+     TRACE("Created VMR %p.\n", object);
+     *out = &object->renderer.filter.IUnknown_inner;
+     return S_OK;

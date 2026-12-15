@@ -1,0 +1,62 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Apply a seek on one parser pin to every pin.
+
+Seeking a splitter through one output pin moves the whole file, but only
+that pin's segment (seek.llCurrent/llStop/dRate) was updated. The other
+pins kept the old start: their NewSegment() carried it and their sample
+times were computed against it. The filter graph seeks through every
+renderer that exposes IMediaSeeking; a game whose own video renderer does
+not (KiriKiri's buffer renderer setups, DirectX SDK texture renderers)
+gets the seek only through the DirectSound renderer, so after
+SetPositions(1.5 s) the video stream announced NewSegment(0) while its
+samples started at the seek target: frame numbers computed from segment
+start + sample time restarted at 0. Copy the new segment to every pin.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 079214c..318d022 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2182,6 +2182,27 @@ static ULONG WINAPI GST_Seeking_Release(IMediaSeeking *iface)
+     return IPin_Release(&This->pin.pin.IPin_iface);
+ }
+ 
++/* A seek through one pin moves the whole file, like native's splitters:
++ * give every other pin the same segment, or their NewSegment() start and
++ * sample times stay relative to the old position. */
++static void parser_sync_seek(struct parser *filter, struct parser_source *pin)
++{
++    unsigned int i;
++
++    for (i = 0; i < filter->source_count; ++i)
++    {
++        struct parser_source *other = filter->sources[i];
++
++        if (other == pin)
++            continue;
++        EnterCriticalSection(&other->seek.cs);
++        other->seek.llCurrent = pin->seek.llCurrent;
++        other->seek.llStop = pin->seek.llStop;
++        other->seek.dRate = pin->seek.dRate;
++        LeaveCriticalSection(&other->seek.cs);
++    }
++}
++
+ static HRESULT WINAPI GST_Seeking_SetPositions(IMediaSeeking *iface,
+         LONGLONG *current, DWORD current_flags, LONGLONG *stop, DWORD stop_flags)
+ {
+@@ -2196,6 +2217,7 @@ static HRESULT WINAPI GST_Seeking_SetPositions(IMediaSeeking *iface,
+     if (pin->pin.pin.filter->state == State_Stopped)
+     {
+         SourceSeekingImpl_SetPositions(iface, current, current_flags, stop, stop_flags);
++        parser_sync_seek(filter, pin);
+         return S_OK;
+     }
+ 
+@@ -2227,6 +2249,7 @@ static HRESULT WINAPI GST_Seeking_SetPositions(IMediaSeeking *iface,
+     }
+ 
+     SourceSeekingImpl_SetPositions(iface, current, current_flags, stop, stop_flags);
++    parser_sync_seek(filter, pin);
+ 
+     wg_parser_stream_seek(pin->wg_stream, pin->seek.dRate,
+             parser_seek_time(pin, pin->seek.llCurrent, TRUE), parser_seek_time(pin, pin->seek.llStop, FALSE),

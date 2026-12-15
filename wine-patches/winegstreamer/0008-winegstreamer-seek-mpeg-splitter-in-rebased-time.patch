@@ -1,0 +1,293 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Seek the MPEG-I splitter in the rebased time line, to the target frame.
+
+Patch 0003 subtracts the stream's first PTS (mpegpsdemux keeps it in
+its timestamps) from the MPEG-I splitter's sample times, but seeks were
+still passed to GStreamer unchanged, and the base was learnt from the
+first buffer delivered. A seek before the first playback (KiriKiri:
+VideoOverlay.frame = 45 before play(), i.e. IMediaSeeking::SetPositions
+while stopped) went to the wrong place and the first buffer after it
+became the base, so every sample was stamped from -1.5 s.
+
+Also, mpegpsdemux seeks to a pack near the target and the decoder can
+only start at the next I-frame: the first frame after a seek came up to
+a second after the target (KiriKiri frame = 45 showed frame 76; segment
+loops showed the wrong frames). Native seeks to the key frame before the
+target.
+
+Read the first PES packets at connection time so that the base is known
+before any seek, add it to GStreamer seek positions, and start non-zero
+seeks 1.5 s early: samples before the target get negative times and are
+marked as preroll; the MPEG audio/video decoders shift such input into
+positive time (GStreamer re-stamped negative times from 0), shift the
+output back and drop output that
+ends before the segment start. A seek to 0 still goes to 0.
+---
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1303,9 +1303,98 @@ static UINT64 parser_pts_base(struct parser *filter, UINT64 pts)
+     return base;
+ }
+ 
++/* GStreamer seeks in the stream's own time line, which includes the base.
++ * mpegpsdemux seeks to a pack near the target, and the decoder can only start
++ * at the next I-frame, so the first frame came up to a second after the target.
++ * Native seeks to the key frame before it. Start a bit earlier instead: the
++ * samples before the target get negative times, are marked as preroll, and the
++ * MPEG decoders drop their output. */
++#define MPEG_SEEK_MARGIN 15000000
++
++static LONGLONG parser_seek_time(struct parser_source *pin, LONGLONG time, BOOL start)
++{
++    struct parser *filter = impl_from_strmbase_filter(pin->pin.pin.filter);
++    LONGLONG base = 0;
++
++    /* A seek to 0 keeps going to 0 so that nothing before the first PTS is
++     * skipped. A stop at the duration is the end of the stream: mpegpsdemux
++     * ended the stream early when given the end plus the base. */
++    if (!time || !filter->rebase_pts || (!start && time >= pin->seek.llDuration))
++        return time;
++    EnterCriticalSection(&filter->streaming_cs);
++    if (filter->have_pts_base)
++        base = filter->pts_base;
++    LeaveCriticalSection(&filter->streaming_cs);
++    if (start)
++        return time > MPEG_SEEK_MARGIN ? time - MPEG_SEEK_MARGIN + base : 0;
++    return time + base;
++}
++
++/* Find the lowest PTS among the first PES packets of an MPEG program stream,
++ * so that the base is known before the first seek (a game may seek before it
++ * ever plays, e.g. KiriKiri's VideoOverlay.frame = n before play()). */
++static BOOL mpeg_find_first_pts(IAsyncReader *reader, LONGLONG file_size, UINT64 *ret)
++{
++    LONG size = min(file_size, 512 * 1024), i;
++    UINT64 best = ~(UINT64)0;
++    unsigned int count = 0;
++    BYTE *buf;
++
++    if (size < 16 || !(buf = malloc(size)))
++        return FALSE;
++    if (FAILED(IAsyncReader_SyncRead(reader, 0, size, buf)))
++    {
++        free(buf);
++        return FALSE;
++    }
++    for (i = 0; i + 14 < size && count < 32; ++i)
++    {
++        BYTE id = buf[i + 3];
++        LONG len, p;
++        const BYTE *t = NULL;
++
++        if (buf[i] || buf[i + 1] || buf[i + 2] != 1)
++            continue;
++        if (!((id >= 0xc0 && id <= 0xef) || id == 0xbd))
++            continue;
++        len = (buf[i + 4] << 8) | buf[i + 5];
++        p = i + 6;
++        if ((buf[p] & 0xc0) == 0x80)
++        {
++            /* MPEG-2 PES header */
++            if (p + 8 < size && (buf[p + 1] & 0x80))
++                t = buf + p + 3;
++        }
++        else
++        {
++            while (p < size - 6 && buf[p] == 0xff)
++                ++p;
++            if (p < size - 6 && (buf[p] & 0xc0) == 0x40)
++                p += 2;
++            if (p < size - 5 && ((buf[p] & 0xf0) == 0x20 || (buf[p] & 0xf0) == 0x30))
++                t = buf + p;
++        }
++        if (t)
++        {
++            UINT64 pts = ((UINT64)((t[0] >> 1) & 7) << 30) | (t[1] << 22) | ((t[2] >> 1) << 15)
++                    | (t[3] << 7) | (t[4] >> 1);
++            best = min(best, pts);
++            ++count;
++        }
++        if (len)
++            i += 5 + len;
++    }
++    free(buf);
++    if (!count)
++        return FALSE;
++    *ret = best * 1000 / 9;
++    return TRUE;
++}
++
+ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+         const struct wg_parser_buffer *buffer, uint32_t offset, uint32_t size, DWORD bytes_per_second)
+ {
++    BOOL before_target = FALSE;
+     HRESULT hr;
+     BYTE *ptr = NULL;
+ 
+@@ -1351,6 +1440,9 @@ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+ 
+             IMediaSample_SetTime(sample, &start_reftime, &end_reftime);
+             IMediaSample_SetMediaTime(sample, &start_reftime, &end_reftime);
++            /* Before the seek target (see parser_seek_time()). */
++            if (end_reftime <= 0 && impl_from_strmbase_filter(pin->pin.pin.filter)->rebase_pts)
++                before_target = TRUE;
+         }
+         else
+         {
+@@ -1366,7 +1458,7 @@ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+     }
+ 
+     IMediaSample_SetDiscontinuity(sample, !offset && buffer->discontinuity);
+-    IMediaSample_SetPreroll(sample, buffer->preroll);
++    IMediaSample_SetPreroll(sample, buffer->preroll || before_target);
+     IMediaSample_SetSyncPoint(sample, !buffer->delta);
+ 
+     if (!pin->pin.pin.peer)
+@@ -1477,7 +1569,7 @@ static void send_buffer(struct parser_source *pin, struct parser *filter, const
+                          * In practice it's unlikely to matter, since dynamic
+                          * reconnection is usually done only at the beginning
+                          * of a stream. */
+-                        wg_parser_stream_seek(pin->wg_stream, pin->seek.dRate, pin->seek.llCurrent, 0,
++                        wg_parser_stream_seek(pin->wg_stream, pin->seek.dRate, parser_seek_time(pin, pin->seek.llCurrent, TRUE), 0,
+                                 AM_SEEKING_AbsolutePositioning, AM_SEEKING_NoPositioning);
+                     }
+                 }
+@@ -1699,7 +1791,8 @@ static HRESULT parser_init_stream(struct strmbase_filter *iface)
+     if (seeking->llStop)
+         stop_flags = AM_SEEKING_AbsolutePositioning;
+     wg_parser_stream_seek(filter->sources[0]->wg_stream, seeking->dRate,
+-            seeking->llCurrent, seeking->llStop, AM_SEEKING_AbsolutePositioning, stop_flags);
++            parser_seek_time(filter->sources[0], seeking->llCurrent, TRUE),
++            parser_seek_time(filter->sources[0], seeking->llStop, FALSE), AM_SEEKING_AbsolutePositioning, stop_flags);
+ 
+     for (i = 0; i < filter->source_count; ++i)
+     {
+@@ -2136,7 +2229,8 @@ static HRESULT WINAPI GST_Seeking_SetPositions(IMediaSeeking *iface,
+     SourceSeekingImpl_SetPositions(iface, current, current_flags, stop, stop_flags);
+ 
+     wg_parser_stream_seek(pin->wg_stream, pin->seek.dRate,
+-            pin->seek.llCurrent, pin->seek.llStop, current_flags, stop_flags);
++            parser_seek_time(pin, pin->seek.llCurrent, TRUE), parser_seek_time(pin, pin->seek.llStop, FALSE),
++            current_flags, stop_flags);
+ 
+     if (!(current_flags & AM_SEEKING_NoFlush))
+     {
+@@ -2761,6 +2855,23 @@ static HRESULT mpeg_splitter_sink_connect(struct strmbase_sink *iface, IPin *pee
+         IAsyncReader_SyncRead(filter->reader, file_size, 0, NULL);
+     }
+ 
++    if (SUCCEEDED(hr) && (IsEqualGUID(&pmt->subtype, &MEDIASUBTYPE_MPEG1System)
++            || IsEqualGUID(&pmt->subtype, &MEDIASUBTYPE_MPEG1VideoCD)))
++    {
++        LONGLONG file_size, unused;
++        UINT64 base;
++
++        IAsyncReader_Length(filter->reader, &file_size, &unused);
++        if (mpeg_find_first_pts(filter->reader, file_size, &base))
++        {
++            TRACE("filter %p, first PTS %s.\n", filter, debugstr_time(base));
++            EnterCriticalSection(&filter->streaming_cs);
++            filter->pts_base = base;
++            filter->have_pts_base = true;
++            LeaveCriticalSection(&filter->streaming_cs);
++        }
++    }
++
+     return hr;
+ }
+ 
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -49,6 +49,11 @@ struct transform
+     struct wg_sample_queue *sample_queue;
+ 
+     const struct transform_ops *ops;
++
++    /* Added to input sample times that start before the segment (see
++     * transform_sink_receive()); set by the first timed sample after a flush. */
++    BOOL time_offset_set;
++    REFERENCE_TIME time_offset;
+ };
+ 
+ struct transform_ops
+@@ -111,6 +116,7 @@ static HRESULT transform_init_stream(struct strmbase_filter *iface)
+         if (FAILED(hr = wg_sample_queue_create(&filter->sample_queue)))
+             return hr;
+ 
++        filter->time_offset_set = FALSE;
+         CopyMediaType(&filter->source_mt, &filter->source.pin.mt);
+         if (FAILED(hr = wg_transform_create_quartz(&filter->sink.pin.mt, &filter->source.pin.mt,
+                 &attrs, &filter->transform)))
+@@ -364,6 +370,35 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+         ERR("Failed to get media type, hr %#lx.\n", hr);
+     }
+ 
++    {
++        REFERENCE_TIME start, stop;
++        HRESULT time_hr = IMediaSample_GetTime(sample, &start, &stop);
++
++        /* The MPEG-I splitter starts a seek early so that the decoder reaches
++         * the target frame; samples before the target have negative times
++         * (and are marked as preroll). GStreamer cannot take negative
++         * timestamps (the unix side re-stamped them from 0, so the skipped
++         * frames were shown after the target), so shift them into positive
++         * time here and back on output, where output before the segment start
++         * is dropped like native decoders drop preroll output. */
++        if (SUCCEEDED(time_hr))
++        {
++            if (!filter->time_offset_set)
++            {
++                filter->time_offset_set = TRUE;
++                filter->time_offset = start < 0 ? 10000000 - start : 0;
++                if (filter->time_offset)
++                    TRACE("Shifting sample times by %s.\n", debugstr_time(filter->time_offset));
++            }
++            if (filter->time_offset)
++            {
++                start += filter->time_offset;
++                stop += filter->time_offset;
++                IMediaSample_SetTime(sample, &start, time_hr == S_OK ? &stop : NULL);
++            }
++        }
++    }
++
+     hr = wg_sample_create_quartz(sample, &wg_sample);
+     if (FAILED(hr))
+         return hr;
+@@ -403,6 +438,28 @@ static HRESULT WINAPI transform_sink_receive(struct strmbase_sink *pin, IMediaSa
+             return S_FALSE;
+         }
+ 
++        {
++            REFERENCE_TIME start, stop;
++            HRESULT time_hr = IMediaSample_GetTime(output_sample, &start, &stop);
++
++            if (SUCCEEDED(time_hr) && filter->time_offset)
++            {
++                start -= filter->time_offset;
++                stop -= filter->time_offset;
++                IMediaSample_SetTime(output_sample, &start, time_hr == S_OK ? &stop : NULL);
++            }
++
++            /* Output before the start of the segment: the MPEG-I splitter
++             * starts a seek early so that the decoder reaches the target
++             * frame (its input is marked as preroll). Native decoders do not
++             * deliver preroll output either. */
++            if ((time_hr == S_OK && stop <= 0) || (time_hr == VFW_S_NO_STOP_TIME && start < 0))
++            {
++                TRACE("Dropping output before the segment start, time %s.\n", debugstr_time(start));
++                continue;
++            }
++        }
++
+         hr = IMemInputPin_Receive(filter->source.pMemInputPin, output_sample);
+         if (FAILED(hr))
+         {
+@@ -441,6 +498,7 @@ static HRESULT transform_sink_begin_flush(struct strmbase_sink *pin)
+     hr = wg_transform_flush(filter->transform);
+ 
+     wg_sample_queue_flush(filter->sample_queue, true);
++    filter->time_offset_set = FALSE;
+ 
+     LeaveCriticalSection(&filter->filter.stream_cs);
+ 

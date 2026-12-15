@@ -1,0 +1,38 @@
+From: VNnlator
+Subject: [PATCH] quartz: Clear the DirectSound renderer's EOS before restarting its render thread.
+
+After end of stream the render thread exits. A seek while running
+(KiriKiri's movie loop: put_CurrentPosition(0) from the EC_COMPLETE
+handler) flushes the renderer; end_flush() starts a new render thread and
+only then clears filter->eos. When the new thread ran first it saw EOS
+with an empty queue and exited immediately. The graph seeks through every
+renderer, so a second flush followed, which no longer saw EOS and did not
+start a thread. From then on nobody rendered the queued samples: the
+upstream allocator ran dry, the splitter's audio thread blocked in
+GetBuffer(), no audio EOS and no EC_COMPLETE came, and the looping movie
+stopped on its last frame (about one loop in six in the lab). Clear EOS
+before creating the thread.
+---
+diff --git a/dlls/quartz/dsoundrender.c b/dlls/quartz/dsoundrender.c
+index e72b743..867c0b5 100644
+--- a/dlls/quartz/dsoundrender.c
++++ b/dlls/quartz/dsoundrender.c
+@@ -560,12 +560,17 @@ static HRESULT dsound_render_sink_end_flush(struct strmbase_sink *iface)
+         WaitForSingleObject(filter->render_thread, INFINITE);
+         CloseHandle(filter->render_thread);
+ 
++        /* Clear EOS before the new render thread can look at it, or it exits
++         * at once ("exiting on EOS") and nothing renders the queued samples
++         * any more: the upstream allocator runs dry and no EC_COMPLETE comes. */
++        EnterCriticalSection(&filter->render_cs);
++        filter->eos = FALSE;
++        LeaveCriticalSection(&filter->render_cs);
+         if (!(filter->render_thread = CreateThread(NULL, 0, render_thread_run, filter, 0, NULL)))
+         {
+             LeaveCriticalSection(&filter->filter.stream_cs);
+             return HRESULT_FROM_WIN32(GetLastError());
+         }
+-        filter->eos = FALSE;
+     }
+ 
+     ResetEvent(filter->flush_event);
