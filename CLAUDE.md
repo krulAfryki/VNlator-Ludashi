@@ -497,9 +497,12 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       RenderFile). **Found, not fixed:** fullscreen display mode smaller than the desktop (1280x720 on 1600x900) stretches the picture but mouse
       coordinates are not scaled (winex11 unix side; repro `/opt/vnlab/var/t-src/modeclick.c`); on the phone a game switching to a mode smaller
       than the container screen may get wrong tap positions. Workaround: container screen = game resolution.
-- [ ] Akatsuki no Goei Trinity CE (KiriKiri 2: sys.tpm + layerEx*/windowEx plugins; FEXCore, freedreno, 2026-12-15 20:47 log): white
-      screen. The game draws through DirectDraw (ddraw → wined3d GL on freedreno, 1280x720 GL client surface on its window); no Wine error,
-      log ends ~6 s in (owner closed it or it exited). Suspects: our `ddraw/0001` (windowed swap_interval 0 → present primary) or the
-      wined3d GL path. Owner to try: shortcut argument `-drawer=gdi` (KiriKiri 2 GDI drawer), DirectDraw wrapper dd7to9, and a VN debug
-      log with `+ddraw` if it stays white. Lab: replicate with krkr.exe `-drawer=dd` windowed + `engine.krkr` ddraw test.
+- [ ] Akatsuki no Goei Trinity CE (KiriKiri 2: sys.tpm + layerEx*/windowEx plugins; 2026-12-15 logs, 5 runs): **works perfectly incl.
+      movies with DirectDraw wrapper cnc-ddraw or dd7to9** (owner); builtin ddraw and other wrappers that forward to it (`ddraw_.dll`
+      → builtin) show the window with its menu bar and a black client, FPS 0. Not a crash: the game's main thread hangs (0% CPU, no
+      more log lines) inside `SetWindowPos` of its 1280x701 drawing child (style 0x56000000) while switching to borderless full screen
+      (toplevel style 0x96080000), right after `move_window_bits`; the wined3d CS thread's last line is a client-surface geometry update
+      of the toplevel. Lab (krkr.exe 2.32 `-drawer=dd`, windowed and `fullScreen=true`) does not reproduce. Next: `+ddraw,+d3d,+win,+seh`
+      log of the hang, or reproduce the windowEx-style menu removal + child resize in the lab; check whether `ddraw/0001` (present per
+      primary write) is involved. Until then: use dd7to9/cnc-ddraw for this game.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
