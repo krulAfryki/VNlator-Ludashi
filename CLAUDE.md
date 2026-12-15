@@ -497,4 +497,9 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       RenderFile). **Found, not fixed:** fullscreen display mode smaller than the desktop (1280x720 on 1600x900) stretches the picture but mouse
       coordinates are not scaled (winex11 unix side; repro `/opt/vnlab/var/t-src/modeclick.c`); on the phone a game switching to a mode smaller
       than the container screen may get wrong tap positions. Workaround: container screen = game resolution.
+- [ ] Akatsuki no Goei Trinity CE (KiriKiri 2: sys.tpm + layerEx*/windowEx plugins; FEXCore, freedreno, 2026-12-15 20:47 log): white
+      screen. The game draws through DirectDraw (ddraw → wined3d GL on freedreno, 1280x720 GL client surface on its window); no Wine error,
+      log ends ~6 s in (owner closed it or it exited). Suspects: our `ddraw/0001` (windowed swap_interval 0 → present primary) or the
+      wined3d GL path. Owner to try: shortcut argument `-drawer=gdi` (KiriKiri 2 GDI drawer), DirectDraw wrapper dd7to9, and a VN debug
+      log with `+ddraw` if it stays white. Lab: replicate with krkr.exe `-drawer=dd` windowed + `engine.krkr` ddraw test.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
