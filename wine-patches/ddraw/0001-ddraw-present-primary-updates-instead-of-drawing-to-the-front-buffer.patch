@@ -1,0 +1,71 @@
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -62,6 +62,47 @@
+  * applications from drawing to the screen while we've locked the frontbuffer.
+  * We'd like to do this in wined3d instead, but for that to work wined3d needs
+  * to support windowless rendering first. */
++/* Writes to the primary (Blt, Unlock, palette changes) used to be drawn
++ * straight into the swapchain's front buffer. With EGL, and on any window
++ * system without a real front buffer, front buffer rendering is emulated:
++ * draw into the back buffer, swap, then read the front buffer back into the
++ * back buffer. Several drivers return undefined (black) contents for that
++ * read, so after each partial update only the rectangle just written was
++ * visible (e.g. one character of text at a time, the rest black). Instead,
++ * copy the whole primary into the back buffer and present the part that
++ * covers the swapchain window's client area right away. */
++static HRESULT ddraw_surface_present_primary(struct ddraw_surface *surface)
++{
++    struct ddraw *ddraw = surface->ddraw;
++    unsigned int width = surface->surface_desc.dwWidth, height = surface->surface_desc.dwHeight;
++    struct wined3d_texture *back_buffer;
++    RECT full, src, dst;
++    HRESULT hr;
++
++    SetRect(&full, 0, 0, width, height);
++    back_buffer = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
++    if (FAILED(hr = wined3d_device_context_blt(ddraw->immediate_context, back_buffer, 0, &full,
++            ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ), surface->sub_resource_idx, &full, 0,
++            NULL, WINED3D_TEXF_POINT)))
++        return hr;
++
++    /* The primary is in screen coordinates; the destination rectangle of a
++     * present is relative to the window's client area. */
++    if (!GetClientRect(ddraw->swapchain_window, &dst))
++        return DD_OK;
++    src = dst;
++    MapWindowPoints(ddraw->swapchain_window, NULL, (POINT *)&src, 2);
++    if (src.left < 0) { dst.left -= src.left; src.left = 0; }
++    if (src.top < 0) { dst.top -= src.top; src.top = 0; }
++    if (src.right > (LONG)width) { dst.right -= src.right - width; src.right = width; }
++    if (src.bottom > (LONG)height) { dst.bottom -= src.bottom - height; src.bottom = height; }
++    if (IsRectEmpty(&src) || IsRectEmpty(&dst))
++        return DD_OK;
++
++    TRACE("Presenting %s to %s.\n", wine_dbgstr_rect(&src), wine_dbgstr_rect(&dst));
++    return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst, NULL, 0, 0);
++}
++
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+         const RECT *rect, BOOL read, unsigned int swap_interval)
+ {
+@@ -143,14 +184,14 @@
+         if (read)
+             return DD_OK;
+ 
+-        if (swap_interval)
+-            dst_texture = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
+-        else
+-            dst_texture = wined3d_swapchain_get_front_buffer(ddraw->wined3d_swapchain);
++        if (!swap_interval)
++            return ddraw_surface_present_primary(surface);
++
++        dst_texture = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
+ 
+         if (SUCCEEDED(hr = wined3d_device_context_blt(ddraw->immediate_context, dst_texture, 0, rect,
+                 ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ), surface->sub_resource_idx, rect, 0,
+-                NULL, WINED3D_TEXF_POINT)) && swap_interval)
++                NULL, WINED3D_TEXF_POINT)))
+         {
+             hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, rect, rect, NULL, swap_interval, 0);
+             ddraw->flags |= DDRAW_SWAPPED;

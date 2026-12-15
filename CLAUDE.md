@@ -397,6 +397,13 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   WM_SYS* keys, HideCursor (`0008`); **our own `quartz/0002` made MCI movies inside a game window invisible** (async show then
   put_Owner's style read-modify-write cleared WS_VISIBLE) → `0009`. Remaining stubs: filtergraph SetRate/GetAvailable/AddSourceFilter,
   window GetRestorePosition, IVideoFrameStep, qedit IMediaDet bitmap grab.
+- **Lab trial runs (2026-12-15)**: Ikikoi (CatSystem2), Mizuchi (Liar-soft, MPEG-1 1280x720@60 via RenderFile → VMR7: all 236 frames),
+  Sharin no Kuni (KiriKiri 2, windowed GDI/DrawDib), AmbivalenZ (System 3) work. CatSystem2 config property sheet clips labels: "MS UI
+  Gothic" → IPAPGothic has much wider kana (same cause as the Grisaia overflow; the real Windows font pack fixes it). **minori BSF:
+  windowed DirectDraw primary with swap interval 0 wrote into the GL front buffer; Wine 11's EGL surfaces emulate it by reading the
+  front buffer back after each swap, which Mesa returns black → only the newest glyph visible.** Fix `ddraw/0001`: present the primary
+  instead (copy to back buffer, present the window rect). ddraw1/ddraw7 conformance identical to vanilla. Same EGL path on the phone:
+  possibly why Sharin no Kuni / Ever17 needed DirectDraw wrappers there (owner to try without a wrapper).
 - **Gamepad registry churn is harmless**: the `{6c53d5fd}` HID interface registry reads every ~2 s are xinput's
   `update_controller_list` poll (2000 ms) and `IG_00` winmm's `joyGetPosEx` → `find_joysticks`; read-only. winedevice's ~5% CPU is the
   winebus SDL loop (`SDL_WaitEventTimeout(10)` → `SDL_Delay(1)`, ~1000 wakeups/s); a libSDL2 byte patch could cut it (not done).
