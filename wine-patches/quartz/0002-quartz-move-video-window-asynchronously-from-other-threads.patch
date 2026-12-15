@@ -1,8 +1,8 @@
 diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
-index 50fee32..aa19221 100644
+index 50fee32..e02a6f5 100644
 --- a/dlls/quartz/window.c
 +++ b/dlls/quartz/window.c
-@@ -31,6 +31,32 @@ static inline struct video_window *impl_from_IVideoWindow(IVideoWindow *iface)
+@@ -31,6 +31,48 @@ static inline struct video_window *impl_from_IVideoWindow(IVideoWindow *iface)
      return CONTAINING_RECORD(iface, struct video_window, IVideoWindow_iface);
  }
  
@@ -20,7 +20,23 @@ index 50fee32..aa19221 100644
 +static BOOL video_window_set_pos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags)
 +{
 +    if (cross_thread(hwnd))
++    {
++        struct video_window *window = (struct video_window *)GetWindowLongPtrW(hwnd, 0);
++
 +        flags |= SWP_ASYNCWINDOWPOS;
++        /* The default destination follows the client size (WM_SIZE, on the window thread).
++         * Update it now, so IBasicVideo::GetDestinationPosition right after the call returns
++         * the new size as with a synchronous move (mciqtz: MCI_PUT, then MCI_WHERE). */
++        if (window && window->default_dst && !(flags & SWP_NOSIZE) && cx >= 0 && cy >= 0)
++        {
++            RECT frame = {0};
++
++            AdjustWindowRectEx(&frame, GetWindowLongW(hwnd, GWL_STYLE), FALSE,
++                    GetWindowLongW(hwnd, GWL_EXSTYLE));
++            SetRect(&window->dst, 0, 0, max(0, cx - (frame.right - frame.left)),
++                    max(0, cy - (frame.bottom - frame.top)));
++        }
++    }
 +    return SetWindowPos(hwnd, after, x, y, cx, cy, flags);
 +}
 +
@@ -35,7 +51,7 @@ index 50fee32..aa19221 100644
  static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM lparam)
  {
      struct video_window *window = (struct video_window *)GetWindowLongPtrW(hwnd, 0);
-@@ -243,7 +269,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
+@@ -243,7 +285,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowStyle(IVideoWindow *iface, LONG s
          style |= WS_VISIBLE;
  
      SetWindowLongW(window->hwnd, GWL_STYLE, style);
@@ -44,7 +60,7 @@ index 50fee32..aa19221 100644
              SWP_NOSIZE | SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
      return S_OK;
  }
-@@ -310,7 +336,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowState(IVideoWindow *iface, LONG s
+@@ -310,7 +352,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_WindowState(IVideoWindow *iface, LONG s
  
      TRACE("window %p, state %ld.\n", window, state);
  
@@ -53,7 +69,7 @@ index 50fee32..aa19221 100644
      return S_OK;
  }
  
-@@ -361,7 +387,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Visible(IVideoWindow *iface, LONG visib
+@@ -361,7 +403,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Visible(IVideoWindow *iface, LONG visib
      if (!window->pPin->peer)
          return VFW_E_NOT_CONNECTED;
  
@@ -62,7 +78,7 @@ index 50fee32..aa19221 100644
      return S_OK;
  }
  
-@@ -594,7 +620,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LO
+@@ -594,7 +636,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LO
  
      if (!focus)
          flags |= SWP_NOACTIVATE;
@@ -71,7 +87,7 @@ index 50fee32..aa19221 100644
  
      return S_OK;
  }
-@@ -609,7 +635,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
+@@ -609,7 +651,7 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
      if (!window->pPin->peer)
          return VFW_E_NOT_CONNECTED;
  

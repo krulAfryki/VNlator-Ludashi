@@ -1,25 +1,92 @@
 diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
-index cb38a18..6d96d3a 100644
+index cb38a18..c3434dd 100644
 --- a/dlls/quartz/vmr7.c
 +++ b/dlls/quartz/vmr7.c
-@@ -330,6 +330,17 @@ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_
-             && !IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2))
-         return S_FALSE;
+@@ -348,6 +348,71 @@ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_
+     return hr;
+ }
  
-+    /* The default presenter draws frames with GDI (see vmr7_presenter.c), which needs
-+     * 32-bit RGB; it cannot allocate other RGB depths. Custom allocators (renderless)
-+     * keep the full format list. */
-+    if (filter->mode != VMRMode_Renderless)
-+    {
-+        if ((bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
-+                && bitmap_header->biBitCount == 32)
-+            return S_OK;
-+        return S_FALSE;
-+    }
++static BOOL is_rgb32(const AM_MEDIA_TYPE *mt)
++{
++    const BITMAPINFOHEADER *bitmap_header;
 +
-     if (bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
-         return S_OK;
++    if (!IsEqualGUID(&mt->majortype, &MEDIATYPE_Video) || !mt->pbFormat
++            || (!IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo)
++            && !IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2)))
++        return FALSE;
++    bitmap_header = get_bitmap_header(mt);
++    return (bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
++            && bitmap_header->biBitCount == 32;
++}
++
++/* VNnlator: the default presenter draws 32-bit RGB frames with GDI (see vmr7_presenter.c),
++ * independent of the DirectDraw implementation; other formats go through DirectDraw
++ * surfaces (YUV overlays, other RGB depths), which a DirectDraw wrapper (dd7to9, d7vk, ...)
++ * replacing ddraw.dll showed as white (Ever17 movies). So when connecting with the default
++ * presenter, refuse another format if the upstream pin also offers 32-bit RGB: it then
++ * tries that next. Without such an alternative every format stays accepted, as on native
++ * (and QueryAccept is unchanged). */
++static BOOL upstream_offers_rgb32(struct vmr7 *filter, IPin *peer, const AM_MEDIA_TYPE *mt)
++{
++    IEnumMediaTypes *enummt;
++    AM_MEDIA_TYPE *peer_mt;
++    BOOL ret = FALSE;
++
++    if (filter->mode == VMRMode_Renderless || is_rgb32(mt))
++        return FALSE;
++    if (FAILED(IPin_EnumMediaTypes(peer, &enummt)))
++        return FALSE;
++    while (!ret && IEnumMediaTypes_Next(enummt, 1, &peer_mt, NULL) == S_OK)
++    {
++        if (is_rgb32(peer_mt) && IPin_QueryAccept(peer, peer_mt) == S_OK)
++        {
++            TRACE("Upstream pin %p also offers 32-bit RGB; refusing this format.\n", peer);
++            ret = TRUE;
++        }
++        DeleteMediaType(peer_mt);
++    }
++    IEnumMediaTypes_Release(enummt);
++    return ret;
++}
++
++static struct strmbase_sink_ops vmr7_sink_ops;
++static HRESULT (*renderer_sink_connect)(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt);
++
++static HRESULT vmr7_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt)
++{
++    struct vmr7 *filter = CONTAINING_RECORD(pin, struct vmr7, renderer.sink);
++
++    if (upstream_offers_rgb32(filter, peer, mt))
++        return VFW_E_TYPE_NOT_ACCEPTED;
++    return renderer_sink_connect ? renderer_sink_connect(pin, peer, mt) : S_OK;
++}
++
++static BOOL WINAPI init_vmr7_sink_ops(INIT_ONCE *once, void *param, void **context)
++{
++    const struct strmbase_sink_ops *ops = param;
++
++    vmr7_sink_ops = *ops;
++    renderer_sink_connect = ops->sink_connect;
++    vmr7_sink_ops.sink_connect = vmr7_sink_connect;
++    return TRUE;
++}
++
+ static HRESULT initialize_device(struct vmr7 *filter, VMRALLOCATIONINFO *info, DWORD count)
+ {
+     IDirectDrawSurface7 *frontbuffer, *prev;
+@@ -1624,6 +1689,12 @@ HRESULT vmr7_create(IUnknown *outer, IUnknown **out)
+         return E_OUTOFMEMORY;
  
+     strmbase_renderer_init(&object->renderer, outer, &CLSID_VideoMixingRenderer, L"VMR Input0", &renderer_ops);
++    {
++        static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
++
++        InitOnceExecuteOnce(&once, init_vmr7_sink_ops, (void *)object->renderer.sink.pFuncsTable, NULL);
++        object->renderer.sink.pFuncsTable = &vmr7_sink_ops;
++    }
+     object->IAMCertifiedOutputProtection_iface.lpVtbl = &certified_output_protection_vtbl;
+     object->IAMFilterMiscFlags_iface.lpVtbl = &misc_flags_vtbl;
+     object->IVMRFilterConfig_iface.lpVtbl = &filter_config_vtbl;
 diff --git a/dlls/quartz/vmr7_presenter.c b/dlls/quartz/vmr7_presenter.c
 index 3a3ffa6..5a9a4c1 100644
 --- a/dlls/quartz/vmr7_presenter.c

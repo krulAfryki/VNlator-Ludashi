@@ -1,5 +1,47 @@
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index 79fcc42..85548c2 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -4506,8 +4506,16 @@ static HRESULT WINAPI VideoWindow_get_FullScreenMode(IVideoWindow *iface, LONG *
+         hr = IVideoWindow_get_FullScreenMode(pVideoWindow, FullScreenMode);
+     if (hr == E_NOTIMPL)
+     {
+-        *FullScreenMode = OAFALSE;
+-        hr = S_OK;
++        struct video_window *window = unsafe_video_window_from_IVideoWindow(pVideoWindow);
++
++        /* VNnlator: full-screen mode of our VMR7/VMR9 is implemented here, as on native. */
++        if (window)
++            hr = video_window_get_fullscreen(window, FullScreenMode);
++        else
++        {
++            *FullScreenMode = OAFALSE;
++            hr = S_OK;
++        }
+     }
+ 
+     LeaveCriticalSection(&This->cs);
+@@ -4529,8 +4537,16 @@ static HRESULT WINAPI VideoWindow_put_FullScreenMode(IVideoWindow *iface, LONG F
+ 
+     if (hr == S_OK)
+         hr = IVideoWindow_put_FullScreenMode(pVideoWindow, FullScreenMode);
+-    if (hr == E_NOTIMPL && FullScreenMode == OAFALSE)
+-        hr = S_FALSE;
++    if (hr == E_NOTIMPL)
++    {
++        struct video_window *window = unsafe_video_window_from_IVideoWindow(pVideoWindow);
++
++        /* VNnlator: full-screen mode of our VMR7/VMR9 is implemented here, as on native. */
++        if (window)
++            hr = video_window_put_fullscreen(window, FullScreenMode);
++        else if (FullScreenMode == OAFALSE)
++            hr = S_FALSE;
++    }
+ 
+     LeaveCriticalSection(&This->cs);
+ 
 diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
-index e683dc5..c3e45af 100644
+index e683dc5..cba588c 100644
 --- a/dlls/quartz/quartz_private.h
 +++ b/dlls/quartz/quartz_private.h
 @@ -92,6 +92,14 @@ struct video_window
@@ -17,8 +59,18 @@ index e683dc5..c3e45af 100644
  };
  
  struct video_window_ops
+@@ -143,6 +151,9 @@ HRESULT WINAPI BaseControlWindowImpl_get_BorderColor(IVideoWindow *iface, LONG *
+ HRESULT WINAPI BaseControlWindowImpl_put_BorderColor(IVideoWindow *iface, LONG Color);
+ HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *FullScreenMode);
+ HRESULT WINAPI BaseControlWindowImpl_put_FullScreenMode(IVideoWindow *iface, LONG FullScreenMode);
++HRESULT video_window_get_fullscreen(struct video_window *window, LONG *fullscreen);
++HRESULT video_window_put_fullscreen(struct video_window *window, LONG fullscreen);
++struct video_window *unsafe_video_window_from_IVideoWindow(IVideoWindow *iface);
+ HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LONG Focus);
+ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface, LONG Left, LONG Top, LONG Width, LONG Height);
+ HRESULT WINAPI BaseControlWindowImpl_GetWindowPosition(IVideoWindow *iface, LONG *pLeft, LONG *pTop, LONG *pWidth, LONG *pHeight);
 diff --git a/dlls/quartz/videorenderer.c b/dlls/quartz/videorenderer.c
-index bbd3467..96ab097 100644
+index bbd3467..73db6e0 100644
 --- a/dlls/quartz/videorenderer.c
 +++ b/dlls/quartz/videorenderer.c
 @@ -45,9 +45,6 @@ struct video_renderer
@@ -31,13 +83,15 @@ index bbd3467..96ab097 100644
  };
  
  static inline struct video_renderer *impl_from_video_window(struct video_window *iface)
-@@ -269,55 +266,6 @@ static const struct video_window_ops window_ops =
+@@ -269,53 +266,19 @@ static const struct video_window_ops window_ops =
      .get_current_image = video_renderer_get_current_image,
  };
  
 -static HRESULT WINAPI VideoWindow_get_FullScreenMode(IVideoWindow *iface,
 -                                                     LONG *FullScreenMode)
--{
++/* Unlike VMR7/VMR9, the old renderer's own IVideoWindow handles full-screen mode. */
++static HRESULT WINAPI VideoWindow_get_FullScreenMode(IVideoWindow *iface, LONG *fullscreen)
+ {
 -    struct video_renderer *This = impl_from_IVideoWindow(iface);
 -
 -    TRACE("window %p, fullscreen %p.\n", This, FullScreenMode);
@@ -46,15 +100,17 @@ index bbd3467..96ab097 100644
 -        return E_POINTER;
 -
 -    *FullScreenMode = This->FullScreenMode;
--
++    struct video_renderer *filter = impl_from_IVideoWindow(iface);
+ 
 -    return S_OK;
--}
--
--static HRESULT WINAPI VideoWindow_put_FullScreenMode(IVideoWindow *iface, LONG fullscreen)
--{
--    struct video_renderer *filter = impl_from_IVideoWindow(iface);
++    return video_window_get_fullscreen(&filter->window, fullscreen);
+ }
+ 
+ static HRESULT WINAPI VideoWindow_put_FullScreenMode(IVideoWindow *iface, LONG fullscreen)
+ {
+     struct video_renderer *filter = impl_from_IVideoWindow(iface);
 -    HWND window = filter->window.hwnd;
--
+ 
 -    FIXME("filter %p, fullscreen %ld.\n", filter, fullscreen);
 -
 -    if (fullscreen == filter->FullScreenMode)
@@ -82,24 +138,12 @@ index bbd3467..96ab097 100644
 -    filter->FullScreenMode = fullscreen;
 -
 -    return S_OK;
--}
--
++    return video_window_put_fullscreen(&filter->window, fullscreen);
+ }
+ 
  static const IVideoWindowVtbl IVideoWindow_VTable =
- {
-     BaseControlWindowImpl_QueryInterface,
-@@ -355,8 +303,8 @@ static const IVideoWindowVtbl IVideoWindow_VTable =
-     BaseControlWindowImpl_get_MessageDrain,
-     BaseControlWindowImpl_get_BorderColor,
-     BaseControlWindowImpl_put_BorderColor,
--    VideoWindow_get_FullScreenMode,
--    VideoWindow_put_FullScreenMode,
-+    BaseControlWindowImpl_get_FullScreenMode,
-+    BaseControlWindowImpl_put_FullScreenMode,
-     BaseControlWindowImpl_SetWindowForeground,
-     BaseControlWindowImpl_NotifyOwnerMessage,
-     BaseControlWindowImpl_SetWindowPosition,
 diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
-index 78ef8f8..fdb5546 100644
+index 78ef8f8..12ea415 100644
 --- a/dlls/quartz/window.c
 +++ b/dlls/quartz/window.c
 @@ -21,6 +21,7 @@
@@ -293,34 +337,37 @@ index 78ef8f8..fdb5546 100644
      if (owner)
          SetWindowLongPtrW(hwnd, GWL_STYLE, GetWindowLongPtrW(hwnd, GWL_STYLE) | WS_CHILD);
      else
-@@ -600,20 +719,38 @@ HRESULT WINAPI BaseControlWindowImpl_put_BorderColor(IVideoWindow *iface, LONG C
+@@ -600,6 +719,9 @@ HRESULT WINAPI BaseControlWindowImpl_put_BorderColor(IVideoWindow *iface, LONG C
      return S_OK;
  }
  
--HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *FullScreenMode)
-+HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *fullscreen)
++/* Native VMR7/VMR9 return E_NOTIMPL from their own IVideoWindow full-screen methods; the filter
++ * graph's IVideoWindow implements full-screen mode (see filtergraph.c, which calls
++ * video_window_get/put_fullscreen() for our renderers). */
+ HRESULT WINAPI BaseControlWindowImpl_get_FullScreenMode(IVideoWindow *iface, LONG *FullScreenMode)
  {
--    TRACE("(%p)->(%p)\n", iface, FullScreenMode);
-+    struct video_window *window = impl_from_IVideoWindow(iface);
-+
-+    TRACE("window %p, fullscreen %p.\n", window, fullscreen);
+     TRACE("(%p)->(%p)\n", iface, FullScreenMode);
+@@ -616,6 +738,45 @@ HRESULT WINAPI BaseControlWindowImpl_put_FullScreenMode(IVideoWindow *iface, LON
+     return E_NOTIMPL;
+ }
  
--    return E_NOTIMPL;
++HRESULT video_window_get_fullscreen(struct video_window *window, LONG *fullscreen)
++{
++    TRACE("window %p, fullscreen %p.\n", window, fullscreen);
++
 +    if (!fullscreen)
 +        return E_POINTER;
 +
 +    *fullscreen = window->fullscreen ? OATRUE : OAFALSE;
 +    return S_OK;
- }
- 
- HRESULT WINAPI BaseControlWindowImpl_put_FullScreenMode(IVideoWindow *iface, LONG fullscreen)
- {
-     struct video_window *window = impl_from_IVideoWindow(iface);
++}
++
++HRESULT video_window_put_fullscreen(struct video_window *window, LONG fullscreen)
++{
 +    HWND hwnd = window->hwnd;
- 
-     TRACE("window %p, fullscreen %ld.\n", window, fullscreen);
- 
--    return E_NOTIMPL;
++
++    TRACE("window %p, fullscreen %ld.\n", window, fullscreen);
++
 +    if (!hwnd)
 +        return E_UNEXPECTED;
 +    if (!fullscreen == !window->fullscreen)
@@ -333,10 +380,20 @@ index 78ef8f8..fdb5546 100644
 +    else
 +        video_window_apply_fullscreen(window, window->fullscreen);
 +    return S_OK;
- }
- 
++}
++
++/* The filter graph's IVideoWindow: our renderers' window, or NULL for another renderer. */
++struct video_window *unsafe_video_window_from_IVideoWindow(IVideoWindow *iface)
++{
++    if (iface->lpVtbl->put_FullScreenMode != BaseControlWindowImpl_put_FullScreenMode)
++        return NULL;
++    return impl_from_IVideoWindow(iface);
++}
++
  HRESULT WINAPI BaseControlWindowImpl_SetWindowForeground(IVideoWindow *iface, LONG focus)
-@@ -646,6 +783,11 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
+ {
+     struct video_window *window = impl_from_IVideoWindow(iface);
+@@ -646,6 +807,11 @@ HRESULT WINAPI BaseControlWindowImpl_SetWindowPosition(IVideoWindow *iface,
      if (!window->pPin->peer)
          return VFW_E_NOT_CONNECTED;
  

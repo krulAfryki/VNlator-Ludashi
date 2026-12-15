@@ -1,0 +1,106 @@
+diff --git a/dlls/msrle32/msrle32.c b/dlls/msrle32/msrle32.c
+index d4d7b22..7f70e55 100644
+--- a/dlls/msrle32/msrle32.c
++++ b/dlls/msrle32/msrle32.c
+@@ -1625,6 +1625,11 @@ static LRESULT DecompressQuery(CodecInfo *pi, LPCBITMAPINFOHEADER lpbiIn,
+         hr = ICERR_UNSUPPORTED;
+       if (lpbiIn->biBitCount > lpbiOut->biBitCount)
+         hr = ICERR_UNSUPPORTED;
++      /* Uncompressed input of another depth is converted (see ConvertDIB), to 16-bit (555),
++       * 24-bit or 32-bit RGB only. */
++      if (lpbiIn->biCompression == BI_RGB && lpbiIn->biBitCount != lpbiOut->biBitCount
++          && (lpbiOut->biCompression != BI_RGB || lpbiOut->biBitCount < 15))
++        hr = ICERR_UNSUPPORTED;
+     }
+   }
+ 
+@@ -1714,6 +1719,80 @@ static LRESULT DecompressBegin(CodecInfo *pi, LPCBITMAPINFOHEADER lpbiIn,
+   return ICERR_OK;
+ }
+ 
++static DWORD dib_stride(LPCBITMAPINFOHEADER lpbi)
++{
++  return (((DWORD)lpbi->biWidth * lpbi->biBitCount + 31) / 32) * 4;
++}
++
++/* Converts an uncompressed DIB to a 16-bit (555), 24-bit or 32-bit RGB DIB of the same size.
++ * The AVI Decompressor uses this codec to change the depth of raw video, e.g. RGB24 from the
++ * IYUV codec to RGB32 for a consumer that takes only RGB32 (a sample grabber). Copying the
++ * input as it was gave RGB24-sized frames in RGB32 buffers. */
++static LRESULT ConvertDIB(LPCBITMAPINFOHEADER lpbiIn, const BYTE *lpIn,
++                          LPBITMAPINFOHEADER lpbiOut, BYTE *lpOut)
++{
++  const RGBQUAD *palette = (const RGBQUAD *)((const BYTE *)lpbiIn + lpbiIn->biSize);
++  UINT colors = lpbiIn->biClrUsed ? lpbiIn->biClrUsed : (lpbiIn->biBitCount <= 8 ? 1u << lpbiIn->biBitCount : 0);
++  DWORD in_stride = dib_stride(lpbiIn), out_stride = dib_stride(lpbiOut);
++  LONG width = lpbiIn->biWidth, height = abs(lpbiIn->biHeight), x, y;
++  WORD in_bpp = lpbiIn->biBitCount, out_bpp = lpbiOut->biBitCount;
++
++  for (y = 0; y < height; ++y)
++  {
++    const BYTE *src = lpIn + y * in_stride;
++    BYTE *dst = lpOut + y * out_stride;
++
++    for (x = 0; x < width; ++x)
++    {
++      BYTE r, g, b;
++
++      if (in_bpp <= 8)
++      {
++        UINT shift = 8 - in_bpp - (x * in_bpp) % 8;
++        UINT index = (src[x * in_bpp / 8] >> shift) & ((1u << in_bpp) - 1);
++        RGBQUAD c = {0};
++
++        if (index < colors)
++          c = palette[index];
++        r = c.rgbRed; g = c.rgbGreen; b = c.rgbBlue;
++      }
++      else if (in_bpp <= 16)
++      {
++        WORD v = src[x * 2] | (src[x * 2 + 1] << 8);
++
++        r = ((v >> 10) & 0x1f) << 3; r |= r >> 5;
++        g = ((v >> 5) & 0x1f) << 3;  g |= g >> 5;
++        b = (v & 0x1f) << 3;         b |= b >> 5;
++      }
++      else
++      {
++        const BYTE *p = src + x * (in_bpp / 8);
++
++        b = p[0]; g = p[1]; r = p[2];
++      }
++
++      if (out_bpp <= 16)
++      {
++        WORD v = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
++
++        dst[x * 2] = v & 0xff;
++        dst[x * 2 + 1] = v >> 8;
++      }
++      else if (out_bpp == 24)
++      {
++        dst[x * 3] = b; dst[x * 3 + 1] = g; dst[x * 3 + 2] = r;
++      }
++      else
++      {
++        dst[x * 4] = b; dst[x * 4 + 1] = g; dst[x * 4 + 2] = r; dst[x * 4 + 3] = 0;
++      }
++    }
++  }
++
++  lpbiOut->biSizeImage = out_stride * height;
++  return ICERR_OK;
++}
++
+ static LRESULT Decompress(CodecInfo *pi, ICDECOMPRESS *pic, DWORD dwSize)
+ {
+   TRACE("(%p,%p,%lu)\n",pi,pic,dwSize);
+@@ -1742,6 +1821,8 @@ static LRESULT Decompress(CodecInfo *pi, ICDECOMPRESS *pic, DWORD dwSize)
+   /* Uncompressed frame? */
+   if (pic->lpbiInput->biCompression == BI_RGB)
+   {
++    if (pic->lpbiInput->biBitCount != pic->lpbiOutput->biBitCount)
++      return ConvertDIB(pic->lpbiInput, pic->lpInput, pic->lpbiOutput, pic->lpOutput);
+     pic->lpbiOutput->biSizeImage = pic->lpbiInput->biSizeImage;
+     memcpy(pic->lpOutput, pic->lpInput, pic->lpbiOutput->biSizeImage);
+     return ICERR_OK;
