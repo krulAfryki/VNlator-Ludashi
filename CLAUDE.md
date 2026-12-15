@@ -389,6 +389,14 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   (kgsl sysfs) and VNprobe `timing.*` tests in a 64-bit build (`C:\vnprobe\vnprobe64.exe timing.`, log `D:\vnprobe64-log.txt`).
   Next data: GPU line + gameplay with limiter 0 + the timing log. Side finding: an mmdevapi assertion (`mmdevapi_private.h:120`)
   after an ALSA "prepare failed" when the app goes to the background.
+- **Engine media replication (2026-12-15, lab)**: per-engine notes in `tools/vnprobe/engines/` (HSP3, YU-RIS, MCI idioms, AdvHD
+  texture renderer, RenderFile engines, NScripter, System 4, others) and `engine.*` VNprobe tests (36; lab 20 → 31 pass). Wine gaps
+  fixed: mciqtz32 ignored `play … wait`, never re-notified a replay started from the MM_MCINOTIFY handler, and failed `seek to`
+  (`mciqtz32/0001`); `put destination` read the rect as l/t/r/b instead of x/y/w/h (`0002`); DrawDib restarted the decompressor every
+  frame for compressed input → black (`msvfw32/0001`); IMediaPosition CanSeek*/preroll (`quartz/0007`); video window forwards WM_CHAR/
+  WM_SYS* keys, HideCursor (`0008`); **our own `quartz/0002` made MCI movies inside a game window invisible** (async show then
+  put_Owner's style read-modify-write cleared WS_VISIBLE) → `0009`. Remaining stubs: filtergraph SetRate/GetAvailable/AddSourceFilter,
+  window GetRestorePosition, IVideoFrameStep, qedit IMediaDet bitmap grab.
 - **Gamepad registry churn is harmless**: the `{6c53d5fd}` HID interface registry reads every ~2 s are xinput's
   `update_controller_list` poll (2000 ms) and `IG_00` winmm's `joyGetPosEx` → `find_joysticks`; read-only. winedevice's ~5% CPU is the
   winebus SDL loop (`SDL_WaitEventTimeout(10)` → `SDL_Delay(1)`, ~1000 wakeups/s); a libSDL2 byte patch could cut it (not done).
