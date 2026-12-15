@@ -1,0 +1,191 @@
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 79ff94f..9f3dbe9 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -115,6 +115,9 @@ struct parser_source
+ 
+     bool interpolate_timestamps;
+     UINT64 prev_end_pts;
++
++    /* AVI splitter: raw video decoded inside GStreamer from a compressed codec. */
++    bool offer_raw_formats;
+ };
+ 
+ static inline struct parser *impl_from_strmbase_filter(struct strmbase_filter *iface)
+@@ -2566,11 +2569,92 @@ static const struct strmbase_sink_ops avi_splitter_sink_ops =
+     .sink_disconnect = parser_sink_disconnect,
+ };
+ 
++/* VNnlator: whether the AVI file has a video stream in a format that is not raw video
++ * (XviD/DivX, MJPEG, ...). Wine's AVI splitter decodes codecs it has no DirectShow decoder
++ * for inside GStreamer, so such a stream reaches the pin as raw video (I420). Native would
++ * have the splitter output the compressed format and a decoder offer RGB; walks the
++ * RIFF 'hdrl' list for 'vids' stream formats. */
++static bool avi_has_compressed_video(IAsyncReader *reader)
++{
++    static const DWORD raw[] =
++    {
++        BI_RGB, BI_BITFIELDS,
++        MAKEFOURCC('I','4','2','0'), MAKEFOURCC('I','Y','U','V'), MAKEFOURCC('Y','V','1','2'),
++        MAKEFOURCC('Y','U','Y','2'), MAKEFOURCC('U','Y','V','Y'), MAKEFOURCC('Y','V','Y','U'),
++        MAKEFOURCC('N','V','1','2'), MAKEFOURCC('A','Y','U','V'),
++    };
++    DWORD size = 0x10000, pos, end, list_end = 0, id, len, compression;
++    bool vids = false, ret = false;
++    LONGLONG total, avail;
++    BYTE *data;
++    unsigned int i;
++
++    if (FAILED(IAsyncReader_Length(reader, &total, &avail)))
++        return false;
++    if (avail < size)
++        size = avail;
++    size &= ~1u;
++    if (size < 24 || !(data = malloc(size)))
++        return false;
++    if (FAILED(IAsyncReader_SyncRead(reader, 0, size, data))
++            || memcmp(data, "RIFF", 4) || memcmp(data + 8, "AVI ", 4))
++    {
++        free(data);
++        return false;
++    }
++
++    /* Chunks inside RIFF; descend into LIST hdrl/strl, stop at LIST movi. */
++    pos = 12;
++    end = size;
++    while (!ret && pos + 8 <= end)
++    {
++        memcpy(&id, data + pos, 4);
++        memcpy(&len, data + pos + 4, 4);
++        if (id == MAKEFOURCC('L','I','S','T') && pos + 12 <= end)
++        {
++            if (!memcmp(data + pos + 8, "movi", 4))
++                break;
++            if (!memcmp(data + pos + 8, "hdrl", 4) || !memcmp(data + pos + 8, "strl", 4))
++            {
++                if (!memcmp(data + pos + 8, "hdrl", 4))
++                    list_end = pos + 8 + len;
++                pos += 12;
++                continue;
++            }
++        }
++        else if (id == MAKEFOURCC('s','t','r','h') && pos + 12 <= end)
++        {
++            vids = !memcmp(data + pos + 8, "vids", 4);
++        }
++        else if (id == MAKEFOURCC('s','t','r','f') && vids && len >= 20 && pos + 8 + 20 <= end)
++        {
++            memcpy(&compression, data + pos + 8 + 16, 4);
++            for (i = 0; i < ARRAY_SIZE(raw); ++i)
++                if (compression == raw[i])
++                    break;
++            if (i == ARRAY_SIZE(raw))
++                ret = true;
++            vids = false;
++        }
++        if (len > end || pos + 8 + len + (len & 1) > end)
++            break;
++        pos += 8 + len + (len & 1);
++        if (list_end && pos >= list_end)
++            break;
++    }
++
++    free(data);
++    TRACE("Compressed video stream: %d.\n", ret);
++    return ret;
++}
++
+ static BOOL avi_splitter_filter_init_gst(struct parser *filter)
+ {
+     wg_parser_t parser = filter->wg_parser;
++    bool compressed_video = avi_has_compressed_video(filter->reader);
+     struct parser_source *src;
+     uint32_t i, stream_count;
++    struct wg_format format;
+     WCHAR source_name[20];
+ 
+     stream_count = wg_parser_get_stream_count(parser);
+@@ -2581,6 +2665,10 @@ static BOOL avi_splitter_filter_init_gst(struct parser *filter)
+         if (!src)
+             return FALSE;
+         src->interpolate_timestamps = TRUE;
++
++        wg_parser_stream_get_current_format(src->wg_stream, &format);
++        src->offer_raw_formats = compressed_video && format.major_type == WG_MAJOR_TYPE_VIDEO
++                && format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN;
+     }
+ 
+     return TRUE;
+@@ -2612,18 +2700,70 @@ static HRESULT avi_splitter_source_query_accept(struct parser_source *pin, const
+         FreeMediaType(&pad_mt);
+     }
+ 
++    /* VNnlator: raw video that GStreamer decoded from a compressed codec (XviD/DivX, MJPEG)
++     * goes through videoconvert, so the pin acts like a decoder and accepts any raw format of
++     * the same size while connecting (native: the decoder after the splitter offers RGB).
++     * The format the pin is connected with stays acceptable (a sample grabber asks its
++     * upstream pin about it); other dynamic format changes are refused as before. */
++    if (hr == S_FALSE && pin->offer_raw_formats)
++    {
++        struct wg_format mt_format;
++
++        if (pin->pin.pin.peer)
++        {
++            if (compare_media_types(mt, &pin->pin.pin.mt))
++                hr = S_OK;
++        }
++        else if (amt_to_wg_format(mt, &mt_format) && mt_format.major_type == WG_MAJOR_TYPE_VIDEO
++                && mt_format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN
++                && mt_format.u.video.width == format.u.video.width
++                && abs(mt_format.u.video.height) == abs(format.u.video.height))
++            hr = S_OK;
++    }
++
+     return hr;
+ }
+ 
+ static HRESULT avi_splitter_source_get_media_type(struct parser_source *pin,
+         unsigned int index, AM_MEDIA_TYPE *mt)
+ {
++    /* Same list as the decodebin parser offers. */
++    static const enum wg_video_format video_formats[] =
++    {
++        WG_VIDEO_FORMAT_AYUV,
++        WG_VIDEO_FORMAT_I420,
++        WG_VIDEO_FORMAT_YV12,
++        WG_VIDEO_FORMAT_YUY2,
++        WG_VIDEO_FORMAT_UYVY,
++        WG_VIDEO_FORMAT_YVYU,
++        WG_VIDEO_FORMAT_NV12,
++        WG_VIDEO_FORMAT_BGRA,
++        WG_VIDEO_FORMAT_BGRx,
++        WG_VIDEO_FORMAT_BGR,
++        WG_VIDEO_FORMAT_RGB16,
++        WG_VIDEO_FORMAT_RGB15,
++    };
+     struct wg_format format;
+ 
++    wg_parser_stream_get_current_format(pin->wg_stream, &format);
++
++    /* VNnlator: after the stream's own format, offer the other raw formats (see
++     * avi_splitter_source_query_accept()). */
++    if (pin->offer_raw_formats && index >= 1)
++    {
++        if (index - 1 >= ARRAY_SIZE(video_formats))
++            return VFW_S_NO_MORE_ITEMS;
++        format.u.video.format = video_formats[index - 1];
++        format.u.video.height = abs(format.u.video.height);
++        if (wg_video_format_is_rgb(format.u.video.format))
++            format.u.video.height = -format.u.video.height;
++        if (!amt_from_wg_format(mt, &format, false))
++            return E_OUTOFMEMORY;
++        return S_OK;
++    }
++
+     if (index > 1)
+         return VFW_S_NO_MORE_ITEMS;
+-
+-    wg_parser_stream_get_current_format(pin->wg_stream, &format);
+     if (format.major_type == WG_MAJOR_TYPE_VIDEO
+         && format.u.video.format == WG_VIDEO_FORMAT_BGRx)
+     {

@@ -148,8 +148,9 @@ modes without 1024x768, ACP 1252 warnings without `--locale ja` (with it: ACP 93
 ok). Different from the phone: EVR `GetCurrentImage` and GL readback colours are right here (so those
 phone failures are DXVK/freedreno, not Wine), no MIDI device. With the branch's newer patches
 (mfreadwrite/0001, winegstreamer/0006, run with `apply-patches.sh --clone branch --patches <dir>`):
-all `mf.decode.*` pass, but `ds.decode.xvid_mp3.avi`/`mjpeg_pcm.avi` (sample grabber asking RGB32)
-then fail with "no decoder path for the video stream" (playback through the Video Renderer still works).
+all `mf.decode.*` pass. 2026-12-15 (regression fixes, full set incl. quartz/0007-0009, mciqtz32, msvfw32,
+msrle32): 159 pass, 11 warn, 4 fail in a loaded full run; `ds.decode.*` and `engine.ds.texrenderer*` all pass,
+`ds.amstream.ddraw.xvid_mp3.avi` fails on vanilla 11.9 too, and the 2 `ds.play.default` AVI HANGs pass when run alone.
 
 ## Wine conformance tests (`winetest.sh`)
 
@@ -191,9 +192,9 @@ headless environment (Xvfb without gamma ramps / real mode switching, no window 
 
 | DLL | tests | todo | fail | notes |
 |---|---|---|---|---|
-| quartz | 27090 | 717 | 7 | **all 7 from our patches** (vanilla: 0): `vmr7.c:720` QueryAccept refuses YUV/RGB565 subtypes + `vmr7.c:725/1503` todo successes (quartz/0004: default presenter accepts only 32-bit RGB); `filtergraph.c:5609` Render of a UYVY source fails (same cause). Runs ~3 min |
-| qasf | 1606 | 41 | 2 | **from qasf/0001** (vanilla 0): `asfreader.c:1080/1083` "got wrong thread" (the test checks the delivery thread; we now deliver per stream) |
-| winmm | 15935 | 108 | 8 | **from quartz/0002 + 0005** (vanilla 0; bisected): `mci.c:1737/1769` MCI_WHERE destination rect after MCI_PUT/MCI_WINDOW through mciqtz (async/relative window moves) |
+| quartz | 27075 | 719 | 0 | fixed 2026-12-15 (was 7 from quartz/0004, plus 27 avisplit from an early winegstreamer/0006 and 5 vmr7/vmr9 full-screen from quartz/0006). `filtergraph.c:535` GetState intermediate is timing (flaky under load) |
+| qasf | 1605 | 40 | 1 | `asfreader.c:1080` "succeeded inside todo": qasf/0001 now uses separate delivery threads exactly when the peer's Receive can block, as Windows does (upstream would drop that todo_wine) |
+| winmm | 15935 | 108 | 0 | fixed 2026-12-15 (quartz/0002 updates the default destination on async resizes; was `mci.c:1737/1769`) |
 | wmvcore | 36995 | 183 | 0 | |
 | evr | 1268 | 18 | 0 | |
 | mfplat | 5709203 | 131 | 0 | |
