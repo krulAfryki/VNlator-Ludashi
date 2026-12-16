@@ -531,4 +531,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       privileged-instruction exceptions as an anti-emulator/anti-debug check and its derived state is wrong under FEX/Box64. Finding which
       instruction/value differs needs the protector's decrypted code: not done (protection analysis). Possible generic hardening, not done: terminate the process
       instead of looping when a SEH handler address is invalid.
+      **BHVC.exe (Buriko Hash Value Checker, 19:32/19:33 logs + screenshot):** runs fine on FEX and Box64 (plain console program, clean log): `BHVC.exe` OK,
+      **`BGI.exe` ERROR** ("damaged file detected, reinstall the game"). Confirms the owner's `BGI.exe` is not the retail file (crack-patched, hash differs
+      from `BGI.hvl`). Conclusion: engine/Wine/emulator are not the problem; this copy cannot work without an original `BGI.exe`. Closed unless a retail
+      copy turns up. (Side note: the console window's Japanese text renders as garbled glyphs, cosmetic.)
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
