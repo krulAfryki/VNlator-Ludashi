@@ -520,4 +520,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       known to misbehave under emulators. Decision: do not chase it (reversing a protection packer is out of scope). Next data point is
       **engine vs crack**: run the official August web trial (`tools/vnlab/catalog.md`, BGI row) or a copy with the original `BGI.exe`
       and no `kDays.dll` under FEX and WoWBox64; if the trial starts, the engine is fine and only this crack is incompatible.
+      **2026-12-16 later:** FEX with full SMC checks (`CUSTOM-1`) still spins (same trace). Owner uploaded `BGI.exe` (5.18 MB) and `BGI.hvl`
+      (header-only inspection): the exe is **packed and patched**, not a plain rip: sections `rjwkuulw`/`iemfacyk`x2 (random names), entry point in the
+      last `iemfacyk`, an added `.detour` section and `.idata ` with `kDays.dll` injected as the 3rd import. `BGI.hvl` (BHV file list) names the retail
+      set `BHVC.exe`, `BGI.exe`, `*.arc`, an ESU updater: so the owner's exe is not the retail one. Not pursued (protection packer). Needs an unpatched BGI.exe.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
