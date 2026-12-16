@@ -524,4 +524,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       (header-only inspection): the exe is **packed and patched**, not a plain rip: sections `rjwkuulw`/`iemfacyk`x2 (random names), entry point in the
       last `iemfacyk`, an added `.detour` section and `.idata ` with `kDays.dll` injected as the 3rd import. `BGI.hvl` (BHV file list) names the retail
       set `BHVC.exe`, `BGI.exe`, `*.arc`, an ESU updater: so the owner's exe is not the retail one. Not pursued (protection packer). Needs an unpatched BGI.exe.
+      **+seh log (19:22, FEX CUSTOM-1):** after `kDays.dll` DllMain and ole32 init the packed BGI.exe raises `EXCEPTION_PRIV_INSTRUCTION` at 0x9d30c9 and
+      0x6346b9 (inside the packer's own section; its SEH handler at 0x9d30a5 returns ExceptionContinueExecution both times), then an AV writing 0x130000
+      with esp=0x130004 (just above the stack top) and ebx=0x240c8b04 (4 code bytes), after which the SEH chain head is a handler at 0x0: Wine calls it, it
+      faults (exec AV at 0), and the dispatch repeats forever (spin; FEX run 1: host-stack overflow in `virtual_setup_exception`). So the packer uses
+      privileged-instruction exceptions as an anti-emulator/anti-debug check and its derived state is wrong under FEX/Box64. Finding which
+      instruction/value differs needs the protector's decrypted code: not done (protection analysis). Possible generic hardening, not done: terminate the process
+      instead of looping when a SEH handler address is invalid.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
