@@ -511,4 +511,13 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       Box64 log adds nothing), FEXCore dies with `virtual_setup_exception stack overflow` in host code. Wine flags `BGI.exe` with
       "disabling no-exec" (unusual sections: packer/protection). Startup code breaks under emulation, not a Wine API gap. Runs with
       `BOX64_DYNAREC=0` crashed Winlator's `winhandler.exe` instead (game never launched). Owner will test other copies later.
+      **2026-12-16, 3 more logs (FEX, FEX, WoWBox64; VN debug on):** identical in all three. Wine side is fine: BGI.exe loads, `kDays.dll`
+      (native) loads as an import, user32/gdi32/ole32 initialise, fonts and the X11 driver config are read, then the main thread sits at
+      99% CPU forever with no further Wine trace (no `err:`/`fixme:` from the game; no window ever created). Run 1 (FEX) died after ~6 s with
+      `virtual_setup_exception stack overflow` on the 64-bit stack (0x100110000-0x10020fd20, sp 0x100110630, i.e. the full 1 MB used = runaway
+      recursion while handling an exception); FEX run 2 and Box64 spun. **`kDays.dll` is not part of BGI: it is "Visual Art's Game Universal
+      Cracker" (no-CD crack), packed with ACProtect** (public sandbox reports), i.e. an anti-debug packer (SEH/trap-flag/timing tricks) that is
+      known to misbehave under emulators. Decision: do not chase it (reversing a protection packer is out of scope). Next data point is
+      **engine vs crack**: run the official August web trial (`tools/vnlab/catalog.md`, BGI row) or a copy with the original `BGI.exe`
+      and no `kDays.dll` under FEX and WoWBox64; if the trial starts, the engine is fine and only this crack is incompatible.
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
