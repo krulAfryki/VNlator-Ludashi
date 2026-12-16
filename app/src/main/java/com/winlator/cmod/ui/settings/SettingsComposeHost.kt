@@ -1024,7 +1024,7 @@ private fun DeviceSimulationCard() {
                     val n = v.toInt().coerceIn(1, total)
                     update(profile.copy().also { p -> p.cores = null; p.coreCount = if (n >= total) 0 else n })
                 },
-                valueRange = 1f, steps = (total - 2).coerceAtLeast(0)
+                valueRange = 1f..total.toFloat(), steps = (total - 2).coerceAtLeast(0)
             )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("Use the slowest cores", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -1035,7 +1035,7 @@ private fun DeviceSimulationCard() {
             Slider(
                 value = profile.cpuPercent.toFloat(),
                 onValueChange = { v -> update(profile.copy().also { p -> p.cpuPercent = (v / 5).toInt() * 5 }) },
-                valueRange = 10f, steps = 17
+                valueRange = 10f..100f, steps = 17
             )
             Text(
                 "Free RAM left for the game: " + (if (profile.ramAvailableMb <= 0) "no limit" else "${profile.ramAvailableMb} MB"),
@@ -1044,7 +1044,7 @@ private fun DeviceSimulationCard() {
             Slider(
                 value = (profile.ramAvailableMb / 256).toFloat(),
                 onValueChange = { v -> update(profile.copy().also { p -> p.ramAvailableMb = v.toInt() * 256 }) },
-                valueRange = 0f, steps = 31
+                valueRange = 0f..32f, steps = 31
             )
             Text(
                 "0 = no limit. The app fills memory with incompressible data until about this much stays available (the system always keeps 256 MB), " +
