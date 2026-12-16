@@ -41,7 +41,40 @@ public final class VnMediaDebug {
             "asfdemux:4", "qtdemux:3", "avidemux:3", "matroskademux:3", "oggdemux:3",
             "libav:3", "videoconvert:3", "audioconvert:3", "protonmediaconverter:4");
 
+    /** "VN full debug": everything above plus loader, exceptions, DirectDraw/D3D/window warnings, emulator, DXVK. */
+    public static final String FULL_PREF_KEY = "enable_vn_full_debug";
+
+    public static final String FULL_CHANNELS = String.join(",",
+            "err+all", "warn+all", "fixme+all",
+            // Exceptions and crashes (packers, anti-debug, emulator faults), loader, registry, files.
+            "seh", "module", "loaddll", "reg", "warn+file", "warn+process", "warn+thread", "warn+virtual",
+            // Graphics path: DirectDraw, Direct3D, windows, OpenGL/Vulkan setup, display modes.
+            "ddraw", "warn+d3d", "warn+d3d9", "warn+d3d11", "warn+dxgi", "warn+win", "warn+wgl",
+            "x11drv", "warn+winediag",
+            // Audio problems only (the full dsound/mmdevapi traces would drown the log).
+            "warn+dsound", "warn+mmdevapi", "warn+winmm", "warn+xaudio2",
+            "timestamp", "pid");
+
     private VnMediaDebug() {}
+
+    public static boolean isFullEnabled(SharedPreferences preferences) {
+        return preferences.getBoolean(FULL_PREF_KEY, false);
+    }
+
+    /** Emulator, translation-layer and DXVK logging for the full debug switch. */
+    public static void applyFull(EnvVars envVars) {
+        envVars.put("DXVK_LOG_LEVEL", "info");
+        envVars.put("DXVK_LOG_PATH", "none");
+        envVars.put("VKD3D_DEBUG", "warn");
+        envVars.put("VKD3D_SHADER_DEBUG", "warn");
+        envVars.put("FEX_OUTPUTLOG", "stderr");
+        envVars.put("FEX_SILENTLOG", "0");
+        envVars.put("BOX64_LOG", "1");
+        envVars.put("BOX64_NOBANNER", "0");
+        envVars.put("BOX64_SHOWSEGV", "1");
+        envVars.put("BOX64_SHOWBT", "1");
+        envVars.put("BOX64_DYNAREC_MISSING", "1");
+    }
 
     public static boolean isEnabled(SharedPreferences preferences) {
         return preferences.getBoolean(PREF_KEY, false);
@@ -49,12 +82,18 @@ public final class VnMediaDebug {
 
     /** Builds WINEDEBUG, merging the user's channel list when normal Wine debug is also on. */
     public static String wineDebug(boolean wineDebugEnabled, String userChannels, boolean vnDebugEnabled) {
+        return wineDebug(wineDebugEnabled, userChannels, vnDebugEnabled, false);
+    }
+
+    public static String wineDebug(boolean wineDebugEnabled, String userChannels, boolean vnDebugEnabled, boolean full) {
         java.util.LinkedHashSet<String> channels = new java.util.LinkedHashSet<>();
         if (wineDebugEnabled && userChannels != null)
             for (String channel : userChannels.split(","))
                 if (!channel.trim().isEmpty()) channels.add(channel.trim());
         if (vnDebugEnabled)
             for (String channel : WINE_CHANNELS.split(",")) channels.add(channel);
+        if (full)
+            for (String channel : FULL_CHANNELS.split(",")) channels.add(channel);
         // Keep loader errors: "import_dll Library X not found" tells MissingRuntime which
         // redistributable a game that does not start needs (cheap: only printed on failures).
         if (channels.isEmpty()) return "-all,err+module";

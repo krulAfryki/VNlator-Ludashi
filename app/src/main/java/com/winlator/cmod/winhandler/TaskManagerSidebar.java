@@ -224,14 +224,17 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
         final CPUListView cpuListView = dialog.findViewById(R.id.CPUListView);
         // Read affinity from Linux /proc — Wine's reported mask is unreliable after SetProcessAffinityMask
         String cpuList = processInfo.getCPUList();
-        int linuxMask = ProcessHelper.getProcessAffinityMask(processInfo.pid);
+        int linuxPid = com.winlator.cmod.core.GuestScheduler.findPid(processInfo.name);
+        int linuxMask = linuxPid > 0 ? ProcessHelper.getProcessAffinityMask(linuxPid) : 0;
         if (linuxMask != 0) {
             cpuList = new ProcessInfo(processInfo.pid, "", 0, linuxMask, false).getCPUList();
         }
         cpuListView.setCheckedCPUList(cpuList);
         dialog.setOnConfirmCallback(() -> {
             WinHandler winHandler = activity.getWinHandler();
-            winHandler.setProcessAffinity(processInfo.pid, ProcessHelper.getAffinityMask(cpuListView.getCheckedCPUList()));
+            int mask = ProcessHelper.getAffinityMask(cpuListView.getCheckedCPUList());
+            com.winlator.cmod.core.GuestScheduler.setManualAffinity(processInfo.name, mask);
+            winHandler.setProcessAffinity(processInfo.pid, mask);
             updateNow();
         });
         dialog.show();

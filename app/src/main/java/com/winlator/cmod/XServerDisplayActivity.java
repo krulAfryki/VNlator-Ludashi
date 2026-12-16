@@ -205,9 +205,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public boolean presentRR;
     public boolean precisePresentation;
     public int textureFilter;
-    private short taskAffinityMask = 0;
-    private short taskAffinityMaskWoW64 = 0;
+    private int taskAffinityMask = 0;
+    private int taskAffinityMaskWoW64 = 0;
     private String wineCpuTopologyValue = "";
+    private com.winlator.cmod.core.SimProfile simProfile = null;
     private int frameRatingWindowId = -1;
 
     private int activeRendererWindowId = -1;
@@ -395,6 +396,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         boolean enableLogs = preferences.getBoolean("enable_wine_debug", false)
                 || preferences.getBoolean("enable_box64_logs", false)
                 || com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences)
+                || com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences)
                 || com.winlator.cmod.core.VnPerfLog.isEnabled(preferences);
         boolean enableWinlatorLogs = preferences.getBoolean("enable_winlator_logs", false);
 
@@ -474,21 +476,49 @@ public class XServerDisplayActivity extends AppCompatActivity {
             new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
 
-        taskAffinityMask = (short) ProcessHelper.getAffinityMask(container.getCPUList(true));
-        taskAffinityMaskWoW64 = (short) ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
+        taskAffinityMask = ProcessHelper.getAffinityMask(container.getCPUList(true));
+        taskAffinityMaskWoW64 = ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
 
         String affinityCpuList = container.getCPUList(true);
 
         // The container's affinity applies to all its shortcuts unless one has its own.
         if (com.winlator.cmod.container.Container.hasOwnCpuList(shortcut)) {
             affinityCpuList = shortcut.getExtra("cpuList");
-            taskAffinityMask = (short) ProcessHelper.getAffinityMask(affinityCpuList);
+            taskAffinityMask = ProcessHelper.getAffinityMask(affinityCpuList);
             taskAffinityMaskWoW64 = taskAffinityMask;
         }
 
         boolean syncCpuTopology = shortcut != null
                 ? shortcut.getExtra("syncCpuTopology", container.isSyncCpuTopology() ? "1" : "").equals("1")
                 : container.isSyncCpuTopology();
+
+        simProfile = com.winlator.cmod.core.SimProfile.isEnabled(preferences)
+                ? com.winlator.cmod.core.SimProfile.active(preferences) : null;
+        if (simProfile != null && simProfile.coreMask() != 0) {
+            int simMask = simProfile.coreMask();
+            StringBuilder simList = new StringBuilder();
+            for (int i = 0; i < 31; i++) {
+                if ((simMask & (1 << i)) == 0) continue;
+                if (simList.length() > 0) simList.append(',');
+                simList.append(i);
+            }
+            int both = ProcessHelper.getAffinityMask(affinityCpuList) & simMask;
+            if (both == 0) {
+                affinityCpuList = simList.toString();
+                both = simMask;
+            }
+            else {
+                simList.setLength(0);
+                for (int i = 0; i < 31; i++) {
+                    if ((both & (1 << i)) == 0) continue;
+                    if (simList.length() > 0) simList.append(',');
+                    simList.append(i);
+                }
+                affinityCpuList = simList.toString();
+            }
+            taskAffinityMask = both;
+            taskAffinityMaskWoW64 = both;
+        }
 
         wineCpuTopologyValue = "";
         if (syncCpuTopology && affinityCpuList != null && !affinityCpuList.isEmpty()) {
@@ -1084,6 +1114,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         com.winlator.cmod.core.VnPerfLog.stop();
+        com.winlator.cmod.core.GuestScheduler.stop();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
             winlatorLogcatLogger.stop();
@@ -1256,9 +1287,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         boolean enableWineDebug = preferences.getBoolean("enable_wine_debug", false);
         String wineDebugChannels = preferences.getString("wine_debug_channels",
                 SettingsFragment.DEFAULT_WINE_DEBUG_CHANNELS);
-        boolean vnMediaDebug = com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences);
+        boolean vnFullDebug = com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences);
+        boolean vnMediaDebug = com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences) || vnFullDebug;
         envVars.put("WINEDEBUG", com.winlator.cmod.core.VnMediaDebug.wineDebug(
-                enableWineDebug, wineDebugChannels, vnMediaDebug));
+                enableWineDebug, wineDebugChannels, vnMediaDebug, vnFullDebug));
+        if (vnFullDebug) com.winlator.cmod.core.VnMediaDebug.applyFull(envVars);
         if (vnMediaDebug) com.winlator.cmod.core.VnMediaDebug.apply(envVars);
 
         String rootPath = imageFs.getRootDir().getPath();
@@ -1381,6 +1414,26 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         environment.startEnvironmentComponents();
+
+        com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64, simProfile);
+
+        if (com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences)) {
+            final String debugSettings = "wine=" + (wineInfo != null ? wineInfo.identifier() : "?")
+                    + " emulator=" + (container == null ? "" : shortcut != null ? shortcut.getExtra("emulator", container.getEmulator()) : container.getEmulator())
+                    + " box64Preset=" + (container == null ? "" : shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset())
+                    + " fexPreset=" + (container == null ? "" : shortcut != null ? shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()) : container.getFEXCorePreset())
+                    + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
+                    + " screen=" + (container == null ? "" : container.getScreenSize())
+                    + " cpus=" + hexMask(taskAffinityMask) + "/" + hexMask(taskAffinityMaskWoW64)
+                    + " cpuTopology=" + wineCpuTopologyValue
+                    + " simulation=" + (simProfile != null ? simProfile.name + ": " + simProfile.describe() : "off");
+            final java.io.File debugExe = shortcut != null ? com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut) : null;
+            final android.content.Context debugContext = getApplicationContext();
+            new Thread(() -> {
+                try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
+                com.winlator.cmod.core.VnDebugInfo.dump(debugContext, debugSettings, debugExe);
+            }, "vndebug-info").start();
+        }
 
         if (com.winlator.cmod.core.VnPerfLog.isEnabled(preferences)) {
             String box64Preset = container == null ? "" : shortcut != null
@@ -3900,6 +3953,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (window == null || frameRatingWindowId != window.id) return;
         if (classicHud != null) classicHud.update();
         if (modernHud != null) modernHud.onFrame();
+    }
+
+    private static String hexMask(int mask) {
+        return "0x" + Integer.toHexString(mask);
     }
 
     private void applyCursorVisibility() {

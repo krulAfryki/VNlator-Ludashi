@@ -1,6 +1,7 @@
 package com.winlator.cmod.core;
 
 import android.content.Context;
+import androidx.preference.PreferenceManager;
 import android.util.Log;
 
 import com.winlator.cmod.container.Container;
@@ -23,6 +24,7 @@ import java.nio.file.Files;
 public final class VnProbeInstaller {
     private static final String TAG = "VnProbeInstaller";
     private static final String ASSET_DIR = "vnprobe";
+    public static final String PREF_SHORTCUTS = "vn_probe_shortcuts";
     private static final String MARKER = ".vnprobe_version";
     private static final String SHORTCUT_MARKER = ".vnprobe_shortcut";
     private static final String SHORTCUT64_MARKER = ".vnprobe64_shortcut";
@@ -44,25 +46,49 @@ public final class VnProbeInstaller {
                 Files.write(marker.toPath(), version.getBytes(StandardCharsets.UTF_8));
                 Log.i(TAG, "VNprobe installed into " + target);
             }
-            File desktop = container.getDesktopDir();
-            addShortcut(target, desktop, SHORTCUT_MARKER, "vnprobe.exe", "VN Probe", "VN Probe (compatibility test)");
-            // 64-bit build of the same probe (64-bit games take another Wine path); its own marker so
-            // containers that already have the first shortcut get this one too.
-            if (new File(target, "vnprobe64.exe").isFile())
-                addShortcut(target, desktop, SHORTCUT64_MARKER, "vnprobe64.exe", "VN Probe 64", "VN Probe 64 (64-bit compatibility test)");
+            applyShortcuts(context, container, target);
         }
         catch (Throwable e) {
             Log.w(TAG, "VNprobe install failed", e);
         }
     }
 
-    private static void addShortcut(File target, File desktop, String markerName, String exe, String file, String name) throws Exception {
-        File marker = new File(target, markerName);
-        if (marker.exists() || !(desktop.isDirectory() || desktop.mkdirs())) return;
+    /** Desktop shortcuts for the probes exist only while Settings -> Logs -> "VN Probe shortcuts" is on. */
+    private static void applyShortcuts(Context context, Container container, File target) throws Exception {
+        File desktop = container.getDesktopDir();
+        if (PreferenceManager.getDefaultSharedPreferences(context).getBoolean(PREF_SHORTCUTS, false)) {
+            addShortcut(target, desktop, "vnprobe.exe", "VN Probe", "VN Probe (compatibility test)");
+            if (new File(target, "vnprobe64.exe").isFile())
+                addShortcut(target, desktop, "vnprobe64.exe", "VN Probe 64", "VN Probe 64 (64-bit compatibility test)");
+        }
+        else {
+            new File(desktop, "VN Probe.desktop").delete();
+            new File(desktop, "VN Probe 64.desktop").delete();
+            new File(target, SHORTCUT_MARKER).delete();
+            new File(target, SHORTCUT64_MARKER).delete();
+        }
+    }
+
+    /** Adds or removes the probe shortcuts in every container (called when the setting changes). */
+    public static void setShortcuts(Context context, boolean enabled) {
+        PreferenceManager.getDefaultSharedPreferences(context).edit().putBoolean(PREF_SHORTCUTS, enabled).apply();
+        try {
+            for (Container container : new com.winlator.cmod.container.ContainerManager(context).getContainers()) {
+                File target = new File(container.getRootDir(), ".wine/drive_c/vnprobe");
+                if (enabled && !new File(target, "vnprobe.exe").isFile()) install(context, container);
+                else if (target.isDirectory()) applyShortcuts(context, container, target);
+            }
+        }
+        catch (Throwable e) {
+            Log.w(TAG, "probe shortcuts update failed", e);
+        }
+    }
+
+    private static void addShortcut(File target, File desktop, String exe, String file, String name) throws Exception {
+        if (!(desktop.isDirectory() || desktop.mkdirs())) return;
         String exec = "wine " + StringUtils.escapeFileDOSPath("C:\\vnprobe\\" + exe);
         String entry = "[Desktop Entry]\nName=" + name + "\nExec=" + exec + "\nType=Application\n\n[Extra Data]\n";
         Files.write(new File(desktop, file + ".desktop").toPath(), entry.getBytes(StandardCharsets.UTF_8));
-        Files.write(marker.toPath(), new byte[0]);
     }
 
     private static void copyFiles(VnUpdates.Source source, java.util.List<String> files, File dir) throws Exception {
