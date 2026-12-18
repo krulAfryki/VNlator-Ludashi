@@ -105,10 +105,16 @@ public class TaskManagerDialog extends ContentDialog implements OnGetProcessInfo
         dialog.setTitle(processInfo.name);
         dialog.setIcon(R.drawable.icon_cpu);
         final CPUListView cpuListView = dialog.findViewById(R.id.CPUListView);
-        cpuListView.setCheckedCPUList(processInfo.getCPUList());
+        String cpuList = processInfo.getCPUList();
+        int linuxPid = com.winlator.cmod.core.GuestScheduler.findPid(processInfo.name);
+        int linuxMask = linuxPid > 0 ? ProcessHelper.getProcessAffinityMask(linuxPid) : 0;
+        if (linuxMask != 0) cpuList = new ProcessInfo(processInfo.pid, "", 0, linuxMask, false).getCPUList();
+        cpuListView.setCheckedCPUList(cpuList);
         dialog.setOnConfirmCallback(() -> {
             WinHandler winHandler = activity.getWinHandler();
-            winHandler.setProcessAffinity(processInfo.pid, ProcessHelper.getAffinityMask(cpuListView.getCheckedCPUList()));
+            int mask = ProcessHelper.getAffinityMask(cpuListView.getCheckedCPUList());
+            com.winlator.cmod.core.GuestScheduler.setManualAffinity(processInfo.name, mask);
+            winHandler.setProcessAffinity(processInfo.pid, mask);
             update();
         });
         dialog.show();

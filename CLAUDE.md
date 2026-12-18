@@ -56,6 +56,8 @@ not by switching Wine versions per game.
 | Font install (zip) | `WineFontManager.importFonts`, Settings → Fonts "Install fonts / .zip…" | Picks .ttf/.otf/.ttc files or a .zip (every entry incl. subfolders, `__MACOSX/` skipped; non-ASCII names get a hash suffix), copies them into every container's Fonts. Owner's Windows JP font pack (~300 MB) is installed this way, not bundled; real fonts win over the IPA substitutes. |
 | Japanese locale auto | `core/JapaneseGame.kt`, `XServerDisplayActivity.setupXEnvironment`, `GameStatsLoader.resolveExeFile` | A shortcut without its own locale whose exe has mostly Japanese text resources (RT_MENU/DIALOG/STRING/VERSION language 0x11; English patches keep them) starts with `LC_ALL=ja_JP.UTF-8` (code page 932) and logs `[locale] Japanese program`. Wine takes system *and* user locale from `LC_ALL` (split impossible: Wine's own UI turns Japanese too). **Stock Wine ignored `LC_ALL` on Android**: bionic `setlocale()` always answers "C.UTF-8", so `unix_to_win_locale` never reached its `getenv("LC_ALL")` fallback and every container was en-US/ACP 1252 whatever locale was set; the byte patch on `ntdll.so` (`wine_binary_patches`, `cbnz` at 0x399d0 → `b`) makes it always use `LC_ALL` (empty → en-US). Since then the container/shortcut locale setting really applies. Override: set a locale in the shortcut. |
 | VN lab (Linux) | `tools/vnlab/` (README), state in `/opt/vnlab` | WineHQ 11.9 wow64 + our `wine-patches/` overlaid, Xvfb + null PulseAudio per run, prefixes like `WineFontManager` (IPA/Noto CJK, JP replacements). `run.sh` runs a game with scripted input and screenshots, `screencheck.py` flags black/white/static frames, `vnprobe.sh`, `winetest.sh` (Wine conformance tests with our patches, `--vanilla` to compare). No GPU (llvmpipe), no X++/Box64: media and API behaviour only. `catalog.md` lists free/official-trial VNs per engine. |
+| Guest scheduler (affinity, simulation) | `core/GuestScheduler.java`, `core/SimProfile.java`, `process_helper.c` (`nativeSetAllThreadsAffinity`, `nativeSetBallast`), Settings → Experimental "Device simulation" | **Affinity is now enforced from Linux**: a `VnAffinity` thread scans `/proc` for guest `.exe` processes (not winhandler/services/explorer/…), applies `sched_setaffinity` to every thread every 0.5 s (first 20 s) then 1.5 s; 32-bit = `/proc/<pid>/maps` has `wow64`. Replaces reliance on winhandler `SetProcessAffinityMask(_NET_WM_PID)` (that pid is the Unix pid on stock Wine; owner 2026-12-16: affinity "no longer applied", task manager showed all cores) – the old path is still called. Masks were `short` (now `int`). Task manager affinity dialogs map Windows name → Linux pid (`findPid`) and `setManualAffinity` overrides the enforcer for that process. Log lines `[vnsched]` (affinity set/failed, ram). **Device simulation** (profile JSON `{"vnsim":1,"name","notes","coreCount"+"coreSelect"(slowest/fastest)|"cores":[..],"cpuPercent","ramAvailableMb"}`; built-ins + saved in `files/vn_sim_profiles`; import file/paste, copy): core set intersected with affinity and Wine CPU topology; CPU quota = SIGSTOP/SIGCONT duty cycle (40 ms) on guest exes; RAM = incompressible 16 MB ballast chunks until MemAvailable ≈ target (system keeps 256 MB). Applies at game start. Not device-tested. |
+| VN full debug / probe shortcuts | `VnMediaDebug.FULL_PREF_KEY`/`FULL_CHANNELS`/`applyFull`, `core/VnDebugInfo.java`, `VnProbeInstaller.setShortcuts`, Settings → Logs | "VN full debug": media channels + err/warn/fixme all, +seh, module/loaddll/reg, ddraw, warn d3d/win/file/process, audio warnings, +timestamp,+pid; DXVK/VKD3D logs, FEX_OUTPUTLOG, BOX64_LOG/SHOWSEGV/SHOWBT; `[vndebug]` header (device, memory, APK/patch label, settings, simulation, exe PE machine/sections with UNUSUAL names = packer). VN Probe desktop shortcuts are no longer created by default (pref `vn_probe_shortcuts`, Logs toggle adds/removes them in all containers; existing ones are removed at next start). |
 | CI | `.github/workflows/{build-apk,wine-patches,vnprobe}.yml`, `.github/scripts/{fetch,publish,package}-vn-patches.sh` | Separate workflows, no secrets, `contents: write` (release). **APK**: `paths-ignore` for `wine-patches/`, `tools/vnprobe/`, `project-management/`, `*.md`, the other workflows/scripts; X++ host tests run as a parallel job; `fetch-vn-patches.sh` downloads and hash-checks the published set into the assets (warning only if none). **Wine patches / VNprobe**: build only their part; `publish-vn-patches.sh <part>` takes the other part from the published set, repackages with manifest `run` = previous + 1 (per-workflow run numbers restart, the app picks the higher `run`), uploads zip then manifest. Set 41 was the last one from the old combined workflow. VNprobe clips cached; ffmpeg only installed on a cache miss. |
 
 Adding a Wine fix: write the patch against `wine-11.9`, put it in
@@ -441,6 +443,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |
 | Hoshizora no Memoria (FVP), Nekopara (KiriKiri Z + E-mote), ReLord 1-3, Amizone Revenger, Baldr Sky (NeXAS), Dies irae (malie) | various | Work incl. movies (owner, 2026-12-15, patch set from ff1c0b4) |
 | Akatsuki no Goei Trinity CE | KiriKiri 2 (DirectDraw drawer) | Works perfectly incl. movies with DirectDraw wrapper cnc-ddraw or dd7to9; builtin ddraw hangs at the full-screen switch (see Open work) |
+| Subahibi FVHD (BGI engine, legit copy) | BGI | Works incl. movies (owner, 2026-12-16). BGI itself is fine; only the cracked Daitoshokan copy fails |
 | Ever17 | KID, DirectDraw | Also works without a DirectDraw wrapper now (owner, 2026-12-15: `ddraw/0001`) |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
@@ -449,6 +452,8 @@ playtime dialog and Wine font/anti-aliasing setup; it merges this branch periodi
 Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
+
+- [ ] Owner (APK from 2026-12-16 build): (1) affinity: shortcut with own CPUs 3,4,5 → task manager dialog should show only those, log has `[vnsched] affinity set ...`; (2) VN Probe shortcuts gone from desktop, toggle in Settings → Logs; (3) VN full debug log has `[vndebug]` header + FEX/Box64/DXVK lines; (4) Experimental → Device simulation: core/CPU%/RAM limits visible in perf log/`[vnsched]`, import a profile. Nothing was built or run on a device when written; fix compile errors first if CI fails.
 
 - [ ] Owner (APK after 2026-12-13 noexec patch, VN debug on): IMHHW RE_EN start; Yume Miru "registry error" (log now has `reg` lookups);
       G-senjou movie (log shows why krmovie.dll does not load; also check `plugin\krmovie.dll` or `krmovie.dll` next to the exe exists).
@@ -511,4 +516,35 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       Box64 log adds nothing), FEXCore dies with `virtual_setup_exception stack overflow` in host code. Wine flags `BGI.exe` with
       "disabling no-exec" (unusual sections: packer/protection). Startup code breaks under emulation, not a Wine API gap. Runs with
       `BOX64_DYNAREC=0` crashed Winlator's `winhandler.exe` instead (game never launched). Owner will test other copies later.
+      **2026-12-16, 3 more logs (FEX, FEX, WoWBox64; VN debug on):** identical in all three. Wine side is fine: BGI.exe loads, `kDays.dll`
+      (native) loads as an import, user32/gdi32/ole32 initialise, fonts and the X11 driver config are read, then the main thread sits at
+      99% CPU forever with no further Wine trace (no `err:`/`fixme:` from the game; no window ever created). Run 1 (FEX) died after ~6 s with
+      `virtual_setup_exception stack overflow` on the 64-bit stack (0x100110000-0x10020fd20, sp 0x100110630, i.e. the full 1 MB used = runaway
+      recursion while handling an exception); FEX run 2 and Box64 spun. **`kDays.dll` is not part of BGI: it is "Visual Art's Game Universal
+      Cracker" (no-CD crack), packed with ACProtect** (public sandbox reports), i.e. an anti-debug packer (SEH/trap-flag/timing tricks) that is
+      known to misbehave under emulators. Decision: do not chase it (reversing a protection packer is out of scope). Next data point is
+      **engine vs crack**: run the official August web trial (`tools/vnlab/catalog.md`, BGI row) or a copy with the original `BGI.exe`
+      and no `kDays.dll` under FEX and WoWBox64; if the trial starts, the engine is fine and only this crack is incompatible.
+      **2026-12-16 later:** FEX with full SMC checks (`CUSTOM-1`) still spins (same trace). Owner uploaded `BGI.exe` (5.18 MB) and `BGI.hvl`
+      (header-only inspection): the exe is **packed and patched**, not a plain rip: sections `rjwkuulw`/`iemfacyk`x2 (random names), entry point in the
+      last `iemfacyk`, an added `.detour` section and `.idata ` with `kDays.dll` injected as the 3rd import. `BGI.hvl` (BHV file list) names the retail
+      set `BHVC.exe`, `BGI.exe`, `*.arc`, an ESU updater: so the owner's exe is not the retail one. Not pursued (protection packer). Needs an unpatched BGI.exe.
+      **+seh log (19:22, FEX CUSTOM-1):** after `kDays.dll` DllMain and ole32 init the packed BGI.exe raises `EXCEPTION_PRIV_INSTRUCTION` at 0x9d30c9 and
+      0x6346b9 (inside the packer's own section; its SEH handler at 0x9d30a5 returns ExceptionContinueExecution both times), then an AV writing 0x130000
+      with esp=0x130004 (just above the stack top) and ebx=0x240c8b04 (4 code bytes), after which the SEH chain head is a handler at 0x0: Wine calls it, it
+      faults (exec AV at 0), and the dispatch repeats forever (spin; FEX run 1: host-stack overflow in `virtual_setup_exception`). So the packer uses
+      privileged-instruction exceptions as an anti-emulator/anti-debug check and its derived state is wrong under FEX/Box64. Finding which
+      instruction/value differs needs the protector's decrypted code: not done (protection analysis). Possible generic hardening, not done: terminate the process
+      instead of looping when a SEH handler address is invalid.
+      **BHVC.exe (Buriko Hash Value Checker, 19:32/19:33 logs + screenshot):** runs fine on FEX and Box64 (plain console program, clean log): `BHVC.exe` OK,
+      **`BGI.exe` ERROR** ("damaged file detected, reinstall the game"). Confirms the owner's `BGI.exe` is not the retail file (crack-patched, hash differs
+      from `BGI.hvl`). Conclusion: engine/Wine/emulator are not the problem; this copy cannot work without an original `BGI.exe`. Closed unless a retail
+      copy turns up. (Side note: the console window's Japanese text renders as garbled glyphs, cosmetic.)
 - [ ] Compatibility swarm (2026-12-14, this branch, hourly scheduled continuation): Linux lab with our Wine 11.9 + patches (`tools/vnlab/`), Wine conformance tests for media DLLs (`todo_wine` = differs from Windows), per-engine call-sequence replication in VNprobe (`tools/vnprobe/engines/*.md`, `engine.<family>.*` tests), free/trial VN catalogue, MF colour bug.
+
+## Crucial debug info for VN reports (checklist)
+
+Ask for / look at these first: `[vndebug]` header (device, RAM, build, patch set, emulator, presets, screen, exe PE sections: random section names = packer/crack),
+`[vnsched]` (affinity really applied, RAM ballast), `[vnperf]` (per-thread CPU, `config:`), `err:module`/`import_dll … not found` (missing redistributable),
+`warn:module` (failed LoadLibrary of plugins such as krmovie.dll), `err:seh`/`EXCEPTION_*` + FEX/Box64 lines (emulator or protection), DXVK `info:`/`warn:` lines,
+quartz/winegstreamer/mfplat traces for movies, `noexec filesystem?` (game on D:), locale line `[locale]`. Enable via Settings → Logs → VN full debug.

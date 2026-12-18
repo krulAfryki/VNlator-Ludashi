@@ -347,6 +347,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.enable_vn_media_debug), model.vnMediaDebug) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnMediaDebug.PREF_KEY, it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.enable_vn_perf_log), model.vnPerfLog) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnPerfLog.PREF_KEY, it) }
+                    GroupDivider()
+                    VnLogsExtras()
                 }
             }
 
@@ -366,6 +368,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
                 }
             }
+            item("device-simulation") { DeviceSimulationCard() }
             item("contents-url") { EditableValueCard(uiStr(R.string.ui_downloadable_contents_url), model.contentsUrl, callbacks::onContentsUrlChanged) }
 
             item("imagefs-title") { SectionTitle(stringResource(R.string.imagefs)) }
@@ -918,5 +921,198 @@ private fun FontSettingsCard() {
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun VnLogsExtras() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    var full by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.core.VnMediaDebug.FULL_PREF_KEY, false)) }
+    var probes by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.core.VnProbeInstaller.PREF_SHORTCUTS, false)) }
+    ToggleRow(
+        "VN full debug",
+        full,
+        "Everything needed to diagnose a visual novel in one log: all media channels (DirectShow, WMV, Media Foundation, codecs) plus Wine " +
+            "errors/warnings/fixmes, exceptions (+seh), DLL loading, registry, DirectDraw/Direct3D/window warnings, audio warnings, DXVK/VKD3D logs, " +
+            "FEXCore and Box64/WoWBox64 logs, and a [vndebug] header with device, build, settings and the game exe's sections. " +
+            "Logs get large and games run slower: turn it off for normal play."
+    ) {
+        full = it
+        prefs.edit().putBoolean(com.winlator.cmod.core.VnMediaDebug.FULL_PREF_KEY, it).apply()
+    }
+    GroupDivider()
+    ToggleRow(
+        "VN Probe shortcuts",
+        probes,
+        "Adds \"VN Probe\" and \"VN Probe 64\" (compatibility test apps) to every container's desktop. Off by default; turning it off removes them."
+    ) {
+        probes = it
+        Thread { com.winlator.cmod.core.VnProbeInstaller.setShortcuts(context.applicationContext, it) }.start()
+    }
+}
+
+@Composable
+private fun DeviceSimulationCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    val total = remember { com.winlator.cmod.core.SimProfile.coreTotal() }
+    var enabled by remember { mutableStateOf(com.winlator.cmod.core.SimProfile.isEnabled(prefs)) }
+    var profile by remember { mutableStateOf(com.winlator.cmod.core.SimProfile.active(prefs)) }
+    var saved by remember { mutableStateOf(com.winlator.cmod.core.SimProfile.saved(context)) }
+    var status by remember { mutableStateOf("") }
+    val builtIn = remember { com.winlator.cmod.core.SimProfile.builtIn() }
+    var pasteOpen by remember { mutableStateOf(false) }
+    var pasteText by remember { mutableStateOf("") }
+
+    fun update(p: com.winlator.cmod.core.SimProfile) {
+        profile = p
+        com.winlator.cmod.core.SimProfile.setActive(prefs, p)
+    }
+    fun importText(text: String) {
+        try {
+            val p = com.winlator.cmod.core.SimProfile.fromJson(text)
+            com.winlator.cmod.core.SimProfile.save(context, p)
+            saved = com.winlator.cmod.core.SimProfile.saved(context)
+            update(p)
+            status = "Imported \"${p.name}\"."
+        } catch (e: Exception) {
+            status = "Import failed: ${e.message}"
+        }
+    }
+    val filePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = try {
+                context.contentResolver.openInputStream(uri)?.use { String(it.readBytes(), Charsets.UTF_8) } ?: ""
+            } catch (e: Exception) { "" }
+            if (text.isBlank()) status = "Could not read that file." else importText(text)
+        }
+    }
+
+    SectionTitle("Device simulation")
+    GroupCard {
+        ToggleRow(
+            "Simulate a weaker device",
+            enabled,
+            "Limits what games get from this phone so you can judge how they would run on a budget device: fewer/slower CPU cores, " +
+                "a CPU speed cap and less free RAM. Applies at the next game start. It is an approximation: GPU, storage speed and " +
+                "per-core performance of the real device differ."
+        ) {
+            enabled = it
+            prefs.edit().putBoolean(com.winlator.cmod.core.SimProfile.PREF_ENABLED, it).apply()
+        }
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {
+            OutlinedTextField(
+                value = profile.name,
+                onValueChange = { update(profile.copy().also { p -> p.name = it }) },
+                label = { Text("Profile name") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Spacer(Modifier.heightIn(min = 8.dp))
+            Text(
+                "CPU cores: " + (if (profile.cores != null && profile.cores!!.isNotEmpty()) "fixed list " + profile.cores!!.joinToString(",")
+                    else if (profile.coreCount <= 0 || profile.coreCount >= total) "all $total"
+                    else "${profile.coreCount} of $total (${if (profile.slowest) "slowest" else "fastest"})"),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Slider(
+                value = (if (profile.coreCount <= 0) total else profile.coreCount).toFloat(),
+                onValueChange = { v ->
+                    val n = v.toInt().coerceIn(1, total)
+                    update(profile.copy().also { p -> p.cores = null; p.coreCount = if (n >= total) 0 else n })
+                },
+                valueRange = 1f..total.toFloat(), steps = (total - 2).coerceAtLeast(0)
+            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Use the slowest cores", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+                Switch(checked = profile.slowest, onCheckedChange = { v -> update(profile.copy().also { p -> p.slowest = v }) })
+            }
+            Spacer(Modifier.heightIn(min = 6.dp))
+            Text("CPU speed: ${profile.cpuPercent}%", style = MaterialTheme.typography.bodyLarge)
+            Slider(
+                value = profile.cpuPercent.toFloat(),
+                onValueChange = { v -> update(profile.copy().also { p -> p.cpuPercent = (v / 5).toInt() * 5 }) },
+                valueRange = 10f..100f, steps = 17
+            )
+            Text(
+                "Free RAM left for the game: " + (if (profile.ramAvailableMb <= 0) "no limit" else "${profile.ramAvailableMb} MB"),
+                style = MaterialTheme.typography.bodyLarge
+            )
+            Slider(
+                value = (profile.ramAvailableMb / 256).toFloat(),
+                onValueChange = { v -> update(profile.copy().also { p -> p.ramAvailableMb = v.toInt() * 256 }) },
+                valueRange = 0f..32f, steps = 31
+            )
+            Text(
+                "0 = no limit. The app fills memory with incompressible data until about this much stays available (the system always keeps 256 MB), " +
+                    "so Android starts killing background apps and the game feels the pressure like on a low-RAM phone.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Spacer(Modifier.heightIn(min = 6.dp))
+            Text("Now: " + profile.describe(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Spacer(Modifier.heightIn(min = 8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = {
+                    try {
+                        com.winlator.cmod.core.SimProfile.save(context, profile)
+                        saved = com.winlator.cmod.core.SimProfile.saved(context)
+                        status = "Saved \"${profile.name}\"."
+                    } catch (e: Exception) { status = "Save failed: ${e.message}" }
+                }) { Text("Save") }
+                androidx.compose.material3.OutlinedButton(onClick = {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    cm.setPrimaryClip(android.content.ClipData.newPlainText("VN simulation profile", profile.toJson()))
+                    status = "Profile JSON copied to the clipboard."
+                }) { Text("Copy") }
+            }
+            Spacer(Modifier.heightIn(min = 6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                androidx.compose.material3.OutlinedButton(onClick = { filePicker.launch(arrayOf("*/*")) }) { Text("Import file…") }
+                androidx.compose.material3.OutlinedButton(onClick = { pasteText = ""; pasteOpen = true }) { Text("Paste JSON…") }
+            }
+            if (status.isNotBlank()) {
+                Spacer(Modifier.heightIn(min = 6.dp))
+                Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary)
+            }
+        }
+        GroupDivider()
+        Column(Modifier.fillMaxWidth().padding(start = 15.dp, end = 11.dp, top = 10.dp, bottom = 12.dp)) {
+            Text("Profiles", style = MaterialTheme.typography.bodyLarge)
+            for (p in builtIn) {
+                Row(Modifier.fillMaxWidth().clickable { update(p.copy()); status = "Loaded \"${p.name}\"." }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name, style = MaterialTheme.typography.bodyMedium)
+                        Text(p.notes, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+            for (p in saved) {
+                Row(Modifier.fillMaxWidth().clickable { update(p.copy()); status = "Loaded \"${p.name}\"." }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(p.name + " (saved)", style = MaterialTheme.typography.bodyMedium)
+                        Text(p.describe(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = {
+                        com.winlator.cmod.core.SimProfile.delete(context, p.name)
+                        saved = com.winlator.cmod.core.SimProfile.saved(context)
+                    }) { Icon(Icons.Outlined.DeleteOutline, contentDescription = "Delete profile") }
+                }
+            }
+        }
+    }
+    if (pasteOpen) {
+        AlertDialog(
+            onDismissRequest = { pasteOpen = false },
+            title = { Text("Paste profile JSON") },
+            text = {
+                OutlinedTextField(value = pasteText, onValueChange = { pasteText = it }, modifier = Modifier.fillMaxWidth().heightIn(min = 160.dp))
+            },
+            confirmButton = { TextButton(onClick = { pasteOpen = false; importText(pasteText) }) { Text("Import") } },
+            dismissButton = { TextButton(onClick = { pasteOpen = false }) { Text("Cancel") } }
+        )
     }
 }

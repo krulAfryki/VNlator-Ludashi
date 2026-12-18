@@ -356,6 +356,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         addBox64EnvVars(execEnvVars, enableBox64Logs);
         execEnvVars.putAll(FEXCorePresetManager.getEnvVars(context, fexcorePreset));
+        if (com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences))
+            com.winlator.cmod.core.VnMediaDebug.applyFull(execEnvVars);
 
         String renderer = GPUInformation.getRenderer(null, null);
 
