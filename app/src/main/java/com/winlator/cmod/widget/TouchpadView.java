@@ -578,7 +578,7 @@ public class TouchpadView extends View {
             postDelayed(() -> {
                 xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
                 fingerPointerButtonLeft = null;
-            }, 30);
+            }, 90);
         }
     }
 
@@ -587,7 +587,7 @@ public class TouchpadView extends View {
             postDelayed(() -> {
                 xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
                 fingerPointerButtonRight = null;
-            }, 30);
+            }, 90);
         }
     }
 

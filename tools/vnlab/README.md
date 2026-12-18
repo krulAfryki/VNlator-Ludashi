@@ -61,6 +61,12 @@ tools/vnlab/run.sh --prefix mygame --winedebug +quartz,+strmbase,+winegstreamer 
 tools/vnlab/apply-patches.sh quartz               # a few seconds after the first build
 ```
 
+**Input timing (2026-12-18):** `click`/`press`/`dblclick`/`key` are human-like: pointer moves, 0.3 s hover, button
+or key held 120-150 ms. A bare `xdotool click` (down+up < 1 ms) is lost by engines that poll button state once per
+frame (Softpal PAL.dll: delivered as WM_LBUTTONDOWN/UP to DefWindowProc, never acted on). That was the cause of
+"click does nothing" in the Softpal trial and probably Siglus/BGI/Artemis; `clickfast` keeps the old behaviour.
+No window manager is needed (the Wine desktop gets focus itself).
+
 ### run.sh options
 
 `--prefix NAME` (default `default`), `--locale ja|en|<LC>` (ja = `ja_JP.UTF-8`, code page 932,
@@ -76,7 +82,7 @@ of the prefix has exited, so launcher stubs that spawn the game are followed), `
 
 Input script commands (`;` or newline separated): `sleep S`, `key KEY...` (xdotool names: `Return`,
 `Escape`, `space`, `ctrl+s`, `Down`), `type TEXT` (Unicode works), `click X Y [BUTTON]`,
-`dblclick X Y`, `move X Y`, `shot NAME`, `wait-window REGEX [SEC]` (X window title; Wine's virtual
+`dblclick X Y`, `clickfast X Y`, `press X Y` (= click), `move X Y`, `shot NAME`, `wait-window REGEX [SEC]` (X window title; Wine's virtual
 desktop is one X window, so this mostly matches the desktop), `kill`. Coordinates are desktop pixels
 (the Xvfb screen is exactly the desktop). Timestamps of every command go to `input.log`.
 

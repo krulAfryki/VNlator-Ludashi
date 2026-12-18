@@ -16,7 +16,7 @@
 #                       followed until the game exits).
 #   --shot-every SEC    periodic screenshot interval (default 5; 0 = only scripted + final)
 #   --keys SCRIPT       input script, commands separated by ';' or newlines:
-#                         sleep S | key KEY... | keydown KEY | keyup KEY | type TEXT | click X Y [BUTTON] | press X Y (slow click) | dblclick X Y |
+#                         sleep S | key KEY... | keydown KEY | keyup KEY | type TEXT | click X Y [BUTTON] (slow, human-like) | press X Y (= click) | clickfast X Y | dblclick X Y |
 #                         move X Y | shot NAME | wait-window REGEX [SEC] | kill
 #                       X/Y are desktop pixels. Keys are xdotool names (Return, Escape, space,
 #                       ctrl+s, Down...). Example: --keys "sleep 8; click 640 400; sleep 2; key Return"
@@ -142,13 +142,18 @@ if [ -n "${keys//[; ]/}" ]; then
             IFS=" " read -r c a1 a2 a3 <<< "$line"
             case "$c" in
                 sleep) sleep "$a1" ;;
-                key) IFS=" " read -r -a ks <<< "${line#key}"; xdotool key --delay 60 "${ks[@]}" ;;
+                key) IFS=" " read -r -a ks <<< "${line#key}"
+                     # hold each key ~120 ms (xdotool key is down+up in <1 ms: polling engines never see it)
+                     for k in "${ks[@]}"; do xdotool keydown "$k"; sleep 0.12; xdotool keyup "$k"; sleep 0.08; done ;;
                 keydown) xdotool keydown "$a1" ;;
                 keyup) xdotool keyup "$a1" ;;
                 type) xdotool type --delay 40 -- "${line#type }" ;;
-                click) xdotool mousemove "$a1" "$a2" sleep 0.1 click "${a3:-1}" ;;
-                press) xdotool mousemove "$a1" "$a2" sleep 0.1 mousedown 1 sleep 0.25 mouseup 1 ;;
-                dblclick) xdotool mousemove "$a1" "$a2" sleep 0.1 click --repeat 2 --delay 120 1 ;;
+                # like a hand: move, let the program see the hover (0.3 s), button held 150 ms. A bare
+                # xdotool click (down+up in <1 ms) is lost by engines that poll button state per frame
+                # (Softpal, probably Siglus/BGI/Artemis too). clickfast = the old instantaneous click.
+                click|press) xdotool mousemove "$a1" "$a2" sleep 0.3 mousedown "${a3:-1}" sleep 0.15 mouseup "${a3:-1}" ;;
+                clickfast) xdotool mousemove "$a1" "$a2" sleep 0.1 click "${a3:-1}" ;;
+                dblclick) xdotool mousemove "$a1" "$a2" sleep 0.3 mousedown 1 sleep 0.1 mouseup 1 sleep 0.1 mousedown 1 sleep 0.1 mouseup 1 ;;
                 move) xdotool mousemove "$a1" "$a2" ;;
                 shot) shot "$a1" ;;
                 wait-window)
