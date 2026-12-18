@@ -48,6 +48,33 @@ object MissingRuntime {
         return Suggestion(dll, exe, entry.second, entry.third)
     }
 
+    private const val PENDING_PREFS = "missing_components"
+
+    /** Remembers what a game asked for so the shortcut editor's Advanced tab can offer it. */
+    @JvmStatic
+    fun record(context: Context, container: Container, s: Suggestion) {
+        val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val key = "c${container.id}"
+        val entry = listOf(s.component, s.label, s.dll, s.neededBy).joinToString("|")
+        val old = prefs.getStringSet(key, emptySet()).orEmpty().filterNot { it.substringBefore('|') == s.component }
+        prefs.edit().putStringSet(key, (old + entry).toSet()).commit()
+    }
+
+    /** Components games of this container asked for that are not installed yet. */
+    @JvmStatic
+    fun pending(context: Context, container: Container): List<Suggestion> =
+        context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+            .getStringSet("c${container.id}", emptySet()).orEmpty().mapNotNull {
+                val p = it.split('|')
+                if (p.size < 4 || alreadyInstalled(context, container, p[0])) null else Suggestion(p[2], p[3], p[0], p[1])
+            }.sortedBy { it.label }
+
+    private fun clearPending(context: Context, container: Container, component: String) {
+        val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
+        val key = "c${container.id}"
+        prefs.edit().putStringSet(key, prefs.getStringSet(key, emptySet()).orEmpty().filterNot { it.substringBefore('|') == component }.toSet()).commit()
+    }
+
     @JvmStatic
     fun alreadyInstalled(context: Context, container: Container, component: String): Boolean =
         context.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
@@ -70,7 +97,7 @@ object MissingRuntime {
      * Runs on its own thread; reports the result with a toast.
      */
     @JvmStatic
-    fun installAfterExit(context: Context, container: Container, component: String, label: String) {
+    fun installAfterExit(context: Context, container: Container, component: String, label: String, onDone: (() -> Unit)? = null) {
         val app = context.applicationContext
         val main = Handler(Looper.getMainLooper())
         fun toast(text: String) = main.post { Toast.makeText(app, text, Toast.LENGTH_LONG).show() }
@@ -98,10 +125,12 @@ object MissingRuntime {
                         val prefs = app.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
                         val key = "c${container.id}"
                         prefs.edit().putStringSet(key, prefs.getStringSet(key, emptySet()).orEmpty() + component).commit()
+                        clearPending(app, container, component)
                         toast("$label installed. Start the game again.")
                     } else toast("Could not install $label: $error")
                 } finally {
                     ContainerSessionGate.edited(container.id)
+                    onDone?.let { main.post(it) }
                 }
             } catch (e: Exception) {
                 Log.e(TAG, "install $component", e)

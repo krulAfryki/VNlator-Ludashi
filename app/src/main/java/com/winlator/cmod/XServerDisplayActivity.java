@@ -208,7 +208,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private int taskAffinityMask = 0;
     private int taskAffinityMaskWoW64 = 0;
     private String wineCpuTopologyValue = "";
-    private com.winlator.cmod.core.SimProfile simProfile = null;
     private int frameRatingWindowId = -1;
 
     private int activeRendererWindowId = -1;
@@ -492,34 +491,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 ? shortcut.getExtra("syncCpuTopology", container.isSyncCpuTopology() ? "1" : "").equals("1")
                 : container.isSyncCpuTopology();
 
-        simProfile = com.winlator.cmod.core.SimProfile.isEnabled(preferences)
-                ? com.winlator.cmod.core.SimProfile.active(preferences) : null;
-        if (simProfile != null && simProfile.coreMask() != 0) {
-            int simMask = simProfile.coreMask();
-            StringBuilder simList = new StringBuilder();
-            for (int i = 0; i < 31; i++) {
-                if ((simMask & (1 << i)) == 0) continue;
-                if (simList.length() > 0) simList.append(',');
-                simList.append(i);
-            }
-            int both = ProcessHelper.getAffinityMask(affinityCpuList) & simMask;
-            if (both == 0) {
-                affinityCpuList = simList.toString();
-                both = simMask;
-            }
-            else {
-                simList.setLength(0);
-                for (int i = 0; i < 31; i++) {
-                    if ((both & (1 << i)) == 0) continue;
-                    if (simList.length() > 0) simList.append(',');
-                    simList.append(i);
-                }
-                affinityCpuList = simList.toString();
-            }
-            taskAffinityMask = both;
-            taskAffinityMaskWoW64 = both;
-        }
-
         wineCpuTopologyValue = "";
         if (syncCpuTopology && affinityCpuList != null && !affinityCpuList.isEmpty()) {
             int coreCount = affinityCpuList.split(",").length;
@@ -540,6 +511,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
+        ProcessHelper.addDebugCallback(line -> {
+            if (line.contains("err:ddraw:")) runOnUiThread(() -> suggestDDrawWrapper("Wine reported a DirectDraw error"));
+        });
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
@@ -549,7 +523,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(() -> showMissingFonts(names));
             return kotlin.Unit.INSTANCE;
         }));
-        if (enableLogs || enableWinlatorLogs) LogView.setFilename(getExecutable());
+        if (enableLogs || enableWinlatorLogs) {
+            LogView.setFilename(getExecutable());
+            LogView.setGameName(shortcutName != null && !shortcutName.isEmpty() ? shortcutName : null);
+        }
         if (enableLogs) {
             ProcessHelper.addDebugCallback(debugDialog = new DebugDialog(this));
         }
@@ -1008,17 +985,37 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
+    private boolean ddrawSuggested = false;
+
+    /** One-time (per shortcut) offer of the cnc-ddraw wrapper; nothing is changed without the user's OK. */
+    private void suggestDDrawWrapper(String reason) {
+        if (ddrawSuggested || shortcut == null || container == null || isFinishing() || isDestroyed() || exiting.get()) return;
+        if (!com.winlator.cmod.core.DDrawAdvisor.shouldAsk(container, shortcut)) return;
+        ddrawSuggested = true;
+        com.winlator.cmod.core.DDrawAdvisor.markAsked(shortcut);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("DirectDraw game")
+                .setMessage(reason + ". If this game shows a black or broken window, or its movies/menus misbehave, a DirectDraw wrapper "
+                        + "(cnc-ddraw) often fixes it. If it runs fine, keep the current setting. You can pick another wrapper "
+                        + "(dd7to9, d7vk) any time in the shortcut settings under the DirectX wrapper section. This is only asked once.")
+                .setPositiveButton("Use cnc-ddraw (close game)", (d, w) -> {
+                    com.winlator.cmod.core.DDrawAdvisor.apply(container, shortcut);
+                    android.widget.Toast.makeText(this, "cnc-ddraw set for this shortcut. Start the game again.",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    exit();
+                })
+                .setNegativeButton("Keep as is", null)
+                .show();
+    }
+
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
         if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
         if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) return;
+        com.winlator.cmod.core.MissingRuntime.record(this, container, s);
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.missing_runtime_title)
-                .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel(), s.getComponent()))
-                .setPositiveButton(R.string.missing_runtime_install, (dialog, which) -> {
-                    com.winlator.cmod.core.MissingRuntime.installAfterExit(this, container, s.getComponent(), s.getLabel());
-                    exit();
-                })
-                .setNegativeButton(R.string.missing_runtime_not_now, null)
+                .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel()))
+                .setPositiveButton(android.R.string.ok, null)
                 .show();
     }
 
@@ -1281,6 +1278,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
                     + " (code page 932). Set a locale in the shortcut settings to override.");
         }
+        if (shortcut != null && com.winlator.cmod.core.DDrawAdvisor.shouldAsk(container, shortcut)) {
+            final java.io.File ddrawExe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+            new Thread(() -> {
+                if (com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(ddrawExe))
+                    handler.postDelayed(() -> suggestDDrawWrapper("This game uses DirectDraw"), 12000);
+            }, "DDrawScan").start();
+        }
         envVars.put("LC_ALL", lc_all);
         envVars.put("WINEPREFIX", imageFs.wineprefix);
 
@@ -1415,7 +1419,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (exiting.get()) return;
         environment.startEnvironmentComponents();
 
-        com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64, simProfile);
+        com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64);
 
         if (com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences)) {
             final String debugSettings = "wine=" + (wineInfo != null ? wineInfo.identifier() : "?")
@@ -1425,8 +1429,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
                     + " screen=" + (container == null ? "" : container.getScreenSize())
                     + " cpus=" + hexMask(taskAffinityMask) + "/" + hexMask(taskAffinityMaskWoW64)
-                    + " cpuTopology=" + wineCpuTopologyValue
-                    + " simulation=" + (simProfile != null ? simProfile.name + ": " + simProfile.describe() : "off");
+                    + " cpuTopology=" + wineCpuTopologyValue;
             final java.io.File debugExe = shortcut != null ? com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut) : null;
             final android.content.Context debugContext = getApplicationContext();
             new Thread(() -> {

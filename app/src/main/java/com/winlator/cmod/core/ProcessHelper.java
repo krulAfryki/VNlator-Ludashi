@@ -22,7 +22,6 @@ public abstract class ProcessHelper {
     /** sched_setaffinity on every thread of the process; returns threads changed, -1 if unreadable. */
     public static native int nativeSetAllThreadsAffinity(int pid, int mask);
     /** Holds this many MB of incompressible memory (device simulation); returns the size now held. */
-    public static native long nativeSetBallast(long megabytes);
 
     public static final boolean PRINT_DEBUG = true; // FIXME change to false
     /** Echo guest stdout/stderr to logcat. Off: a media debug log is thousands of lines per

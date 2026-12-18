@@ -96,7 +96,7 @@ public final class VnMediaDebug {
             for (String channel : FULL_CHANNELS.split(",")) channels.add(channel);
         // Keep loader errors: "import_dll Library X not found" tells MissingRuntime which
         // redistributable a game that does not start needs (cheap: only printed on failures).
-        if (channels.isEmpty()) return "-all,err+module";
+        if (channels.isEmpty()) return "-all,err+module,err+ddraw";
         StringBuilder out = new StringBuilder();
         for (String channel : channels) {
             if (out.length() > 0) out.append(',');

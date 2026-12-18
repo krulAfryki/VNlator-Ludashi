@@ -19,15 +19,13 @@ import java.util.Set;
  *  - CPU affinity: applied to every thread of every guest .exe process (and re-applied, since Wine
  *    creates threads and processes all the time). The old path asked winhandler.exe to call
  *    SetProcessAffinityMask for the pid in _NET_WM_PID, which on stock Wine is the Unix pid.
- *  - Device simulation: CPU quota (SIGSTOP/SIGCONT duty cycle) and a RAM ballast.
  */
 public final class GuestScheduler {
     private static final String[] SKIP = {"winhandler", "services", "explorer", "winedevice", "wineboot", "plugplay",
             "svchost", "rpcss", "conhost", "start", "tabtip", "winemenubuilder", "wineconsole", "wmplayer"};
 
     private static volatile boolean running;
-    private static Thread affinityThread, quotaThread, ramThread;
-    private static final Set<Integer> stopped = new HashSet<>();
+    private static Thread affinityThread;
     private static final Map<Integer, Boolean> wow64Cache = new HashMap<>();
     private static final Map<String, Integer> overrides = new java.util.concurrent.ConcurrentHashMap<>();
 
@@ -57,59 +55,22 @@ public final class GuestScheduler {
     /**
      * @param mask64 affinity for 64-bit processes (0 = none)
      * @param mask32 affinity for 32-bit processes (0 = none)
-     * @param sim    simulation profile or null
      */
-    public static synchronized void start(final int mask64, final int mask32, final SimProfile sim) {
+    public static synchronized void start(final int mask64, final int mask32) {
         stop();
-        final int simMask = sim != null ? sim.coreMask() : 0;
-        final int cpuPercent = sim != null ? sim.cpuPercent : 100;
-        final int ramMb = sim != null ? sim.ramAvailableMb : 0;
-        final int eff64 = combine(mask64, simMask);
-        final int eff32 = combine(mask32, simMask);
         running = true;
-
-        {
-            affinityThread = new Thread(() -> affinityLoop(eff64, eff32), "VnAffinity");
-            affinityThread.setDaemon(true);
-            affinityThread.start();
-        }
-        if (cpuPercent < 100) {
-            quotaThread = new Thread(() -> quotaLoop(cpuPercent), "VnCpuQuota");
-            quotaThread.setDaemon(true);
-            quotaThread.start();
-        }
-        if (ramMb > 0) {
-            ramThread = new Thread(() -> ramLoop(ramMb), "VnRamLimit");
-            ramThread.setDaemon(true);
-            ramThread.start();
-        }
-        log("scheduler: affinity64=" + hex(eff64) + " affinity32=" + hex(eff32)
-                + (sim != null && sim.limitsAnything() ? " simulation=[" + sim.name + ": " + sim.describe() + "]" : ""));
+        affinityThread = new Thread(() -> affinityLoop(mask64, mask32), "VnAffinity");
+        affinityThread.setDaemon(true);
+        affinityThread.start();
+        log("scheduler: affinity64=" + hex(mask64) + " affinity32=" + hex(mask32));
     }
 
     public static synchronized void stop() {
         running = false;
-        for (Thread t : new Thread[] {affinityThread, quotaThread, ramThread}) if (t != null) t.interrupt();
-        affinityThread = quotaThread = ramThread = null;
-        synchronized (stopped) {
-            for (int pid : stopped) Process.sendSignal(pid, 18); // SIGCONT
-            stopped.clear();
-        }
+        if (affinityThread != null) affinityThread.interrupt();
+        affinityThread = null;
         wow64Cache.clear();
         overrides.clear();
-        try {
-            ProcessHelper.nativeSetBallast(0);
-        }
-        catch (Throwable ignored) {
-        }
-    }
-
-    /** Simulation mask wins when the affinity is unset; otherwise intersect (never empty). */
-    private static int combine(int affinity, int simMask) {
-        if (simMask == 0) return affinity;
-        if (affinity == 0) return simMask;
-        int both = affinity & simMask;
-        return both != 0 ? both : simMask;
     }
 
     private static String hex(int mask) {
@@ -210,101 +171,6 @@ public final class GuestScheduler {
             catch (Throwable t) {
                 log("affinity error: " + t);
                 try { Thread.sleep(2000); } catch (InterruptedException i) { return; }
-            }
-        }
-    }
-
-    // ---- CPU quota ----
-
-    private static void quotaLoop(int percent) {
-        final long periodNs = 40_000_000L;
-        final long runNs = periodNs * percent / 100;
-        Map<Integer, String> procs = new HashMap<>();
-        long lastScan = 0;
-        while (running) {
-            try {
-                long now = System.nanoTime();
-                if (now - lastScan > 500_000_000L || procs.isEmpty()) {
-                    procs = guestProcesses();
-                    lastScan = now;
-                }
-                long start = System.nanoTime();
-                sleepNs(runNs);
-                if (!running) break;
-                synchronized (stopped) {
-                    for (int pid : procs.keySet()) {
-                        Process.sendSignal(pid, 19); // SIGSTOP
-                        stopped.add(pid);
-                    }
-                }
-                sleepNs(periodNs - (System.nanoTime() - start));
-                synchronized (stopped) {
-                    for (int pid : stopped) Process.sendSignal(pid, 18); // SIGCONT
-                    stopped.clear();
-                }
-            }
-            catch (InterruptedException e) {
-                break;
-            }
-        }
-        synchronized (stopped) {
-            for (int pid : stopped) Process.sendSignal(pid, 18);
-            stopped.clear();
-        }
-    }
-
-    private static void sleepNs(long ns) throws InterruptedException {
-        if (ns <= 0) return;
-        Thread.sleep(ns / 1_000_000L, (int) (ns % 1_000_000L));
-    }
-
-    // ---- RAM ballast ----
-
-    private static long memAvailableMb() {
-        String text = readSmall(new File("/proc/meminfo"));
-        if (text == null) return -1;
-        for (String line : text.split("\n")) {
-            if (line.startsWith("MemAvailable:")) {
-                String[] p = line.trim().split("\\s+");
-                try {
-                    return Long.parseLong(p[1]) / 1024;
-                }
-                catch (Exception e) {
-                    return -1;
-                }
-            }
-        }
-        return -1;
-    }
-
-    private static void ramLoop(int targetFreeMb) {
-        long ballast = 0;
-        long lastLog = 0;
-        while (running) {
-            try {
-                long avail = memAvailableMb();
-                if (avail >= 0) {
-                    // Ballast is counted in MemAvailable's complement: add it when too much is free, drop it when too little.
-                    long diff = avail - targetFreeMb;
-                    if (Math.abs(diff) > 128) {
-                        long want = Math.max(0, ballast + diff);
-                        want = Math.min(want, Math.max(0, avail + ballast - 256)); // always leave the system 256 MB
-                        ballast = ProcessHelper.nativeSetBallast(want);
-                    }
-                    long now = System.currentTimeMillis();
-                    if (now - lastLog > 15000) {
-                        lastLog = now;
-                        log("ram: free=" + avail + " MB target=" + targetFreeMb + " MB ballast=" + ballast + " MB");
-                    }
-                }
-                Thread.sleep(2000);
-            }
-            catch (InterruptedException e) {
-                break;
-            }
-            catch (Throwable t) {
-                log("ram error: " + t);
-                break;
             }
         }
     }

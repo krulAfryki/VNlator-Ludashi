@@ -189,6 +189,22 @@ public class LogView extends View {
         fileName = file.substring(0, file.lastIndexOf("."));
     }
 
+    private static String gameName;
+
+    /** Logs of a game go into logs/<Game_Name>/ (name from the shortcut). */
+    public static void setGameName(String name) {
+        gameName = name;
+    }
+
+    static String folderName() {
+        String n = gameName != null && !gameName.trim().isEmpty() ? gameName
+                : (fileName != null && !fileName.isEmpty() ? fileName : "Other");
+        n = n.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "").replaceAll("\\s+", "_");
+        while (n.startsWith(".")) n = n.substring(1);
+        if (n.length() > 80) n = n.substring(0, 80);
+        return n.isEmpty() ? "Other" : n;
+    }
+
     public static File getLogFile(Context context) {
         return buildLogFile(context, "");
     }
@@ -213,6 +229,7 @@ public class LogView extends View {
             logsDir = new File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs");
         }
 
+        logsDir = new File(logsDir, folderName());
         if (!logsDir.exists())
             logsDir.mkdirs();
 

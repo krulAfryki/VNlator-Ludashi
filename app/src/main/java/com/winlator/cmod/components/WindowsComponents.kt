@@ -170,3 +170,49 @@ object WindowsComponents {
         confirmButton = { TextButton(onClick = { removingAll = false; removeAll() }) { Text("Remove all") } },
         dismissButton = { TextButton(onClick = { removingAll = false }) { Text("Cancel") } })
 }
+
+/**
+ * Advanced tab: components that a game of this container asked for and Wine does not include (see MissingRuntime).
+ * Shows nothing when there are none; each entry installs after a confirmation.
+ */
+@Composable fun MissingComponentsCard(container: Container?) {
+    if (container == null) return
+    val context = androidx.compose.ui.platform.LocalContext.current
+    var items by remember { mutableStateOf(com.winlator.cmod.core.MissingRuntime.pending(context, container)) }
+    var confirm by remember { mutableStateOf<com.winlator.cmod.core.MissingRuntime.Suggestion?>(null) }
+    var installing by remember { mutableStateOf<String?>(null) }
+    if (items.isEmpty()) return
+    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Text("Missing components", style = MaterialTheme.typography.titleSmall)
+        Text("A game did not start because Wine lacks these Windows runtimes. Install them here, then start the game again.",
+            style = MaterialTheme.typography.bodySmall)
+        items.forEach { s ->
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(s.label)
+                    Text("${s.neededBy} needs ${s.dll}", style = MaterialTheme.typography.bodySmall)
+                }
+                if (installing == s.component) Text("Installing…")
+                else TextButton(onClick = { confirm = s }, enabled = installing == null) { Text("Install") }
+            }
+        }
+    }
+    confirm?.let { s ->
+        AlertDialog(
+            onDismissRequest = { confirm = null },
+            title = { Text("Install ${s.label}?") },
+            text = { Text("${s.neededBy} needs ${s.dll}. This installs the \"${s.component}\" component into this container (needs a connection for the catalog).") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = null
+                    installing = s.component
+                    com.winlator.cmod.core.MissingRuntime.installAfterExit(context, container, s.component, s.label) {
+                        installing = null
+                        items = com.winlator.cmod.core.MissingRuntime.pending(context, container)
+                    }
+                }) { Text("Install") }
+            },
+            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+        )
+    }
+}

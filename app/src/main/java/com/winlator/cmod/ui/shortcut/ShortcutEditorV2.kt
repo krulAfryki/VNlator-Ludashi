@@ -1407,6 +1407,8 @@ private fun ShortcutCategoryV2(
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it; s.extra("builtinDecoder", it) },
                 { s.softwareDecoding = it; s.extra("softwareDecoding", if (it) "1" else "0") })
+            if (s.container != null && com.winlator.cmod.core.MissingRuntime.pending(androidx.compose.ui.platform.LocalContext.current, s.container).isNotEmpty())
+                SettingsCard { com.winlator.cmod.components.MissingComponentsCard(s.container) }
             SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.container) }
             SettingsCard {
                 SettingChoice(uiStr(R.string.vkbasalt_sharpness_effects), s.sharpnessEffect, listOf("None", "CAS", "DLS")) {
