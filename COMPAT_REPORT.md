@@ -51,7 +51,8 @@ States: **Works** = plays fully incl. movies · **Works (setting)** = works with
 | 38 | If My Heart Had Wings RE_EN (English patch) | AdvHD | Pending retest | `[...START]` script open error: noexec patch + re-run the English patch; `MS ゴシック` (half-width MS) font names added |
 | 39 | Yume Miru Kusuri | — | Pending retest | "Registry error" at start; noexec patch may fix it; next log shows registry lookups |
 | 40 | G-senjou no Maou | KiriKiri 2 | Partial | Runs, movies missing: `krmovie.dll` never loaded (missing file or failed load; needs a VN-debug log) |
-| 41 | Daitoshokan no Hitsujikai (abandonware JP copy) | BGI + `kDays.dll` protection | Broken | Spins on WoWBox64 / stack overflow on FEXCore before any Windows call: protection code vs. emulator, not Wine. Owner will try another copy |
+| 41 | Daitoshokan no Hitsujikai (abandonware JP copy) | BGI; `BGI.exe` packed/patched + `kDays.dll` (ACProtect-packed no-CD crack) | Broken (this copy) | Spins on WoWBox64 / stack overflow on FEXCore before any Windows call, also with full FEX SMC checks: the crack's anti-emulation packer, not Wine or BGI. Try the official trial or an uncracked copy |
+| 42 | Subahibi FVHD (legit copy) | BGI | Works incl. movies | Nothing: proves the BGI engine itself is fine |
 
 ## 2. Tested in the Linux VN lab (free/official trials, SDKs)
 
@@ -81,9 +82,9 @@ A full VNprobe run on the newest patch set is still pending.
 
 ## 4. Summary
 
-- **Owner-tested:** 41 games: 35 work (7 of them need a setting: DirectDraw wrapper, FEXCore, FEX preset or DXVK
+- **Owner-tested:** 42 games: 36 work (7 of them need a setting: DirectDraw wrapper, FEXCore, FEX preset or DXVK
   version), 2 partial (Fate/hollow ataraxia fps, G-senjou movies), 3 pending retest after fixes (Muv-Luv, IMHHW RE_EN,
-  Yume Miru), 1 broken (Daitoshokan: protection vs. emulator).
+  Yume Miru), 1 broken (Daitoshokan: this copy's crack/packer vs. emulator).
 - **Lab-tested:** 10 games + KiriKiri SDK + 36 engine replays.
 - **Fixes produced:** 34 Wine source patches (quartz, qasf, winegstreamer, evr, mfreadwrite, wmp, winmm, mciqtz32,
   msvfw32, msrle32, gdi32, ddraw, strmbase), 2 ntdll.so byte patches (Japanese locale, noexec code patching), and
