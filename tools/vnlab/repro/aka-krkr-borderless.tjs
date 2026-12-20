@@ -1,0 +1,24 @@
+class W extends Window {
+  var t; var n = 0; var lay;
+  function W() {
+    super.Window();
+    caption = "aka borderless probe";
+    setInnerSize(1296, 839);
+    add(new Layer(this, null));
+    primaryLayer.setImageSize(1280, 720); primaryLayer.setSizeToImageSize();
+    primaryLayer.fillRect(0, 0, 1280, 720, 0xff3060a0);
+    primaryLayer.fillRect(560, 280, 160, 160, 0xffc83c28);
+    add(lay = new Layer(this, primaryLayer)); lay.setImageSize(300, 100); lay.setSizeToImageSize(); lay.visible = true;
+    lay.fillRect(0, 0, 300, 100, 0xff20a020);
+    visible = true;
+    add(t = new Timer(onT, "")); t.interval = 500; t.enabled = true;
+  }
+  function onT() {
+    n++;
+    if (n == 4) { System.title = "switch"; try { borderStyle = bsNone; } catch (e) { System.title = "bsNone EXC " + e.message; } }
+    if (n == 5) { try { setPos(0, 0); setInnerSize(1280, 720); } catch (e) { System.title = "size EXC " + e.message; } }
+    lay.setPos(40 + (n % 10) * 50, 40); lay.fillRect(0,0,300,100, (n%2)?0xff20a020:0xffe0e020);
+    if (n > 30) { t.enabled=false; close(); }
+  }
+}
+global.w = new W();
