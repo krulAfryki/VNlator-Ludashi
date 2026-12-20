@@ -1,0 +1,15 @@
+EXPORT OK   xaudio2_0.dll:DllGetClassObject
+EXPORT OK   xaudio2_7.dll:DllGetClassObject
+EXPORT MISS xaudio2_7.dll:XAudio2Create
+EXPORT OK   xaudio2_8.dll:XAudio2Create
+EXPORT OK   xaudio2_9.dll:XAudio2Create
+EXPORT MISS xaudio2_7.dll:XAudio2CreateWithVersionInfo
+EXPORT OK   xinput1_3.dll:XInputGetState
+EXPORT OK   xinput9_1_0.dll:XInputGetState
+EXPORT OK   dinput8.dll:DirectInput8Create
+EXPORT OK   d3dcompiler_47.dll:D3DCompile
+EXPORT OK   d3dx9_43.dll:D3DXCreateTexture
+EXPORT MISS d3dx9_43.dll:D3DXLoadMeshFromX
+EXPORT OK   vcomp140.dll:omp_get_num_threads
+EXPORT OK   msvcr71.dll:_CxxThrowException
+EXPORT NOLIB mfc42.dll:AfxWinInit                     err=126

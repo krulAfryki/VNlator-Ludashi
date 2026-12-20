@@ -1,0 +1,59 @@
+class	dll	files	example_owners
+wine-builtin	advapi32.dll	53	AdvHD.exe,BSF.exe,DSETUP.dll,DXSETUP.exe,bootmenu.exe,cs2.exe,cs2conf.dll,dsetup32.dll,install.exe,krdevui.dll,krflash.dll,krkr.eXe,krkr.exe,krkrdebg.exe,nsswf.dll,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,win32ole.dll,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe
+apiset (resolved by ntdll)	api-ms-win-crt-convert-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-environment-l1-1-0.dll	1	lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-filesystem-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-heap-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-locale-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-math-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-runtime-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-stdio-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-string-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-time-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+apiset (resolved by ntdll)	api-ms-win-crt-utility-l1-1-0.dll	2	AdvHD.exe,lua5.3.dll
+wine-builtin	avifil32.dll	20	vnprobe.exe,vnprobe64.exe,トライアンソロジー～三面鏡の国のアリス～.exe
+wine-builtin	comctl32.dll	34	AdvHD.exe,DXSETUP.exe,Memoria.exe,MenuE.dll,YSConv.exe,YSEnv.exe,YSIcon.exe,YSOgg.exe,YSOne.exe,YSPac.exe,YSScr.exe,YSSelf.exe,YSYmv.exe,bootmenu.exe,cs2.exe,cs2conf.dll,install.exe,krdevui.dll,krflash.dll,krkr.eXe,krkr.exe,krkrdebg.exe,syarin_trial.exe,uninst.exe,yu-ris.exe,エンジン設定.exe,ファイル破損チェックツール.exe
+wine-builtin	comdlg32.dll	17	YSPac.exe,cs2.exe,cs2conf.dll,krdevui.dll,krkr.eXe,krkr.exe,krkrdebg.exe,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe
+wine-builtin	crypt32.dll	1	AdvHD.exe
+wine-builtin	d3d11.dll	1	AdvHD.exe
+wine-builtin	d3d9.dll	24	AdvHD.exe,Memoria.exe,cs2.exe,cs2conf.dll,vnprobe.exe,vnprobe64.exe,yu-ris.exe
+wine-builtin	d3dx9_29.dll	1	Memoria.exe
+wine-builtin	d3dx9_43.dll	3	AdvHD.exe,emotedriver.dll
+wine-builtin	dbghelp.dll	6	tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe
+wine-builtin	ddraw.dll	2	BSF.exe,akadd.exe
+wine-builtin	dsound.dll	27	BSF.exe,Memoria.exe,cs2.exe,cs2conf.dll,nsogg2.dll,vnprobe.exe,vnprobe64.exe,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe
+wine-builtin	dxgi.dll	1	AdvHD.exe
+shipped-with-game	emotedriver.dll	2	AdvHD.exe,YSEmote.dll
+wine-builtin	gdi32.dll	70	AdvHD.exe,BSF.exe,DXSETUP.exe,Memoria.exe,MenuE.dll,NSFukuro.dll,YSConv.exe,YSEnv.exe,YSOgg.exe,YSPac.exe,YSYmv.exe,addFont.dll,bootmenu.exe,clipboardEx.dll,cs2.exe,cs2conf.dll,deffontd.dll,dsetup32.dll,install.exe,krdevui.dll,krflash.dll,krkr.eXe,krkr.exe,krkrdebg.exe,modeclick.exe,nsswf.dll,syarin_trial.exe,system3.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,wcmpg.dll,win32ole.dll,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe,蛟の巫女・体験版.exe
+wine-builtin	imagehlp.dll	1	NSFukuro.dll
+wine-builtin	imm32.dll	16	AdvHD.exe,BSF.exe,Memoria.exe,cs2.exe,krkr.eXe,krkr.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,yu-ris.exe,蛟の巫女・体験版.exe
+wine-builtin	kernel32.dll	202	AdvHD.exe,BSF.exe,DSETUP.dll,DXSETUP.exe,KAGParser.dll,Memoria.exe,MenuE.dll,NSFukuro.dll,YSCom.exe,YSConv.exe,YSEmote.dll,YSEnv.exe,YSIcon.exe,YSOgg.exe,YSOne.exe,YSPac.exe,YSScr.exe,YSSelf.exe,YSYmv.exe,addFont.dll,agg.dll,akadd.exe,anm.dll,bootmenu.exe,clipboardEx.dll,cs2.exe,cs2conf.dll,csvParser.dll,deffontd.dll,dirlist.dll,dpshadow.dll,dsetup32.dll,emotedriver.dll,expat.dll,extrans.dll,fftgraph.dll,fileutil.dll,fstat.dll,getkey.dll,install.exe,json.dll,krdevui.dll,krdstheora.dll,krflash.dll,krkr.eXe,krkr.exe,krkrconf.exe,krkrdebg.exe,krkrfont.exe,krkrlt.exe,krkrrel.exe,krkrsign.exe,krkrtpc.exe,krmovie.dll,kropus.dll,krwic.dll,layerExImage.dll,layerExRaster.dll,layerExSave.dll,lineParser.dll,lua5.3.dll,mcur_reset.dll,menu.dll,messenger.dll,minizip.dll,modeclick.exe,msvcr71.dll,nslua.dll,nsogg2.dll,nspng.dll,nsswf.dll,nsutf.dll,perspective.dll,saveStruct.dll,screen.dll,syarin_trial.exe,system3.exe,tcwfcomp.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vndisc.exe,vnprobe.exe,vnprobe64.exe,vorbis.acm,wcmpg.dll,win32ole.dll,wsh.dll,wumsadp.dll,wutcwf.dll,wuvorbis.dll,yu-ris.exe,エンジン設定.exe,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe,蛟の巫女・体験版.exe
+shipped-with-game	lua5.3.dll	1	AdvHD.exe
+wine-builtin	mf.dll	25	tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,vnprobe.exe,vnprobe64.exe
+wine-builtin	mfplat.dll	25	tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,vnprobe.exe,vnprobe64.exe
+wine-builtin	mfplay.dll	19	vnprobe.exe,vnprobe64.exe
+wine-builtin	mfreadwrite.dll	19	vnprobe.exe,vnprobe64.exe
+wine-builtin	mpr.dll	13	install.exe,krdevui.dll,krkr.eXe,krkr.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe
+wine-builtin	msacm32.dll	23	vnprobe.exe,vnprobe64.exe,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,蛟の巫女・体験版.exe
+wine-builtin	msimg32.dll	19	vnprobe.exe,vnprobe64.exe
+wine-builtin	msvcp80.dll	2	wsh.dll
+wine-builtin	msvcr80.dll	2	wsh.dll
+wine-builtin	msvcrt.dll	39	akadd.exe,modeclick.exe,vndisc.exe,vnprobe.exe,vnprobe64.exe
+wine-builtin	msvfw32.dll	23	krkr.eXe,krkr.exe,syarin_trial.exe,vnprobe.exe,vnprobe64.exe
+shipped-with-game	nslua.dll	1	nsutf.dll
+wine-builtin	ole32.dll	68	AdvHD.exe,BSF.exe,DSETUP.dll,Memoria.exe,bootmenu.exe,cs2.exe,cs2conf.dll,dsetup32.dll,install.exe,krdevui.dll,krdstheora.dll,krflash.dll,krkr.eXe,krkr.exe,krkrdebg.exe,krmovie.dll,krwic.dll,nsswf.dll,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,wcmpg.dll,win32ole.dll,wsh.dll,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe,蛟の巫女・体験版.exe
+wine-builtin	oleacc.dll	2	krkrdebg.exe
+wine-builtin	oleaut32.dll	49	AdvHD.exe,bootmenu.exe,cs2.exe,cs2conf.dll,install.exe,krdevui.dll,krflash.dll,krkr.eXe,krkr.exe,krkrdebg.exe,nsswf.dll,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,win32ole.dll,wsh.dll,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe
+wine-builtin	opengl32.dll	19	vnprobe.exe,vnprobe64.exe
+wine-builtin	propsys.dll	6	tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe
+wine-builtin	quartz.dll	9	krmovie.dll,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe
+wine-builtin	shell32.dll	53	AdvHD.exe,BSF.exe,Memoria.exe,YSCom.exe,YSConv.exe,YSOgg.exe,YSPac.exe,YSYmv.exe,bootmenu.exe,cs2.exe,cs2conf.dll,dsetup32.dll,fstat.dll,install.exe,krdevui.dll,krkr.eXe,krkr.exe,krkrdebg.exe,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,蛟の巫女・体験版.exe
+wine-builtin	shlwapi.dll	8	AdvHD.exe,dsetup32.dll,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe
+wine-builtin	urlmon.dll	2	win32ole.dll
+wine-builtin	user32.dll	122	AdvHD.exe,BSF.exe,DSETUP.dll,DXSETUP.exe,Memoria.exe,MenuE.dll,NSFukuro.dll,YSCom.exe,YSConv.exe,YSEnv.exe,YSIcon.exe,YSOgg.exe,YSOne.exe,YSPac.exe,YSScr.exe,YSSelf.exe,YSYmv.exe,akadd.exe,bootmenu.exe,clipboardEx.dll,cs2.exe,cs2conf.dll,deffontd.dll,dirlist.dll,dpshadow.dll,dsetup32.dll,fileutil.dll,fstat.dll,getkey.dll,install.exe,krdevui.dll,krflash.dll,krkr.eXe,krkr.exe,krkrconf.exe,krkrdebg.exe,krkrfont.exe,krkrlt.exe,krkrrel.exe,krkrsign.exe,krkrtpc.exe,krmovie.dll,layerExSave.dll,mcur_reset.dll,menu.dll,messenger.dll,modeclick.exe,nslua.dll,nsogg2.dll,nsswf.dll,nsutf.dll,saveStruct.dll,syarin_trial.exe,system3.exe,tcwfcomp.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,vorbis.acm,wcmpg.dll,win32ole.dll,wumsadp.dll,wutcwf.dll,yu-ris.exe,エンジン設定.exe,トライアンソロジー～三面鏡の国のアリス～.exe,ファイル破損チェックツール.exe,蛟の巫女・体験版.exe
+wine-builtin	vcomp140.dll	1	AdvHD.exe
+wine-builtin	vcruntime140.dll	2	AdvHD.exe,lua5.3.dll
+wine-builtin	version.dll	28	DSETUP.dll,DXSETUP.exe,YSEnv.exe,bootmenu.exe,cs2.exe,cs2conf.dll,dsetup32.dll,install.exe,krdevui.dll,krkr.eXe,krkr.exe,krkrdebg.exe,syarin_trial.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,yu-ris.exe,ファイル破損チェックツール.exe,蛟の巫女・体験版.exe
+wine-builtin	wininet.dll	1	AdvHD.exe
+wine-builtin	winmm.dll	63	AdvHD.exe,BSF.exe,DSETUP.dll,Memoria.exe,YSCom.exe,YSConv.exe,YSEnv.exe,YSOgg.exe,YSPac.exe,YSYmv.exe,anm.dll,cs2.exe,dsetup32.dll,getkey.dll,install.exe,krdstheora.dll,krkr.eXe,krkr.exe,krkrdebg.exe,krmovie.dll,nsogg2.dll,nsswf.dll,syarin_trial.exe,system3.exe,tvpwin32.exe,tvpwin32_dbg.exe,tvpwin64.exe,uninst.exe,vnprobe.exe,vnprobe64.exe,vorbis.acm,yu-ris.exe,トライアンソロジー～三面鏡の国のアリス～.exe,蛟の巫女・体験版.exe
+wine-builtin	winspool.drv	8	krdevui.dll,krkr.eXe,krkr.exe,krkrdebg.exe,syarin_trial.exe

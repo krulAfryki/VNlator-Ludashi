@@ -1,0 +1,6 @@
+d3dx9_24 d3dx9_25 d3dx9_26 d3dx9_27 d3dx9_28 d3dx9_29 d3dx9_30 d3dx9_31 d3dx9_32 d3dx9_33 d3dx9_34 d3dx9_35 d3dx9_36 d3dx9_37 d3dx9_38 d3dx9_39 d3dx9_40 d3dx9_41 d3dx9_42 d3dx9_43
+d3dx10_33 d3dx10_41 d3dx10_43 d3dx11_42 d3dx11_43 d3dxof d3dcompiler_33 d3dcompiler_39 d3dcompiler_43 d3dcompiler_47
+xinput1_1 xinput1_3 xinput1_4 xinput9_1_0 xaudio2_0 xaudio2_7 xaudio2_8 xaudio2_9 x3daudio1_7 xapofx1_5 physxloader physxcore dinput8 dsetup dsetup32
+msvcr70 msvcr71 msvcp70 msvcp71 msvcp60 msvcrt40 msvcr80 msvcp80 mfc42 mfc42u mfc70 mfc70u mfc71 mfc71u mfc80 mfc80u mfc90 mfc90u mfc100u mfc110u mfc120u mfc140u msvcr90 msvcp90 msvcp100 msvcr100 msvcr110 msvcp110 msvcr120 msvcp120 msvcp140 vcruntime140 vcruntime140_1 vcomp90 vcomp100 vcomp110 vcomp120 vcomp140 atl80 atl90 atl100 atl110 atl120 atl140 msvbvm50 msvbvm60 ijl15 ijl20
+msvfw32 avifil32 msacm32 l3codeca imaadp32 msadp32 msgsm32 msg711 iyuv_32 ir32_32 ir41_32 ir50_32 iccvid msvidc32 tsccvid msh261 msh263 mpg4c32 divx xvid wmvcore wmvdecod wmadmod wmvds32 msdmo mpg2splt mpeg2data msmpeg2vdec msyuv vfwwdm32 qcap qdvd qedit amstream qasf wmp msvidctl
+binkw32 smackw32 bink2w32 emotedriver lua5.3 nslua

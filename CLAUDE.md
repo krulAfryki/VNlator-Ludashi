@@ -490,6 +490,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       their text language because of the Japanese locale; if one did, set English in its shortcut (or we add exceptions).
 - [ ] Grisaia settings dialog overflow: likely font metrics; the features branch maps JP UI fonts
       to Noto CJK (larger metrics), check together after its merge.
+- [ ] DLL/runtime audit (`tools/vnlab/research/05-dll-audit.md`, 2026-12-20): MissingRuntime's `_dll` components lack the MFC/vcomp DLLs it maps to (2005-2013), `mfc42.dll` (ANSI) is not in the `mfc42` archive, atl120/atl140 unmapped, vbrun6 is pending-manual (offline install refused), no codec-missing detection. Proposed Kotlin diff in the doc, not applied.
 - [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
 - [ ] Possible: upstream the Wine patches.
 - Ever17 Himmel "fit font was not found" popup: **owner decision (2026-12-08): leave it, click OK.** The game then uses its own text renderer, which looks right. The Consolas replacement and `gdi32/0003`/`0005` were reverted (per-font metric fixes do not scale across VNs).
