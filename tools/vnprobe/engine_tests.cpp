@@ -795,6 +795,111 @@ static Result dsClickSkip(const Clip& c) {
     return res(ST_PASS, "%s", msg.c_str());
 }
 
+// Playback at IMediaSeeking::SetRate(2.0): the graph must finish the clip in about half the time
+// (PASS); accepted but still at 1x is WARN, so an accepted-but-ignored rate stays visible.
+static Result dsRatePlayback(const Clip& c) {
+    std::wstring path = mediaPath(c.file);
+    if (!fileExists(path)) return res(ST_SKIP, "media missing");
+    MsgLog lg;
+    HWND hwnd = engWindow(fmt("VNprobe DS rate playback %s", c.file).c_str(), 640, 360, &lg);
+    DsMovie m;
+    if (!m.build(path, hwnd, 640, 360, false) || !m.ms) { m.teardown(); closeWindow(hwnd); return res(ST_FAIL, "%s no IMediaSeeking", m.setup.c_str()); }
+    HRESULT hs = m.ms->SetRate(2.0);
+    double t0 = nowMs();
+    HRESULT hr = m.mc->Run();
+    bool complete = false; std::string txt;
+    while (SUCCEEDED(hr) && !complete && nowMs() - t0 < c.seconds * 1000.0 * 3 + 15000) {
+        pump(5);
+        m.drainEvents(complete, txt);
+    }
+    double el = nowMs() - t0;
+    m.teardown();
+    closeWindow(hwnd);
+    std::string msg = fmt("SetRate(2)=%s Run=%s %s %.2fs (clip %.2fs) ", hrs(hs).c_str(), hrs(hr).c_str(), complete ? "EC_COMPLETE" : "no EC_COMPLETE", el / 1000, c.seconds);
+    if (FAILED(hr) || !complete) return res(ST_FAIL, "%s%s", msg.c_str(), txt.c_str());
+    if (FAILED(hs)) return res(ST_FAIL, "%s", msg.c_str());
+    if (el < c.seconds * 1000.0 * 0.75) return res(ST_PASS, "%s", msg.c_str());
+    return res(ST_WARN, "rate accepted but playback not faster; %s", msg.c_str());
+}
+
+// IMediaSeeking range and rate (GetAvailable, SetRate forwarded to the graph's seeking filters,
+// GetRate read back), plus the automation and frame-step interfaces. The latter two are not
+// implemented in our Wine (WARN), so the gap stays visible in the results.
+static Result dsSeekApi(const Clip& c) {
+    std::wstring path = mediaPath(c.file);
+    if (!fileExists(path)) return res(ST_SKIP, "media missing");
+    MsgLog lg;
+    HWND hwnd = engWindow(fmt("VNprobe DS seek API %s", c.file).c_str(), 640, 360, &lg);
+    DsMovie m;
+    if (!m.build(path, hwnd, 640, 360, false) || !m.ms) { m.teardown(); closeWindow(hwnd); return res(ST_FAIL, "%s no IMediaSeeking", m.setup.c_str()); }
+    LONGLONG earliest = -1, latest = -1, dur = -1;
+    HRESULT ha = m.ms->GetAvailable(&earliest, &latest);
+    HRESULT hd = m.ms->GetDuration(&dur);
+    HRESULT h2 = m.ms->SetRate(2.0);
+    double r2 = 0; HRESULT g2 = m.ms->GetRate(&r2);
+    HRESULT h1 = m.ms->SetRate(1.0);
+    double r1 = 0; HRESULT g1 = m.ms->GetRate(&r1);
+    HRESULT hneg = m.ms->SetRate(-1.0);
+    m.ms->SetRate(1.0);
+    IDispatch* disp = NULL;
+    BSTR file = SysAllocString(path.c_str());
+    HRESULT hda = m.mc->AddSourceFilter(file, &disp);
+    SysFreeString(file);
+    if (disp) disp->Release();
+    IVideoFrameStep* fs = NULL;
+    HRESULT hfs = m.g->QueryInterface(IID_IVideoFrameStep, (void**)&fs);
+    HRESULT hcs = E_NOINTERFACE;
+    if (SUCCEEDED(hfs)) { hcs = fs->CanStep(1, NULL); fs->Release(); }
+    m.teardown();
+    closeWindow(hwnd);
+
+    bool fail = false, warn = false;
+    std::string msg = fmt("GetAvailable=%s(%lld..%lld) GetDuration=%s(%lld) SetRate(2)=%s GetRate=%s(%.2f) SetRate(1)=%s GetRate=%s(%.2f) "
+                          "SetRate(-1)=%s AddSourceFilter=%s IVideoFrameStep=%s CanStep=%s ",
+                          hrs(ha).c_str(), (long long)earliest, (long long)latest, hrs(hd).c_str(), (long long)dur, hrs(h2).c_str(),
+                          hrs(g2).c_str(), r2, hrs(h1).c_str(), hrs(g1).c_str(), r1, hrs(hneg).c_str(), hrs(hda).c_str(),
+                          hrs(hfs).c_str(), hrs(hcs).c_str());
+    if (ha == E_NOTIMPL) { warn = true; msg += "[GetAvailable not implemented] "; }
+    else if (FAILED(ha)) { fail = true; msg += "[GetAvailable failed] "; }
+    else if (earliest < 0 || latest < earliest) { fail = true; msg += "[GetAvailable range invalid] "; }
+    if (FAILED(h2) || FAILED(g2) || fabs(r2 - 2.0) > 1e-9) { fail = true; msg += "[SetRate(2.0) on a file graph not applied] "; }
+    if (FAILED(h1) || FAILED(g1) || fabs(r1 - 1.0) > 1e-9) { fail = true; msg += "[SetRate(1.0) not applied] "; }
+    if (hda == E_NOTIMPL) { warn = true; msg += "[IMediaControl::AddSourceFilter not implemented] "; }
+    else if (FAILED(hda)) { fail = true; msg += "[AddSourceFilter failed] "; }
+    if (FAILED(hfs)) { warn = true; msg += "[no IVideoFrameStep] "; }
+    else if (hcs == E_NOTIMPL) { warn = true; msg += "[IVideoFrameStep not implemented] "; }
+    if (fail) return res(ST_FAIL, "%s", msg.c_str());
+    return res(warn ? ST_WARN : ST_PASS, "%s", msg.c_str());
+}
+
+// IVideoWindow::GetRestorePosition of an owned (child) video window: the restored rectangle must
+// be the one get_Left/get_Top/get_Width/get_Height report while the window is not min/maximized.
+static Result dsRestorePosition(const Clip& c) {
+    std::wstring path = mediaPath(c.file);
+    if (!fileExists(path)) return res(ST_SKIP, "media missing");
+    MsgLog lg;
+    HWND hwnd = engWindow(fmt("VNprobe DS restore position %s", c.file).c_str(), 640, 360, &lg);
+    DsMovie m;
+    if (!m.build(path, hwnd, 640, 360, false) || !m.vw) { m.teardown(); closeWindow(hwnd); return res(ST_FAIL, "%s no IVideoWindow", m.setup.c_str()); }
+    m.vw->SetWindowPosition(40, 30, 320, 240);
+    pump(300);
+    LONG l = -1, t = -1, w = -1, h = -1;
+    HRESULT hl = m.vw->get_Left(&l), ht = m.vw->get_Top(&t), hw = m.vw->get_Width(&w), hh = m.vw->get_Height(&h);
+    LONG rl = -2, rt = -2, rw = -2, rh = -2;
+    HRESULT hr = m.vw->GetRestorePosition(&rl, &rt, &rw, &rh);
+    HRESULT hnull = m.vw->GetRestorePosition(NULL, &rt, &rw, &rh);
+    m.teardown();
+    closeWindow(hwnd);
+    std::string msg = fmt("get_*=%s%s%s%s %ld,%ld %ldx%ld restore=%s %ld,%ld %ldx%ld NULL=%s ",
+                          hrs(hl).c_str(), hrs(ht).c_str(), hrs(hw).c_str(), hrs(hh).c_str(), l, t, w, h,
+                          hrs(hr).c_str(), rl, rt, rw, rh, hrs(hnull).c_str());
+    if (FAILED(hl) || FAILED(ht) || FAILED(hw) || FAILED(hh)) return res(ST_FAIL, "get_Left/Top/Width/Height failed; %s", msg.c_str());
+    if (FAILED(hr)) return res(ST_FAIL, "GetRestorePosition %s; %s", hrs(hr).c_str(), msg.c_str());
+    if (rl != l || rt != t || rw != w || rh != h) return res(ST_FAIL, "restore rectangle differs from the window; %s", msg.c_str());
+    if (hnull != E_POINTER) return res(ST_FAIL, "NULL output pointer not rejected with E_POINTER; %s", msg.c_str());
+    return res(ST_PASS, "%s", msg.c_str());
+}
+
 // Loop with IMediaPosition (ActiveMovie-era code): get_Duration, CanSeekBackward, and on
 // EC_COMPLETE put_CurrentPosition(0) while running.
 static Result dsPositionLoop(const Clip& c) {
@@ -961,6 +1066,12 @@ void registerEngineTests() {
         addTest(fmt("engine.ds.notifywindow.%s", f).c_str(), "DirectShow engines: owner window, message drain, WM_GRAPHNOTIFY", t + 25000, [&c] { return dsNotifyWindow(c); });
         addTest(fmt("engine.ds.click_skip.%s", f).c_str(), "skipping a movie (Stop) and replaying it", t * 2 + 25000, [&c] { return dsClickSkip(c); });
         addTest(fmt("engine.ds.position_loop.%s", f).c_str(), "looping background movies with IMediaPosition", t * 3 + 30000, [&c] { return dsPositionLoop(c); });
+        addTest(fmt("engine.ds.rate_playback.%s", f).c_str(), "playback at SetRate(2.0) finishes in about half the time", t * 2 + 25000, [&c] { return dsRatePlayback(c); });
+        addTest(fmt("engine.ds.seekapi.%s", f).c_str(), "seek range and rate (GetAvailable, SetRate/GetRate), AddSourceFilter, IVideoFrameStep", t * 2 + 25000, [&c] { return dsSeekApi(c); });
+    }
+    {
+        const Clip& c = clip("mpeg1_mp2.mpg");
+        addTest("engine.ds.restore_position.mpeg1_mp2.mpg", "owned video window: GetRestorePosition equals the window rectangle", 20000, [&c] { return dsRestorePosition(c); });
     }
     for (const char* f : {"cinepak_pcm.avi", "msvideo1_adpcm.avi"}) {
         const Clip& c = clip(f);

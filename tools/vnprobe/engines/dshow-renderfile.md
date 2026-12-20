@@ -17,9 +17,11 @@ Wine 11.9 gaps on this path (dlls/quartz):
 - `window.c` `HideCursor`/`IsCursorHidden` stubs → `quartz/0008`.
 - `filtergraph.c` `IMediaPosition::CanSeekForward/CanSeekBackward/get_PrerollTime` E_NOTIMPL,
   `IMediaSeeking::GetPreroll` writes nothing → `quartz/0007`.
-- Still stubs (not seen used by VNs): `IMediaSeeking::SetRate` (returns S_OK, no rate change),
-  `GetAvailable`, `IMediaControl::AddSourceFilter/get_FilterCollection` (automation), `IVideoWindow::
-  GetRestorePosition`, `put_BackgroundPalette`, `get_BorderColor`, `IVideoFrameStep`.
+- Stubs, status after `quartz/0014`/`0015` (VNprobe `engine.ds.seekapi.*`, `engine.ds.restore_position.*`, `engine.ds.rate_playback.*`):
+  `GetAvailable` fixed (graph forwards to the seeking filters); `GetRestorePosition` fixed. Still open: `IMediaSeeking::SetRate`
+  (accepted, GetRate stays 1.0, playback unchanged; forwarding it to the GStreamer parser made a 3 s clip take ~6 s, see CLAUDE.md),
+  `IMediaControl::AddSourceFilter`/`get_FilterCollection` (now E_NOTIMPL: IDispatch automation objects not implemented),
+  `IVideoFrameStep` (CanStep E_NOTIMPL), `put_BackgroundPalette`, `get_BorderColor`.
 - `put_FullScreenMode` was E_NOTIMPL → `quartz/0006` (other agent).
 
 Tests: `engine.ds.notifywindow.*`, `engine.ds.click_skip.*`, `engine.ds.position_loop.*`, plus the

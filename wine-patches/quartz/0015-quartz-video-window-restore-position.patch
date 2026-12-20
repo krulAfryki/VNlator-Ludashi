@@ -1,0 +1,48 @@
+From 9309de8dcf83186a158c552ea47bddc8e1ac4b4f Mon Sep 17 00:00:00 2001
+From: VNnlator <vnnlator@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:25:54 +0000
+Subject: [PATCH] quartz: IVideoWindow::GetRestorePosition returns the restored
+ rectangle
+
+---
+ dlls/quartz/window.c | 22 ++++++++++++++++++++--
+ 1 file changed, 20 insertions(+), 2 deletions(-)
+
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index df0c897..fdea1a1 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -930,10 +930,28 @@ HRESULT WINAPI BaseControlWindowImpl_GetMaxIdealImageSize(IVideoWindow *iface, L
+ 
+ HRESULT WINAPI BaseControlWindowImpl_GetRestorePosition(IVideoWindow *iface, LONG *pLeft, LONG *pTop, LONG *pWidth, LONG *pHeight)
+ {
+-    struct video_window *This = impl_from_IVideoWindow(iface);
++    struct video_window *window = impl_from_IVideoWindow(iface);
++    WINDOWPLACEMENT placement = { sizeof(placement) };
++    RECT rect;
++
++    TRACE("window %p, left %p, top %p, width %p, height %p.\n", window, pLeft, pTop, pWidth, pHeight);
+ 
+-    FIXME("(%p/%p)->(%p, %p, %p, %p): stub !!!\n", This, iface, pLeft, pTop, pWidth, pHeight);
++    if (!pLeft || !pTop || !pWidth || !pHeight)
++        return E_POINTER;
++
++    /* Same coordinates as get_Left/get_Top/get_Width/get_Height (video_window_get_rect). */
++    if (window->fullscreen)
++        rect = window->saved_rect;
++    else if (GetWindowPlacement(window->hwnd, &placement)
++            && (placement.showCmd == SW_SHOWMINIMIZED || placement.showCmd == SW_SHOWMAXIMIZED))
++        rect = placement.rcNormalPosition;
++    else
++        video_window_get_rect(window->hwnd, &rect);
+ 
++    *pLeft = rect.left;
++    *pTop = rect.top;
++    *pWidth = rect.right - rect.left;
++    *pHeight = rect.bottom - rect.top;
+     return S_OK;
+ }
+ 
+-- 
+2.43.0
+
