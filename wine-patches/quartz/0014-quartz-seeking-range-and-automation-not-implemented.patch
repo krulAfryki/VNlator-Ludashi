@@ -1,0 +1,114 @@
+From 88a5baa1f07332673819892d8405e7966dbf26d0 Mon Sep 17 00:00:00 2001
+From: VNnlator <vnnlator@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 09:25:54 +0000
+Subject: [PATCH] quartz: IMediaSeeking::GetAvailable reports the graph's
+ seeking range; automation objects return E_NOTIMPL
+
+---
+ dlls/quartz/filtergraph.c       | 59 +++++++++++++++++++++++++++++----
+ dlls/quartz/tests/filtergraph.c |  2 +-
+ 2 files changed, 54 insertions(+), 7 deletions(-)
+
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index 5846144..e19d255 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -1998,18 +1998,23 @@ static HRESULT WINAPI MediaControl_AddSourceFilter(IMediaControl *iface, BSTR st
+ {
+     struct filter_graph *This = impl_from_IMediaControl(iface);
+ 
+-    FIXME("(%p/%p)->(%s (%p), %p): stub !!!\n", This, iface, debugstr_w(strFilename), strFilename, ppUnk);
++    FIXME("(%p/%p)->(%s (%p), %p): IFilterInfo automation object not implemented.\n",
++            This, iface, debugstr_w(strFilename), strFilename, ppUnk);
+ 
+-    return S_OK;
++    if (ppUnk)
++        *ppUnk = NULL;
++    return E_NOTIMPL;
+ }
+ 
+ static HRESULT WINAPI MediaControl_get_FilterCollection(IMediaControl *iface, IDispatch **ppUnk)
+ {
+     struct filter_graph *This = impl_from_IMediaControl(iface);
+ 
+-    FIXME("(%p/%p)->(%p): stub !!!\n", This, iface, ppUnk);
++    FIXME("(%p/%p)->(%p): IFilterCollection automation object not implemented.\n", This, iface, ppUnk);
+ 
+-    return S_OK;
++    if (ppUnk)
++        *ppUnk = NULL;
++    return E_NOTIMPL;
+ }
+ 
+ static HRESULT WINAPI MediaControl_get_RegFilterCollection(IMediaControl *iface, IDispatch **ppUnk)
+@@ -2521,10 +2526,52 @@ static HRESULT WINAPI MediaSeeking_GetAvailable(IMediaSeeking *iface, LONGLONG *
+         LONGLONG *pLatest)
+ {
+     struct filter_graph *This = impl_from_IMediaSeeking(iface);
++    LONGLONG earliest, latest;
++    struct filter *filter;
++    HRESULT hr = E_NOTIMPL, filter_hr;
+ 
+-    FIXME("(%p/%p)->(%p, %p): stub !!!\n", This, iface, pEarliest, pLatest);
++    TRACE("graph %p, earliest %p, latest %p.\n", This, pEarliest, pLatest);
+ 
+-    return S_OK;
++    if (!pEarliest || !pLatest)
++        return E_POINTER;
++
++    *pEarliest = 0;
++    *pLatest = 0;
++
++    EnterCriticalSection(&This->cs);
++
++    /* The range is the union of what the seeking filters report. */
++    LIST_FOR_EACH_ENTRY(filter, &This->filters, struct filter, entry)
++    {
++        update_seeking(filter);
++        if (!filter->seeking)
++            continue;
++
++        filter_hr = IMediaSeeking_GetAvailable(filter->seeking, &earliest, &latest);
++        if (SUCCEEDED(filter_hr))
++        {
++            if (hr != S_OK)
++            {
++                *pEarliest = earliest;
++                *pLatest = latest;
++            }
++            else
++            {
++                *pEarliest = earliest < *pEarliest ? earliest : *pEarliest;
++                *pLatest = latest > *pLatest ? latest : *pLatest;
++            }
++            hr = S_OK;
++        }
++        else if (filter_hr != E_NOTIMPL)
++        {
++            LeaveCriticalSection(&This->cs);
++            return filter_hr;
++        }
++    }
++
++    LeaveCriticalSection(&This->cs);
++
++    return hr;
+ }
+ 
+ static HRESULT WINAPI MediaSeeking_SetRate(IMediaSeeking *iface, double dRate)
+diff --git a/dlls/quartz/tests/filtergraph.c b/dlls/quartz/tests/filtergraph.c
+index 087c37b..5539d58 100644
+--- a/dlls/quartz/tests/filtergraph.c
++++ b/dlls/quartz/tests/filtergraph.c
+@@ -4675,7 +4675,7 @@ static void test_graph_seeking(void)
+     ok(!current, "Got time %s.\n", wine_dbgstr_longlong(time));
+ 
+     hr = IMediaSeeking_GetAvailable(seeking, &earliest, &latest);
+-    todo_wine ok(hr == E_NOTIMPL, "Got hr %#lx.\n", hr);
++    ok(hr == E_NOTIMPL, "Got hr %#lx.\n", hr);
+ 
+     hr = IMediaSeeking_SetRate(seeking, 1.0);
+     ok(hr == S_OK, "Got hr %#lx.\n", hr);
+-- 
+2.43.0
+
