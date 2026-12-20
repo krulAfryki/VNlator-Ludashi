@@ -1120,6 +1120,7 @@ private fun ContainerCategoryV2(
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it }, { s.softwareDecoding = it })
             SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.editing) }
+            SettingsCard { com.winlator.cmod.components.RegImportEntry(s.editing) }
             SettingsCard {
                 containerComponentRowsV2.forEachIndexed { index, (key, label) ->
                     val entries = listOf("Builtin (Wine)", "Native (Windows)")
