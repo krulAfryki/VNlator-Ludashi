@@ -1,6 +1,8 @@
 #pragma once
 
 #include <list>
+#include <span>
+#include "base/rectangle.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -39,6 +41,7 @@ public:
     bool IsInputSuspended() const { return inputSuspended; }
     void SendPacket(const void* data, size_t size) { WriteImmediately(data, size); }
     u16 Sequence() const { return sequence; }
+    bool IsEstablished() const { return established; }
     int Socket() const { return connection.Get(); }
 
     void DeliverEvent(const xEvent& event);
@@ -174,6 +177,17 @@ private:
     void ApplySelectionCommand(u8 opcode);
     void ApplyCatalogCommand(u8 opcode);
     void ApplyCompatibilityCommand(u8 opcode);
+
+    // Drawable and GC of a drawing request (BadDrawable/BadGC/BadMatch as appropriate).
+    std::pair<NativeDrawable*, const PaintState*> PaintTarget(u32 drawable, u32 gc, bool sameDepth = true) const;
+    // Runs draw(target, parts, x, y) on a drawable for `visible` areas (its coordinates) and,
+    // for a window with an IncludeInferiors GC, on the overlapped descendants too; x/y is
+    // the target's origin in the drawable's coordinates.
+    template<class Draw> void DrawInto(u32 drawable, NativeDrawable& image, const PaintState& context,
+                                       const std::vector<Rect>& visible, const Draw& draw);
+    // Fills areas of a drawable with a pixel value through the GC.
+    void Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
+               std::span<const Rect> areas, u32 pixel);
 
     void UploadImage(u8);
     void DownloadImage(u8);

@@ -1,5 +1,6 @@
 #pragma once
 #include "native_renderer_config.h"
+#include <span>
 #include <array>
 #include <condition_variable>
 #include <chrono>
@@ -191,12 +192,29 @@ public:
     void RetireAliasesUnder(u32 window);
     // IncludeInferiors drawing on a window lands on its mapped descendants too (a real X
     // server has no per-window storage). Wine draws GDI this way on the toplevel X window,
-    // over its Vulkan/GL client window. Writes the image (source pixels, stride in pixels)
-    // drawn at x/y (window-relative) into each overlapped descendant. Returns true when one
-    // mapped child covers the whole drawn area: on X those pixels belong to the child, so
-    // the caller skips writing the (hidden) parent.
+    // over its Vulkan/GL client window. Calls draw(target, bounds, parts, x, y) for every
+    // descendant the areas (window-relative) overlap: bounds and parts are in the target's
+    // coordinates, x/y is the target's origin relative to the window. Fully transparent
+    // subtrees (Wine's parked offscreen windows) are left alone. Returns true when one mapped
+    // child covers all the areas: on X those pixels belong to the child, so the caller skips
+    // writing the (hidden) parent.
+    template<class Draw> bool DrawThroughChildren(WindowNode& window, std::span<const Rect> areas, const Draw& draw) {
+        return VisitInferiors(window, areas, &draw, [](const void* callback, NativeDrawable& target,
+                const Rect& bounds, const std::vector<Rect>& parts, s32 x, s32 y) {
+            (*static_cast<const Draw*>(callback))(target, bounds, parts, x, y);
+        });
+    }
+    // The same for an image (source pixels, stride in pixels) drawn at x/y. `clip`
+    // (window-relative) limits the drawing as the GC clip rectangles do.
     bool PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height,
-                              const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride);
+                              const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride,
+                              const std::vector<Rect>* clip = nullptr);
+    // Whether anything below the window can show (mapped InputOutput children).
+    static bool HasMappedChildren(const WindowNode& window);
+    // GetImage of a window: its own contents (or presented frame) with what its mapped
+    // descendants show on top, as the compositor stacks them.
+    void ReadWindowImage(WindowNode& window, NativeDrawable& base, u8* dst,
+                         s16 x, s16 y, u16 width, u16 height);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).
@@ -262,6 +280,9 @@ private:
     std::atomic<bool> startupContent{false};
 public:
 private:
+    using InferiorDraw = void (*)(const void*, NativeDrawable&, const Rect&, const std::vector<Rect>&, s32, s32);
+    bool VisitInferiors(WindowNode&, std::span<const Rect>, const void*, InferiorDraw);
+    std::vector<Rect> inferiorParts; // Scratch, server thread under DisplayRuntime::Lock.
     void MutateDrawable(NativeDrawable*, const void*, void (*)(const void*));
     std::atomic<int64_t> displayXFrameTimeline{-1};
     bool hudEnabled{};

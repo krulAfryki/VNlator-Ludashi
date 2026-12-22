@@ -112,6 +112,29 @@ void ClientSession::ApplyDisplayPolicyCommand(u8 opcode) {
         WriteImmediately(&reply, sizeof(reply));
         return;
     }
+    case X_StoreColors: case X_StoreNamedColor:
+        return; // TrueColor: nothing to store.
+    case X_QueryColors: {
+        const auto& request = *GetRequestData<xQueryColorsReq>();
+        const size_t count = (request_size - sizeof(request)) / 4;
+        if (count > 0xffff) throw BadLengthError();
+        const auto* pixels = reinterpret_cast<const u32*>(&request + 1);
+        std::vector<xrgb> colors(count);
+        for (size_t i = 0; i < count; ++i) {
+            colors[i].red = ((pixels[i] >> 16) & 0xff) * 0x101;
+            colors[i].green = ((pixels[i] >> 8) & 0xff) * 0x101;
+            colors[i].blue = (pixels[i] & 0xff) * 0x101;
+        }
+        xQueryColorsReply reply{};
+        reply.type = X_Reply;
+        reply.sequenceNumber = sequence;
+        reply.nColors = count;
+        reply.length = count * sizeof(xrgb) / 4;
+        Write(&reply, sizeof(reply));
+        Write(colors.data(), count * sizeof(xrgb));
+        Flush();
+        return;
+    }
     case X_SetScreenSaver: {
         (void)GetRequestData<xSetScreenSaverReq>();
         return;

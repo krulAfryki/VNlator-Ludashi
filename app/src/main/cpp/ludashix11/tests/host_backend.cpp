@@ -652,6 +652,7 @@ int main(int argc, char** argv) {
             auto lock = server.Lock();
             auto& mouse = server.PointerDevice();
             if (command == "key") server.Keys().SetKeyState(a, b != 0);
+            else if (command == "keysym") server.Keys().InjectKeysym(a, b != 0);
             else if (command == "relative") mouse.MoveBy(a, b);
             else if (command == "absolute") mouse.MoveTo(a, b);
             else if (command == "anchor") mouse.AnchorTo(a, b);

@@ -101,20 +101,35 @@ void NativeDrawable::ReadPixelsTransient(u8* dst, s16 x, s16 y, u16 w, u16 h, u1
     AHardwareBuffer_unlock(buffer, nullptr);
 }
 void NativeDrawable::WritePixels(const u8* src, s16 sx, s16 sy, s16 dx, s16 dy,
-                                  u16 w, u16 h, u16 src_stride) {
+                                  u16 w, u16 h, u16 src_stride, const std::vector<Rect>* clip) {
     if (!src || sx < 0 || sy < 0 || u32(sx) + w > src_stride) throw BadMatchError();
     int left = std::max(0, int(dx)), top = std::max(0, int(dy));
     int right = std::min(int(width), int(dx) + w), bottom = std::min(int(height), int(dy) + h);
     if (right <= left || bottom <= top) return;
+    const Rect image{left, top, right, bottom};
+    if (clip) {
+        // Rows touched by the clipped parts, for the dirty-row upload.
+        top = image.bottom; bottom = image.top;
+        for (const auto& r : *clip) {
+            const Rect part = r.Intersection(image);
+            if (!part.Empty()) { top = std::min<int>(top, part.top); bottom = std::max<int>(bottom, part.bottom); }
+        }
+        if (bottom <= top) return;
+    }
     // CopyArea can read from the same drawable. Preserve source on overlaps.
     std::vector<u8> copy;
     auto* old = static_cast<u8*>(Map());
     if (src == old) { copy.assign(src, src + size_t(stride) * height); src = copy.data(); }
     Writable(top, bottom); auto* dst = static_cast<u8*>(Map());
-    for (int y = top; y < bottom; ++y)
-        memcpy(dst + size_t(y) * stride + left * 4,
-               src + (size_t(sy + y - dy) * src_stride + sx + left - dx) * 4,
-               size_t(right - left) * 4);
+    const auto write = [&](const Rect& area) {
+        for (int y = area.top; y < area.bottom; ++y)
+            memcpy(dst + size_t(y) * stride + size_t(area.left) * 4,
+                   src + (size_t(sy + y - dy) * src_stride + sx + area.left - dx) * 4,
+                   size_t(area.right - area.left) * 4);
+    };
+    if (!clip) { write(image); return; }
+    for (const auto& r : *clip)
+        if (const Rect part = r.Intersection(image); !part.Empty()) write(part);
 }
 void NativeDrawable::CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h) {
     // Keep the source validation and destination clipping of ReadPixels + WritePixels.
@@ -153,6 +168,52 @@ void NativeDrawable::FillRect(s32 x, s32 y, u32 w, u32 h, u32 color) {
     FillClipped(left, top, right, bottom, color, destination);
 }
 
+void NativeDrawable::FillRects(std::span<const Rect> areas, u32 color) {
+    if (areas.empty()) return;
+    int top = height, bottom = 0;
+    for (const auto& area : areas) { top = std::min<int>(top, area.top); bottom = std::max<int>(bottom, area.bottom); }
+    Writable(top, bottom);
+    auto* destination = static_cast<u8*>(Map());
+    for (const auto& area : areas) FillClipped(area.left, area.top, area.right, area.bottom, color, destination);
+}
+
+namespace {
+// An X raster function is a truth table: bit 0 = src&dst, 1 = src&~dst, 2 = ~src&dst, 3 = neither.
+struct Raster {
+    u32 both, source, destination, neither, mask;
+    Raster(u32 f, u32 writeMask)
+        : both(0u - (f & 1)), source(0u - (f >> 1 & 1)), destination(0u - (f >> 2 & 1)),
+          neither(0u - (f >> 3 & 1)), mask(writeMask) {}
+    u32 operator()(u32 s, u32 d) const {
+        const u32 result = (both & s & d) | (source & s & ~d) | (destination & ~s & d) | (neither & ~s & ~d);
+        return (d & ~mask) | (result & mask);
+    }
+};
+}
+template<class Source> void NativeDrawable::Combine(std::span<const Rect> areas, u32 function, u32 mask,
+                                                    const Source& pixel) {
+    if (areas.empty()) return;
+    int top = height, bottom = 0;
+    for (const auto& area : areas) { top = std::min<int>(top, area.top); bottom = std::max<int>(bottom, area.bottom); }
+    Writable(top, bottom);
+    auto* destination = static_cast<u8*>(Map());
+    const Raster raster(function, mask);
+    for (const auto& area : areas)
+        for (int y = area.top; y < area.bottom; ++y) {
+            auto* line = reinterpret_cast<u32*>(destination + size_t(y) * stride);
+            for (int x = area.left; x < area.right; ++x) line[x] = raster(pixel(x, y), line[x]);
+        }
+}
+void NativeDrawable::CombineRects(std::span<const Rect> areas, u32 color, u32 function, u32 mask) {
+    Combine(areas, function, mask, [color](int, int) { return color; });
+}
+void NativeDrawable::CombineImage(std::span<const Rect> areas, const u32* source, u32 sourceStride, s32 x, s32 y,
+                                  u32 function, u32 mask) {
+    Combine(areas, function, mask, [=](int column, int row) {
+        return source[size_t(row - y) * sourceStride + size_t(column - x)];
+    });
+}
+
 void NativeDrawable::FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination) {
     if (!destination) {
         Writable();
@@ -163,14 +224,26 @@ void NativeDrawable::FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 c
         std::fill(line + left, line + right, color);
     }
 }
-void NativeDrawable::WriteBinaryPixels(const u8* src, u16 w, u16 h, u32 fg, u32 bg) {
-    Writable(); auto* dst = static_cast<u8*>(Map());
+void NativeDrawable::WriteBinaryPixels(const u8* src, u16 w, u16 h, u32 fg, u32 bg, s16 dx, s16 dy,
+                                       u8 leftPad, const std::vector<Rect>* clip) {
+    const Rect image = Rect{dx, dy, dx + s32{w}, dy + s32{h}}.Intersection({0, 0, width, height});
+    if (image.Empty()) return;
+    Writable(image.top, image.bottom); auto* dst = static_cast<u8*>(Map());
     // X11 bitmaps use a 32-bit scanline pad.
-    size_t row_bytes = ((size_t(w) + 31) / 32) * 4;
-    for (u32 y = 0; y < std::min(h, height); ++y)
-        for (u32 x = 0; x < std::min(w, width); ++x)
-            reinterpret_cast<u32*>(dst + size_t(y) * stride)[x] =
-                (src[y * row_bytes + x / 8] & (1u << (x % 8))) ? fg : bg;
+    const size_t row_bytes = ((size_t(w) + leftPad + 31) / 32) * 4;
+    const auto write = [&](const Rect& area) {
+        for (int y = area.top; y < area.bottom; ++y) {
+            const u8* row = src + size_t(y - dy) * row_bytes;
+            auto* line = reinterpret_cast<u32*>(dst + size_t(y) * stride);
+            for (int x = area.left; x < area.right; ++x) {
+                const u32 bit = u32(x - dx) + leftPad;
+                line[x] = (row[bit / 8] & (1u << (bit % 8))) ? fg : bg;
+            }
+        }
+    };
+    if (!clip) { write(image); return; }
+    for (const auto& r : *clip)
+        if (const Rect part = r.Intersection(image); !part.Empty()) write(part);
 }
 void NativeDrawable::Line(xPoint a, xPoint b, u32 color, u32 line_width, u8*& destination) {
     const int radius = std::clamp<int>(line_width, 1, 64) / 2;

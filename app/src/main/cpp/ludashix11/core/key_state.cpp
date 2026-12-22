@@ -1,5 +1,6 @@
 #include "core/key_state.h"
 
+#include <algorithm>
 #include <bit>
 #include <iterator>
 #include <linux/input-event-codes.h>
@@ -116,10 +117,46 @@ void UpdatePressed(std::array<uint64_t, 4>& keys, uint32_t code, bool down) {
 
 } // namespace
 
-KeyState::KeyState(DisplayRuntime& display) : display(display) {}
+KeyState::KeyState(DisplayRuntime& display) : display(display), keysyms(keymap) {}
 
 const std::array<uint32_t, 496>& KeyState::GetKeysyms() const {
-    return keymap;
+    return keysyms;
+}
+
+void KeyState::InjectKeysym(uint32_t keysym, bool down) {
+    // 0 is NoSymbol; keysyms are 29-bit values.
+    if (!keysym || keysym > 0x1fffffff) return;
+    auto guard = display.Lock();
+    const auto held = std::find_if(injected.begin(), injected.end(),
+                                   [&](const auto& key) { return key.first == keysym; });
+    if (held != injected.end()) {
+        const uint8_t code = held->second;
+        if (!down) injected.erase(held);
+        SetKeyState(code, down); // A repeated press is suppressed there.
+        return;
+    }
+    if (!down) return;
+    uint32_t code = 0;
+    for (uint32_t index = 0; index < GetKeycodesCount() && !code; ++index)
+        if (keysyms[2 * index] == keysym) code = GetKeycodeMin() + index;
+    if (!code) {
+        // Spare: unmapped in the built-in layout and not a modifier (133/134 are Super).
+        // Taken in turn, so a key event still queued at a client keeps its meaning.
+        for (uint32_t tried = 0; tried < GetKeycodesCount(); ++tried) {
+            const uint32_t index = GetKeycodesCount() - 1 - nextSpare;
+            nextSpare = (nextSpare + 1) % GetKeycodesCount();
+            const uint32_t candidate = GetKeycodeMin() + index;
+            if (keymap[2 * index] || keymap[2 * index + 1] || candidate == 133 || candidate == 134 ||
+                    Pressed(physicalPressed, candidate)) continue;
+            code = candidate;
+            keysyms[2 * index] = keysyms[2 * index + 1] = keysym;
+            break;
+        }
+        if (!code) return;
+        display.SendKeyboardMapping(static_cast<uint8_t>(code), 1);
+    }
+    injected.emplace_back(keysym, static_cast<uint8_t>(code));
+    SetKeyState(code, true);
 }
 
 std::array<uint8_t, 32> KeyState::GetKeymap() const {

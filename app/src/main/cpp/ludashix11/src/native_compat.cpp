@@ -9,6 +9,7 @@
 #include "core/wire_extensions.h"
 #include "core/pointer_sprite.h"
 #include "native_screen.h"
+#include "core/draw_into.h"
 
 namespace ludashi::x11 {
 void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
@@ -49,59 +50,90 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             return;
         }
         if (!gc) throw BadGCError(r->gc);
+        const auto noExpose = [&] {
+            if (!gc->ReportsExposures()) return;
+            xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
+            event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
+        };
+        // As on a real server, the source rectangle is clipped to the source (shifting the
+        // destination with it) and an empty rectangle copies nothing. int: no overflow.
+        int sx = r->srcX, sy = r->srcY, dx = r->dstX, dy = r->dstY, width = r->width, height = r->height;
+        if (sx < 0) { dx -= sx; width += sx; sx = 0; }
+        if (sy < 0) { dy -= sy; height += sy; sy = 0; }
+        width = std::min(width, int(source->GetWidth()) - sx);
+        height = std::min(height, int(source->GetHeight()) - sy);
+        // A destination past the target draws nothing (and keeps dx/dy within s16 below).
+        if (width <= 0 || height <= 0 || dx >= target->GetWidth() || dy >= target->GetHeight()) {
+            noExpose(); return;
+        }
         auto& screen = server.GetScreen();
         auto* dstWindow = GetResourceAs<WindowNode>(r->dstDrawable);
         // Whole GPU pixmap onto a whole window with a plain copy: show it zero-copy.
-        if (!srcWindow && dstWindow && source->HardwareBuffer() && gc->GetFunction() == GXcopy &&
-                !r->srcX && !r->srcY && !r->dstX && !r->dstY &&
-                r->width == target->GetWidth() && r->height == target->GetHeight() &&
-                r->width == source->GetWidth() && r->height == source->GetHeight()) {
+        const bool plain = gc->PlainCopy();
+        if (!srcWindow && dstWindow && source->HardwareBuffer() && plain &&
+                !sx && !sy && !dx && !dy &&
+                width == target->GetWidth() && height == target->GetHeight() &&
+                width == source->GetWidth() && height == source->GetHeight()) {
             const auto* storage = FindDrawingStorage(r->srcDrawable);
             if (storage && screen.ShowPixmapFrame(*dstWindow, *storage)) {
-                if (gc->ReportsExposures()) {
-                    xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
-                    event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
-                }
+                noExpose();
                 return;
             }
         }
-        if (srcWindow && dstWindow && r->width && r->height &&
+        // The alias only needs the whole frame inside the requested rectangle: pass it unclipped.
+        if (plain && srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
             screen.metricAliasCopies.fetch_add(1, std::memory_order_relaxed);
-            if (gc->ReportsExposures()) {
-                xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
-                event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
-            }
+            noExpose();
             return;
         }
         screen.MaterializeAliases(source);
-        if (srcWindow && r->width && r->height) {
-            // Read what was presented to the window (Wine offscreen child/client windows).
-            // Fully overwritten by the read: skip zero-filling the scratch buffer.
-            const size_t bytes = size_t(r->width) * r->height * 4;
+        // IncludeInferiors onto a window with children draws on them too.
+        const bool inferiors = dstWindow && gc->IncludesInferiors() && NativeScreen::HasMappedChildren(*dstWindow);
+        if (srcWindow || !plain || inferiors) {
+            // A snapshot of the source (which may be the target itself), including what was
+            // presented to a window (Wine offscreen child/client windows). Fully overwritten
+            // by the read: skip zero-filling the scratch buffer.
+            const size_t bytes = size_t(width) * height * 4;
             auto copy = std::make_unique_for_overwrite<u8[]>(bytes);
-            if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.get(),
-                    r->srcX, r->srcY, r->width, r->height, r->width)) {
+            if (srcWindow && screen.ReadPresentedPixels(*srcWindow, *source, copy.get(),
+                    sx, sy, width, height, width)) {
                 screen.metricCpuCopies.fetch_add(1, std::memory_order_relaxed);
                 screen.metricCpuCopyBytes.fetch_add(bytes, std::memory_order_relaxed);
-                server.GetScreen().MutateDrawable(target, [&] {
-                    target->WritePixels(copy.get(), 0, 0, r->dstX, r->dstY, r->width, r->height, r->width);
+            } else if (!plain || inferiors) source->ReadPixels(copy.get(), sx, sy, width, height, width);
+            else copy.reset(); // An ordinary window source: copy directly below.
+            if (copy) {
+                const Rect area{dx, dy, dx + width, dy + height};
+                if (!plain) {
+                    // Raster functions: Wine builds monochrome cursors and inverts with them.
+                    DrawInto(r->dstDrawable, *target, *gc, gc->Visible(*target, {&area, 1}),
+                             [&](NativeDrawable& image, const std::vector<Rect>& parts, s32 x, s32 y) {
+                        image.CombineImage(parts, reinterpret_cast<const u32*>(copy.get()), width,
+                                           dx - x, dy - y, gc->GetFunction(), gc->WriteMask());
+                    });
+                } else if (inferiors) {
+                    // The clip applies here: it keeps excluded child windows' frames.
+                    std::vector<Rect> clip;
+                    if (gc->HasClip()) clip = gc->Visible(*target, {&area, 1});
+                    const auto* region = gc->HasClip() ? &clip : nullptr;
+                    if (!(region && region->empty()) && !screen.PaintThroughChildren(*dstWindow, dx, dy,
+                            width, height, copy.get(), 0, 0, width, region)) {
+                        screen.PrepareCoreWrite(*dstWindow);
+                        screen.MutateDrawable(target, [&] {
+                            target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width, region);
+                        });
+                    }
+                } else screen.MutateDrawable(target, [&] {
+                    target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width);
                 });
-                if (gc->ReportsExposures()) {
-                    xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
-                    event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
-                }
+                noExpose();
                 return;
             }
         }
-        server.GetScreen().MutateDrawable(target, [&] {
-            target->CopyAreaFrom(*source,
-                    r->srcX, r->srcY, r->dstX, r->dstY, r->width, r->height);
+        screen.MutateDrawable(target, [&] {
+            target->CopyAreaFrom(*source, sx, sy, dx, dy, width, height);
         });
-        if (gc->ReportsExposures()) {
-            xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = r->dstDrawable;
-            event.u.noExposure.majorEvent = X_CopyArea; DeliverEvent(event);
-        }
+        noExpose();
         return;
     }
     case X_ClearArea: {

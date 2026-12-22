@@ -3,6 +3,7 @@
 #include <array>
 #include <bit>
 #include <memory>
+#include <span>
 #include <vector>
 #include <X11/X.h>
 #include <X11/Xprotostr.h>
@@ -21,15 +22,30 @@ public:
     bool ReportsExposures() const { return attributes[std::countr_zero(u32(GCGraphicsExposures))] != 0; }
     u8 GetDepth() const { return depth; }
     u32 GetFunction() const { return attributes[0]; }
+    // The bits of a pixel this GC writes on a drawable of its depth (plane mask).
+    u32 WriteMask() const { return attributes[1] & (depth >= 32 ? ~0u : (1u << depth) - 1); }
+    // GXcopy of every plane: the ordinary (fast) paths apply.
+    bool PlainCopy() const {
+        return GetFunction() == GXcopy && WriteMask() == (depth >= 32 ? ~0u : (1u << depth) - 1);
+    }
     u32 GetForeground() const { return attributes[2]; }
     u32 GetBackground() const { return attributes[3]; }
     u32 GetLineWidth() const { return attributes[4]; }
+    bool WindingFill() const { return attributes[std::countr_zero(u32(GCFillRule))] == WindingRule; }
+    bool PieSlice() const { return attributes[std::countr_zero(u32(GCArcMode))] == ArcPieSlice; }
     bool IncludesInferiors() const {
         return attributes[std::countr_zero(u32(GCSubwindowMode))] == IncludeInferiors;
     }
+    bool HasClip() const { return rectangleClip != nullptr; }
+    // The parts of `area` (drawable coordinates) inside the clip rectangles; all of it
+    // without a clip. An empty result means nothing may be drawn.
+    void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
-    void PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const;
+    // Fills areas (already Visible) with a pixel value through the raster function.
+    void Fill(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
+    // The parts of the areas inside the drawable and the clip.
+    std::vector<Rect> Visible(const NativeDrawable& image, std::span<const Rect> areas) const;
 
 private:
     const u8 depth;

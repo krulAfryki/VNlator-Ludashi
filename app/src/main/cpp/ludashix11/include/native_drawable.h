@@ -3,10 +3,12 @@
 #include <array>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 #include <X11/Xmd.h>
 #include <X11/Xprotostr.h>
 #include "base/native_types.h"
+#include "base/rectangle.h"
 
 namespace ludashi::x11 {
 class NativeDrawable final {
@@ -23,10 +25,23 @@ public:
     // Like ReadPixels, but never leaves a hardware buffer CPU-locked afterwards
     // (for GPU-owned images such as presented swapchain buffers).
     void ReadPixelsTransient(u8*, s16, s16, u16, u16, u16);
-    void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16);
-    void WriteBinaryPixels(const u8*, u16, u16, u32, u32);
+    // With `clip` (drawable coordinates), only the parts of the image inside it are written,
+    // as one revision.
+    void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16, const std::vector<Rect>* clip = nullptr);
+    // X bitmap (32-bit scanline pad, least significant bit first) of w x h pixels placed
+    // at dx/dy, skipping leftPad bits of each scanline; set bits write fg, clear ones bg.
+    void WriteBinaryPixels(const u8*, u16 w, u16 h, u32 fg, u32 bg, s16 dx = 0, s16 dy = 0,
+                           u8 leftPad = 0, const std::vector<Rect>* clip = nullptr);
     void CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h);
     void FillRect(s32, s32, u32, u32, u32);
+    // Fills rectangles already clipped to the drawable, as one revision.
+    void FillRects(std::span<const Rect> areas, u32 color);
+    // GC raster functions other than a plain copy: dst = f(src, dst) in the bits of `mask`.
+    // Areas are already clipped to the drawable. The source is a constant pixel, or an
+    // image (stride in pixels, not this drawable's storage) whose origin lands on x/y.
+    void CombineRects(std::span<const Rect> areas, u32 color, u32 function, u32 mask);
+    void CombineImage(std::span<const Rect> areas, const u32* source, u32 stride, s32 x, s32 y,
+                      u32 function, u32 mask);
     void DrawLines(const xPoint*, u32, u32, u32);
     void DrawPolySegments(const xSegment*, u32, u32, u32);
     void* Map();
@@ -52,6 +67,7 @@ public:
 private:
     // Starts a new revision; top/bottom are the rows it changes (default: all).
     void Writable(int top = 0, int bottom = -1);
+    template<class Source> void Combine(std::span<const Rect>, u32 function, u32 mask, const Source&);
     void FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination);
     void Line(xPoint a, xPoint b, u32 color, u32 width, u8*& destination);
     const u16 width, height;

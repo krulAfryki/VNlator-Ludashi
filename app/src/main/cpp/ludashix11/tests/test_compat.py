@@ -83,7 +83,7 @@ def run(binary):
             c.send(53,1,struct.pack('<IIHH',mono,win,3,1));c.send(55,payload=struct.pack('<III',gc,mono,0))
             c.send(72,2,struct.pack('<IIHHhhBB2x',mono,gc,3,1,0,0,0,1)+b'\x05\0\0\0')
             p=c.reply(c.send(73,2,struct.pack('<IhhHHI',mono,0,0,3,1,0xffffffff)))
-            assert struct.unpack_from('<III',p,32)==(1,0,1),p.hex()
+            assert len(p)==36 and struct.unpack_from('<I',p,32)[0]==0b101,p.hex()  # packed bitmap
             c.send(93,payload=struct.pack('<III6H2H',cur,mono,mono,0x1234,0x5678,0x9abc,0xabcd,0xcdef,0x1357,1,0));c.barrier()
             c.send(96,payload=struct.pack('<I6H',cur,0x8765,0x4321,0xabcd,0xeeee,0xdddd,0xcccc));c.barrier()
             c.close()
