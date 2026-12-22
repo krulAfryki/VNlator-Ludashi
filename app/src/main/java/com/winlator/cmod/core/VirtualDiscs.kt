@@ -9,11 +9,13 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.winhandler.WinHandler
 import org.json.JSONObject
 import java.io.File
 import java.io.FileInputStream
+import java.io.IOException
 import java.util.Locale
 
 /**
@@ -35,6 +37,8 @@ object VirtualDiscs {
     private const val EXTRA_OLD_ENABLED = "vnDiscDrive"
     private const val EXTRA_OLD_INSERTED = "vnDisc"
     const val HELPER = "C:\\vnprobe\\vndisc.exe"
+    /** First line of the request file; a vndisc.exe that reads request files contains this string. */
+    const val REQUEST_MARKER = "vndisc-request-v2"
 
     class Disc(val id: String, val name: String, val label: String, val bytes: Long, val dir: File)
 
@@ -55,14 +59,16 @@ object VirtualDiscs {
     fun root(context: Context): File = File(context.filesDir, "discs")
     private fun emptyDir(context: Context): File = File(root(context), ".empty").apply { mkdirs() }
 
-    fun list(context: Context): List<Disc> =
-        root(context).listFiles { f -> f.isDirectory && !f.name.startsWith(".") && !f.name.endsWith(".part") }
+    fun list(context: Context): List<Disc> {
+        cleanStaleImports(context)
+        return root(context).listFiles { f -> f.isDirectory && !f.name.startsWith(".") && !f.name.endsWith(".part") }
             ?.mapNotNull { dir ->
                 try {
                     val info = JSONObject(File(dir, "info.json").readText())
                     Disc(dir.name, info.optString("name", dir.name), info.optString("label"), info.optLong("bytes"), File(dir, "disc"))
                 } catch (e: Exception) { null }
             }?.sortedBy { it.name.lowercase(Locale.ROOT) } ?: emptyList()
+    }
 
     /** Mounted discs: drive letter -> disc id, in letter order. */
     fun mounted(container: Container): Map<Char, String> {
@@ -77,11 +83,25 @@ object VirtualDiscs {
         } else if (container.getExtra(EXTRA_OLD_ENABLED) == "1" && container.getExtra(EXTRA_OLD_INSERTED).isNotEmpty()) {
             firstFree(container, emptySet())?.let { map[it] = container.getExtra(EXTRA_OLD_INSERTED) }
         }
-        return map
+        return moveOffTakenLetters(map, containerLetters(container))
     }
 
+    /** A container drive added later at a disc's letter would hide the disc: give the disc another letter. */
+    internal fun moveOffTakenLetters(map: Map<Char, String>, taken: Set<Char>): Map<Char, String> {
+        val out = sortedMapOf<Char, String>()
+        map.filterKeys { it !in taken }.forEach { out[it.key] = it.value }
+        for ((letter, id) in map) {
+            if (letter !in taken) continue
+            val free = ('e'..'y').firstOrNull { it !in taken && it !in map.keys && it !in out.keys } ?: continue
+            out[free] = id
+        }
+        return out
+    }
+
+    private fun serialize(map: Map<Char, String>) = map.entries.joinToString(",") { "${it.key}:${it.value}" }
+
     private fun store(container: Container, map: Map<Char, String>) {
-        container.putExtra(EXTRA_DRIVES, map.entries.joinToString(",") { "${it.key}:${it.value}" })
+        container.putExtra(EXTRA_DRIVES, serialize(map))
         container.putExtra(EXTRA_OLD_ENABLED, null)
         container.putExtra(EXTRA_OLD_INSERTED, null)
         container.saveData()
@@ -104,6 +124,7 @@ object VirtualDiscs {
     @JvmStatic
     fun prepare(context: Context, container: Container) {
         synchronized(sessionLetters) { sessionLetters.remove(container.id) }
+        cleanStaleImports(context)
         try {
             val map = mounted(container).filterValues { discDir(context, it) != null }
             val own = containerLetters(container)
@@ -119,7 +140,8 @@ object VirtualDiscs {
                     }
                 }
             }
-            if (map != mounted(container) || container.getExtra(EXTRA_OLD_ENABLED).isNotEmpty()) store(container, map)
+            if (serialize(map) != container.getExtra(EXTRA_DRIVES) || container.getExtra(EXTRA_OLD_ENABLED).isNotEmpty())
+                store(container, map)
             synchronized(sessionLetters) { sessionLetters[container.id] = map.keys.toMutableSet() }
         } catch (e: Exception) {
             Log.w(TAG, "Could not prepare the disc drives", e)
@@ -142,11 +164,35 @@ object VirtualDiscs {
         val drive = letter.uppercaseChar()
         if (winHandler == null) return "Disc mounted in $drive:"
         synchronized(sessionLetters) { sessionLetters.getOrPut(container.id) { mutableSetOf() }.add(letter) }
+        val later = context.getString(R.string.vn_guest_disc_next_start, "$drive:")
         val helper = File(container.rootDir, ".wine/drive_c/vnprobe/vndisc.exe")
-        if (!helper.isFile) return "Disc mounted in $drive: at the next start (update Wine patches & VN Probe to mount while running)."
+        if (!supportsRequestFile(helper)) return later
+        // The path goes through a file: a winhandler command is limited to a few dozen bytes.
+        try {
+            File(helper.parentFile, "vndisc-$letter.txt").writeText("$REQUEST_MARKER\n${dir.absolutePath}\n")
+        } catch (e: IOException) {
+            Log.w(TAG, "Could not write the mount request", e)
+            return later
+        }
         FileUtils.symlink(dir.absolutePath, linkFile(container, letter).absolutePath)
-        winHandler.exec("\"$HELPER\" $letter ${dir.absolutePath}")
-        return "Disc mounted in $drive:"
+        return if (winHandler.exec("\"$HELPER\" $letter")) "Disc mounted in $drive:" else later
+    }
+
+    /** An older vndisc.exe only takes the path as an argument and would ignore the request silently. */
+    internal fun supportsRequestFile(helper: File): Boolean =
+        helper.isFile && helper.length() < 4L * 1024 * 1024 &&
+            String(helper.readBytes(), Charsets.ISO_8859_1).contains(REQUEST_MARKER)
+
+    private val cleanupLock = Any()
+
+    /** Removes the unpacked parts of imports that were killed (the app died); they can take gigabytes. */
+    fun cleanStaleImports(context: Context) {
+        if (importing) return
+        val parts = root(context).listFiles { f -> f.isDirectory && f.name.endsWith(".part") } ?: return
+        if (parts.isEmpty()) return
+        Thread({
+            synchronized(cleanupLock) { if (!importing) parts.forEach { FileUtils.delete(it) } }
+        }, "vn-disc-cleanup").start()
     }
 
     /**
@@ -217,7 +263,7 @@ object VirtualDiscs {
                         root(app).mkdirs()
                         if (root(app).usableSpace < bytes + 64L * 1024 * 1024)
                             throw IllegalStateException("Not enough free space: ${bytes / (1024 * 1024)} MB needed")
-                        part = File(root(app), "$id.part").also { FileUtils.delete(it) }
+                        synchronized(cleanupLock) { part = File(root(app), "$id.part").also { FileUtils.delete(it) } }
                         val disc = File(part, "disc")
                         iso.extract(disc, { cancelRequested }) { doneBytes, total ->
                             progress = if (total > 0) doneBytes.toFloat() / total else 1f

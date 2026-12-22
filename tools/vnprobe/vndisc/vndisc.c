@@ -1,6 +1,8 @@
 /*
- * vndisc.exe <letter> <unix path>
+ * vndisc.exe <letter> [<unix path>]
  *
+ * Without a path it is read from vndisc-<letter>.txt next to the exe ("vndisc-request-v2", then the path, UTF-8):
+ * winhandler commands are too short to carry it.
  * Tells Wine's mount manager that the CD-ROM drive <letter>: now shows <unix path> (a folder with an
  * unpacked disc image, see VirtualDiscs.kt). mountmgr repoints the drive and re-reads the volume label and
  * serial (.windows-label / .windows-serial in that folder); it reads them only when a drive is defined,
@@ -27,6 +29,35 @@ struct mountmgr_unix_drive
     USHORT    label_offset;
 };
 
+/* VirtualDiscs.kt looks for this string in the exe to know that request files are understood. */
+static const char request_marker[] = "vndisc-request-v2";
+
+static char *read_request(char letter)
+{
+    static char buffer[8192];
+    WCHAR path[MAX_PATH + 16], *dot;
+    HANDLE file;
+    DWORD size = 0;
+    char *line, *end;
+    DWORD len = GetModuleFileNameW(NULL, path, MAX_PATH);
+
+    if (!len || len >= MAX_PATH || !(dot = wcsrchr(path, '.'))) return NULL;
+    wcscpy(dot, L"-x.txt");
+    dot[1] = letter;
+    file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
+    if (file == INVALID_HANDLE_VALUE) return NULL;
+    if (!ReadFile(file, buffer, sizeof(buffer) - 1, &size, NULL)) size = 0;
+    CloseHandle(file);
+    buffer[size] = 0;
+    if (strncmp(buffer, request_marker, sizeof(request_marker) - 1)) return NULL;
+    line = strchr(buffer, '\n');
+    if (!line) return NULL;
+    line++;
+    for (end = line; *end && *end != '\r' && *end != '\n'; end++) {}
+    *end = 0;
+    return *line ? line : NULL;
+}
+
 int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
 {
     int argc = __argc;
@@ -36,9 +67,12 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
     HANDLE mgr;
     DWORD returned;
     BOOL ok;
+    const char *unix_path;
 
-    if (argc < 3 || !argv[1][0]) return 1;
-    path_len = strlen(argv[2]) + 1;
+    if (argc < 2 || !argv[1][0]) return 1;
+    unix_path = argc >= 3 ? argv[2] : read_request((char)(argv[1][0] | 0x20));
+    if (!unix_path) return 1;
+    path_len = strlen(unix_path) + 1;
     size = sizeof(*drive) + path_len;
     if (size > 0xffff) return 1;
     drive = calloc(1, size);
@@ -47,7 +81,7 @@ int WINAPI WinMain(HINSTANCE inst, HINSTANCE prev, LPSTR cmdline, int show)
     drive->type = DRIVE_CDROM;
     drive->letter = (WCHAR)(argv[1][0] | 0x20);
     drive->mount_point_offset = sizeof(*drive);
-    memcpy((char *)drive + sizeof(*drive), argv[2], path_len);
+    memcpy((char *)drive + sizeof(*drive), unix_path, path_len);
 
     mgr = CreateFileW(L"\\\\.\\MountPointManager", GENERIC_READ | GENERIC_WRITE,
                       FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL);
