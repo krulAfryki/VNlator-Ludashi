@@ -320,6 +320,8 @@ public class ContentsManager {
             JSONObject profileJSONObject = new JSONObject(FileUtils.readString(file));
             String typeName = profileJSONObject.getString(ContentProfile.MARK_TYPE);
             String verName = profileJSONObject.getString(ContentProfile.MARK_VERSION_NAME);
+            // The version name becomes a folder name (getInstallDir).
+            if (verName.isEmpty() || verName.contains("/") || verName.contains("\\") || verName.contains("..")) return null;
             int verCode = profileJSONObject.getInt(ContentProfile.MARK_VERSION_CODE);
             String desc = profileJSONObject.getString(ContentProfile.MARK_DESC);
             JSONArray fileJSONArray = profileJSONObject.getJSONArray(ContentProfile.MARK_FILE_LIST);

@@ -89,7 +89,7 @@ public final class ShortcutPresetManager {
         inherited.put("fexcorePreset", c.getFEXCorePreset());
         inherited.put("envVars", c.getEnvVars());
         inherited.put("wincomponents", c.getWinComponents());
-        inherited.put("lc_all", c.getLC_ALL());
+        // lc_all is left out: a shortcut without its own locale picks one per game (Japanese games).
         inherited.put("inputType", String.valueOf(c.getInputType()));
         inherited.put("cpuList", c.getCPUList(true));
         inherited.put("displayServer", c.getExtra("displayServer", "native"));

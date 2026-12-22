@@ -85,9 +85,29 @@ object GameStatsLoader {
     private fun textOf(bytes: Long, truncated: Boolean): String? =
         if (bytes > 0L) formatBinarySize(bytes) + if (truncated) "+" else "" else null
 
+    /** The game's program on Android storage; a Windows shortcut (.lnk) is followed to its target. */
     @JvmStatic
     fun resolveExeFile(shortcut: Shortcut): File? {
-        val path = shortcut.path?.replace('\\', '/')?.trim()?.trim('"') ?: return null
+        val file = resolvePath(shortcut, shortcut.path ?: return null) ?: return null
+        if (!file.name.endsWith(".lnk", true)) return file
+        val target = com.winlator.cmod.core.MSLink.parseFilePath(file)
+        return if (target.isEmpty()) file else resolvePath(shortcut, target) ?: file
+    }
+
+    /** Windows path ("D:/Games/x.exe") of an Android file in the container's drives, or null. */
+    @JvmStatic
+    fun windowsPath(container: com.winlator.cmod.container.Container?, file: File): String? {
+        if (container == null) return null
+        val drives = container.drivesIterator().filter { it != null && it.size >= 2 && it[0] != null && it[1] != null }
+            .map { it[0].replace(":", "").trim() to File(it[1]) } + ("C" to File(container.rootDir, ".wine/drive_c"))
+        val path = file.canonicalPath
+        val (letter, root) = drives.map { it.first to it.second.canonicalPath.trimEnd('/') }
+            .filter { path.startsWith(it.second + "/") }.maxByOrNull { it.second.length } ?: return "Z:$path"
+        return letter.uppercase(Locale.ROOT) + ":" + path.removePrefix(root)
+    }
+
+    private fun resolvePath(shortcut: Shortcut, windowsOrAndroidPath: String): File? {
+        val path = windowsOrAndroidPath.replace('\\', '/').trim().trim('"')
         if (path.startsWith("/")) return File(path).takeIf { it.isFile }
         if (path.length < 3 || path[1] != ':' || path[2] != '/') return null
         val drive = path.substring(0, 1).lowercase(Locale.ROOT)

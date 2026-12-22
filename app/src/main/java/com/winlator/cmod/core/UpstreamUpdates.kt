@@ -62,7 +62,7 @@ object UpstreamUpdates {
             if (development || ACTIONS_ONLY) {
                 val installed = ActionsUpdates.installedBuild(activity)
                 // A CI build can update in place; non-CI builds need a higher versionCode.
-                val next = ActionsUpdates.latest(installed, installed?.let { ApkPatcher.sha256(File(activity.applicationInfo.sourceDir)) })
+                val next = ActionsUpdates.latest(installed, installed?.let { installedHash(activity) })
                 next?.let { AvailableUpdate(true, artifact = it) }
             } else {
                 val next = JSONObject(ComponentDownloads.downloadString(MANIFEST) ?: error("Could not check for updates"))
@@ -76,6 +76,17 @@ object UpstreamUpdates {
                             it.optString("sha256").matches(Regex("[0-9a-fA-F]{64}")) }) else null
             }
         }
+
+    /** SHA-256 of the installed APK (hundreds of MB), computed once per install. */
+    private fun installedHash(activity: Activity): String {
+        val apk = File(activity.applicationInfo.sourceDir)
+        val key = "${apk.path}:${apk.length()}:${apk.lastModified()}"
+        val prefs = activity.getSharedPreferences("installed_apk", android.content.Context.MODE_PRIVATE)
+        prefs.getString("hash", null)?.takeIf { prefs.getString("key", "") == key }?.let { return it }
+        val hash = ApkPatcher.sha256(apk)
+        prefs.edit().putString("key", key).putString("hash", hash).apply()
+        return hash
+    }
 
     internal fun show(activity: Activity, onDismiss: () -> Unit, forceDevelopment: Boolean = false,
                       initial: AvailableUpdate? = null) {

@@ -167,6 +167,9 @@ private val execArgumentPresetsV2 = listOf(
     "/d3d9"
 )
 
+/** No locale of its own: Japanese games get Japanese, others the container's setting. */
+private const val AUTO_LOCALE = "Auto"
+
 private data class ShortcutCategoryItemV2(val label: String, val icon: ImageVector)
 
 private class ShortcutEditorStateV2(val shortcut: Shortcut) {
@@ -301,7 +304,8 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var sharpnessEffect by mutableStateOf(shortcut.getExtra("sharpnessEffect", "None"))
     var sharpnessLevel by mutableStateOf(shortcut.getExtra("sharpnessLevel", "100"))
     var sharpnessDenoise by mutableStateOf(shortcut.getExtra("sharpnessDenoise", "100"))
-    var lcAll by mutableStateOf(shortcut.getExtra("lc_all", container.getLC_ALL()))
+    /** Empty: automatic (Japanese for Japanese games, otherwise the container's locale). */
+    var lcAll by mutableStateOf(shortcut.getExtra("lc_all"))
     var midiSoundFont by mutableStateOf(shortcut.getExtra("midiSoundFont", container.getMIDISoundFont()))
     var textScale by mutableIntStateOf(com.winlator.cmod.core.VnFontSettings.scale(shortcut))
     var gameFont by mutableStateOf(com.winlator.cmod.core.VnFontSettings.face(shortcut))
@@ -485,7 +489,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     val graphicsEntries = remember { context.resources.getStringArray(R.array.graphics_driver_entries).toList() }
     val audioEntries = remember { context.resources.getStringArray(R.array.audio_driver_entries).toList() }
     val wrapperEntries = remember { context.resources.getStringArray(R.array.dxwrapper_entries).toList() }
-    val localeEntries = remember { listOf("Default") + context.resources.getStringArray(R.array.some_lc_all).toList() }
+    val localeEntries = remember { listOf(AUTO_LOCALE) + context.resources.getStringArray(R.array.some_lc_all).toList() }
     val soundFonts = remember { loadShortcutSoundFontsV2(context) }
     val gpuNames = remember { loadShortcutGpuNamesV2(context) }
     val fexPresets = remember { FEXCorePresetManager.getPresets(context).associate { it.id to it.name } }
@@ -539,6 +543,9 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
         close()
     }
 
+    // The system back gesture must save the name like the arrow does.
+    androidx.activity.compose.BackHandler { closeEditor() }
+
     fun enterContainer() {
         val activity = fragment.requireActivity()
         if (!XrActivity.isEnabled(context)) {
@@ -582,7 +589,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
         topBar = {
             TopAppBar(
                 title = { Text(state.name, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = { IconButton(onClick = ::closeEditor) { Icon(Icons.Outlined.ArrowBack, null) } },
+                navigationIcon = { IconButton(onClick = ::closeEditor) { Icon(Icons.Outlined.ArrowBack, uiStr(R.string.vn_back)) } },
                 actions = {
                     Box {
                         IconButton(onClick = { presetsMenu = true }) { Icon(Icons.Outlined.Share, uiStr(R.string.ui_preset_presets)) }
@@ -1030,9 +1037,9 @@ private fun ShortcutCategoryV2(
                 SettingToggle(uiStr(R.string.ui_dxvk_hud), s.dxvkHud) { s.updateDxvkHud(it) }
             }
             SettingsCard {
-                val locale = localeDisplayValue(s.lcAll)
+                val locale = if (s.lcAll.isBlank()) AUTO_LOCALE else localeDisplayValue(s.lcAll)
                 SettingChoice(uiStr(R.string.ui_locale_lc_all), locale, localeEntries) {
-                    s.lcAll = normalizeLocaleValue(it)
+                    s.lcAll = if (it == AUTO_LOCALE) "" else normalizeLocaleValue(it)
                     s.extra("lc_all", s.lcAll.ifBlank { null })
                 }
                 SettingsDivider()

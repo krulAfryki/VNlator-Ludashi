@@ -23,4 +23,9 @@
     <string name="vn_runtime_still_missing">%1$s still cannot find %2$s although %3$s is installed.</string>
     <string name="vn_notification_running">VNlator is running</string>
     <string name="vn_notification_game">%1$s is running. Do not swipe the app away.</string>
+    <string name="vn_share_logs">Share logs</string>
+    <string name="vn_share_logs_note">Packs the logs of the last 24 hours into one zip and opens Android\'s share menu.</string>
+    <string name="vn_share_logs_none">No logs yet. Turn on a log above and start a game.</string>
+    <string name="vn_back">Back</string>
+    <string name="vn_manual_runtime">Cannot be installed from here. Download Microsoft\'s \"vbrun60sp6.exe\" and run it once inside this container.</string>
 </resources>

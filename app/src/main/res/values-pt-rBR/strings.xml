@@ -240,7 +240,6 @@
   <string name="installing_wine_files">"Instalando arquivos do Wine…"</string>
   <string name="installing_drivers_files">"Instalando arquivos dos drivers do sistema…"</string>
   <string name="high_refresh_rate">"Ativar modo de alta taxa de atualização"</string>
-  <string name="pause_resume_wine">"Suspender o Wine quando o app estiver em segundo plano"</string>
   <string name="install">"Instalar"</string>
   <string name="library">"Biblioteca"</string>
   <string name="video">"Vídeo"</string>

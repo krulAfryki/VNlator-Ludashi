@@ -117,7 +117,6 @@ data class SettingsModel(
     val fileProvider: Boolean,
     val openInBrowser: Boolean,
     val shareClipboard: Boolean,
-    val pauseWine: Boolean,
     val removeLoadingBar: Boolean,
     val gameSavesAllShortcuts: Boolean,
     val autoDownloadGameArtwork: Boolean,
@@ -182,8 +181,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         val development = PreferenceManager.getDefaultSharedPreferences(host)
             .getBoolean("app_update_development", false) || UpstreamUpdates.ACTIONS_ONLY
         try {
-            val available = UpstreamUpdates.available(host, development)
             val prefs = PreferenceManager.getDefaultSharedPreferences(host)
+            // Once a day is enough here; the updater page itself always asks.
+            val now = System.currentTimeMillis()
+            if (now - prefs.getLong("app_update_checked_at", 0) in 0 until 24L * 60 * 60 * 1000) return@LaunchedEffect
+            val available = UpstreamUpdates.available(host, development)
+            prefs.edit().putLong("app_update_checked_at", now).apply()
             if (available != null && !openedUpdater && !host.isFinishing && !host.isDestroyed &&
                 !ActionsUpdateService.state.value.active &&
                 ActionsUpdateService.state.value.update?.key != available.key &&
@@ -349,6 +352,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.enable_vn_perf_log), model.vnPerfLog) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnPerfLog.PREF_KEY, it) }
                     GroupDivider()
                     VnLogsExtras()
+                    GroupDivider()
+                    ShareLogsRow()
                 }
             }
 
@@ -360,8 +365,6 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.open_with_android_browser), model.openInBrowser) { callbacks.onBooleanChanged("open_with_android_browser", it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.share_android_clipboard), model.shareClipboard) { callbacks.onBooleanChanged("share_android_clipboard", it) }
-                    GroupDivider()
-                    ToggleRow(stringResource(R.string.pause_resume_wine), model.pauseWine) { callbacks.onBooleanChanged("pause_resume_wine", it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
                     GroupDivider()

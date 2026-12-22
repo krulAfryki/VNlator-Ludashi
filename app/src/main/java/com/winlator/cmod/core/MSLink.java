@@ -177,38 +177,55 @@ public abstract class MSLink {
         }
     }
 
+    /** The program a Windows shortcut points to ("C:\\...\\game.exe"), or "" when it cannot be read. */
     public static String parseFilePath(File lnkFile) {
-        String filePath = "";
-        try {
-            int linkFlags, linkInfoStart;
-            FileInputStream fis = new FileInputStream(lnkFile);
+        if (lnkFile.length() > 1024 * 1024) return "";
+        try (DataInputStream dis = new DataInputStream(new FileInputStream(lnkFile))) {
             byte[] bytes = new byte[(int) lnkFile.length()];
-            DataInputStream dis = new DataInputStream(fis);
             dis.readFully(bytes);
-            ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
-            linkFlags = data.getInt(0x14);
-            if ((linkFlags & (1 << 0)) != 0) {
-                short linkInfoTargetIdListSize = data.getShort(0x4C);
-                linkInfoStart = 0x4E + linkInfoTargetIdListSize;
-            }
-            else if ((linkFlags & (1 << 1)) != 0) {
-                linkInfoStart = 0x4C;
-            }
-            else {
-                return filePath;
-            }
-
-            int localBasePathOffset = data.getInt(linkInfoStart + 16);
-            if (localBasePathOffset > 0) {
-                filePath = StringUtils.fromANSIString(data, linkInfoStart + localBasePathOffset);
-            }
-            dis.close();
-            fis.close();
+            return parseTarget(bytes);
         }
-        catch (IOException e) {
+        catch (IOException | IndexOutOfBoundsException e) {
+            return "";
         }
+    }
 
-        return filePath;
+    /** Reads LinkInfo's local path (MS-SHLLINK 2.3). */
+    static String parseTarget(byte[] bytes) {
+        ByteBuffer data = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+        if (data.getInt(0) != 0x4C) return "";
+        int linkFlags = data.getInt(0x14);
+        if ((linkFlags & (1 << 1)) == 0 || (linkFlags & ForceNoLinkInfo) != 0) return "";
+        int linkInfo = 0x4C;
+        if ((linkFlags & HasLinkTargetIDList) != 0) linkInfo += 2 + (data.getShort(0x4C) & 0xffff);
+
+        int headerSize = data.getInt(linkInfo + 4);
+        if (headerSize >= 0x24 && data.getInt(linkInfo + 28) > 0) {
+            return readUnicode(data, linkInfo + data.getInt(linkInfo + 28)) + readUnicode(data, linkInfo + data.getInt(linkInfo + 32));
+        }
+        int localBasePath = data.getInt(linkInfo + 16);
+        if (localBasePath <= 0) return "";
+        int suffix = data.getInt(linkInfo + 24);
+        return readAnsi(bytes, linkInfo + localBasePath) + (suffix > 0 ? readAnsi(bytes, linkInfo + suffix) : "");
+    }
+
+    private static String readUnicode(ByteBuffer data, int pos) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = pos; data.getChar(i) != 0; i += 2) sb.append(data.getChar(i));
+        return sb.toString();
+    }
+
+    private static String readAnsi(byte[] bytes, int pos) {
+        int end = pos;
+        while (bytes[end] != 0) end++;
+        ByteBuffer text = ByteBuffer.wrap(bytes, pos, end - pos);
+        // The code page is not stored: Shift-JIS when it is valid, otherwise Western.
+        try {
+            return java.nio.charset.Charset.forName("windows-31j").newDecoder().decode(text).toString();
+        }
+        catch (java.nio.charset.CharacterCodingException e) {
+            return new String(bytes, pos, end - pos, java.nio.charset.Charset.forName("windows-1252"));
+        }
     }
 
     public static void createDesktopFile(File lnkFile, Context context) {

@@ -30,15 +30,16 @@ import com.winlator.cmod.ui.shortcut.ShortcutSettingsComposeDialog;
 import java.io.File;
 
 public class GameDetailFragment extends Fragment {
-    private final String shortcutPath;
+    private static final String ARG_SHORTCUT = "shortcut_path";
     private Shortcut shortcut;
 
-    public GameDetailFragment() {
-        this("");
-    }
+    /** For Android, which recreates the fragment with its saved arguments. */
+    public GameDetailFragment() {}
 
     public GameDetailFragment(String shortcutPath) {
-        this.shortcutPath = shortcutPath;
+        Bundle arguments = new Bundle();
+        arguments.putString(ARG_SHORTCUT, shortcutPath);
+        setArguments(arguments);
     }
 
     @Nullable
@@ -46,7 +47,8 @@ public class GameDetailFragment extends Fragment {
     public View onCreateView(@NonNull LayoutInflater inflater, @Nullable ViewGroup parent,
                              @Nullable Bundle savedInstanceState) {
         ContainerManager manager = new ContainerManager(requireContext());
-        File requestedShortcut = new File(shortcutPath);
+        Bundle arguments = getArguments();
+        File requestedShortcut = new File(arguments != null ? arguments.getString(ARG_SHORTCUT, "") : "");
         if (requestedShortcut.isFile()) {
             for (com.winlator.cmod.container.Container container : manager.getContainers()) {
                 if (container.getDesktopDir().equals(requestedShortcut.getParentFile())) {

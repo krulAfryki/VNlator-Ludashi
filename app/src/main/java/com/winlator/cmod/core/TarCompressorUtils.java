@@ -204,7 +204,8 @@ public abstract class TarCompressorUtils {
             if (progressListener != null && input != null) {
                 input = new ProgressInputStream(input, totalBytes, progressListener);
             }
-            boolean result = extract(type, input, destination, onExtractFileListener);
+            // User-picked and downloaded packages: nothing may be written outside the destination.
+            boolean result = extract(type, input, destination, onExtractFileListener, true);
             if (result && progressListener != null) progressListener.onProgress(100);
             return result;
         }
@@ -228,6 +229,18 @@ public abstract class TarCompressorUtils {
     }
 
     private static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener) {
+        return extract(type, source, destination, onExtractFileListener, false);
+    }
+
+    /** Resolves "..", and links unpacked earlier, so neither can lead a file out of the destination. */
+    static boolean isInside(File destination, File file) throws IOException {
+        String root = destination.getCanonicalPath();
+        String path = file.getCanonicalPath();
+        return path.equals(root) || path.startsWith(root + File.separator);
+    }
+
+    static boolean extract(Type type, InputStream source, File destination, OnExtractFileListener onExtractFileListener,
+                           boolean confined) {
         if (source == null) return false;
         try (InputStream inStream = getCompressorInputStream(type, source);
              ArchiveInputStream tar = new TarArchiveInputStream(inStream)) {
@@ -235,6 +248,10 @@ public abstract class TarCompressorUtils {
             while ((entry = (TarArchiveEntry)tar.getNextEntry()) != null) {
                 if (!tar.canReadEntryData(entry)) continue;
                 File file = new File(destination, entry.getName());
+                // A link is judged by the folder it is created in; writing through it is checked with the later entry.
+                if (confined && !isInside(destination, entry.isSymbolicLink() ? new File(file.getParentFile(), "link") : file)) {
+                    throw new IOException("Unsafe path in archive: " + entry.getName());
+                }
 
                 if (onExtractFileListener != null) {
                     file = onExtractFileListener.onExtractFile(file, entry.getSize());

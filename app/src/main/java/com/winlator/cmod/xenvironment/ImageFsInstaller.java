@@ -144,6 +144,7 @@ public abstract class ImageFsInstaller {
             }
             else AppUtils.showToast(activity, R.string.unable_to_install_system_files);
             
+            installing.set(false);
             dialog.closeOnUiThread();
             activity.runOnUiThread(() -> {if (callback != null) callback.call();});
         });
@@ -206,11 +207,14 @@ public abstract class ImageFsInstaller {
         });
     }
 
+    private static final java.util.concurrent.atomic.AtomicBoolean installing = new java.util.concurrent.atomic.AtomicBoolean();
+
     public static boolean installIfNeeded(final MainActivity activity, onInstallationFinish callback) {
         ImageFs imageFs = ImageFs.find(activity);
         
         if (!imageFs.isValid() || imageFs.getVersion() < LATEST_VERSION) {
-            installFromAssets(activity, callback);
+            // A recreated activity must not unpack a second time over a running installation.
+            if (installing.compareAndSet(false, true)) installFromAssets(activity, callback);
             return true;
         }    
         

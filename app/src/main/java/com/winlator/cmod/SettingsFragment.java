@@ -326,8 +326,6 @@ public class SettingsFragment extends Fragment {
         final CheckBox cbShareClipboard = view.findViewById(R.id.CBShareAndroidClipboard);
         cbShareClipboard.setChecked(preferences.getBoolean("share_android_clipboard", false));
         
-        final CheckBox cbPauseWine = view.findViewById(R.id.CBPauseResumeWine);
-        cbPauseWine.setChecked(preferences.getBoolean("pause_resume_wine", true));
         
         final CheckBox cbHighRefreshRate = view.findViewById(R.id.CBHighRefreshRate);
         cbHighRefreshRate.setChecked(preferences.getBoolean("high_refresh_rate_mode", false));
@@ -360,7 +358,6 @@ public class SettingsFragment extends Fragment {
             editor.putBoolean("enable_file_provider", cbEnableFileProvider.isChecked());
             editor.putBoolean("open_with_android_browser", cbOpenInBrowser.isChecked());
             editor.putBoolean("share_android_clipboard", cbShareClipboard.isChecked());
-            editor.putBoolean("pause_resume_wine", cbPauseWine.isChecked());
             editor.putBoolean("high_refresh_rate_mode", cbHighRefreshRate.isChecked());
             editor.putBoolean("remove_loading_bar_when_booting_games", cbRemoveLoadingBarWhenBootingGames.isChecked());
 
@@ -447,7 +444,6 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("enable_file_provider", true),
                 preferences.getBoolean("open_with_android_browser", false),
                 preferences.getBoolean("share_android_clipboard", false),
-                preferences.getBoolean("pause_resume_wine", true),
                 preferences.getBoolean("remove_loading_bar_when_booting_games", false),
                 preferences.getBoolean("game_saves_all_shortcuts", false),
                 preferences.getBoolean("auto_download_game_artwork", true),

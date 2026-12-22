@@ -25,19 +25,33 @@ object MissingRuntime {
 
     data class Suggestion(val dll: String, val neededBy: String, val component: String, val label: String)
 
+    private fun entry(pattern: String, component: String, label: String) =
+        Triple(Regex(pattern, RegexOption.IGNORE_CASE), component, label)
+
+    /** Catalog entries that cannot be installed for the user: they have to run the original installer. */
+    @JvmStatic
+    fun isManual(component: String): Boolean = component == "vbrun6"
+
     /** DLL name pattern -> (catalog component, what it is). Only redistributables Wine lacks. */
     private val MAP: List<Triple<Regex, String, String>> = listOf(
-        Triple(Regex("^(mfc140|mfcm140|msvcp140|vcruntime140|concrt140|vcomp140|vccorlib140)", RegexOption.IGNORE_CASE), "vcredist2022_dll", "Visual C++ 2015-2022 runtime"),
-        Triple(Regex("^(mfc120|mfcm120|msvcp120|msvcr120|vcomp120)", RegexOption.IGNORE_CASE), "vcredist2013_dll", "Visual C++ 2013 runtime"),
-        Triple(Regex("^(mfc110|mfcm110|msvcp110|msvcr110|vcomp110)", RegexOption.IGNORE_CASE), "vcredist2012_dll", "Visual C++ 2012 runtime"),
-        Triple(Regex("^(mfc100|mfcm100|msvcp100|msvcr100|vcomp100)", RegexOption.IGNORE_CASE), "vcredist2010_dll", "Visual C++ 2010 runtime"),
-        Triple(Regex("^(mfc90|mfcm90|msvcp90|msvcr90|vcomp90)", RegexOption.IGNORE_CASE), "vcredist2008_dll", "Visual C++ 2008 runtime"),
-        Triple(Regex("^(mfc80|mfcm80|msvcp80|msvcr80|vcomp)", RegexOption.IGNORE_CASE), "vcredist2005_dll", "Visual C++ 2005 runtime"),
-        Triple(Regex("^mfc42", RegexOption.IGNORE_CASE), "mfc42", "MFC 4.2 runtime"),
-        Triple(Regex("^mfc40", RegexOption.IGNORE_CASE), "mfc40", "MFC 4.0 runtime"),
-        Triple(Regex("^msvbvm60\\.dll$", RegexOption.IGNORE_CASE), "vbrun6", "Visual Basic 6 runtime"),
-        Triple(Regex("^physxloader\\.dll$", RegexOption.IGNORE_CASE), "physx", "PhysX runtime"),
-        Triple(Regex("^xlive\\.dll$", RegexOption.IGNORE_CASE), "XLiveRedist", "Games for Windows Live runtime"),
+        // The small "_dll" packages hold only msvcp/msvcr; MFC, ATL and OpenMP come with Microsoft's full installer.
+        entry("^atl140", "vcredist2015", "Visual C++ 2015 runtime"),
+        entry("^(mfcm?140|msvcp140|vcruntime140|concrt140|vcomp140|vccorlib140)", "vcredist2022_dll", "Visual C++ 2015-2022 runtime"),
+        entry("^(mfcm?120|vcomp120|atl120)", "vcredist2013", "Visual C++ 2013 runtime"),
+        entry("^(msvcp120|msvcr120)", "vcredist2013_dll", "Visual C++ 2013 runtime"),
+        entry("^(mfcm?110|vcomp110|atl110)", "vcredist2012", "Visual C++ 2012 runtime"),
+        entry("^(msvcp110|msvcr110)", "vcredist2012_dll", "Visual C++ 2012 runtime"),
+        entry("^(mfcm?100|vcomp100|atl100)", "vcredist2010", "Visual C++ 2010 runtime"),
+        entry("^(msvcp100|msvcr100)", "vcredist2010_dll", "Visual C++ 2010 runtime"),
+        entry("^(mfcm?90|vcomp90|atl90)", "vcredist2008", "Visual C++ 2008 runtime"),
+        entry("^(msvcp90|msvcr90)", "vcredist2008_dll", "Visual C++ 2008 runtime"),
+        entry("^(mfcm?80|atl80|vcomp\\.)", "vcredist2005", "Visual C++ 2005 runtime"),
+        entry("^(msvcp80|msvcr80)", "vcredist2005_dll", "Visual C++ 2005 runtime"),
+        entry("^mfc42", "mfc42", "MFC 4.2 runtime"),
+        entry("^mfc40", "mfc40", "MFC 4.0 runtime"),
+        entry("^msvbvm60\\.dll$", "vbrun6", "Visual Basic 6 runtime"),
+        entry("^physxloader\\.dll$", "physx", "PhysX runtime"),
+        entry("^xlive\\.dll$", "XLiveRedist", "Games for Windows Live runtime"),
     )
 
     fun match(line: String): Suggestion? {

@@ -33,7 +33,9 @@ private fun driveRoot(container: Container, letter: String): File? {
 private fun regGame(shortcut: Shortcut): RegPathFix.Game? {
     val exe = GameStatsLoader.resolveExeFile(shortcut) ?: return null
     val dir = GameStatsLoader.gameFolder(shortcut) ?: return null
-    val path = shortcut.path.trim().trim('"').replace('\\', '/').replace(Regex("/{2,}"), "/")
+    val raw = shortcut.path.trim().trim('"').replace('\\', '/').replace(Regex("/{2,}"), "/")
+    // Games added with the file manager are started by their Android path; the registry needs the Windows one.
+    val path = if (raw.startsWith("/")) GameStatsLoader.windowsPath(shortcut.container, exe) ?: return null else raw
     if (path.length < 3 || path[1] != ':') return null
     // Same number of levels up as from the exe to its game folder (gameFolder skips bin/x64/...).
     var win = path

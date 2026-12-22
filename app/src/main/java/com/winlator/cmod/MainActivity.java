@@ -375,7 +375,6 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         if (menuItem.getItemId() == android.R.id.home) {
             Fragment current = getSupportFragmentManager().findFragmentById(R.id.FLFragmentContainer);
             if (current instanceof GameDetailFragment
-                    || current instanceof ContainerSectionFragment
                     || current instanceof ContainerCreateComposeFragment) {
                 onBackPressed();
                 return true;

@@ -49,7 +49,7 @@ public class WinlatorFilesProvider extends DocumentsProvider {
         if (!source.exists())
             throw new FileNotFoundException("Source file not found: " + sourceDocumentId);
 
-        if (Objects.equals(source.getParentFile(), sourceParent))
+        if (!Objects.equals(source.getParentFile(), sourceParent))
             throw new FileNotFoundException("Source has wrong parent: " + sourceDocumentId + " " + sourceParentDocumentId);
 
         if (!targetParent.exists())

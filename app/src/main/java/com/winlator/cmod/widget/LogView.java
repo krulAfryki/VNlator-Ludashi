@@ -213,7 +213,8 @@ public class LogView extends View {
         return buildLogFile(context, "_winlator");
     }
 
-    private static File buildLogFile(Context context, String suffix) {
+    /** The folder that holds one folder of logs per game. */
+    public static File getLogsRoot(Context context) {
         SharedPreferences sp = PreferenceManager.getDefaultSharedPreferences(context);
         String winlatorPath = sp.getString("winlator_path_uri", null);
         File logsDir;
@@ -229,7 +230,11 @@ public class LogView extends View {
             logsDir = new File(SettingsFragment.DEFAULT_WINLATOR_PATH, "logs");
         }
 
-        logsDir = new File(logsDir, folderName());
+        return logsDir;
+    }
+
+    private static File buildLogFile(Context context, String suffix) {
+        File logsDir = new File(getLogsRoot(context), folderName());
         if (!logsDir.exists())
             logsDir.mkdirs();
 

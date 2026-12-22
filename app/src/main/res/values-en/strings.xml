@@ -305,7 +305,6 @@
     <string name="installing_wine_files">Installing Wine Files...</string>
     <string name="installing_drivers_files">Installing System Driver Files...</string>
     <string name="high_refresh_rate">Enable High Refresh Rate Mode</string>
-    <string name="pause_resume_wine">Suspend Wine when app is in background</string>
     <string name="install">Install</string>
     <string name="library">Library</string>
     <string name="video">Video</string>

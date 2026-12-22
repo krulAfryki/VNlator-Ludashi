@@ -192,7 +192,10 @@ object WindowsComponents {
                     Text(s.label)
                     Text("${s.neededBy} needs ${s.dll}", style = MaterialTheme.typography.bodySmall)
                 }
-                if (installing == s.component) Text("Installing…")
+                if (com.winlator.cmod.core.MissingRuntime.isManual(s.component))
+                    Text(com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.vn_manual_runtime), Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall)
+                else if (installing == s.component) Text("Installing…")
                 else TextButton(onClick = { confirm = s }, enabled = installing == null) { Text("Install") }
             }
         }
