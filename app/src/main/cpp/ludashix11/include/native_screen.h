@@ -226,7 +226,8 @@ public:
     void SetOptions(bool fullscreen, bool cursor, int fps, float refresh);
     void SetMagnifierZoom(float zoom);
     // Fit game window: crop the output to the topmost large window (see PostInvalidate).
-    void SetFitWindow(bool enabled);
+    /** 0: whole screen, 1: the game's main window (FitRect), 2: only a full-screen game in a smaller mode. */
+    void SetFitWindow(int mode);
     // The crop in screen pixels when fit is on and a game window was found.
     bool FitRect(s32 out[4]);
     u64 SetVisualOptions(NativeVisualOptions options);
@@ -346,8 +347,14 @@ private:
     bool fullscreen{}, cursorVisible{true};
     int fps{};
     float magnifierZoom{1.f};
-    bool fitWindow{};
-    std::array<s32, 4> fitCandidate{}; // x, y, w, h of the topmost large window; w = 0: none
+    int fitWindow{};
+    std::array<s32, 4> fitCandidate{};    // x, y, w, h of the topmost large window; w = 0: none
+    std::array<s32, 4> smallFullscreen{}; // the same for a full-screen game in a mode smaller than the screen
+    std::array<s32, 4> FitArea() const {
+        if (!fitWindow) return {};
+        // A game that owns the screen beats the "large enough" rule (640x480 on 1600x900).
+        return fitWindow == 2 || smallFullscreen[2] > 0 ? smallFullscreen : fitCandidate;
+    }
     std::atomic<int> producerLimit{0};
     std::atomic<float> refresh{60};
     std::vector<u16> randrRates{60};

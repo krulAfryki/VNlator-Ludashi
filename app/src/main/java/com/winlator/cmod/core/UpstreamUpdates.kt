@@ -48,7 +48,7 @@ object UpstreamUpdates {
         val title: String get() = artifact?.title?.ifBlank { "Development build #" + artifact.build.number }
             ?: "Version " + manifest?.optString("versionName").orEmpty()
         val description: String get() = artifact?.let {
-            "Development · Build #" + it.build.number + " · " + it.build.sha.take(7)
+            "Build #" + it.build.number + " · " + it.build.sha.take(7) + " · " + it.build.branch
         } ?: "Stable"
         val fullSize: Long get() = artifact?.size ?: manifest?.optLong("size") ?: 0L
         val downloadSize: Long get() = artifact?.downloadSize ?: patch?.optLong("size") ?: fullSize
@@ -182,8 +182,7 @@ object UpstreamUpdates {
                         }
                     }
                     HorizontalDivider()
-                    if (ACTIONS_ONLY) Text("Updates come from the newest successful GitHub Actions build of " +
-                        ActionsUpdates.sourceBranch(installedBuild) + ".", style = MaterialTheme.typography.bodySmall,
+                    if (ACTIONS_ONLY) Text("Updates come from the newest GitHub Actions build of this project.", style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     else SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                         SegmentedButton(selected = !development, onClick = { selectChannel(false) },

@@ -802,7 +802,7 @@ private fun FontSettingsCard() {
         ToggleRow(
             "Install CJK fonts",
             install,
-            "Installs Japanese fonts into every container: IPA Gothic/Mincho (bundled, same size and spacing as MS Gothic / MS Mincho, " +
+            "Installs Japanese fonts into every container: Ume Gothic/Mincho (bundled, standing in for MS Gothic / MS Mincho, " +
                 "which most visual novels ask for) and this device's Noto Sans/Serif CJK for Meiryo, Yu Gothic and Chinese/Korean names. " +
                 "Fonts you put in Winlator/fonts and font files in a game's folder are installed too." +
                 if (ipaStatus.isNotBlank()) "\n\n" + context.getString(com.winlator.cmod.R.string.vn_fonts_ipa_status, ipaStatus) else ""

@@ -51,10 +51,6 @@ class ActionsUpdatesTest {
         assertTrue(old.copy(attempt = 2).newerThan(old))
         assertTrue(old.copy(number = 118).newerThan(old))
         assertFalse(old.copy(number = 116, attempt = 10).newerThan(old))
-        assertEquals(branch, ActionsUpdates.sourceBranch(old))
-        // Session branches end; their builds continue on the main branch.
-        assertEquals(ActionsUpdates.BRANCH, ActionsUpdates.sourceBranch(old.copy(branch = "ccr-1234-abc")))
-        assertEquals(ActionsUpdates.BRANCH, ActionsUpdates.sourceBranch(null))
     }
 
     @Test fun neverOfferDowngradeOrUnknownEqualVersion() {
@@ -64,7 +60,8 @@ class ActionsUpdatesTest {
         assertFalse(ActionsUpdates.acceptableVersion(67, 67, old, old))
         assertFalse(ActionsUpdates.acceptableVersion(67, 66, null, next))
         assertTrue(ActionsUpdates.acceptableVersion(67, 68, null, next))
-        assertFalse(ActionsUpdates.acceptableVersion(67, 68, old, next.copy(branch = ActionsUpdates.BRANCH)))
+        // Work moves between branches: a higher run number is newer wherever it was built.
+        assertTrue(ActionsUpdates.acceptableVersion(67, 67, old, next.copy(branch = "ccr-1234-abc")))
     }
 
     @Test fun artifactExtractionRejectsExtraFilesTraversalSizeAndCancellation() {

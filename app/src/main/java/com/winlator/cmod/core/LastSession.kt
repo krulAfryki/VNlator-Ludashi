@@ -5,6 +5,8 @@ import android.content.Context
 import android.widget.Toast
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
+import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.container.Shortcut
 import org.json.JSONObject
 
 /**
@@ -24,10 +26,12 @@ object LastSession {
 
     /** Called when the guest ended by itself. [missing] names a runtime the game asked for, or null. */
     @JvmStatic
-    fun recordGuestExit(context: Context, game: String?, durationMs: Long, missing: String?) {
+    fun recordGuestExit(context: Context, game: String?, shortcut: Shortcut?, durationMs: Long, missing: String?) {
         if (!isWorthTelling(durationMs, missing)) return
         val entry = JSONObject()
             .put("game", game.orEmpty())
+            .put("shortcut", shortcut?.file?.path.orEmpty())
+            .put("container", shortcut?.container?.id ?: 0)
             .put("seconds", durationMs / 1000)
             .put("missing", missing.orEmpty())
         // commit(): the process exits right after the session.
@@ -43,6 +47,10 @@ object LastSession {
         val game = entry.optString("game").ifEmpty { activity.getString(R.string.vn_the_game) }
         val missing = entry.optString("missing")
         val settings = PreferenceManager.getDefaultSharedPreferences(activity)
+        if (missing.isEmpty()) {
+            val shortcut = findShortcut(activity, entry)
+            if (shortcut != null && offerNextSetup(activity, shortcut, game, entry.optLong("seconds"))) return
+        }
         val message = if (missing.isNotEmpty()) activity.getString(R.string.vn_session_missing, game, missing)
         else activity.getString(R.string.vn_session_quick_exit, game, entry.optLong("seconds"))
         val dialog = android.app.AlertDialog.Builder(activity)
@@ -56,5 +64,32 @@ object LastSession {
             }
         }
         dialog.show()
+    }
+
+    private fun findShortcut(context: Context, entry: JSONObject): Shortcut? = try {
+        val file = java.io.File(entry.optString("shortcut"))
+        val container = ContainerManager(context).getContainerById(entry.optInt("container"))
+        if (file.isFile && container != null) Shortcut(container, file) else null
+    } catch (e: Exception) { null }
+
+    /** False when every setup was tried: then the plain message with the debug log follows and the old settings return. */
+    private fun offerNextSetup(activity: Activity, shortcut: Shortcut, game: String, seconds: Long): Boolean {
+        val exe = ExeFile.read(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+        if (exe?.kind == ExeFile.Kind.WIN16 || exe?.kind == ExeFile.Kind.DOS) return false
+        val next = StartHelp.suggest(shortcut, exe)
+        if (next == null) {
+            StartHelp.giveUp(shortcut)
+            return false
+        }
+        android.app.AlertDialog.Builder(activity)
+            .setTitle(R.string.vn_session_ended_title)
+            .setMessage(activity.getString(R.string.vn_start_quick_exit, game, seconds, StartHelp.describe(activity, next, exe)))
+            .setPositiveButton(R.string.vn_start_try) { _, _ ->
+                StartHelp.apply(shortcut, next, exe)
+                Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()
+            }
+            .setNegativeButton(R.string.vn_start_closed_myself, null)
+            .show()
+        return true
     }
 }

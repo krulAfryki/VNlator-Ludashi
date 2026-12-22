@@ -3,6 +3,7 @@
 #include "base/diagnostics.h"
 #include "native_screen.h"
 #include "native_displayx_visibility.h"
+#include "fit_window.h"
 #include "core/window_node.h"
 #include "core/window_tree.h"
 #include "core/client_session.h"
@@ -71,18 +72,19 @@ void NativeScreen::SetMagnifierZoom(float value) {
     dirty = true;
     cv.notify_one();
 }
-void NativeScreen::SetFitWindow(bool enabled) {
+void NativeScreen::SetFitWindow(int mode) {
     std::lock_guard lock(state);
-    if (fitWindow == enabled) return;
-    fitWindow = enabled;
+    if (fitWindow == mode) return;
+    fitWindow = mode;
     optionsDirty = true;
     dirty = true;
     cv.notify_one();
 }
 bool NativeScreen::FitRect(s32 out[4]) {
     std::lock_guard lock(state);
-    if (!fitWindow || fitCandidate[2] <= 0) return false;
-    for (int i = 0; i < 4; ++i) out[i] = fitCandidate[i];
+    const auto rect = FitArea();
+    if (rect[2] <= 0) return false;
+    for (int i = 0; i < 4; ++i) out[i] = rect[i];
     return true;
 }
 void NativeScreen::UpdateCursor(const sp<NativeDrawable>& image, s16 x, s16 y) {
@@ -758,6 +760,11 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
             fit = {left, top, right - left, bottom - top};
         break;
     }
+    const auto small = FindSmallFullscreen(frame.entries.size(), [&](size_t i) {
+        const auto& e = frame.entries[i];
+        return FitLayer{e.x, e.y, e.windowWidth > 0 ? e.windowWidth : s32(e.drawable->GetWidth()),
+                        e.windowHeight > 0 ? e.windowHeight : s32(e.drawable->GetHeight())};
+    }, info.width, info.height);
     frame.Reindex();
     frame.cursor = cursor;
     frame.cursorPixels = cursor ? cursor->Pixels() : nullptr;
@@ -775,8 +782,9 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
     }
     if (frameGenRequested.load(std::memory_order_relaxed) && visualOptions.frameGenEngine == 1)
         frame.frameGenSourceFrames = frameGenSources.load(std::memory_order_relaxed);
-    if (fit != fitCandidate) {
+    if (fit != fitCandidate || small != smallFullscreen) {
         fitCandidate = fit;
+        smallFullscreen = small;
         if (fitWindow) optionsDirty = true;
     }
     latest = std::move(frame);
@@ -1364,7 +1372,7 @@ void NativeScreen::Worker() {
             if (changeVisual) { nextVisual = visualOptions; nextVisualRevision = visualRevision; }
             fs = fullscreen; visible = cursorVisible; limit = fps; rate = refresh;
             zoom = magnifierZoom;
-            crop = fitWindow ? fitCandidate : std::array<s32, 4>{};
+            crop = FitArea();
         }
         bool submitted = false;
         const bool trace = DiagnosticsEnabled();

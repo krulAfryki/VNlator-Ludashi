@@ -29,6 +29,22 @@ object JapaneseGame {
         }
     }
 
+    /**
+     * For programs whose resources name no language (installers, engines without dialogs): Japanese when files next to
+     * it have kana in their names. A Steam copy is left alone, its English text may be Unicode-only code that breaks
+     * under the Japanese code page.
+     */
+    @JvmStatic
+    fun isJapaneseFolder(exe: File?): Boolean {
+        val names = exe?.parentFile?.list() ?: return false
+        if (names.any { it.startsWith("steam_api", true) }) return false
+        val neutral = try { resourceLanguages(exe).none { (it and 0x3ff) != 0 } } catch (e: Exception) { false }
+        return neutral && hasKana(names.asList())
+    }
+
+    internal fun hasKana(names: List<String>): Boolean =
+        names.take(5000).any { name -> name.any { it in '\u3041'..'\u3096' || it in '\u30a1'..'\u30fa' || it in '\uff66'..'\uff9d' } }
+
     /** Language ids of the text resources of [exe]. */
     fun resourceLanguages(exe: File): List<Int> = RandomAccessFile(exe, "r").use { f ->
         fun read(pos: Long, len: Int): ByteBuffer {

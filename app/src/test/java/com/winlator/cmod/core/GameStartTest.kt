@@ -1,0 +1,91 @@
+package com.winlator.cmod.core
+
+import java.io.File
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class GameStartTest {
+    @get:Rule val tmp = TemporaryFolder()
+
+    /** A minimal PE header; [entry] is the section index that holds the entry point. */
+    private fun pe(sections: List<String>, entry: Int = 0, wide: Boolean = false): ByteArray {
+        val optional = if (wide) 240 else 224
+        val b = ByteBuffer.allocate(0x80 + 24 + optional + 40 * sections.size).order(ByteOrder.LITTLE_ENDIAN)
+        b.putShort(0, 0x5a4d); b.putInt(0x3c, 0x80); b.putInt(0x80, 0x4550)
+        b.putShort(0x84 + 2, sections.size.toShort()); b.putShort(0x84 + 16, optional.toShort())
+        b.putShort(0x98, if (wide) 0x20b else 0x10b)
+        b.putInt(0x98 + 16, 0x1000 * (entry + 1) + 0x10)
+        sections.forEachIndexed { i, name ->
+            val at = 0x98 + optional + i * 40
+            name.forEachIndexed { j, c -> b.put(at + j, c.code.toByte()) }
+            b.putInt(at + 8, 0x1000); b.putInt(at + 12, 0x1000 * (i + 1))
+        }
+        return b.array()
+    }
+
+    private fun file(name: String, data: ByteArray) = File(tmp.root, name).apply { writeBytes(data) }
+
+    @Test fun exeKinds() {
+        val normal = ExeFile.read(file("a.exe", pe(listOf(".text", ".rdata", ".data", ".rsrc"))))!!
+        assertEquals(ExeFile.Kind.PE32, normal.kind)
+        assertFalse(normal.packed)
+        assertEquals(ExeFile.Kind.PE64, ExeFile.read(file("b.exe", pe(listOf(".text"), wide = true)))!!.kind)
+        assertTrue(ExeFile.read(file("c.exe", pe(listOf(".text", ".rsrc", "rjwkuulw", "iemfacyk"), entry = 3)))!!.packed)
+        assertTrue(ExeFile.read(file("d.exe", pe(listOf(".text", ".enigma1"))))!!.packed)
+        val ne = pe(listOf(".text")).also { it[0x80] = 'N'.code.toByte(); it[0x81] = 'E'.code.toByte() }
+        assertEquals(ExeFile.Kind.WIN16, ExeFile.read(file("e.exe", ne))!!.kind)
+        assertEquals(ExeFile.Kind.OTHER, ExeFile.read(file("f.exe", ByteArray(200)))!!.kind)
+        assertNull(ExeFile.read(File(tmp.root, "missing.exe")))
+    }
+
+    @Test fun patchDllsNextToTheGame() {
+        file("DINPUT8.dll", pe(listOf(".text")))
+        file("xinput1_3.dll", pe(listOf(".text")) + "Microsoft Corporation".toByteArray(Charsets.UTF_16LE))
+        file("d3d9.dll", pe(listOf(".text"))) // not forced to Wine's copy, needs nothing
+        assertEquals(listOf("dinput8"), PatchDlls.find(tmp.root))
+        assertEquals("dinput8=n,b", PatchDlls.merge(null, listOf("dinput8")))
+        assertEquals("ddraw=n;dinput8=n,b", PatchDlls.merge("ddraw=n;", listOf("dinput8")))
+        assertEquals("ddraw,dinput8=b", PatchDlls.merge("ddraw,dinput8=b", listOf("dinput8")))
+    }
+
+    @Test fun startHelpTriesEverySetupOnce() {
+        var now = StartHelp.Setup("Box64", "INTERMEDIATE", "PERFORMANCE_TSO")
+        val tried = linkedSetOf<String>()
+        val order = ArrayList<String>()
+        while (true) {
+            tried += now.key(false)
+            now = StartHelp.next(now, false, false, tried) ?: break
+            order += now.key(false)
+        }
+        assertEquals(listOf("FEXCore:INTERMEDIATE", "FEXCore:COMPATIBILITY", "FEXCore:STABILITY", "Box64:STABILITY"), order)
+        // 64-bit programs only have FEXCore presets.
+        assertEquals("FEXCore:COMPATIBILITY",
+            StartHelp.next(StartHelp.Setup("Box64", "INTERMEDIATE", "PERFORMANCE_TSO"), true, false, emptySet())!!.key(true))
+        // Someone who already uses FEXCore gets the other emulator first.
+        assertEquals("Box64:PERFORMANCE_TSO",
+            StartHelp.next(StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO"), false, false, emptySet())!!.key(false))
+    }
+
+    @Test fun missingWineAddons() {
+        assertEquals("mono-10.4.1", MissingRuntime.match("0024:err:mscoree:CLRRuntimeInfo_GetRuntimeHost Wine Mono is not installed")!!.component)
+        assertEquals("gecko", MissingRuntime.match("0024:err:mshtml:create_document_object Could not find Wine Gecko. HTML rendering will be disabled.")!!.component)
+    }
+
+    @Test fun japaneseFolderNames() {
+        assertTrue(JapaneseGame.hasKana(listOf("data.xp3", "はじめに.txt")))
+        assertTrue(JapaneseGame.hasKana(listOf("セットアップ.exe")))
+        assertFalse(JapaneseGame.hasKana(listOf("readme.txt", "说明.txt", "data")))
+        val exe = file("game.exe", pe(listOf(".text")))
+        file("おまけ.txt", ByteArray(1))
+        assertTrue(JapaneseGame.isJapaneseFolder(exe))
+        file("steam_api.dll", ByteArray(1))
+        assertFalse(JapaneseGame.isJapaneseFolder(exe))
+    }
+}

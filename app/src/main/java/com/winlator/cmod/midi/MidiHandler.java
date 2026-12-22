@@ -1,5 +1,7 @@
 package com.winlator.cmod.midi;
 
+import android.util.Log;
+
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -31,7 +33,10 @@ public class MidiHandler {
     private long lastMidiMsgTime = 0;
     private ShortMessage message = new ShortMessage();
     private ScheduledExecutorService scheduler;
-    private static final long CHECK_DELAY = 200;
+    /** No held chord in music is this long without any other event. */
+    private static final long STUCK_AFTER = 15000;
+    /** Requests, the stuck-note check and pause() run on different threads. */
+    private final Object lock = new Object();
 
     public void setSoundBank(SF2Soundbank soundBank) {
         clearRecv();
@@ -50,8 +55,7 @@ public class MidiHandler {
                 while (running) {
                     socket.receive(receivePacket);
                     receiveData.rewind();
-                    handleRequest(receiveData);
-
+                    synchronized (lock) { handleRequest(receiveData); }
                 }
             } catch (IOException e) {
             }
@@ -82,8 +86,8 @@ public class MidiHandler {
                 if (recv != null) {
                     try {
                         lastMidiMsgTime = System.currentTimeMillis();
-                        message.setMessage(received.get(), received.get(), received.get());
-                        recv.send(message, -1);
+                        int status = received.get() & 0xff, data1 = received.get() & 0xff, data2 = received.get() & 0xff;
+                        sendShort(status, data1, data2);
                     } catch (Exception e) {}
                 }
                 break;
@@ -101,7 +105,7 @@ public class MidiHandler {
                     clearRecv();
                     clearSynth();
                     prepareSynthAndRecv();
-                    startMidiDataChecking();
+                    startStuckNoteCheck();
                 }
                 break;
             case RequestCodes.MIDI_CLOSE:
@@ -111,7 +115,7 @@ public class MidiHandler {
                     scheduler.shutdown();
                 break;
             case RequestCodes.MIDI_RESET:
-                // stub
+                silenceAll();
                 break;
         }
     }
@@ -142,37 +146,55 @@ public class MidiHandler {
         }
     }
 
-    private void sendAllOff() {
-        // FIXME: A bad implement.
-        if (recv != null) {
-            try {
-                ShortMessage msg = new ShortMessage();
-                for (int i = 0; i < 128; i++) {
-                    for (int j = 0; j < 16; j++) {
-                        msg.setMessage(ShortMessage.NOTE_OFF, j, i, 0);
-                        recv.send(msg, -1);
-                    }
-                }
-            } catch (Exception e) {
-                e.printStackTrace();
+    /** Notes that are sounding, per channel: this synth ignores "all notes off", so they are stopped one by one. */
+    private final boolean[][] sounding = new boolean[16][128];
+
+    private void sendShort(int status, int data1, int data2) throws Exception {
+        int channel = status & 0x0f, command = status & 0xf0;
+        if (command == ShortMessage.NOTE_ON || command == ShortMessage.NOTE_OFF)
+            sounding[channel][data1 & 0x7f] = command == ShortMessage.NOTE_ON && data2 != 0;
+        message.setMessage(status, data1, data2);
+        recv.send(message, -1);
+        // 120 all sound off, 121 reset controllers, 123-127 all notes off (also part of the channel mode messages).
+        if (command == ShortMessage.CONTROL_CHANGE && (data1 == 120 || data1 >= 123)) silence(channel);
+    }
+
+    private void silence(int channel) {
+        if (recv == null) return;
+        try {
+            message.setMessage(ShortMessage.CONTROL_CHANGE, channel, 64, 0); // sustain pedal up
+            recv.send(message, -1);
+            for (int note = 0; note < 128; note++) {
+                if (!sounding[channel][note]) continue;
+                sounding[channel][note] = false;
+                message.setMessage(ShortMessage.NOTE_OFF, channel, note, 0);
+                recv.send(message, -1);
             }
+        } catch (Exception e) {
+            Log.w(TAG, "silence", e);
         }
     }
 
-    public void startMidiDataChecking() {
-        // FIXME: A bad implement.
-        //  Since this synth doesn't supported 0xB0 0x7B 0x00 as ALL_NOTES_OFF
-        if (scheduler != null)
-            scheduler.shutdown();
+    private void silenceAll() {
+        for (int channel = 0; channel < 16; channel++) silence(channel);
+    }
 
+    /** A paused game sends no "note off": without this its last chord would sound until it resumes. */
+    private void startStuckNoteCheck() {
+        if (scheduler != null) scheduler.shutdown();
         scheduler = Executors.newScheduledThreadPool(1);
-        Runnable checkTask = () -> {
-            long currentTime = System.currentTimeMillis();
-            if (lastMidiMsgTime != 0 && currentTime - lastMidiMsgTime > (CHECK_DELAY /2)) {
-                sendAllOff();
-                lastMidiMsgTime = 0;
+        scheduler.scheduleWithFixedDelay(() -> {
+            synchronized (lock) {
+                if (lastMidiMsgTime != 0 && System.currentTimeMillis() - lastMidiMsgTime > STUCK_AFTER) {
+                    lastMidiMsgTime = 0;
+                    silenceAll();
+                }
             }
-        };
-        scheduler.scheduleWithFixedDelay(checkTask, 0, CHECK_DELAY, TimeUnit.MILLISECONDS);
+        }, STUCK_AFTER, 1000, TimeUnit.MILLISECONDS);
+    }
+
+    /** The game was paused (app in the background). */
+    public void pause() {
+        synchronized (lock) { silenceAll(); }
     }
 }

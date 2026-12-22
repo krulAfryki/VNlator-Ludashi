@@ -1043,9 +1043,10 @@ private fun ShortcutCategoryV2(
                     s.extra("lc_all", s.lcAll.ifBlank { null })
                 }
                 SettingsDivider()
-                val sound = s.midiSoundFont.ifBlank { "Disabled" }
+                val sound = if (s.midiSoundFont.isBlank() || s.midiSoundFont == MidiManager.NONE) "Disabled" else s.midiSoundFont
                 SettingChoice(uiStr(R.string.midi_sound_font), sound, soundFonts) {
-                    s.midiSoundFont = if (it == "Disabled") "" else it; s.extra("midiSoundFont", s.midiSoundFont.ifBlank { null })
+                    s.midiSoundFont = if (it == "Disabled") MidiManager.NONE else it
+                    s.extra("midiSoundFont", s.midiSoundFont)
                 }
             }
             SettingsCard {

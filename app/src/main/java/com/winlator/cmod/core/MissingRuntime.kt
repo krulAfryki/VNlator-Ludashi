@@ -54,7 +54,15 @@ object MissingRuntime {
         entry("^xlive\\.dll$", "XLiveRedist", "Games for Windows Live runtime"),
     )
 
+    /** Wine's own replacements for .NET and Internet Explorer, which a new container does not have. */
+    private fun matchAddon(line: String): Suggestion? = when {
+        line.contains("Wine Mono is not installed") -> Suggestion("Wine Mono", ".NET", "mono-10.4.1", "Wine Mono (.NET)")
+        line.contains("Could not find Wine Gecko") -> Suggestion("Wine Gecko", "HTML", "gecko", "Wine Gecko (HTML)")
+        else -> null
+    }
+
     fun match(line: String): Suggestion? {
+        matchAddon(line)?.let { return it }
         val m = IMPORT_FAILED.find(line) ?: return null
         val dll = m.groupValues[1]
         val exe = m.groupValues[2].replace("\\\\", "\\").substringAfterLast('\\')
@@ -98,7 +106,7 @@ object MissingRuntime {
     class Detector(private val onSuggestion: (Suggestion) -> Unit) : Callback<String> {
         private val reported = HashSet<String>()
         override fun call(line: String) {
-            if (!line.contains("import_dll")) return
+            if (!line.contains("import_dll") && !line.contains("Wine Mono") && !line.contains("Wine Gecko")) return
             val s = match(line) ?: return
             synchronized(reported) { if (!reported.add(s.component)) return }
             onSuggestion(s)

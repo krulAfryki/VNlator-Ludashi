@@ -163,7 +163,7 @@ private class ContainerEditorStateV2(
             } else ""
         }
     )
-    var soundFont by mutableStateOf(editing?.getMIDISoundFont().orEmpty())
+    var soundFont by mutableStateOf(editing?.getMIDISoundFont() ?: com.winlator.cmod.midi.MidiManager.DEFAULT_SF2_FILE)
     var fullscreen by mutableStateOf(editing?.isFullscreenStretched ?: false)
     var desktopTheme by mutableStateOf(if (editing?.desktopTheme.orEmpty().startsWith("LIGHT", true)) "Light" else "Dark")
     var desktopBackground by mutableStateOf(if (editing?.desktopTheme.orEmpty().contains(",COLOR,", true)) "Solid Color" else "Image")

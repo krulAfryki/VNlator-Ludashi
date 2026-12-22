@@ -288,7 +288,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         for (int hz : rates) supported[index++] = hz;
         nativeRefreshRates(handle, supported);
         nativeOptions(handle, fullscreen, cursorVisible, fpsLimit, refresh);
-        nativeFitWindow(handle, fitWindow);
+        nativeFitWindow(handle, fitMode);
         if (frameGenRefresh != refresh) {
             frameGenRefresh = refresh;
             if (frameGenRequested) applyVisualOptions();
@@ -458,7 +458,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                     && filterMode == 0 && postFXMode == 0 && stretchMode != 2
                     && !frameGenRequested && !frameGenEnabled
                     // Both show a part of the screen enlarged: scale it once, straight to the panel.
-                    && !fitWindow && zoom <= 1f) {
+                    && fitMode != FIT_WINDOW && zoom <= 1f) {
                 float scale = Math.min((float) viewW / screenW, (float) viewH / screenH);
                 if (scale >= 1.1f) {
                     bufferW = Math.max(1, Math.round(viewW / scale));
@@ -483,16 +483,16 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         postFXMode = isVulkanBackend() ? Math.max(0, Math.min(20, mode)) : 0; applyVisualOptions();
     }
     @Override public boolean isIntegerScaling() { return stretchMode == 2; }
-    private volatile boolean fitWindow;
+    private volatile int fitMode;
     private final int[] fitRectBuffer = new int[4];
     @Override public boolean supportsFitWindow() { return true; }
-    @Override public synchronized void setFitWindow(boolean enabled) {
-        fitWindow = enabled;
-        if (handle != 0) nativeFitWindow(handle, enabled);
+    @Override public synchronized void setFitWindow(int mode) {
+        fitMode = mode;
+        if (handle != 0) nativeFitWindow(handle, mode);
         updateBufferSize();
     }
     @Override public synchronized int[] getFitRect() {
-        if (!fitWindow || handle == 0 || !nativeFitRect(handle, fitRectBuffer)) return null;
+        if (fitMode == FIT_OFF || handle == 0 || !nativeFitRect(handle, fitRectBuffer)) return null;
         return fitRectBuffer.clone();
     }
     @Override public synchronized void setStretchMode(int mode) {
@@ -576,7 +576,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native void nativeFrameTimeline(long handle, long id);
     private static native void nativeOptions(long handle, boolean fullscreen, boolean cursor, int fps, float refresh);
     private static native void nativeMagnifierZoom(long handle, float zoom);
-    private static native void nativeFitWindow(long handle, boolean enabled);
+    private static native void nativeFitWindow(long handle, int mode);
     private static native boolean nativeFitRect(long handle, int[] out);
     private static native void nativeRefreshRates(long handle, int[] rates);
     private static native void nativeDiagnostics(long handle, boolean enabled, boolean commandCacheEnabled);

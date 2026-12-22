@@ -18,6 +18,16 @@
     <string name="vn_session_ended_title">Game closed</string>
     <string name="vn_session_missing">%1$s needs %2$s, which Wine does not include. Open the game\'s settings → Advanced → Missing components and install it there.</string>
     <string name="vn_session_quick_exit">%1$s closed after %2$d seconds.\n\nIf you did not close it yourself, it probably failed to start. Try another emulator (FEXCore or Box64) or DirectX wrapper in its settings, or turn on the full debug log and start it once more. The log is saved in the logs folder.</string>
+    <string name="vn_start_quick_exit">%1$s closed after %2$d seconds.\n\nIf you did not close it yourself, it probably failed to start. The next thing to try is the emulator setting “%3$s”. If that does not help, more settings are offered, and in the end your own settings return.</string>
+    <string name="vn_start_try">Use it for this game</string>
+    <string name="vn_start_try_close">Use it (close game)</string>
+    <string name="vn_start_closed_myself">I closed it</string>
+    <string name="vn_start_again">Set for this game. Start it again.</string>
+    <string name="vn_start_no_window_title">No game window yet</string>
+    <string name="vn_start_no_window">%1$s has been running for a while without opening a window. It may hang. The next thing to try is the emulator setting “%2$s”.</string>
+    <string name="vn_start_keep_waiting">Keep waiting</string>
+    <string name="vn_start_16bit_title">16-bit program</string>
+    <string name="vn_start_16bit">This file is a 16-bit (Windows 3.1 or DOS) program, which cannot run here. Old CDs often have a 16-bit installer for a 32-bit game: look for another .exe on the disc, or copy the game\'s folder from the disc and add its .exe directly.</string>
     <string name="vn_session_enable_log">Turn on debug log</string>
     <string name="vn_session_log_enabled">Full debug log is on. Start the game again; turn it off later in Settings → Logs (it slows games down).</string>
     <string name="vn_runtime_still_missing">%1$s still cannot find %2$s although %3$s is installed.</string>

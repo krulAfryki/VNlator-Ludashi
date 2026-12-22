@@ -156,9 +156,9 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeMagnifierZoom)(JNIEnv*, jclass,
     auto server = session(handle); if (!server) return;
     server->GetScreen().SetMagnifierZoom(zoom);
 }
-extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeFitWindow)(JNIEnv*, jclass, jlong handle, jboolean enabled) {
+extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeFitWindow)(JNIEnv*, jclass, jlong handle, jint mode) {
     auto server = session(handle); if (!server) return;
-    server->GetScreen().SetFitWindow(enabled);
+    server->GetScreen().SetFitWindow(mode);
 }
 // Fills out[4] (x, y, w, h in screen pixels) with the current crop; false: whole screen.
 extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(nativeFitRect)(JNIEnv* env, jclass, jlong handle, jintArray out) {

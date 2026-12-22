@@ -14,14 +14,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipFile
 
 /**
- * App updates from this repository's GitHub Actions builds (no releases yet): the newest successful
- * "Build debug APK" run on the branch the installed APK was built from. Artifacts are fetched through
- * nightly.link, so no GitHub credential is embedded.
+ * App updates from this repository's GitHub Actions builds (no releases yet): the newest
+ * "Build debug APK" run with an APK on any work branch (claude/ or ccr-). Work moves between branches,
+ * and run numbers count per workflow, so one branch alone would hide newer builds. Artifacts are
+ * fetched through nightly.link, so no GitHub credential is embedded.
  */
 internal object ActionsUpdates {
     const val REPO = "krulAfryki/VNlator-Ludashi"
-    /** The main work branch: followed by local builds and by builds from short-lived session branches. */
-    const val BRANCH = "claude/visual-novel-winlator-compat-2xmuv8"
     private const val WORKFLOW = "build-apk.yml"
     private const val ARTIFACT_PREFIX = "VNnlator-debug-"
     private const val REPO_ID = 1478418835L
@@ -65,12 +64,9 @@ internal object ActionsUpdates {
     fun installedBuild(activity: Context): Build? =
         installedBuild(activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_META_DATA))
 
-    // A CI build follows the claude/ branch it was built from; everything else follows the main one
-    // (run numbers count per workflow, not per branch, so "newer" stays comparable).
-    fun sourceBranch(current: Build?): String = current?.branch?.takeIf { it.startsWith("claude/") } ?: BRANCH
-
-    internal fun parseRun(run: JSONObject, branch: String): Build? {
-        if (run.optString("head_branch") != branch ||
+    internal fun parseRun(run: JSONObject): Build? {
+        val branch = run.optString("head_branch")
+        if (!branchPattern.matches(branch) ||
             run.optString("path") != ".github/workflows/$WORKFLOW" ||
             // The run also holds the X++ host-test job; a failed test job marks the whole run
             // failed although the APK job uploaded its artifact. The artifact is what counts
@@ -111,6 +107,7 @@ internal object ActionsUpdates {
             .header("Accept", "application/vnd.github+json")
             .header("User-Agent", "VNnlator-Updater").build()
         return client.newCall(request).execute().use { response ->
+            check(response.code != 403 && response.code != 429) { "GitHub allows only a few checks per hour from one address. Try again later." }
             check(response.isSuccessful) { "GitHub update check failed (HTTP " + response.code + ")" }
             response.body?.string() ?: error("Empty GitHub response")
         }
@@ -156,13 +153,10 @@ internal object ActionsUpdates {
     }
 
     fun latest(current: Build?, installedHash: String? = null): Artifact? {
-        val branch = sourceBranch(current)
-        val encodedBranch = java.net.URLEncoder.encode(branch, "UTF-8")
-        val runs = json("actions/workflows/$WORKFLOW/runs?branch=" + encodedBranch +
-            "&status=completed&per_page=20").getJSONArray("workflow_runs")
+        val runs = json("actions/workflows/$WORKFLOW/runs?status=completed&per_page=50").getJSONArray("workflow_runs")
         val candidates = (0 until runs.length()).mapNotNull { i ->
             val run = runs.getJSONObject(i)
-            parseRun(run, branch)?.let { run to it }
+            parseRun(run)?.let { run to it }
         }.sortedWith(compareByDescending<Pair<JSONObject, Build>> { it.second.number }
             .thenByDescending { it.second.attempt })
         for ((run, build) in candidates) {
@@ -236,7 +230,7 @@ internal object ActionsUpdates {
 
     internal fun acceptableVersion(installedCode: Long, nextCode: Long, current: Build?, next: Build): Boolean =
         // Same signing key is checked separately; a build without CI identity (local) may move to any CI build.
-        nextCode >= installedCode && (current == null || next.newerThan(current) && next.branch == sourceBranch(current))
+        nextCode >= installedCode && (current == null || next.newerThan(current))
 
     @Suppress("DEPRECATION")
     private fun validateApk(activity: Context, apk: File, artifact: Artifact) {

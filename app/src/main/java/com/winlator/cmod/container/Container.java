@@ -73,7 +73,7 @@ public class Container {
     private String box64Preset = Box64Preset.PERFORMANCE_TSO;
     private File rootDir;
     private JSONObject extraData;
-    private String midiSoundFont = "";
+    private String midiSoundFont = com.winlator.cmod.midi.MidiManager.DEFAULT_SF2_FILE;
     private int inputType = WinHandler.DEFAULT_INPUT_TYPE;
     private String lc_all = "";
     private int primaryController = 1;
@@ -592,6 +592,7 @@ public class Container {
             data.put("desktopTheme", desktopTheme);
             data.put("extraData", extraData);
             data.put("midiSoundFont", midiSoundFont);
+            data.put("midiDefaultsV2", true);
             data.put("lc_all", lc_all);
             data.put("primaryController", primaryController);
             data.put("controllerMapping", controllerMapping);
@@ -724,6 +725,10 @@ public class Container {
                     break;
             }
         }
+
+        // MIDI music used to be off unless a SoundFont was picked by hand: switched on once.
+        if (!data.optBoolean("midiDefaultsV2", false) && midiSoundFont.isEmpty())
+            midiSoundFont = com.winlator.cmod.midi.MidiManager.DEFAULT_SF2_FILE;
 
         // Containers created with the old VN default saved "0,1" (the little cores) explicitly;
         // move them to the current default once.

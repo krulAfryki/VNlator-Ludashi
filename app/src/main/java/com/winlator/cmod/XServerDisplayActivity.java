@@ -548,7 +548,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String graphicsDriverConfig = container.getGraphicsDriverConfig();
         audioDriver = Container.normalizeAudioDriver(container.getAudioDriver());
         emulator = container.getEmulator();
-        midiSoundFont = container.getMIDISoundFont();
+        midiSoundFont = shortcut != null ? shortcut.getExtra("midiSoundFont", container.getMIDISoundFont())
+                : container.getMIDISoundFont();
+        if (MidiManager.NONE.equals(midiSoundFont)) midiSoundFont = "";
         dxwrapper = container.getDXWrapper();
         String dxwrapperConfig = container.getDXWrapperConfig();
         screenSize = container.getScreenSize();
@@ -896,6 +898,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void suspendGuest() {
         if (guestSuspended) return;
         guestSuspended = true;
+        if (midiHandler != null) midiHandler.pause();
         if (environment != null) environment.onPause();
         ProcessHelper.pauseAllWineProcesses();
     }
@@ -1056,14 +1059,72 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** The game (or everything in the container) ended by itself. */
     private void onGuestExited() {
         if (!exiting.get() && shortcut != null) {
-            com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName,
+            com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
                     android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel);
         }
         exit();
     }
 
+    /** A window of a program other than Wine's own helpers has appeared. */
+    private volatile boolean gameWindowSeen;
+
+    private void noteWindow(String className) {
+        if (gameWindowSeen || className == null || className.isEmpty()) return;
+        String name = className.toLowerCase(java.util.Locale.ROOT);
+        for (String helper : new String[]{"explorer", "winhandler", "wfm", "services", "winedevice", "wineboot", "start.exe", "conhost", "rundll32", "vnclip"})
+            if (name.startsWith(helper)) return;
+        gameWindowSeen = true;
+    }
+
+    private static final long NO_WINDOW_MS = 45_000;
+
+    /** A game that hangs before its first window: offer the next thing to try instead of an endless black screen. */
+    private void checkGameWindow() {
+        if (gameWindowSeen || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
+        if (isPaused || guestSuspended) {
+            handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
+            return;
+        }
+        final com.winlator.cmod.core.StartHelp.Setup next = com.winlator.cmod.core.StartHelp.suggest(shortcut, startedExe);
+        com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] no game window after " + NO_WINDOW_MS / 1000 + " s, next suggestion: " + next);
+        if (next == null) return;
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.vn_start_no_window_title)
+                .setMessage(getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe)))
+                .setPositiveButton(R.string.vn_start_try_close, (d, w) -> {
+                    com.winlator.cmod.core.StartHelp.apply(shortcut, next, startedExe);
+                    exit();
+                })
+                .setNegativeButton(R.string.vn_start_keep_waiting, null)
+                .show();
+    }
+
+    private com.winlator.cmod.core.ExeFile startedExe;
+
+    /** Things about the game's files that decide how it has to be started. */
+    private void prepareGameFiles(EnvVars envVars) {
+        java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+        if (exe == null) return;
+        startedExe = com.winlator.cmod.core.ExeFile.read(exe);
+        java.util.List<String> patches = com.winlator.cmod.core.PatchDlls.find(exe.getParentFile());
+        if (!patches.isEmpty()) {
+            envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.PatchDlls.merge(envVars.get("WINEDLLOVERRIDES"), patches));
+            ProcessHelper.emitDebugLine("[patchdll] using the game folder's own " + patches);
+        }
+        if (startedExe == null) return;
+        ProcessHelper.emitDebugLine("[start] " + exe.getName() + " " + startedExe.getKind() + (startedExe.getPacked() ? " packed" : ""));
+        if (startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.WIN16 || startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.DOS)
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                new android.app.AlertDialog.Builder(this).setTitle(R.string.vn_start_16bit_title)
+                        .setMessage(R.string.vn_start_16bit).setPositiveButton(android.R.string.ok, null).show();
+            });
+    }
+
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
+        if (gameWindowSeen && android.os.SystemClock.elapsedRealtime() - guestStartedAt > 120_000)
+            com.winlator.cmod.core.StartHelp.worked(shortcut);
         saveSidebarGraphicsState();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         boolean removeLoadingBar = PreferenceManager.getDefaultSharedPreferences(this)
@@ -1341,7 +1402,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // Japanese programs (dialogs/strings in Japanese, incl. English-patched VNs) need code page 932, or their
         // Shift-JIS text shows as "????" and their font names are not found. A locale set in the shortcut wins.
         if (shortcut != null && shortcut.getExtra("lc_all").isEmpty() && !lc_all.startsWith("ja_")
-                && com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))) {
+                && (com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+                    || com.winlator.cmod.core.JapaneseGame.isJapaneseFolder(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)))) {
             lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
                     + " (code page 932). Set a locale in the shortcut settings to override.");
@@ -1394,6 +1456,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 envVars.putAll(shortcut.getExtra("envVars"));
             // Per-game Text size / Game font (gdi32 VN patch).
             if (shortcut != null) com.winlator.cmod.core.VnFontSettings.apply(shortcut, envVars);
+
+            if (shortcut != null) prepareGameFiles(envVars);
+            if (!midiSoundFont.isEmpty()) MidiManager.installGmInstruments(this, new File(imageFs.wineprefix), midiSoundFont);
 
             applyOpenGLDriverEnvVars();
 
@@ -1486,6 +1551,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         guestStartedAt = android.os.SystemClock.elapsedRealtime();
+        if (shortcut != null) handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
         environment.startEnvironmentComponents();
 
         com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64);
@@ -1600,7 +1666,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                             useDisplayX ? 2 : useEGL ? 1 : 0, displayXFlags);
             nativeView.setFilterMode(shortcut != null ? shortcut.getRendererFilterMode()
                     : (container != null ? container.getRendererFilterMode() : 0));
-            nativeView.setFitWindow(preferences != null && preferences.getBoolean(PREF_FIT_GAME_WINDOW, false));
+            nativeView.setFitWindow(fitWindowMode());
             nativeView.setReadyCallback(() -> {
                 preloaderDialog.closeOnUiThread();
                 applyCursorVisibility();
@@ -2134,10 +2200,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         return preferences != null && preferences.getBoolean(PREF_FIT_GAME_WINDOW, false);
     }
 
+    /** Until the user touches the switch, only full-screen games in a mode smaller than the screen are enlarged. */
+    private int fitWindowMode() {
+        if (preferences == null || !preferences.contains(PREF_FIT_GAME_WINDOW))
+            return com.winlator.cmod.widget.XServerRendererView.FIT_SMALL_FULLSCREEN;
+        return isSidebarFitWindow() ? com.winlator.cmod.widget.XServerRendererView.FIT_WINDOW
+                : com.winlator.cmod.widget.XServerRendererView.FIT_OFF;
+    }
+
     /** "Fit game window": show only the game's main window, scaled to the screen (X++ only). */
     public void setSidebarFitWindow(boolean enabled) {
         if (preferences != null) preferences.edit().putBoolean(PREF_FIT_GAME_WINDOW, enabled).apply();
-        if (xServerView != null) xServerView.setFitWindow(enabled);
+        if (xServerView != null) xServerView.setFitWindow(fitWindowMode());
     }
 
     public void setSidebarFullscreenStretched(boolean stretch) {
@@ -4161,6 +4235,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void assignNativeTaskAffinity(int processId, String className, boolean wow64) {
+        noteWindow(className);
         if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0)
             return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;
