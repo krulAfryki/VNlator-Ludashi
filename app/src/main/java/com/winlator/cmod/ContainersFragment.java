@@ -81,10 +81,10 @@ public class ContainersFragment extends Fragment {
                 ContainerManager manager = new ContainerManager(requireContext());
                 Container container = manager.getContainerById(containerId);
                 if (container == null) return;
-                manager.duplicateContainerAsync(container, () -> {
+                manager.duplicateContainerAsync(container, done -> {
                     if (!isAdded()) return;
                     refreshContainers();
-                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_container_duplicated), Toast.LENGTH_SHORT).show();
+                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(done ? com.winlator.cmod.R.string.ui_container_duplicated : com.winlator.cmod.R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show();
                 });
             }
 
@@ -98,10 +98,10 @@ public class ContainersFragment extends Fragment {
                         .setMessage(container.getName() + com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_and_its_files_will_be_deleted))
                         .setNegativeButton(android.R.string.cancel, null)
                         .setPositiveButton(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.remove), (dialog, which) ->
-                                manager.removeContainerAsync(container, () -> {
+                                manager.removeContainerAsync(container, done -> {
                                     if (!isAdded()) return;
                                     refreshContainers();
-                                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_container_removed), Toast.LENGTH_SHORT).show();
+                                    Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(done ? com.winlator.cmod.R.string.ui_container_removed : com.winlator.cmod.R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show();
                                 }))
                         .show();
             }

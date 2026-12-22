@@ -121,7 +121,9 @@ object GameStatsLoader {
         return dir
     }
 
-    private fun isBroadFolder(shortcut: Shortcut, dir: File): Boolean {
+    /** True for folders that hold more than one game (storage root, Download, a whole drive). */
+    @JvmStatic
+    fun isBroadFolder(shortcut: Shortcut, dir: File): Boolean {
         val broad = ArrayList<File>()
         broad.add(Environment.getExternalStorageDirectory())
         broad.add(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))

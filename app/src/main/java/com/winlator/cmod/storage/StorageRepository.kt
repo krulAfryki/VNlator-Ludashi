@@ -77,8 +77,7 @@ internal object StorageRepository {
                         "container" -> {
                             val manager = ContainerManager(context)
                             val container = manager.containers.first { it.id.toString() == target.id }
-                            manager.removeContainer(container)
-                            check(!container.rootDir.exists()) { "Could not remove the container" }
+                            check(manager.removeContainer(container) && !container.rootDir.exists()) { "Could not remove the container" }
                         }
                         "component" -> {
                             val manager = com.winlator.cmod.contents.ContentsManager(context).apply { syncContents() }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts added by VNlator (languages without a translation fall back to these). -->
+<resources>
+    <string name="vn_restore_choose">Choose a backup</string>
+    <string name="vn_restore_note">The current saves are kept as \"before the last restore\".</string>
+    <string name="vn_backup_automatic">Automatic</string>
+    <string name="vn_backup_manual">Manual</string>
+    <string name="vn_backup_before_restore">Before the last restore</string>
+    <string name="vn_restored_files">Restored %1$s files.</string>
+    <string name="vn_auto_backup_note">Keeps the last 5 different saves when the game exits</string>
+    <string name="vn_container_action_failed">Failed. Close the game and check the free storage space.</string>
+</resources>

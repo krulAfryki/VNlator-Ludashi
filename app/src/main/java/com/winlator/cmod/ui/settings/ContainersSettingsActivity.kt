@@ -153,9 +153,9 @@ class ContainersSettingsActivity : AppCompatActivity() {
     private fun duplicateContainer(id: Int) {
         val manager = ContainerManager(this)
         val container = manager.getContainerById(id) ?: return
-        manager.duplicateContainerAsync(container) {
+        manager.duplicateContainerAsync(container) { done ->
             refresh()
-            Toast.makeText(this, uiStr(R.string.ui_container_duplicated), Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, uiStr(if (done) R.string.ui_container_duplicated else R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -167,9 +167,9 @@ class ContainersSettingsActivity : AppCompatActivity() {
             .setMessage(uiStr(R.string.ui_1_s_and_its_container_files_will_be_deleted, container.name))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton("Remove") { _, _ ->
-                manager.removeContainerAsync(container) {
+                manager.removeContainerAsync(container) { done ->
                     refresh()
-                    Toast.makeText(this, uiStr(R.string.ui_container_removed), Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, uiStr(if (done) R.string.ui_container_removed else R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show()
                 }
             }
             .show()

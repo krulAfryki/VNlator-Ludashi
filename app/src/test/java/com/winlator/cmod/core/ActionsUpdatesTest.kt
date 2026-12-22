@@ -10,7 +10,8 @@ import java.util.zip.ZipOutputStream
 
 class ActionsUpdatesTest {
     private val sha = "a".repeat(40)
-    private val old = ActionsUpdates.Build("5.0", sha, 117, 1)
+    private val branch = "claude/some-topic"
+    private val old = ActionsUpdates.Build(branch, sha, 117, 1)
 
     @Test fun commitTitleAndRanges() {
         assertEquals("Fix updater", ActionsUpdates.commitTitle("Fix updater\n\nDetails"))
@@ -42,16 +43,18 @@ class ActionsUpdatesTest {
     }
 
     @Test fun signedBuildIdentityAndOrdering() {
-        assertEquals(old, ActionsUpdates.Build.parse("v1:5.0:" + sha + ":117:1"))
+        assertEquals(old, ActionsUpdates.Build.parse("v1:$branch:$sha:117:1"))
         assertNull(ActionsUpdates.Build.parse("local"))
         assertNull(ActionsUpdates.Build.parse("v1:other:" + sha + ":117:1"))
-        assertNull(ActionsUpdates.Build.parse("v1:5.0:" + sha + ":0:1"))
+        assertNull(ActionsUpdates.Build.parse("v1:$branch:$sha:0:1"))
         assertFalse(old.newerThan(old))
         assertTrue(old.copy(attempt = 2).newerThan(old))
         assertTrue(old.copy(number = 118).newerThan(old))
         assertFalse(old.copy(number = 116, attempt = 10).newerThan(old))
-        assertEquals("5.0", ActionsUpdates.sourceBranch(old))
-        assertEquals(ActionsUpdates.TEST_BRANCH, ActionsUpdates.sourceBranch(old.copy(branch = ActionsUpdates.TEST_BRANCH)))
+        assertEquals(branch, ActionsUpdates.sourceBranch(old))
+        // Session branches end; their builds continue on the main branch.
+        assertEquals(ActionsUpdates.BRANCH, ActionsUpdates.sourceBranch(old.copy(branch = "ccr-1234-abc")))
+        assertEquals(ActionsUpdates.BRANCH, ActionsUpdates.sourceBranch(null))
     }
 
     @Test fun neverOfferDowngradeOrUnknownEqualVersion() {
@@ -59,9 +62,9 @@ class ActionsUpdatesTest {
         assertTrue(ActionsUpdates.acceptableVersion(67, 67, old, next))
         assertFalse(ActionsUpdates.acceptableVersion(67, 66, old, next))
         assertFalse(ActionsUpdates.acceptableVersion(67, 67, old, old))
-        assertFalse(ActionsUpdates.acceptableVersion(67, 67, null, next))
+        assertFalse(ActionsUpdates.acceptableVersion(67, 66, null, next))
         assertTrue(ActionsUpdates.acceptableVersion(67, 68, null, next))
-        assertFalse(ActionsUpdates.acceptableVersion(67, 68, old, next.copy(branch = ActionsUpdates.TEST_BRANCH)))
+        assertFalse(ActionsUpdates.acceptableVersion(67, 68, old, next.copy(branch = ActionsUpdates.BRANCH)))
     }
 
     @Test fun artifactExtractionRejectsExtraFilesTraversalSizeAndCancellation() {

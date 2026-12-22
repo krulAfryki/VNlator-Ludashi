@@ -54,7 +54,8 @@ public class Shortcut {
             line = line.trim();
             if (line.isEmpty() || line.startsWith("#")) continue;
             if (line.startsWith("[")) {
-                section = line.substring(1, line.indexOf("]"));
+                int end = line.indexOf(']');
+                section = end > 0 ? line.substring(1, end) : "";
             }
             else {
                 index = line.indexOf("=");
@@ -271,7 +272,11 @@ public class Shortcut {
 
     public boolean cloneToContainer(Container newContainer) {
         try {
+            // Never replace a shortcut (and its settings) that the other container already has.
+            String baseName = FileUtils.getBasename(this.file.getPath());
             File newShortcutFile = new File(newContainer.getDesktopDir(), this.file.getName());
+            for (int i = 2; newShortcutFile.exists(); i++)
+                newShortcutFile = new File(newContainer.getDesktopDir(), baseName + " (" + i + ").desktop");
             ArrayList<String> lines = FileUtils.readLines(this.file);
             StringBuilder updatedContent = new StringBuilder();
             boolean containerIdFound = false;
@@ -289,7 +294,7 @@ public class Shortcut {
                 updatedContent.append("container_id:").append(newContainer.id).append("\n");
             }
 
-            FileUtils.writeString(newShortcutFile, updatedContent.toString());
+            if (!FileUtils.writeString(newShortcutFile, updatedContent.toString())) return false;
 
             if (this.iconFile != null && this.iconFile.isFile()) {
                 File newIconFile = new File(newContainer.getIconsDir(64), this.iconFile.getName());

@@ -92,15 +92,33 @@ public abstract class FileUtils {
         return false;
     }
 
+    /**
+     * Replaces the file's text in one step: a crash, a kill or a full disk leaves the previous
+     * content in place instead of a truncated file (container and shortcut settings live here).
+     */
     public static boolean writeString(File file, String data) {
-        try (BufferedWriter bw = new BufferedWriter(new FileWriter(file))) {
-            bw.write(data);
-            bw.flush();
-            return true;
+        File target = file;
+        try {
+            if (isSymlink(file)) target = file.getCanonicalFile();
         }
         catch (IOException e) {
-            e.printStackTrace();
+            Log.w(TAG, "Unable to resolve " + file, e);
         }
+
+        byte[] bytes = data.getBytes(StandardCharsets.UTF_8);
+        File partial = new File(target.getPath() + ".tmp");
+        try (FileOutputStream os = new FileOutputStream(partial)) {
+            os.write(bytes);
+            os.getFD().sync();
+        }
+        catch (IOException e) {
+            Log.e(TAG, "Unable to write " + partial, e);
+            partial.delete();
+            return false;
+        }
+        if (partial.renameTo(target)) return true;
+        partial.delete();
+        Log.e(TAG, "Unable to replace " + target);
         return false;
     }
 
@@ -165,6 +183,7 @@ public abstract class FileUtils {
                 for (String filename : filenames) {
                     if (!copy(new File(srcFile, filename), new File(dstFile, filename), callback)) {
                         Log.e(TAG, "Failed to copy directory: " + srcFile.getAbsolutePath());
+                        return false;
                     }
                 }
             }
@@ -181,7 +200,7 @@ public abstract class FileUtils {
             } catch (IOException e) {
                 e.printStackTrace();
                 Log.e(TAG, "Failed to copy file: " + srcFile.getAbsolutePath() + " to " + dstFile.getAbsolutePath(), e);
-                return true;
+                return false;
             }
         }
         return true;

@@ -120,6 +120,21 @@ private fun ColumnScope.GameSavesPanel(shortcut: Shortcut, onClose: () -> Unit, 
     var latest by remember { mutableStateOf(GameSaveManager.getLatestBackup(shortcut)) }
     var message by remember { mutableStateOf<String?>(null) }
 
+    var choosing by remember { mutableStateOf(false) }
+
+    if (choosing) RestoreBackupDialog(shortcut, onDismiss = { choosing = false }) { backup ->
+        choosing = false
+        busy = true
+        message = uiStr(R.string.ui_restoring_latest_backup)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { GameSaveManager.restore(shortcut, backup) }
+            message = if (result.ok) uiStr(R.string.vn_restored_files, result.fileCount)
+            else uiStr(R.string.ui_restore_failed_1_s, result.error ?: "unknown error")
+            latest = GameSaveManager.getLatestBackup(shortcut)
+            busy = false
+        }
+    }
+
     fun refreshLatest() {
         latest = GameSaveManager.getLatestBackup(shortcut)
     }
@@ -129,7 +144,7 @@ private fun ColumnScope.GameSavesPanel(shortcut: Shortcut, onClose: () -> Unit, 
         busy = true
         message = uiStr(R.string.ui_scanning_common_save_locations)
         scope.launch {
-            roots = withContext(Dispatchers.IO) { GameSaveManager.rediscoverSaveRoots(shortcut) }
+            roots = withContext(Dispatchers.IO) { GameSaveManager.rediscoverSaveRoots(shortcut) + GameSaveManager.getGameFolderSaves(shortcut) }
             message = if (roots.isEmpty()) {
                 uiStr(R.string.ui_no_per_game_folder_detected_manual_backup_will_fall_back_to_the_w)
             } else {
@@ -140,7 +155,7 @@ private fun ColumnScope.GameSavesPanel(shortcut: Shortcut, onClose: () -> Unit, 
     }
 
     LaunchedEffect(shortcut.file.path) {
-        roots = withContext(Dispatchers.IO) { GameSaveManager.getSaveRoots(shortcut) }
+        roots = withContext(Dispatchers.IO) { GameSaveManager.getSaveRoots(shortcut) + GameSaveManager.getGameFolderSaves(shortcut) }
         latest = GameSaveManager.getLatestBackup(shortcut)
         loading = false
     }
@@ -181,7 +196,7 @@ private fun ColumnScope.GameSavesPanel(shortcut: Shortcut, onClose: () -> Unit, 
                         Text(uiStr(R.string.ui_automatic_backup), fontWeight = FontWeight.SemiBold)
                         Text(
                             if (globalAutoBackup) uiStr(R.string.ui_enabled_globally_in_winlator_settings)
-                            else uiStr(R.string.ui_replace_auto_latest_zip_when_the_game_exits),
+                            else uiStr(R.string.vn_auto_backup_note),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -262,23 +277,7 @@ private fun ColumnScope.GameSavesPanel(shortcut: Shortcut, onClose: () -> Unit, 
                     }
 
                     OutlinedButton(
-                        onClick = {
-                            if (!busy) {
-                                busy = true
-                                message = uiStr(R.string.ui_restoring_latest_backup)
-                                scope.launch {
-                                    val result = withContext(Dispatchers.IO) {
-                                        GameSaveManager.restoreLatest(shortcut)
-                                    }
-                                    message = if (result.ok) {
-                                        "Restored ${result.fileCount} files."
-                                    } else {
-                                        uiStr(R.string.ui_restore_failed_1_s, result.error ?: "unknown error")
-                                    }
-                                    busy = false
-                                }
-                            }
-                        },
+                        onClick = { choosing = true },
                         modifier = Modifier.weight(1f),
                         enabled = !busy && latest != null
                     ) {

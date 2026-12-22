@@ -20,12 +20,12 @@ import java.util.zip.ZipFile
  */
 internal object ActionsUpdates {
     const val REPO = "krulAfryki/VNlator-Ludashi"
-    /** Followed by APKs that were not built by this repository's CI (local builds). */
-    const val BRANCH = "claude/winlator-vn-features-2hu48b"
+    /** The main work branch: followed by local builds and by builds from short-lived session branches. */
+    const val BRANCH = "claude/visual-novel-winlator-compat-2xmuv8"
     private const val WORKFLOW = "build-apk.yml"
     private const val ARTIFACT_PREFIX = "VNnlator-debug-"
     private const val REPO_ID = 1478418835L
-    private val branchPattern = Regex("claude/[A-Za-z0-9._-]+")
+    private val branchPattern = Regex("(claude/|ccr-)[A-Za-z0-9._-]+")
     private const val METADATA = "com.winlator.cmod.ACTIONS_BUILD"
     private const val MAX_BYTES = 2L * 1024 * 1024 * 1024
     private const val RESERVE = 64L * 1024 * 1024
@@ -65,8 +65,9 @@ internal object ActionsUpdates {
     fun installedBuild(activity: Context): Build? =
         installedBuild(activity.packageManager.getPackageInfo(activity.packageName, PackageManager.GET_META_DATA))
 
-    // A CI build follows the branch it was built from; other builds follow the main app branch.
-    fun sourceBranch(current: Build?): String = current?.branch ?: BRANCH
+    // A CI build follows the claude/ branch it was built from; everything else follows the main one
+    // (run numbers count per workflow, not per branch, so "newer" stays comparable).
+    fun sourceBranch(current: Build?): String = current?.branch?.takeIf { it.startsWith("claude/") } ?: BRANCH
 
     internal fun parseRun(run: JSONObject, branch: String): Build? {
         if (run.optString("head_branch") != branch ||

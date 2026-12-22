@@ -8,6 +8,7 @@ import android.util.Log;
 import com.winlator.cmod.R;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.core.ContainerSessionGate;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.MSLink;
 import com.winlator.cmod.core.OnExtractFileListener;
@@ -25,6 +26,7 @@ import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.concurrent.Executors;
+import java.util.function.BooleanSupplier;
 
 public class ContainerManager {
     private final ArrayList<Container> containers = new ArrayList<>();
@@ -56,29 +58,24 @@ public class ContainerManager {
         containers.clear();
         maxContainerId = 0;
 
-        try {
-            File[] files = homeDir.listFiles();
-            if (files != null) {
-                for (File file : files) {
-                    if (file.isDirectory()) {
-                        if (file.getName().startsWith(ImageFs.USER + "-")) {
-                            Container container = new Container(
-                                    Integer.parseInt(file.getName().replace(ImageFs.USER + "-", "")), this
-                            );
-
-                            container.setRootDir(new File(homeDir, ImageFs.USER + "-" + container.id));
-                            File configFile = container.getConfigFile();
-                            if (!configFile.isFile() || configFile.length() == 0) continue;
-                            JSONObject data = new JSONObject(FileUtils.readString(configFile));
-                            container.loadData(data);
-                            containers.add(container);
-                            maxContainerId = Math.max(maxContainerId, container.id);
-                        }
-                    }
-                }
+        File[] files = homeDir.listFiles();
+        if (files == null) return;
+        String prefix = ImageFs.USER + "-";
+        for (File file : files) {
+            if (!file.isDirectory() || !file.getName().startsWith(prefix)) continue;
+            // One unreadable container must not hide the others.
+            try {
+                Container container = new Container(Integer.parseInt(file.getName().substring(prefix.length())), this);
+                container.setRootDir(file);
+                File configFile = container.getConfigFile();
+                if (!configFile.isFile() || configFile.length() == 0) continue;
+                container.loadData(new JSONObject(FileUtils.readString(configFile)));
+                containers.add(container);
+                maxContainerId = Math.max(maxContainerId, container.id);
             }
-        } catch (JSONException | NullPointerException e) {
-            Log.e("ContainerManager", "Error loading containers", e);
+            catch (JSONException | RuntimeException e) {
+                Log.e("ContainerManager", "Skipping unreadable container " + file.getName(), e);
+            }
         }
     }
 
@@ -118,20 +115,31 @@ public class ContainerManager {
         });
     }
 
-    public void duplicateContainerAsync(Container container, Runnable callback) {
+    public void duplicateContainerAsync(Container container, Callback<Boolean> callback) {
         final Handler handler = new Handler();
         Executors.newSingleThreadExecutor().execute(() -> {
-            duplicateContainer(container);
-            handler.post(callback);
+            boolean done = whileIdle(container, () -> duplicateContainer(container));
+            handler.post(() -> callback.call(done));
         });
     }
 
-    public void removeContainerAsync(Container container, Runnable callback) {
+    public void removeContainerAsync(Container container, Callback<Boolean> callback) {
         final Handler handler = new Handler();
         Executors.newSingleThreadExecutor().execute(() -> {
-            removeContainer(container);
-            handler.post(callback);
+            boolean done = whileIdle(container, () -> removeContainer(container));
+            handler.post(() -> callback.call(done));
         });
+    }
+
+    /** Runs a change of the container's files only while no Wine session uses it. */
+    private static boolean whileIdle(Container container, BooleanSupplier change) {
+        if (!ContainerSessionGate.edit(container.id)) return false;
+        try {
+            return change.getAsBoolean();
+        }
+        finally {
+            ContainerSessionGate.edited(container.id);
+        }
     }
 
     private int findNextContainerId() {
@@ -181,45 +189,46 @@ public class ContainerManager {
     }
 
 
-    private void duplicateContainer(Container srcContainer) {
+    private boolean duplicateContainer(Container srcContainer) {
         int id = findNextContainerId();
 
         File dstDir = new File(homeDir, ImageFs.USER + "-" + id);
-        if (!dstDir.mkdirs()) return;
+        if (!dstDir.mkdirs()) return false;
 
         // Use the refactored copy method that doesn't require a Context for File operations
         if (!FileUtils.copy(srcContainer.getRootDir(), dstDir, file -> FileUtils.chmod(file, 0771))) {
             FileUtils.delete(dstDir);
-            return;
+            return false;
         }
 
+        // Start from the source's saved settings, so everything it was tuned with is kept.
         Container dstContainer = new Container(id, this);
         dstContainer.setRootDir(dstDir);
-        dstContainer.setName(srcContainer.getName() + " (" + context.getString(R.string._copy) + ")");
-        dstContainer.setScreenSize(srcContainer.getScreenSize());
-        dstContainer.setEnvVars(srcContainer.getEnvVars());
-        dstContainer.setCPUList(srcContainer.getCPUList());
-        dstContainer.setCPUListWoW64(srcContainer.getCPUListWoW64());
-        dstContainer.setGraphicsDriver(srcContainer.getGraphicsDriver());
-        dstContainer.setDXWrapper(srcContainer.getDXWrapper());
-        dstContainer.setDXWrapperConfig(srcContainer.getDXWrapperConfig());
-        dstContainer.setAudioDriver(srcContainer.getAudioDriver());
-        dstContainer.setWinComponents(srcContainer.getWinComponents());
-        dstContainer.setDrives(srcContainer.getDrives());
-        dstContainer.setShowFPS(srcContainer.isShowFPS());
-        dstContainer.setStartupSelection(srcContainer.getStartupSelection());
-        dstContainer.setBox64Preset(srcContainer.getBox64Preset());
-        dstContainer.setDesktopTheme(srcContainer.getDesktopTheme());
+        try {
+            JSONObject data = new JSONObject(FileUtils.readString(srcContainer.getConfigFile()));
+            data.put("id", id);
+            data.put("name", srcContainer.getName() + " (" + context.getString(R.string._copy) + ")");
+            dstContainer.loadData(data);
+        }
+        catch (JSONException e) {
+            Log.e("ContainerManager", "Unable to read the settings of container " + srcContainer.id, e);
+            FileUtils.delete(dstDir);
+            return false;
+        }
         dstContainer.setWineVersion(srcContainer.getWineVersion());
         dstContainer.saveData();
 
         maxContainerId = Math.max(maxContainerId, id);
         containers.add(dstContainer);
+        return true;
     }
 
 
-    public void removeContainer(Container container) {
-        if (FileUtils.delete(container.getRootDir())) containers.remove(container);
+    /** The caller must hold the container (ContainerSessionGate). */
+    public boolean removeContainer(Container container) {
+        if (!FileUtils.delete(container.getRootDir())) return false;
+        containers.remove(container);
+        return true;
     }
 
     public ArrayList<Shortcut> loadShortcuts() {
@@ -227,8 +236,8 @@ public class ContainerManager {
         for (Container container : containers) {
             File desktopDir = container.getDesktopDir();
             ArrayList<File> files = new ArrayList<>();
-            if (desktopDir.exists())
-                files.addAll(Arrays.asList(desktopDir.listFiles()));
+            File[] desktopFiles = desktopDir.listFiles();
+            if (desktopFiles != null) files.addAll(Arrays.asList(desktopFiles));
             if (files != null) {
                 for (File file : files) {
                     String fileName = file.getName();

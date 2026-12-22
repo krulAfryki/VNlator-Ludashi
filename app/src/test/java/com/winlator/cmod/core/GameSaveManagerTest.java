@@ -62,6 +62,63 @@ public class GameSaveManagerTest {
         assertArrayEquals(new byte[]{42}, Files.readAllBytes(restored.toPath()));
     }
 
+    @Test public void backsUpAndRestoresSavesInTheGameFolder() throws Exception {
+        File game = temporary.newFolder("GameDir");
+        Files.write(new File(game, "Game.exe").toPath(), new byte[]{1});
+        Files.write(new File(game, "data.xp3").toPath(), new byte[]{2});
+        File save = new File(game, "SaveData/slot1.bin");
+        assertTrue(save.getParentFile().mkdirs());
+        Files.write(save.toPath(), new byte[]{7});
+        Shortcut shortcut = shortcutFor(1, new File(game, "Game.exe"), temporary.newFolder().getPath());
+
+        GameSaveManager.BackupResult first = GameSaveManager.backup(shortcut, true);
+        assertTrue(first.error, first.ok);
+        assertEquals(1, first.fileCount);
+        assertFalse(first.wholeProfile);
+
+        // Unchanged saves do not rotate; changed ones keep the previous generation.
+        assertTrue(GameSaveManager.backup(shortcut, true).ok);
+        assertEquals(1, GameSaveManager.listBackups(shortcut).size());
+        Files.write(save.toPath(), new byte[]{8, 8});
+        assertTrue(GameSaveManager.backup(shortcut, true).ok);
+        File older = new File(GameSaveManager.getGameDir(shortcut), "auto-2.zip");
+        assertTrue(older.isFile());
+
+        Files.write(save.toPath(), new byte[]{9, 9, 9});
+        assertTrue(GameSaveManager.restore(shortcut, older).ok);
+        assertArrayEquals(new byte[]{7}, Files.readAllBytes(save.toPath()));
+        // The overwritten saves are still there, but never chosen as the "latest" backup.
+        File safety = GameSaveManager.listBackups(shortcut).stream().filter(GameSaveManager::isSafetyCopy).findFirst().get();
+        assertFalse(GameSaveManager.isSafetyCopy(GameSaveManager.getLatestBackup(shortcut)));
+        assertTrue(GameSaveManager.restore(shortcut, safety).ok);
+        assertArrayEquals(new byte[]{9, 9, 9}, Files.readAllBytes(save.toPath()));
+    }
+
+    @Test public void sameTitleInTwoContainersUsesSeparateFolders() throws Exception {
+        String destination = temporary.newFolder().getPath();
+        File game = temporary.newFolder("Same");
+        Files.write(new File(game, "Game.exe").toPath(), new byte[]{1});
+        assertTrue(new File(game, "save").mkdir());
+        Files.write(new File(game, "save/a").toPath(), new byte[]{1});
+        Shortcut one = shortcutFor(1, new File(game, "Game.exe"), destination);
+        Shortcut two = shortcutFor(2, new File(game, "Game.exe"), destination);
+        assertTrue(GameSaveManager.backup(one, true).ok);
+        assertNotEquals(GameSaveManager.getGameDir(one), GameSaveManager.getGameDir(two));
+        assertTrue(one.file.delete());
+        assertEquals("a reinstalled game finds its old backups", new File(destination, "Game"), GameSaveManager.getGameDir(two));
+    }
+
+    private Shortcut shortcutFor(int id, File exe, String destination) throws IOException {
+        Container container = new Container(id);
+        container.setRootDir(temporary.newFolder());
+        assertTrue(new File(container.getRootDir(), ".wine/drive_c/users/xuser").mkdirs());
+        File file = new File(container.getRootDir(), "Game.desktop");
+        Files.write(file.toPath(), ("[Desktop Entry]\nName=Game\nExec=wine " + exe.getPath() + "\n").getBytes(StandardCharsets.UTF_8));
+        Shortcut shortcut = new Shortcut(container, file);
+        GameSaveManager.setLocations(shortcut, "", destination);
+        return shortcut;
+    }
+
     @Test public void rejectsTraversalAndOtherDrives() {
         for (String path : new String[]{"C:\\", "D:\\Game", "C:\\ProgramData\\..\\Game", "/ProgramData/Game"}) {
             assertThrows(IOException.class, () -> GameSaveManager.normalizeSaveFolder(path));

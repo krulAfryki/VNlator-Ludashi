@@ -50,7 +50,13 @@ public final class GameSaveManager {
     private static final String EXTRA_BACKUP_LOCATION = "gameBackupLocation";
     private static final String CUSTOM_ENTRY_PREFIX = ".ludashi-save-folder/";
     public static final String PREF_ALL_SHORTCUTS = "game_saves_all_shortcuts";
+    /** Saves kept next to the game's exe (most visual novels), relative to the game folder. */
+    private static final String GAME_FOLDER_ENTRY_PREFIX = ".vnlator-game-folder/";
     private static final String AUTO_FILE = "auto-latest.zip";
+    private static final int AUTO_GENERATIONS = 5;
+    private static final String SAFETY_FILE = "before-restore.zip";
+    private static final String OWNER_FILE = ".owner";
+    private static final long MAX_GAME_FOLDER_SAVES = 256L * 1024 * 1024;
     private static final String MAP_FILE = "save.json";
     private static final int KEEP_THRESHOLD = 50;
 
@@ -67,6 +73,10 @@ public final class GameSaveManager {
             "AppData/Roaming/FLT",
             "AppData/Roaming/GSE Saves/settings"
     };
+
+    /** Save folder names used by visual novel engines inside the game folder (lower case). */
+    private static final Set<String> GAME_SAVE_DIRS = new HashSet<>(java.util.Arrays.asList(
+            "save", "saves", "savedata", "save data", "save_data", "savefile", "savefiles", "sav", "userdata", "user"));
 
     private GameSaveManager() {}
 
@@ -110,8 +120,25 @@ public final class GameSaveManager {
 
     public static File getGameDir(Shortcut shortcut) {
         String selected = shortcut.getExtra(EXTRA_BACKUP_LOCATION);
-        if (!selected.isEmpty()) return new File(selected, sanitize(shortcut.name));
+        if (!selected.isEmpty()) return ownFolder(shortcut, new File(selected, sanitize(shortcut.name)));
         return defaultGameDir(shortcut);
+    }
+
+    /**
+     * Two installed games with the same title must not share a backup folder. The folder belongs to
+     * the shortcut recorded in it as long as that shortcut exists; after a reinstall it is free again.
+     */
+    private static File ownFolder(Shortcut shortcut, File folder) {
+        File owner = readOwner(folder);
+        if (owner == null || owner.equals(shortcut.file.getAbsoluteFile()) || !owner.isFile()) return folder;
+        return new File(folder.getParentFile(), folder.getName() + " [" + shortcut.container.id + "]");
+    }
+
+    private static File readOwner(File folder) {
+        File file = new File(folder, OWNER_FILE);
+        if (!file.isFile()) return null;
+        String path = FileUtils.readString(file).trim();
+        return path.isEmpty() ? null : new File(path);
     }
 
     private static File defaultGameDir(Shortcut shortcut) {
@@ -121,7 +148,7 @@ public final class GameSaveManager {
             File legacy = new File(root, sanitize(FileUtils.getBasename(shortcut.file.getPath())));
             if (legacy.isDirectory()) return legacy;
         }
-        return named;
+        return ownFolder(shortcut, named);
     }
 
     public static String getSaveFolder(Shortcut shortcut) {
@@ -212,15 +239,61 @@ public final class GameSaveManager {
     }
 
     public static File getLatestBackup(Shortcut shortcut) {
-        File dir = getGameDir(shortcut);
-        File[] files = dir.listFiles((d, name) -> name.toLowerCase(Locale.ROOT).endsWith(".zip")
-                && !name.endsWith(".tmp"));
-        if (files == null || files.length == 0) return null;
-        File latest = files[0];
-        for (int i = 1; i < files.length; i++) {
-            if (files[i].lastModified() > latest.lastModified()) latest = files[i];
+        for (File backup : listBackups(shortcut)) if (!isSafetyCopy(backup)) return backup;
+        return null;
+    }
+
+    /** All backups of the game, newest first, including the copy made before the last restore. */
+    public static List<File> listBackups(Shortcut shortcut) {
+        File[] files = getGameDir(shortcut).listFiles((d, name) -> name.toLowerCase(Locale.ROOT).endsWith(".zip"));
+        List<File> backups = files == null ? new ArrayList<>() : new ArrayList<>(java.util.Arrays.asList(files));
+        backups.sort((a, b) -> Long.compare(b.lastModified(), a.lastModified()));
+        return backups;
+    }
+
+    public static boolean isSafetyCopy(File backup) {
+        return backup.getName().equals(SAFETY_FILE);
+    }
+
+    public static boolean isAutomatic(File backup) {
+        return backup.getName().startsWith("auto-");
+    }
+
+    /** Folders and files next to the game's exe that look like saves, relative to the game folder. */
+    static List<String> gameFolderSaves(File folder) {
+        List<String> found = new ArrayList<>();
+        File[] children = folder == null ? null : folder.listFiles();
+        if (children == null) return found;
+        for (File child : children) {
+            String name = child.getName().toLowerCase(Locale.ROOT);
+            if (child.isDirectory()) {
+                if (GAME_SAVE_DIRS.contains(name)) found.add(child.getName());
+                else if (name.equals("game") && new File(child, "saves").isDirectory()) found.add(child.getName() + "/saves");
+            }
+            else if (name.endsWith(".sav") || name.matches("save\\d+\\.dat") || name.equals("envdata")) found.add(child.getName());
         }
-        return latest;
+        return found;
+    }
+
+    private static File gameFolder(Shortcut shortcut) {
+        try {
+            File folder = com.winlator.cmod.ui.library.GameStatsLoader.gameFolder(shortcut);
+            if (folder == null || com.winlator.cmod.ui.library.GameStatsLoader.isBroadFolder(shortcut, folder)) return null;
+            return folder.getCanonicalFile();
+        }
+        catch (IOException | RuntimeException e) {
+            Log.w(TAG, "Could not resolve the game folder", e);
+            return null;
+        }
+    }
+
+    /** The found save locations inside the game folder as full paths, for display. */
+    public static List<String> getGameFolderSaves(Shortcut shortcut) {
+        List<String> paths = new ArrayList<>();
+        if (!getSaveFolder(shortcut).isEmpty()) return paths;
+        File folder = gameFolder(shortcut);
+        for (String rel : gameFolderSaves(folder)) paths.add(new File(folder, rel).getPath());
+        return paths;
     }
 
     public static List<String> getSaveRoots(Shortcut shortcut) {
@@ -240,6 +313,10 @@ public final class GameSaveManager {
     }
 
     public static BackupResult backup(Shortcut shortcut, boolean automatic) {
+        return backup(shortcut, automatic, null);
+    }
+
+    private static BackupResult backup(Shortcut shortcut, boolean automatic, String fileName) {
         try {
             File custom = customSaveFolder(shortcut);
             File profile = profileDir(shortcut);
@@ -251,7 +328,13 @@ public final class GameSaveManager {
             }
 
             List<String> roots = custom == null ? getSaveRoots(shortcut) : Collections.emptyList();
-            boolean wholeProfile = custom == null && roots.isEmpty();
+            File gameFolder = custom == null ? gameFolder(shortcut) : null;
+            List<String> gameSaves = gameFolderSaves(gameFolder);
+            if (!gameSaves.isEmpty() && treeSize(gameFolder, gameSaves) > MAX_GAME_FOLDER_SAVES) {
+                Log.w(TAG, "Save folders in " + gameFolder + " are too large to be saves only, skipped");
+                gameSaves = Collections.emptyList();
+            }
+            boolean wholeProfile = custom == null && roots.isEmpty() && gameSaves.isEmpty();
             if (automatic && wholeProfile) {
                 return new BackupResult(false, null, 0, false, "No per-game save location detected");
             }
@@ -266,7 +349,10 @@ public final class GameSaveManager {
                 return new BackupResult(false, null, 0, wholeProfile, "Could not create save folder");
             }
 
-            File out = automatic
+            if (readOwner(gameDir) == null || !shortcut.file.getAbsoluteFile().equals(readOwner(gameDir)))
+                FileUtils.writeString(new File(gameDir, OWNER_FILE), shortcut.file.getAbsolutePath());
+
+            File out = fileName != null ? new File(gameDir, fileName) : automatic
                     ? new File(gameDir, AUTO_FILE)
                     : new File(gameDir, sanitize(shortcut.name) + "_" + System.currentTimeMillis() + ".zip");
             File tmp = new File(gameDir, out.getName() + ".tmp");
@@ -281,20 +367,34 @@ public final class GameSaveManager {
                 }
             }
 
-            int count = writeZip(custom == null ? profile : custom, effectiveRoots, tmp,
-                    custom == null ? "" : CUSTOM_ENTRY_PREFIX);
+            int count = 0;
+            try (ZipOutputStream zos = new ZipOutputStream(new BufferedOutputStream(new FileOutputStream(tmp)))) {
+                count += writeZip(custom == null ? profile : custom, effectiveRoots, zos,
+                        custom == null ? "" : CUSTOM_ENTRY_PREFIX);
+                if (!gameSaves.isEmpty()) count += writeZip(gameFolder, gameSaves, zos, GAME_FOLDER_ENTRY_PREFIX);
+            }
+            catch (IOException e) {
+                tmp.delete();
+                throw e;
+            }
             if (count == 0) {
                 tmp.delete();
                 return new BackupResult(false, null, 0, wholeProfile, "No save files to back up");
             }
 
-            if (out.exists() && !out.delete()) {
-                tmp.delete();
-                return new BackupResult(false, null, count, wholeProfile, "Could not replace previous backup");
+            if (automatic && out.isFile()) {
+                // An unchanged save must not push older, different ones out of the rotation.
+                if (contents(tmp).equals(contents(out))) {
+                    tmp.delete();
+                    return new BackupResult(true, out.getAbsolutePath(), count, wholeProfile, null);
+                }
+                rotateAutomatic(gameDir);
             }
+            // renameTo replaces an existing file in one step, so the old backup survives a failure.
             if (!tmp.renameTo(out)) {
-                FileUtils.copy(tmp, out);
+                boolean copied = FileUtils.copy(tmp, out);
                 tmp.delete();
+                if (!copied) return new BackupResult(false, null, count, wholeProfile, "Could not replace previous backup");
             }
             if (!out.isFile()) {
                 return new BackupResult(false, null, count, wholeProfile, "Could not finish backup");
@@ -308,17 +408,62 @@ public final class GameSaveManager {
         }
     }
 
+    /** auto-latest.zip → auto-2.zip → … → auto-5.zip; the oldest one is replaced. */
+    private static void rotateAutomatic(File gameDir) {
+        for (int i = AUTO_GENERATIONS; i >= 2; i--) {
+            File from = new File(gameDir, i == 2 ? AUTO_FILE : "auto-" + (i - 1) + ".zip");
+            if (from.isFile() && !from.renameTo(new File(gameDir, "auto-" + i + ".zip")))
+                Log.w(TAG, "Could not keep the older backup " + from);
+        }
+    }
+
+    /** File names with size and checksum, to compare two backups without unpacking them. */
+    private static Map<String, String> contents(File zip) {
+        Map<String, String> entries = new java.util.HashMap<>();
+        try (java.util.zip.ZipFile file = new java.util.zip.ZipFile(zip)) {
+            for (ZipEntry entry : Collections.list(file.entries()))
+                entries.put(entry.getName(), entry.getSize() + ":" + entry.getCrc());
+        }
+        catch (IOException e) {
+            entries.put("unreadable:" + zip.getName(), "");
+        }
+        return entries;
+    }
+
+    private static long treeSize(File base, List<String> relatives) {
+        long size = 0;
+        ArrayDeque<File> stack = new ArrayDeque<>();
+        for (String rel : relatives) stack.add(new File(base, rel));
+        while (!stack.isEmpty() && size <= MAX_GAME_FOLDER_SAVES) {
+            File file = stack.removeLast();
+            if (Files.isSymbolicLink(file.toPath())) continue;
+            File[] children = file.listFiles();
+            if (children != null) Collections.addAll(stack, children);
+            else size += file.length();
+        }
+        return size;
+    }
+
     public static RestoreResult restoreLatest(Shortcut shortcut) {
-        File archive = getLatestBackup(shortcut);
-        if (archive == null) return new RestoreResult(false, 0, "No backup found");
+        return restore(shortcut, getLatestBackup(shortcut));
+    }
+
+    public static RestoreResult restore(Shortcut shortcut, File archive) {
+        if (archive == null || !archive.isFile()) return new RestoreResult(false, 0, "No backup found");
 
         try {
+            // The saves about to be overwritten stay available as before-restore.zip.
+            if (!isSafetyCopy(archive)) {
+                BackupResult safety = backup(shortcut, true, SAFETY_FILE);
+                if (!safety.ok) Log.w(TAG, "No copy of the current saves before the restore: " + safety.error);
+            }
             File profile = profileDir(shortcut);
             if (!profile.exists() && !profile.mkdirs()) {
                 return new RestoreResult(false, 0, "Could not create Wine profile");
             }
             File canonicalProfile = profile.getCanonicalFile();
             File customTarget = null;
+            File gameTarget = null;
             int written = 0;
 
             try (ZipInputStream zis = new ZipInputStream(
@@ -333,8 +478,14 @@ public final class GameSaveManager {
                             return new RestoreResult(false, written, "Set the save folder before restoring this backup");
                         }
                     }
-                    File target = customEntry ? customTarget : canonicalProfile;
-                    String rel = customEntry ? name.substring(CUSTOM_ENTRY_PREFIX.length()) : remapArchiveEntry(name);
+                    boolean gameEntry = name.startsWith(GAME_FOLDER_ENTRY_PREFIX);
+                    if (gameEntry && gameTarget == null) {
+                        gameTarget = gameFolder(shortcut);
+                        if (gameTarget == null) return new RestoreResult(false, written, "Game folder not found");
+                    }
+                    File target = customEntry ? customTarget : gameEntry ? gameTarget : canonicalProfile;
+                    String rel = customEntry ? name.substring(CUSTOM_ENTRY_PREFIX.length())
+                            : gameEntry ? name.substring(GAME_FOLDER_ENTRY_PREFIX.length()) : remapArchiveEntry(name);
                     if (rel == null || rel.isEmpty()) {
                         zis.closeEntry();
                         continue;
@@ -349,16 +500,25 @@ public final class GameSaveManager {
                     if (entry.isDirectory()) {
                         out.mkdirs();
                     } else {
-                        if (!customEntry && isIdentityPath(rel) && out.isFile()) {
+                        if (!customEntry && !gameEntry && isIdentityPath(rel) && out.isFile()) {
                             zis.closeEntry();
                             continue;
                         }
                         File parent = out.getParentFile();
                         if (parent != null) parent.mkdirs();
-                        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(out))) {
+                        File partial = new File(out.getPath() + ".vnrestore");
+                        try (BufferedOutputStream bos = new BufferedOutputStream(new FileOutputStream(partial))) {
                             byte[] buffer = new byte[64 * 1024];
                             int read;
                             while ((read = zis.read(buffer)) != -1) bos.write(buffer, 0, read);
+                        }
+                        catch (IOException e) {
+                            partial.delete();
+                            throw e;
+                        }
+                        if (!partial.renameTo(out)) {
+                            partial.delete();
+                            throw new IOException("Could not replace " + out.getName());
                         }
                         written++;
                     }
@@ -377,7 +537,7 @@ public final class GameSaveManager {
         return new File(shortcut.container.getRootDir(), ".wine/drive_c/users/" + ImageFs.USER);
     }
 
-    private static int writeZip(File profile, List<String> roots, File out, String entryPrefix) throws IOException {
+    private static int writeZip(File profile, List<String> roots, ZipOutputStream zos, String entryPrefix) throws IOException {
         List<File> starts = new ArrayList<>();
         if (roots == null) {
             starts.add(profile);
@@ -393,33 +553,30 @@ public final class GameSaveManager {
 
         int count = 0;
         Set<String> seen = new HashSet<>();
-        try (ZipOutputStream zos = new ZipOutputStream(
-                new BufferedOutputStream(new FileOutputStream(out)))) {
-            ArrayDeque<File> stack = new ArrayDeque<>(starts);
-            while (!stack.isEmpty()) {
-                File f = stack.removeLast();
-                if (!f.exists() || Files.isSymbolicLink(f.toPath())) continue;
-                String rel = relative(profile, f);
-                if (f.isDirectory()) {
-                    if (isNoiseDir(rel)) continue;
-                    File[] children = f.listFiles();
-                    if (children != null) {
-                        for (File child : children) stack.addLast(child);
-                    }
-                    continue;
+        ArrayDeque<File> stack = new ArrayDeque<>(starts);
+        while (!stack.isEmpty()) {
+            File f = stack.removeLast();
+            if (!f.exists() || Files.isSymbolicLink(f.toPath())) continue;
+            String rel = relative(profile, f);
+            if (f.isDirectory()) {
+                if (isNoiseDir(rel)) continue;
+                File[] children = f.listFiles();
+                if (children != null) {
+                    for (File child : children) stack.addLast(child);
                 }
-                if (isFrontendShortcut(rel)) continue;
-                if (!seen.add(rel)) continue;
-
-                zos.putNextEntry(new ZipEntry(entryPrefix + rel));
-                try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(f))) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) zos.write(buffer, 0, read);
-                }
-                zos.closeEntry();
-                count++;
+                continue;
             }
+            if (isFrontendShortcut(rel)) continue;
+            if (!seen.add(rel)) continue;
+
+            zos.putNextEntry(new ZipEntry(entryPrefix + rel));
+            try (BufferedInputStream in = new BufferedInputStream(new FileInputStream(f))) {
+                byte[] buffer = new byte[64 * 1024];
+                int read;
+                while ((read = in.read(buffer)) != -1) zos.write(buffer, 0, read);
+            }
+            zos.closeEntry();
+            count++;
         }
         return count;
     }

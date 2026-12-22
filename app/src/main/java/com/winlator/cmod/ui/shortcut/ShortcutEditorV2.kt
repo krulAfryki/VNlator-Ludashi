@@ -741,10 +741,24 @@ private fun ShortcutGameSavesCard(s: ShortcutEditorStateV2, context: Context) {
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
     var refreshKey by remember { mutableIntStateOf(0) }
+    var choosing by remember { mutableStateOf(false) }
+
+    if (choosing) com.winlator.cmod.ui.library.RestoreBackupDialog(s.shortcut, onDismiss = { choosing = false }) { backup ->
+        choosing = false
+        busy = true
+        message = uiStr(R.string.ui_restoring_latest_backup)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { GameSaveManager.restore(s.shortcut, backup) }
+            message = if (result.ok) uiStr(R.string.vn_restored_files, result.fileCount)
+            else uiStr(R.string.ui_restore_failed_1_s, result.error ?: "unknown error")
+            refreshKey++
+            busy = false
+        }
+    }
 
     LaunchedEffect(active, refreshKey) {
         if (active) {
-            roots = withContext(Dispatchers.IO) { GameSaveManager.getSaveRoots(s.shortcut) }
+            roots = withContext(Dispatchers.IO) { GameSaveManager.getSaveRoots(s.shortcut) + GameSaveManager.getGameFolderSaves(s.shortcut) }
             latestBackup = GameSaveManager.getLatestBackup(s.shortcut)
         } else {
             roots = emptyList()
@@ -828,7 +842,7 @@ private fun ShortcutGameSavesCard(s: ShortcutEditorStateV2, context: Context) {
                         message = uiStr(R.string.ui_scanning_save_locations)
                         scope.launch {
                             roots = withContext(Dispatchers.IO) {
-                                GameSaveManager.rediscoverSaveRoots(s.shortcut)
+                                GameSaveManager.rediscoverSaveRoots(s.shortcut) + GameSaveManager.getGameFolderSaves(s.shortcut)
                             }
                             message = if (roots.isEmpty()) {
                                 uiStr(R.string.ui_no_per_game_save_folder_detected)
@@ -877,24 +891,7 @@ private fun ShortcutGameSavesCard(s: ShortcutEditorStateV2, context: Context) {
                 }
 
                 OutlinedButton(
-                    onClick = {
-                        if (!busy) {
-                            busy = true
-                            message = uiStr(R.string.ui_restoring_latest_backup)
-                            scope.launch {
-                                val result = withContext(Dispatchers.IO) {
-                                    GameSaveManager.restoreLatest(s.shortcut)
-                                }
-                                message = if (result.ok) {
-                                    "Restored ${result.fileCount} files."
-                                } else {
-                                    uiStr(R.string.ui_restore_failed_1_s, result.error ?: "unknown error")
-                                }
-                                refreshKey++
-                                busy = false
-                            }
-                        }
-                    },
+                    onClick = { choosing = true },
                     modifier = Modifier.weight(1f),
                     enabled = !busy && latestBackup != null
                 ) {

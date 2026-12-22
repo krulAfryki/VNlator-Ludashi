@@ -3,6 +3,8 @@ cmake_minimum_required(VERSION 3.22.1)
 project(Winlator)
 
 set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function-declaration")
+# The APK is a debug build, which leaves C++ at -O0 otherwise (X server, compositor, renderers: 4-8x slower).
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2")
 
 add_subdirectory(OpenXR-SDK)
 add_subdirectory(patchelf)
