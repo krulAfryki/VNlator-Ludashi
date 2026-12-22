@@ -194,3 +194,11 @@ No Wine patch and no draft patch from this report.
 - The Soft-Denchi MSI was installed silently (`/qn`), so its licence dialog was never accepted on screen.
 - Per-title web search was done only for a few top titles; for the rest "unknown" means no report was looked for or none found.
 - Engine names marked [guess] are from memory.
+
+## Round 2: official trials and freeware run in the lab (2026-12-22) [tested]
+x86 lab, llvmpipe, no sound output to hear: "audio" means no error was logged. Screenshots were checked by eye.
+
+| Engine | Sample (source) | Start ja / en | Text + advance | Save / load | Full screen, quit | Movie |
+|---|---|---|---|---|---|---|
+| Light.vn (64-bit, D3D11) | free game, freem.ne.jp 33167 | ok / ok | ok, menu ok | quick save writes slot + thumbnail, quick load returns to the line | 終了 exits with code 0; Alt+Return does nothing | none met |
+| Lillian PJADV (Twinkle Crusaders) | official battle trial (MSI installer), lillian.jp/kurukuru | ok / **error box at start when the folder has a Japanese name** (ok from an ASCII path, only the title is garbled); app's auto Japanese locale covers it (exe resources are 0x411) | ok | quick load works after its yes/no box (which state came back was not proven) | Alt+Return to full screen and back works; close asks and waits | none met |

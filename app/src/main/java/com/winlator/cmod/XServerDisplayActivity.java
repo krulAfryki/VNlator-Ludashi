@@ -573,7 +573,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             audioDriver = shortcut.getAudioDriver();
             emulator = shortcut.getExtra("emulator", container.getEmulator());
             dxwrapper = shortcut.getExtra("dxwrapper", container.getDXWrapper());
-            dxwrapperConfig = shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig());
+            dxwrapperConfig = com.winlator.cmod.core.Direct3D12.forLaunch(container, shortcut,
+                    shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig()));
             screenSize = shortcut.getExtra("screenSize", container.getScreenSize());
             lc_all = shortcut.getExtra("lc_all", container.getLC_ALL());
             String inputType = shortcut.getExtra("inputType");

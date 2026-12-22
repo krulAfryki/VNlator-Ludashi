@@ -151,3 +151,8 @@ Rank over 100, grouped (number = best of the two ranks):
 ## Not done
 - Not run: CatSystem3, Eushully, NekoSDK, DDSystem, KaGuYa, Silky, Whale, Yox, LC-Script, Rejet, AI5/AI6, Xuse, Marble, SystemAoi, OVERDRIVER, xlvns.
 - Save/load, full screen, audio output and quit were not judged in my runs. The lab has no DXVK, X++ or emulator.
+
+## Round 2: engines that nobody had run
+Lab: our Wine, wined3d, llvmpipe. Trials from makers or their official mirrors.
+- **Whale [tested]** noncolor "Worst☆Contact" trial (2011), ja: launch dialog, D3D9 title, Japanese text advance, save, load screen, full screen all work. Movie is TheoraLib.dll (the game's own decoder, no Wine codec); not judged. One game notice ("Software cannot be used, starting with Hardware") at each start, then normal. en locale: the dialogs are unreadable (code page), the game itself still reaches the title: use ja. EXIT + YES ends the process.
+- **NekoSDK [tested]** Waffle "Kyonyuu Fantasy Gaiden 2" trial (2013), ja: resolution picker, D3D8 title, story text, load screen, close box asks and quits (exit 0). The picker greys out 4:3 sizes of 1024x768 and up on a 720 screen (16:9 sizes work). en locale: window title is mojibake, the rest is images and works. No movie in the trial. Save screen not reached; full screen not tried.

@@ -64,6 +64,7 @@ object VnEngine {
             has("cmvs.exe", "cmvs32.exe", "cmvs64.exe") || anyExt(".cpz") -> found("cmvs", "CMVS", Hint.CMVS_LOCALE)
             has("ysbin/", "yu-ris.exe") || anyExt(".ypf") -> found("yuris", "YU-RIS")
             anyExt(".pfs") -> found("artemis", "Artemis")
+            all.any { it.startsWith("re_chunk_000.pak") } -> found("reengine", "RE Engine (Capcom)")
             anyExt(".mpk") -> found("mages", "MAGES. engine")
             all.any { it.startsWith("gamedata/") && it.endsWith(".pack") } -> found("qlie", "QLIE", Hint.QLIE_SCREEN_SIZE)
             has("dll/pal.dll", "pal.dll") && anyExt(".pac") -> found("softpal", "Softpal ADV System")

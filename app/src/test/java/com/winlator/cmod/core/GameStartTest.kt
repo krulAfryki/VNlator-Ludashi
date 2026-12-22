@@ -124,4 +124,28 @@ class GameStartTest {
         file("steam_api.dll", ByteArray(1))
         assertFalse(JapaneseGame.isJapaneseFolder(exe))
     }
+
+    @Test
+    fun direct3D12() {
+        assertEquals(Direct3D12.Need.YES, Direct3D12.need(listOf("re_chunk_000.pak", "AJ_AceAttorneyTrilogy.exe")))
+        assertEquals(Direct3D12.Need.MAYBE, Direct3D12.need(listOf("UnityPlayer.dll", "D3D12/", "D3D12/D3D12Core.dll")))
+        assertEquals(Direct3D12.Need.NO, Direct3D12.need(listOf("game.exe", "data.xp3")))
+        val off = "version=2.3.1,vkd3dVersion=None,vkd3dLevel=12_1"
+        assertTrue(Direct3D12.isOff(off))
+        val on = Direct3D12.with(off, Direct3D12.VERSION)
+        assertFalse(Direct3D12.isOff(on))
+        assertEquals("2.3.1", Direct3D12.value(on, "version"))
+        assertEquals("12_1", Direct3D12.value(on, "vkd3dLevel"))
+        assertEquals("2.3.1", Direct3D12.value(Direct3D12.with("version=1.10.3", Direct3D12.VERSION), "version"))
+        // First step for a game that ships the Direct3D 12 files, then the usual ones with it still on.
+        var now = StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO")
+        val tried = mutableSetOf(now.key(true))
+        now = StartHelp.next(now, true, false, tried, true)!!
+        assertTrue(now.d3d12)
+        assertEquals("INTERMEDIATE", now.fexPreset)
+        tried += now.key(true)
+        now = StartHelp.next(now, true, false, tried, true)!!
+        assertTrue(now.d3d12)
+        assertEquals("COMPATIBILITY", now.fexPreset)
+    }
 }

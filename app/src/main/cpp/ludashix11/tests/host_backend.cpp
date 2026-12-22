@@ -13,11 +13,88 @@
 #include <sys/socket.h>
 #include <csignal>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <sstream>
 #include <poll.h>
 
 namespace ludashi::x11 {
+// The picture the app's renderer would show, for the lab (tools/vnlab/xpp.sh):
+// LUDASHI_HOST_SCREEN=<file.ppm> composes each drawn frame (windows opaque in scene
+// order, then the cursor, then the fit-window crop); the "screen" command writes it.
+struct HostScreen {
+    static constexpr int width = 1280, height = 720;
+    std::mutex mutex;
+    std::vector<u32> image = std::vector<u32>(size_t(width) * height);
+    int crop[4]{};
+    bool cursorVisible{true};
+    void Compose(const NativeFrame& frame) {
+        std::vector<u32> out(size_t(width) * height, 0xff000000u);
+        const auto blit = [&](const u32* source, int w, int h, int x, int y, bool alpha) {
+            for (int row = std::max(0, -y); row < h && y + row < height; ++row)
+                for (int col = std::max(0, -x); col < w && x + col < width; ++col) {
+                    const u32 p = source[size_t(row) * w + col];
+                    u32& d = out[size_t(y + row) * width + x + col];
+                    const u32 a = alpha ? p >> 24 : 255;
+                    if (a == 255) d = p | 0xff000000u;
+                    else if (a) {
+                        u32 mixed = 0xff000000u;
+                        for (int shift = 0; shift < 24; shift += 8)
+                            mixed |= ((((p >> shift) & 255) * a + ((d >> shift) & 255) * (255 - a)) / 255) << shift;
+                        d = mixed;
+                    }
+                }
+        };
+        std::vector<u32> scratch;
+        for (const auto& entry : frame.entries) {
+            auto& drawable = *entry.drawable;
+            const int w = drawable.GetWidth(), h = drawable.GetHeight();
+            const u32* source{};
+            if (entry.pixels && entry.pixels->size() >= size_t(w) * h * 4)
+                source = reinterpret_cast<const u32*>(entry.pixels->data());
+            else {
+                scratch.assign(size_t(w) * h, 0);
+                drawable.ReadPixelsTransient(reinterpret_cast<u8*>(scratch.data()), 0, 0, w, h, w);
+                source = scratch.data();
+            }
+            blit(source, w, h, entry.x, entry.y, false);
+        }
+        std::lock_guard lock(mutex);
+        if (cursorVisible && frame.cursor && frame.cursorPixels)
+            blit(reinterpret_cast<const u32*>(frame.cursorPixels->data()), frame.cursor->GetWidth(),
+                 frame.cursor->GetHeight(), frame.cursorX, frame.cursorY, true);
+        image = std::move(out);
+    }
+    void Write(const std::string& path) {
+        std::lock_guard lock(mutex);
+        std::vector<u32> shown = image;
+        if (crop[2] > 0 && crop[3] > 0) {
+            // As LudashiRenderer::UpdateTransform: the crop fitted into the output, bars black.
+            const double scale = std::min(double(width) / crop[2], double(height) / crop[3]);
+            const int offX = int((width - crop[2] * scale) / 2), offY = int((height - crop[3] * scale) / 2);
+            for (int y = 0; y < height; ++y)
+                for (int x = 0; x < width; ++x) {
+                    const int sx = int((x - offX) / scale), sy = int((y - offY) / scale);
+                    const bool inside = x >= offX && y >= offY && sx < crop[2] && sy < crop[3] &&
+                        crop[0] + sx < width && crop[1] + sy < height;
+                    shown[size_t(y) * width + x] = inside
+                        ? image[size_t(crop[1] + sy) * width + crop[0] + sx] : 0xff000000u;
+                }
+        }
+        std::ofstream file(path + ".tmp", std::ios::binary);
+        file << "P6\n" << width << " " << height << "\n255\n";
+        for (const u32 p : shown) {
+            const char rgb[3] = {char(p >> 16), char(p >> 8), char(p)};
+            file.write(rgb, 3);
+        }
+        file.close();
+        std::rename((path + ".tmp").c_str(), path.c_str());
+    }
+};
+static HostScreen* hostScreen() {
+    static HostScreen* screen = std::getenv("LUDASHI_HOST_SCREEN") ? new HostScreen : nullptr;
+    return screen;
+}
 class HostRenderer final : public NativeRenderer {
 public:
     HostRenderer() {
@@ -30,7 +107,15 @@ public:
     }
     ~HostRenderer() override { if (surface) ANativeWindow_release(surface); }
     void Surface(ANativeWindow* w) override { if (surface) ANativeWindow_release(surface); surface = w; }
-    void Options(bool, bool, int, float, float) override {}
+    void Options(bool, bool visible, int, float, float) override {
+        if (auto* screen = hostScreen()) screen->cursorVisible = visible;
+    }
+    void Crop(int x, int y, int w, int h) override {
+        if (auto* screen = hostScreen()) {
+            std::lock_guard lock(screen->mutex);
+            screen->crop[0] = x; screen->crop[1] = y; screen->crop[2] = w; screen->crop[3] = h;
+        }
+    }
     bool ReadyToDraw() const override { std::lock_guard lock(pendingMutex); return pending.size() < pendingLimit; }
     size_t PollCompleted(size_t maxReady) override {
         std::lock_guard lock(pendingMutex);
@@ -68,6 +153,7 @@ public:
         }
         if (latch) latch(frame);
         std::erase_if(frame.entries, [](const auto& entry) { return entry.external && !entry.external->TryClaim(); });
+        if (auto* screen = hostScreen()) screen->Compose(frame);
         if (traceScene && initialSerial == 41) {
             u32 selectedSerial{};
             for (const auto& entry : frame.entries) if (entry.ticket) selectedSerial = entry.ticket->serial;
@@ -639,6 +725,11 @@ int main(int argc, char** argv) {
     if (std::getenv("LUDASHI_HOST_CURSOR_HIDDEN"))
         server.GetScreen().SetOptions(false, false, 0, 60.f);
     server.StartTest(std::stoi(argv[1]), argc == 3 ? std::stoi(argv[2]) : -1);
+    if (ludashi::x11::hostScreen()) {
+        // The renderer only draws once a surface exists; fit window as the app has it by default.
+        if (const char* value = std::getenv("LUDASHI_HOST_FIT")) server.GetScreen().SetFitWindow(std::atoi(value));
+        server.UpdateSurface(new ANativeWindow);
+    }
     std::cout << "ready" << std::endl;
     const bool inputTest = std::getenv("LUDASHI_HOST_INPUT") != nullptr;
     while (!quit) {
@@ -659,6 +750,8 @@ int main(int argc, char** argv) {
             else if (command == "button") mouse.SetButton(a, b != 0);
             else if (command == "raw") mouse.SetRawInputEnabled(a != 0);
             else if (command == "cursor") server.GetScreen().SetOptions(false, a != 0, 0, 60.f);
+            else if (command == "screen" && ludashi::x11::hostScreen())
+                ludashi::x11::hostScreen()->Write(std::getenv("LUDASHI_HOST_SCREEN"));
         }
         std::cout << "input" << std::endl;
     }
