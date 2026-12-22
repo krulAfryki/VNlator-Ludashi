@@ -27,7 +27,6 @@
   <string name="ui_text_41def7a0febe">"Aparência"</string>
   <string name="ui_applies_to_every_control_that_doesn_t_have_its_own_custom_color">"Aplica-se a todos os controles que não têm uma cor personalizada"</string>
   <string name="ui_apply">"Aplicar"</string>
-  <string name="ui_applying">"Aplicando…"</string>
   <string name="ui_async">"Assíncrono"</string>
   <string name="ui_async_cache">"Cache assíncrono"</string>
   <string name="ui_async_shader_cache">"Cache de shaders assíncrono"</string>
@@ -37,13 +36,10 @@
   <string name="ui_bcn_emulation_cache">"Cache de emulação de BCN"</string>
   <string name="ui_bcn_emulation_type">"Tipo de emulação de BCN"</string>
   <string name="ui_back_up_now">"Fazer backup agora"</string>
-  <string name="ui_background_color">"Cor de fundo"</string>
   <string name="ui_backup">"Backup"</string>
   <string name="ui_backup_folder">"Pasta de backup"</string>
-  <string name="ui_blacklisted_extensions">"Extensões bloqueadas"</string>
   <string name="ui_browse">"Procurar…"</string>
   <string name="ui_bundled_preset_read_only">"Predefinição incluída · somente leitura"</string>
-  <string name="ui_bypass_x11">"Ignorar X11"</string>
   <string name="ui_cpu_1_s">"CPU%1$s"</string>
   <string name="ui_csmt">"CSMT"</string>
   <string name="ui_calculating_storage">"Calculando armazenamento…"</string>
@@ -59,7 +55,6 @@
   <string name="ui_choose_an_option">"Escolher uma opção"</string>
   <string name="ui_choose_environment">"Escolher ambiente"</string>
   <string name="ui_choose_folder">"Escolher pasta"</string>
-  <string name="ui_choose_image">"Escolher imagem"</string>
   <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">"Escolha o tema do Winlator. As alterações são aplicadas imediatamente."</string>
   <string name="ui_choose_your_theme">"Escolha seu tema"</string>
   <string name="ui_clear_cache">"Limpar cache"</string>
@@ -70,7 +65,6 @@
   <string name="ui_compare_capabilities_of_two_installed_drivers">"Comparar recursos de dois drivers instalados"</string>
   <string name="ui_compatibility_checks">"Verificações de compatibilidade"</string>
   <string name="ui_compatibility_checks_do_not_guarantee_dxvk_or_vkd3d_support">"As verificações de compatibilidade não garantem suporte ao DXVK ou VKD3D."</string>
-  <string name="ui_container_name">"Nome do container"</string>
   <string name="ui_container_properties">"Propriedades do container"</string>
   <string name="ui_container_settings">"Configurações do container"</string>
   <string name="ui_controls_profile">"Perfil de controles"</string>
@@ -78,7 +72,6 @@
   <string name="ui_copy_report">"Copiar relatório"</string>
   <string name="ui_create_a_windows_environment_for_your_games">"Crie um ambiente Windows para seus jogos."</string>
   <string name="ui_create_a_container_to_prepare_your_first_windows_environment">"Crie um container para preparar seu primeiro ambiente Windows."</string>
-  <string name="ui_create_and_manage_windows_environments">"Criar e gerenciar ambientes Windows"</string>
   <string name="ui_create_container">"Criar container"</string>
   <string name="ui_create_new">"Criar novo"</string>
   <string name="ui_creating">"Criando…"</string>
@@ -92,10 +85,8 @@
   <string name="ui_default_wallpaper">"Papel de parede padrão"</string>
   <string name="ui_desktop_background">"Plano de fundo da área de trabalho"</string>
   <string name="ui_desktop_theme">"Tema da área de trabalho"</string>
-  <string name="ui_directx_wrapper">"Wrapper do DirectX"</string>
   <string name="ui_disable_mouse">"Desativar mouse"</string>
   <string name="ui_disable_present_wait">"Desativar espera de apresentação"</string>
-  <string name="ui_disable_xinput">"Desativar XInput"</string>
   <string name="ui_disable_xinput_used_for_exclusive_m_kb_support">"Desativar XInput (para uso exclusivo de mouse/teclado)"</string>
   <string name="ui_disabled_vulkan_extensions">"Extensões Vulkan desativadas"</string>
   <string name="ui_display_server">"Servidor de exibição"</string>
@@ -127,12 +118,10 @@
   <string name="ui_enabled_globally_in_winlator_settings_all_shortcuts_are_backed_up">"Ativado globalmente nas configurações do Winlator. É feito backup de todos os atalhos ao sair."</string>
   <string name="ui_environment">"Ambiente"</string>
   <string name="ui_environment_variables">"Variáveis de ambiente"</string>
-  <string name="ui_environment_windows_components_startup_game_controller_and_proces">"Ambiente, componentes do Windows, inicialização, controle e afinidade do processador"</string>
   <string name="ui_exclusive_input">"Entrada exclusiva"</string>
   <string name="ui_experimental_benchmark_results_may_not_reflect_actual_performance">"Benchmark experimental. Os resultados podem não refletir o desempenho real dos jogos no Wine."</string>
   <string name="ui_experimental_tools_and_diagnostics">"Ferramentas experimentais e diagnósticos"</string>
   <string name="ui_extensions">"Extensões"</string>
-  <string name="ui_favorites">"Favoritos"</string>
   <string name="ui_features">"Recursos"</string>
   <string name="ui_force_ssbs_cpu_speed_fix">"Ativar SSBS"</string>
   <string name="ui_formats">"Formatos"</string>
@@ -153,7 +142,6 @@
   <string name="ui_icon_1_s">"Ícone %1$s"</string>
   <string name="ui_import">"Importar"</string>
   <string name="ui_import_lossless_dll">"Importar Lossless.dll"</string>
-  <string name="ui_import_lossless_dll_from_your_own_copy_of_lossless_scaling_a_vers">"Importe Lossless.dll da sua cópia do Lossless Scaling. É necessária uma versão com shaders SPIR-V."</string>
   <string name="ui_importing">"Importando…"</string>
   <string name="ui_install_soundfont">"Instalar SoundFont"</string>
   <string name="ui_install_or_remove_dxvk_vkd3d_and_emulator_components">"Instalar ou remover DXVK, VKD3D e componentes do emulador"</string>
@@ -163,7 +151,6 @@
   <string name="ui_limits">"Limites"</string>
   <string name="ui_locale_lc_all">"Localidade (LC_ALL)"</string>
   <string name="ui_lock_screen_orientation">"Bloquear orientação da tela"</string>
-  <string name="ui_lossless_dll_ready_1_s">"Lossless.dll pronto · %1$s"</string>
   <string name="ui_manage_installed_versions">"Gerenciar versões instaladas"</string>
   <string name="ui_max_frame_latency">"Latência máxima de quadros"</string>
   <string name="ui_more">"Mais"</string>
@@ -171,7 +158,6 @@
   <string name="ui_move_mouse_cursor_while_dragging">"Mover o cursor do mouse ao arrastar"</string>
   <string name="ui_move_toolbar">"Mover barra de ferramentas"</string>
   <string name="ui_multiplier">"Multiplicador"</string>
-  <string name="ui_native_x11_protocol_with_the_ludashi_vulkan_renderer">"Protocolo X11 nativo com o renderizador Vulkan do Ludashi."</string>
   <string name="ui_new_container">"Novo container"</string>
   <string name="ui_no_backup_yet">"Nenhum backup ainda"</string>
   <string name="ui_no_containers">"Nenhum container"</string>
@@ -193,7 +179,6 @@
   <string name="ui_path">"Caminho"</string>
   <string name="ui_performance_mode">"Aumentar CPU ao apresentar"</string>
   <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">"Escolha o visual que preferir. Você pode alterá-lo depois nas configurações."</string>
-  <string name="ui_precise_presentation">"Apresentação precisa"</string>
   <string name="ui_preparing_winlator_core_in_the_background">"Preparando o núcleo do Winlator em segundo plano"</string>
   <string name="ui_preparing_environment">"Preparando ambiente"</string>
   <string name="ui_preparing">"Preparando…"</string>
@@ -203,14 +188,12 @@
   <string name="ui_preset_actions">"Ações da predefinição"</string>
   <string name="ui_properties">"Propriedades"</string>
   <string name="ui_quality_preset">"Predefinição de qualidade"</string>
-  <string name="ui_recent">"Recentes"</string>
   <string name="ui_refresh_driver_information">"Atualizar informações do driver"</string>
   <string name="ui_relative_mouse">"Mouse relativo"</string>
   <string name="ui_remove_controller">"Remover controle"</string>
   <string name="ui_remove_drive">"Remover unidade"</string>
   <string name="ui_remove_profile">"Remover perfil"</string>
   <string name="ui_renderer">"Renderizador"</string>
-  <string name="ui_renderer_java_x11">"Renderizador (X11)"</string>
   <string name="ui_renderer_driver">"Driver do renderizador"</string>
   <string name="ui_renderer_options">"Opções do renderizador"</string>
   <string name="ui_rendering_mode">"Modo de renderização"</string>
@@ -223,7 +206,6 @@
   <string name="ui_run_benchmark">"Executar benchmark"</string>
   <string name="ui_run_the_benchmark_to_see_the_cube">"Execute o benchmark para ver o cubo"</string>
   <string name="ui_running">"Executando…"</string>
-  <string name="ui_runtime">"Ambiente de execução"</string>
   <string name="ui_runtime_status">"Status de execução"</string>
   <string name="ui_save_locations">"Locais de saves"</string>
   <string name="ui_saved_results">"Resultados salvos"</string>
@@ -266,18 +248,14 @@
   <string name="ui_wallpaper_image">"Imagem de papel de parede"</string>
   <string name="ui_wallpaper_preview">"Prévia do papel de parede"</string>
   <string name="ui_welcome_to_winlator">"Boas-vindas ao Winlator"</string>
-  <string name="ui_wine_1_s">"Wine %1$s"</string>
   <string name="ui_wine_proton">"Wine / Proton"</string>
   <string name="ui_wine_renderer">"Renderizador do Wine"</string>
   <string name="ui_wine_debug_channels">"Canais de depuração do Wine"</string>
-  <string name="ui_wine_proton_dxvk_vkd3d_and_runtimes">"Wine, Proton, DXVK, VKD3D e ambientes de execução"</string>
   <string name="ui_wined3d_renderer">"Renderizador do WineD3D"</string>
   <string name="ui_winlator_hud">"HUD do Winlator"</string>
   <string name="ui_winlator_path">"Caminho do Winlator"</string>
   <string name="ui_winlator_core_is_ready">"O núcleo do Winlator está pronto"</string>
   <string name="ui_winlator_needs_storage_and_notification_access_to_manage_games_an">"O Winlator precisa de acesso ao armazenamento e às notificações para gerenciar jogos e manter as sessões em execução."</string>
-  <string name="ui_winlator_saves_1_s">"Winlator/Saves/%1$s/"</string>
-  <string name="ui_with_exclusive_input_disabled_xinput_and_dinput_stay_enabled_toge">"Com a entrada exclusiva desativada, XInput e DInput ficam ativados juntos, como no editor clássico."</string>
   <string name="ui_wrapper_options">"Opções do wrapper"</string>
   <string name="ui_your_lightweight_pc_emulator_for_android">"Seu emulador leve de PC para Android."</string>
   <string name="ui_storage">"armazenamento"</string>

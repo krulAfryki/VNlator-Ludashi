@@ -7,7 +7,6 @@ set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -O2 -Wno-unused-function -Wimplicit-function
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O2")
 
 add_subdirectory(OpenXR-SDK)
-add_subdirectory(patchelf)
 add_subdirectory(adrenotools)
 
 add_library(gpuusage SHARED gpuusage/kgsl_busy.c)

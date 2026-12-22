@@ -17,7 +17,6 @@
   <string name="ui_configure">"Configurar"</string>
   <string name="ui_container">"Container"</string>
   <string name="ui_continue">"Continuar"</string>
-  <string name="ui_continue_unlocks_when_finishes_installing">"Continuar será liberado quando a instalação de %1$s terminar ou outra camada Wine/Proton for instalada."</string>
   <string name="ui_copied_file">"Copiado: %1$s"</string>
   <string name="ui_copy">"Copiar"</string>
   <string name="ui_couldnt_delete_file">"Não foi possível excluir %1$s"</string>
@@ -75,7 +74,6 @@
   <string name="ui_task_manager">"Gerenciador de tarefas"</string>
   <string name="ui_this_folder_is_empty">"Esta pasta está vazia"</string>
   <string name="ui_up_directory">"Pasta anterior"</string>
-  <string name="ui_wait_for_to_finish_installing_or_install">"Aguarde a instalação de %1$s terminar ou instale outra versão do Wine/Proton."</string>
   <string name="ui_winlator_servers">"Servidores do Winlator"</string>
   <string name="ui_working">"Processando…"</string>
   <string name="ui_home">"Início"</string>

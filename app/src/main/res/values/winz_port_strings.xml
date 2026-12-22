@@ -17,7 +17,6 @@
   <string name="ui_configure">Configure</string>
   <string name="ui_container">Container</string>
   <string name="ui_continue">Continue</string>
-  <string name="ui_continue_unlocks_when_finishes_installing">Continue unlocks when %1$s finishes installing or another Wine/Proton layer is installed.</string>
   <string name="ui_copied_file">Copied: %1$s</string>
   <string name="ui_copy">Copy</string>
   <string name="ui_couldnt_delete_file">Couldn\'t delete %1$s</string>
@@ -75,7 +74,6 @@
   <string name="ui_task_manager">Task Manager</string>
   <string name="ui_this_folder_is_empty">This folder is empty</string>
   <string name="ui_up_directory">Up directory</string>
-  <string name="ui_wait_for_to_finish_installing_or_install">Wait for %1$s to finish installing, or install another Wine/Proton version.</string>
   <string name="ui_winlator_servers">Winlator servers</string>
   <string name="ui_working">Working…</string>
   <string name="ui_home">Home</string>

@@ -8,10 +8,8 @@
   <string name="ui_selected_wine_proton_is_not_installed">"Selected Wine/Proton is not installed."</string>
   <string name="ui_remove_container">"Remove container?"</string>
   <string name="ui_vulkan_driver_timed_out">"Vulkan driver timed out"</string>
-  <string name="ui_reported_capabilities_not_features_enabled_in_a_running_game">"Reported capabilities, not features enabled in a running game."</string>
   <string name="ui_list_view">"List View"</string>
   <string name="ui_error_saving_icon">"Error saving icon"</string>
-  <string name="ui_container_files">"Container files"</string>
   <string name="ui_backing_up_saves">"Backing up saves…"</string>
   <string name="ui_grid_view">"Grid View"</string>
   <string name="ui_no_per_game_folder_detected_manual_backup_will_fall_back_to_the_w">"No per-game folder detected. Manual backup will fall back to the whole Wine profile."</string>
@@ -37,7 +35,6 @@
   <string name="ui_dark_interface_with_rich_purple_accents">"Dark interface with rich purple accents"</string>
   <string name="ui_sharpness">"Sharpness"</string>
   <string name="ui_black">"Black"</string>
-  <string name="ui_unknown_error">"unknown error"</string>
   <string name="ui_cannot_export_this_preset">"Cannot export this preset"</string>
   <string name="ui_winlator_xserver_messages">"Winlator XServer Messages"</string>
   <string name="ui_ludashi_x11_native_vulkan">"X++"</string>
