@@ -66,17 +66,17 @@ void PaintState::ClipArea(const Rect& area, std::vector<Rect>& parts) const {
     }
 }
 
-void PaintState::PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const {
-    const Rect clipped = bounds.Intersection({0, 0, image.GetWidth(), image.GetHeight()});
-    if (clipped.Empty()) return;
-    auto fill = [&](const Rect& area) {
-        if (!area.Empty())
-            image.FillRect(area.left, area.top, area.right - area.left, area.bottom - area.top, color);
-    };
-    if (!rectangleClip) { fill(clipped); return; }
-    const s32 x = static_cast<s16>(attributes[std::countr_zero(u32(GCClipXOrigin))]);
-    const s32 y = static_cast<s16>(attributes[std::countr_zero(u32(GCClipYOrigin))]);
-    for (const auto& r : *rectangleClip)
-        fill(clipped.Intersection({r.left + x, r.top + y, r.right + x, r.bottom + y}));
+void PaintState::Paint(NativeDrawable& image, std::span<const Rect> areas, u32 color) const {
+    const Rect extent{0, 0, image.GetWidth(), image.GetHeight()};
+    std::vector<Rect> visible, parts;
+    visible.reserve(areas.size());
+    for (const auto& area : areas) {
+        const Rect inside = area.Intersection(extent);
+        if (inside.Empty()) continue;
+        if (!rectangleClip) { visible.push_back(inside); continue; }
+        ClipArea(inside, parts);
+        visible.insert(visible.end(), parts.begin(), parts.end());
+    }
+    image.FillRects(visible, color);
 }
 } // namespace ludashi::x11

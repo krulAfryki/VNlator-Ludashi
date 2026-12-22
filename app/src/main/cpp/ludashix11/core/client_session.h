@@ -1,6 +1,8 @@
 #pragma once
 
 #include <list>
+#include <span>
+#include "base/rectangle.h"
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -174,6 +176,12 @@ private:
     void ApplySelectionCommand(u8 opcode);
     void ApplyCatalogCommand(u8 opcode);
     void ApplyCompatibilityCommand(u8 opcode);
+
+    // Drawable and GC of a drawing request (BadDrawable/BadGC/BadMatch as appropriate).
+    std::pair<NativeDrawable*, const PaintState*> PaintTarget(u32 drawable, u32 gc, bool sameDepth = true) const;
+    // Fills areas of a drawable with a pixel value through the GC.
+    void Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
+               std::span<const Rect> areas, u32 pixel);
 
     void UploadImage(u8);
     void DownloadImage(u8);

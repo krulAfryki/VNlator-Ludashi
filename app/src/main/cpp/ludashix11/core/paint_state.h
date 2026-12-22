@@ -3,6 +3,7 @@
 #include <array>
 #include <bit>
 #include <memory>
+#include <span>
 #include <vector>
 #include <X11/X.h>
 #include <X11/Xprotostr.h>
@@ -24,6 +25,8 @@ public:
     u32 GetForeground() const { return attributes[2]; }
     u32 GetBackground() const { return attributes[3]; }
     u32 GetLineWidth() const { return attributes[4]; }
+    bool WindingFill() const { return attributes[std::countr_zero(u32(GCFillRule))] == WindingRule; }
+    bool PieSlice() const { return attributes[std::countr_zero(u32(GCArcMode))] == ArcPieSlice; }
     bool IncludesInferiors() const {
         return attributes[std::countr_zero(u32(GCSubwindowMode))] == IncludeInferiors;
     }
@@ -33,7 +36,7 @@ public:
     void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
-    void PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const;
+    void Paint(NativeDrawable& image, std::span<const Rect> areas, u32 color) const;
 
 private:
     const u8 depth;

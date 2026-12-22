@@ -3,6 +3,7 @@
 #include <array>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <vector>
 #include <X11/Xmd.h>
 #include <X11/Xprotostr.h>
@@ -30,6 +31,8 @@ public:
     void WriteBinaryPixels(const u8*, u16, u16, u32, u32);
     void CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h);
     void FillRect(s32, s32, u32, u32, u32);
+    // Fills rectangles already clipped to the drawable, as one revision.
+    void FillRects(std::span<const Rect> areas, u32 color);
     void DrawLines(const xPoint*, u32, u32, u32);
     void DrawPolySegments(const xSegment*, u32, u32, u32);
     void* Map();

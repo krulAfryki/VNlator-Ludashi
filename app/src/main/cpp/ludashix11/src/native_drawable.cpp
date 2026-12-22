@@ -168,6 +168,15 @@ void NativeDrawable::FillRect(s32 x, s32 y, u32 w, u32 h, u32 color) {
     FillClipped(left, top, right, bottom, color, destination);
 }
 
+void NativeDrawable::FillRects(std::span<const Rect> areas, u32 color) {
+    if (areas.empty()) return;
+    int top = height, bottom = 0;
+    for (const auto& area : areas) { top = std::min<int>(top, area.top); bottom = std::max<int>(bottom, area.bottom); }
+    Writable(top, bottom);
+    auto* destination = static_cast<u8*>(Map());
+    for (const auto& area : areas) FillClipped(area.left, area.top, area.right, area.bottom, color, destination);
+}
+
 void NativeDrawable::FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination) {
     if (!destination) {
         Writable();

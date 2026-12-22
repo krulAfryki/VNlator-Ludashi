@@ -110,6 +110,7 @@ void ClientSession::RouteCommand(u8 opcode) {
               X_SendEvent});
         bind(&ClientSession::ApplyDisplayPolicyCommand,
              {X_OpenFont, X_ListFonts, X_CreateColormap, X_FreeColormap, X_SetScreenSaver,
+              X_QueryColors, X_StoreColors, X_StoreNamedColor,
               X_GetScreenSaver, X_ForceScreenSaver});
         bind(&ClientSession::ApplyKeyboardCommand,
              {X_GetKeyboardMapping, X_GetModifierMapping, X_GetInputFocus, X_SetInputFocus,
@@ -117,7 +118,9 @@ void ClientSession::RouteCommand(u8 opcode) {
         bind(&ClientSession::ApplyPointerCommand,
              {X_QueryPointer, X_GrabPointer, X_UngrabPointer, X_WarpPointer, X_AllowEvents});
         bind(&ClientSession::ApplyRasterCommand,
-             {X_PolyFillRectangle, X_PolyRectangle, X_PolyLine, X_PolySegment});
+             {X_PolyFillRectangle, X_PolyRectangle, X_PolyLine, X_PolySegment, X_PolyPoint, X_FillPoly,
+              X_PolyArc, X_PolyFillArc, X_CopyPlane, X_SetDashes, X_PolyText8, X_PolyText16,
+              X_ImageText8, X_ImageText16});
         bind(&ClientSession::ApplyPropertyCommand,
              {X_GetProperty, X_ChangeProperty, X_DeleteProperty});
         bind(&ClientSession::ApplySelectionCommand,

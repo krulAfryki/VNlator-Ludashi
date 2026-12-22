@@ -8,9 +8,28 @@
 #include "core/display_runtime.h"
 #include "native_screen.h"
 #include "core/window_node.h"
+#include <algorithm>
+#include <bit>
 #include <vector>
+#include "core/raster.h"
 
 namespace ludashi::x11 {
+
+std::pair<NativeDrawable*, const PaintState*> ClientSession::PaintTarget(u32 drawable, u32 gc,
+                                                                        bool sameDepth) const {
+    auto* image = GetDrawable(drawable);
+    if (!image) throw BadDrawableError(drawable);
+    const auto* context = GetResourceAs<PaintState>(gc);
+    if (!context) throw BadGCError(gc);
+    if (sameDepth && context->GetDepth() != image->GetDepth()) throw BadMatchError();
+    return {image, context};
+}
+
+void ClientSession::Paint(u32, NativeDrawable& image, const PaintState& context,
+                          std::span<const Rect> areas, u32 pixel) {
+    if (areas.empty()) return;
+    server.GetScreen().MutateDrawable(&image, [&] { context.Paint(image, areas, pixel | 0xff000000); });
+}
 
 void ClientSession::ApplyRasterCommand(u8 opcode) {
     switch (opcode) {
@@ -18,47 +37,124 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
         const auto& request = *GetRequestData<xPolyFillRectangleReq>();
         const size_t bytes = request_size - sizeof(request);
         if (bytes % sizeof(xRectangle)) throw BadLengthError();
-        auto* image = GetDrawable(request.drawable);
-        if (!image) throw BadDrawableError(request.drawable);
-        const auto* context = GetResourceAs<PaintState>(request.gc);
-        if (!context) throw BadGCError(request.gc);
-        if (context->GetDepth() != image->GetDepth()) throw BadMatchError();
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
         const auto rectangles = std::span(reinterpret_cast<const xRectangle*>(&request + 1), bytes / sizeof(xRectangle));
-        const u32 color = context->GetForeground() | 0xff000000;
-        server.GetScreen().MutateDrawable(image, [&] {
-            for (const auto& rectangle : rectangles)
-                context->PaintRectangle(*image, {rectangle.x, rectangle.y,
-                    s32{rectangle.x} + rectangle.width, s32{rectangle.y} + rectangle.height}, color);
-        });
+        std::vector<Rect> areas;
+        areas.reserve(rectangles.size());
+        for (const auto& r : rectangles)
+            areas.push_back({r.x, r.y, s32{r.x} + r.width, s32{r.y} + r.height});
+        Paint(request.drawable, *image, *context, areas, context->GetForeground());
         return;
     }
     case X_PolyRectangle: {
         const auto& request = *GetRequestData<xPolyRectangleReq>();
         const size_t bytes = request_size - sizeof(request);
         if (bytes % sizeof(xRectangle)) throw BadLengthError();
-        auto* image = GetDrawable(request.drawable);
-        if (!image) throw BadDrawableError(request.drawable);
-        const auto* context = GetResourceAs<PaintState>(request.gc);
-        if (!context) throw BadGCError(request.gc);
-        if (context->GetDepth() != image->GetDepth()) throw BadMatchError();
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
         const auto rectangles = std::span(reinterpret_cast<const xRectangle*>(&request + 1), bytes / sizeof(xRectangle));
         const s32 stroke = std::max<u32>(1, context->GetLineWidth() & 0xffff);
         const s32 half = stroke / 2;
-        const u32 color = context->GetForeground() | 0xff000000;
-        server.GetScreen().MutateDrawable(image, [&] {
-            for (const auto& r : rectangles) {
-                const Rect outer{r.x - half, r.y - half, s32{r.x} + r.width + stroke - half,
-                                  s32{r.y} + r.height + stroke - half};
-                auto paint = [&](const Rect& area) { context->PaintRectangle(*image, area, color); };
-                if (r.width <= stroke || r.height <= stroke) { paint(outer); continue; }
-                paint({outer.left, outer.top, outer.right, outer.top + stroke});
-                paint({outer.left, outer.bottom - stroke, outer.right, outer.bottom});
-                paint({outer.left, outer.top + stroke, outer.left + stroke, outer.bottom - stroke});
-                paint({outer.right - stroke, outer.top + stroke, outer.right, outer.bottom - stroke});
-            }
-        });
+        std::vector<Rect> areas;
+        for (const auto& r : rectangles) {
+            const Rect outer{r.x - half, r.y - half, s32{r.x} + r.width + stroke - half,
+                              s32{r.y} + r.height + stroke - half};
+            if (r.width <= stroke || r.height <= stroke) { areas.push_back(outer); continue; }
+            areas.push_back({outer.left, outer.top, outer.right, outer.top + stroke});
+            areas.push_back({outer.left, outer.bottom - stroke, outer.right, outer.bottom});
+            areas.push_back({outer.left, outer.top + stroke, outer.left + stroke, outer.bottom - stroke});
+            areas.push_back({outer.right - stroke, outer.top + stroke, outer.right, outer.bottom - stroke});
+        }
+        Paint(request.drawable, *image, *context, areas, context->GetForeground());
         return;
     }
+    case X_PolyPoint: {
+        const auto& request = *GetRequestData<xPolyPointReq>();
+        const size_t bytes = request_size - sizeof(request);
+        if (bytes % sizeof(xPoint)) throw BadLengthError();
+        if (request.coordMode > CoordModePrevious) throw BadValueError(request.coordMode);
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
+        std::vector<Rect> areas;
+        raster::Points({reinterpret_cast<const xPoint*>(&request + 1), bytes / sizeof(xPoint)},
+                       request.coordMode == CoordModePrevious, {0, 0, image->GetWidth(), image->GetHeight()}, areas);
+        Paint(request.drawable, *image, *context, areas, context->GetForeground());
+        return;
+    }
+    case X_FillPoly: {
+        const auto& request = *GetRequestData<xFillPolyReq>();
+        const size_t bytes = request_size - sizeof(request);
+        if (bytes % sizeof(xPoint)) throw BadLengthError();
+        if (request.coordMode > CoordModePrevious) throw BadValueError(request.coordMode);
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
+        std::vector<Rect> areas;
+        raster::Polygon({reinterpret_cast<const xPoint*>(&request + 1), bytes / sizeof(xPoint)},
+                        request.coordMode == CoordModePrevious, context->WindingFill(),
+                        {0, 0, image->GetWidth(), image->GetHeight()}, areas);
+        Paint(request.drawable, *image, *context, areas, context->GetForeground());
+        return;
+    }
+    case X_PolyArc:
+    case X_PolyFillArc: {
+        const auto& request = *GetRequestData<xPolyArcReq>(); // Same layout as PolyFillArc.
+        const size_t bytes = request_size - sizeof(request);
+        if (bytes % sizeof(xArc)) throw BadLengthError();
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
+        const Rect bounds{0, 0, image->GetWidth(), image->GetHeight()};
+        std::vector<Rect> areas;
+        for (const auto& arc : std::span(reinterpret_cast<const xArc*>(&request + 1), bytes / sizeof(xArc))) {
+            if (opcode == X_PolyFillArc) raster::FillArc(arc, context->PieSlice(), bounds, areas);
+            else raster::StrokeArc(arc, context->GetLineWidth() & 0xffff, bounds, areas);
+            // Arcs far outnumbering the screen's pixels are not a real drawing.
+            if (areas.size() > 4'000'000) throw BadAllocError();
+        }
+        Paint(request.drawable, *image, *context, areas, context->GetForeground());
+        return;
+    }
+    case X_CopyPlane: {
+        const auto& request = *GetRequestData<xCopyPlaneReq>();
+        auto* source = GetDrawable(request.srcDrawable);
+        if (!source) throw BadDrawableError(request.srcDrawable);
+        const auto [image, context] = PaintTarget(request.dstDrawable, request.gc, false);
+        if (!std::has_single_bit(u32(request.bitPlane))) throw BadValueError(request.bitPlane);
+        // Source clipped as for CopyArea; a set bit draws foreground, a clear one background.
+        int sx = request.srcX, sy = request.srcY, dx = request.dstX, dy = request.dstY;
+        int width = request.width, height = request.height;
+        if (sx < 0) { dx -= sx; width += sx; sx = 0; }
+        if (sy < 0) { dy -= sy; height += sy; sy = 0; }
+        width = std::min({width, int(source->GetWidth()) - sx, int(image->GetWidth()) - dx});
+        height = std::min({height, int(source->GetHeight()) - sy, int(image->GetHeight()) - dy});
+        if (width > 0 && height > 0) {
+            std::vector<u32> pixels(size_t(width) * height);
+            auto& screen = server.GetScreen();
+            screen.MaterializeAliases(source);
+            auto* bytes = reinterpret_cast<u8*>(pixels.data());
+            auto* window = GetResourceAs<WindowNode>(request.srcDrawable);
+            if (!window || !screen.ReadPresentedPixels(*window, *source, bytes, sx, sy, width, height, width))
+                source->ReadPixels(bytes, sx, sy, width, height, width);
+            std::vector<Rect> set, clear;
+            for (int y = 0; y < height; ++y) {
+                const u32* row = pixels.data() + size_t(y) * width;
+                for (int x = 0; x < width;) {
+                    const bool bit = row[x] & request.bitPlane;
+                    int end = x + 1;
+                    while (end < width && bool(row[end] & request.bitPlane) == bit) ++end;
+                    (bit ? set : clear).push_back({dx + x, dy + y, dx + end, dy + y + 1});
+                    x = end;
+                }
+            }
+            Paint(request.dstDrawable, *image, *context, set, context->GetForeground());
+            Paint(request.dstDrawable, *image, *context, clear, context->GetBackground());
+        }
+        if (context->ReportsExposures()) {
+            xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = request.dstDrawable;
+            event.u.noExposure.majorEvent = X_CopyPlane; DeliverEvent(event);
+        }
+        return;
+    }
+    // Not implemented, and silently so: Xlib's default error handler exits the game.
+    // Dashed lines draw solid; there are no core fonts for the text requests.
+    case X_SetDashes:
+    case X_PolyText8: case X_PolyText16: case X_ImageText8: case X_ImageText16:
+        return;
     case X_PolyLine: {
         const auto& request = *GetRequestData<xPolyLineReq>();
         auto* image = GetDrawable(request.drawable);
