@@ -1,6 +1,7 @@
 package com.winlator.cmod.vndb
 
 import android.content.Intent
+import androidx.compose.ui.res.stringResource
 import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
@@ -360,6 +361,7 @@ private fun AccountTab(
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var autoPlaying by remember { mutableStateOf(VndbStore.autoMarkPlaying(context)) }
+    var lookupNew by remember { mutableStateOf(VndbStore.lookupNewGames(context)) }
     var matchStatus by remember { mutableStateOf<String?>(null) }
     var matching by remember { mutableStateOf(false) }
 
@@ -417,6 +419,14 @@ private fun AccountTab(
                 }
                 Switch(autoPlaying, { autoPlaying = it; VndbStore.setAutoMarkPlaying(context, it) })
             }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(stringResource(R.string.vnlib_lookup_title), style = MaterialTheme.typography.bodyLarge)
+                Text(stringResource(R.string.vnlib_lookup_summary), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(lookupNew, { lookupNew = it; VndbStore.setLookupNewGames(context, it) })
         }
 
         Spacer(Modifier.height(4.dp))

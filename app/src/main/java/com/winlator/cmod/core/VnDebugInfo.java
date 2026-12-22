@@ -3,6 +3,7 @@ package com.winlator.cmod.core;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.os.Build;
+import android.os.Environment;
 
 import java.io.File;
 import java.io.RandomAccessFile;
@@ -37,7 +38,17 @@ public final class VnDebugInfo {
         emit("settings: " + settings);
         if (exe != null) {
             emit("exe: " + exe.getName() + " size=" + exe.length() + " " + peSummary(exe));
+            emit("engine: " + engine(exe));
         }
+    }
+
+    private static String engine(File exe) {
+        File dir = VnEngine.INSTANCE.gameDirOf(exe);
+        // A folder holding many games says nothing about this one.
+        if (dir == null || dir.equals(Environment.getExternalStorageDirectory())
+                || dir.equals(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS))) return "unknown";
+        VnEngine.Detection detection = VnEngine.INSTANCE.forFolder(dir);
+        return detection == null ? "unknown" : detection.getName() + " hints=" + detection.getHints();
     }
 
     private static void emit(String line) {

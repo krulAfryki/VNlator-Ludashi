@@ -17,9 +17,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.container.ContainerManager;
-import com.winlator.cmod.core.ExeIconExtractor;
 import com.winlator.cmod.core.FileUtils;
-import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.core.WineUtils;
 import com.winlator.cmod.ui.ThemedAlertHost;
 import com.winlator.cmod.ui.ThemedProgressHost;
@@ -70,6 +68,8 @@ public class FileManagerController {
         pendingOpenDir = dir;
     }
 
+    private final GameAddFlows gameAdd;
+
     private interface ContainerAction {
         void onContainerSelected(Container container);
     }
@@ -79,6 +79,22 @@ public class FileManagerController {
         UiStrings.install(activity);
         this.modelSink = modelSink;
         containerManager = new ContainerManager(activity);
+        gameAdd = new GameAddFlows(activity, new GameAddFlows.Host() {
+            @Override
+            public boolean ensureMapped(Container container, File file) {
+                return ensureExternalStorageMapped(container, file);
+            }
+
+            @Override
+            public String wineHome(Container container) {
+                return getContainerWineHome(container);
+            }
+
+            @Override
+            public void reload() {
+                loadDirectory(currentDir);
+            }
+        });
 
         File startDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
         if (!startDir.exists()) startDir = Environment.getExternalStorageDirectory();
@@ -137,7 +153,17 @@ public class FileManagerController {
             @Override
             public void onAddGame(String path) {
                 File file = new File(path);
-                performContainerAction(file, container -> createShortcutDirectly(file, container));
+                performContainerAction(file, container -> gameAdd.addGame(file, container));
+            }
+
+            @Override
+            public void onAddAllGames(String path) {
+                gameAdd.addAllGames(new File(path));
+            }
+
+            @Override
+            public void onExtractArchive(String path) {
+                gameAdd.extractArchive(new File(path));
             }
 
             @Override
@@ -494,8 +520,15 @@ public class FileManagerController {
             action.onContainerSelected(containers.get(0));
         } else {
             List<ThemedAlertHost.ActionItem> items = new ArrayList<>();
-            for (Container container : containers) {
-                items.add(new ThemedAlertHost.ActionItem(container.getName(), () -> action.onContainerSelected(container)));
+            // The last used container is offered first.
+            int lastUsed = GameAddFlows.lastContainerId(activity);
+            for (Container container : GameAddFlows.lastUsedFirst(activity, containers)) {
+                String label = container.id == lastUsed
+                        ? activity.getString(R.string.vnlib_last_used, container.getName()) : container.getName();
+                items.add(new ThemedAlertHost.ActionItem(label, () -> {
+                    GameAddFlows.rememberContainer(activity, container);
+                    action.onContainerSelected(container);
+                }));
             }
             ThemedAlertHost.actions(activity, "Select Container", items);
         }
@@ -660,18 +693,6 @@ public class FileManagerController {
         return parentPath;
     }
 
-    private void writeDesktopEntry(PrintWriter writer, String name, String execPath, String path, String icon, Container container) {
-        writer.println("[Desktop Entry]");
-        writer.println("Name=" + name);
-        String escapedExecPath = StringUtils.escapeFileDOSPath(execPath);
-        String winePrefix = getContainerWineHome(container) + "/.wine";
-        writer.println("Exec=env WINEPREFIX=\"" + winePrefix + "\" wine " + escapedExecPath);
-        writer.println("Type=Application");
-        if (path != null && !path.isEmpty()) writer.println("Path=" + path);
-        if (icon != null && !icon.isEmpty()) writer.println("Icon=" + icon);
-        writer.println("container_id:" + container.id);
-    }
-
     private void runFileDirectly(File file, Container container) {
         try {
             if (!ensureExternalStorageMapped(container, file)) {
@@ -697,62 +718,6 @@ public class FileManagerController {
             activity.startActivity(intent);
         } catch (Exception e) {
             WinToast.show(activity, UiStrings.get(R.string.ui_error_launching, e.getMessage()), Toast.LENGTH_LONG);
-            e.printStackTrace();
-        }
-    }
-
-    private void createShortcutDirectly(File file, Container container) {
-        try {
-            if (!ensureExternalStorageMapped(container, file)) {
-                WinToast.show(activity, UiStrings.get(R.string.ui_no_free_drive_letter), Toast.LENGTH_LONG);
-                return;
-            }
-
-            String displayName = getSmartDisplayName(file);
-            String unixPath = file.getAbsolutePath();
-            String winePrefix = getContainerWineHome(container) + "/.wine";
-            File shortcutsDir = container.getDesktopDir();
-            if (!shortcutsDir.exists()) shortcutsDir.mkdirs();
-            File desktopFile = new File(shortcutsDir, displayName + ".desktop");
-
-            try (PrintWriter writer = new PrintWriter(new FileWriter(desktopFile))) {
-                writer.println("[Desktop Entry]");
-                writer.println("Name=" + displayName);
-                writer.println("Exec=env WINEPREFIX=\"" + winePrefix + "\" wine \"" + unixPath + "\"");
-                writer.println("Type=Application");
-                writer.println("Icon=" + displayName);
-                writer.println("container_id:" + container.id);
-            }
-            WinToast.show(activity, UiStrings.get(R.string.ui_game_added_to_library), Toast.LENGTH_SHORT);
-
-            File iconDir64 = container.getIconsDir(64);
-            if (!iconDir64.exists()) iconDir64.mkdirs();
-            File iconDest = new File(iconDir64, displayName + ".png");
-            boolean iconExtracted = ExeIconExtractor.extractIcon(file, iconDest);
-
-            File iconsDir = new File(Environment.getExternalStorageDirectory(), "Winlator/icons");
-            if (!iconsDir.exists()) iconsDir.mkdirs();
-            if (iconExtracted) {
-                File userIcon = new File(iconsDir, displayName + ".png");
-                if (!userIcon.exists()) {
-                    try {
-                        FileUtils.copy(iconDest, userIcon);
-                    } catch (Exception ignored) {}
-                }
-            }
-
-            File coversDir = new File(Environment.getExternalStorageDirectory(), "Winlator/covers");
-            if (!coversDir.exists()) coversDir.mkdirs();
-            File autoCover = new File(coversDir, displayName + ".png");
-            if (autoCover.exists()) autoCover.delete();
-            // A new library entry starts with clean artwork state: no stale banner from an earlier
-            // game of the same name, and no remembered "not found" from before.
-            File staleBanner = new File(new File(Environment.getExternalStorageDirectory(), "Winlator/banners"), displayName + ".png");
-            if (staleBanner.exists()) staleBanner.delete();
-            File staleGenerated = new File(coversDir, displayName + ".gen.png");
-            if (staleGenerated.exists()) staleGenerated.delete();
-            // Preserve Ludashi artwork handling; no generated icon/blur fallback.
-        } catch (Exception e) {
             e.printStackTrace();
         }
     }
@@ -964,53 +929,6 @@ public class FileManagerController {
             if (deleted) WinToast.show(activity, UiStrings.get(R.string.ui_deleted_file, file.getName()), Toast.LENGTH_SHORT);
             else WinToast.show(activity, UiStrings.get(R.string.ui_couldnt_delete_file, file.getName()), Toast.LENGTH_LONG);
         }, true);
-    }
-
-    private String getSmartDisplayName(File file) {
-        String filename = cleanGameName(file.getName());
-        String lowerName = filename.toLowerCase(Locale.ENGLISH);
-        List<String> genericNames = Arrays.asList(
-                "game", "launcher", "setup", "installer", "start", "run",
-                "speed", "update", "patch", "loader", "client", "app", "main", "boot", "play",
-                "application", "shipping", "x64", "x86", "win64", "win32", "binaries"
-        );
-        boolean isModOrGeneric = false;
-        if (lowerName.contains("mod") || lowerName.contains("fix") || lowerName.contains("crack") || lowerName.contains("patch")) {
-            isModOrGeneric = true;
-        }
-        if (!isModOrGeneric && filename.length() < 4) isModOrGeneric = true;
-        if (!isModOrGeneric) {
-            for (String gen : genericNames) {
-                if (lowerName.equals(gen) || lowerName.startsWith(gen + " ")) {
-                    isModOrGeneric = true;
-                    break;
-                }
-            }
-        }
-        if (isModOrGeneric) {
-            File parent = file.getParentFile();
-            if (parent != null) {
-                String parentName = cleanGameName(parent.getName());
-                List<String> genericFolders = Arrays.asList("bin", "bin32", "bin64", "system", "release", "retail", "win64");
-                if (genericFolders.contains(parentName.toLowerCase(Locale.ENGLISH))) {
-                    File grandParent = parent.getParentFile();
-                    if (grandParent != null) return cleanGameName(grandParent.getName());
-                }
-                return parentName;
-            }
-        }
-        return filename;
-    }
-
-    private String cleanGameName(String filename) {
-        String name = filename;
-        int pos = name.lastIndexOf('.');
-        if (pos > 0) name = name.substring(0, pos);
-        name = name.replace("_", " ").replace(".", " ").replace("-", " ");
-        name = name.replaceAll("(?i)\\b(v\\d+|repack|setup|installer|portable|goty|edition)\\b", "");
-        name = name.replaceAll("[^a-zA-Z0-9 ]", "");
-        name = name.replaceAll("\\s+", " ").trim();
-        return name;
     }
 
     private File getFileIconCacheFile(File file) {

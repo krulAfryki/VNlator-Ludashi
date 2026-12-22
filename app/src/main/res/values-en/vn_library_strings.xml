@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vnlib_engine">Engine: %1$s</string>
+    <string name="vnlib_hint_kirikiri">If this is a KiriKiri 2 game and full screen stays black, set the DirectDraw wrapper to dd7to9 or cnc-ddraw.</string>
+    <string name="vnlib_hint_qlie">QLIE games need a container screen size of at least 1024x768.</string>
+    <string name="vnlib_hint_cmvs">CMVS games can fail to start without the Japanese locale (ja_JP).</string>
+    <string name="vnlib_hint_catsystem">If labels in the settings window are cut off, install Japanese Windows fonts (Settings, Fonts).</string>
+    <string name="vnlib_hint_advhd_steam">For the English Steam release, use the FEXCore emulator and the default locale.</string>
+    <string name="vnlib_hint_bgi_setup">A BGI trial has to be installed with its Setup.exe before BGI.exe will start.</string>
+    <string name="vnlib_add_all">Add all games in this folder</string>
+    <string name="vnlib_extract_japanese">Extract here (Japanese names)</string>
+    <string name="vnlib_extract_here">Extract here</string>
+    <string name="vnlib_extract">Extract</string>
+    <string name="vnlib_last_used">%1$s (last used)</string>
+    <string name="vnlib_already_added">\"%1$s\" is already in the library for this container. Its settings were left as they are.</string>
+    <string name="vnlib_added_as">Added as \"%1$s\"</string>
+    <string name="vnlib_add_failed">Could not add the game: %1$s</string>
+    <string name="vnlib_scanning">Looking for games</string>
+    <string name="vnlib_adding">Adding games</string>
+    <string name="vnlib_no_games">No new games found. Already in the library: %1$d.</string>
+    <string name="vnlib_found_games">Games found: %1$d</string>
+    <string name="vnlib_already_in_library">Already in the library and not listed: %1$d</string>
+    <string name="vnlib_container">Container: %1$s</string>
+    <string name="vnlib_add_count">Add (%1$d)</string>
+    <string name="vnlib_added_count">Games added: %1$d</string>
+    <string name="vnlib_added_count_failed">Games added: %1$d, failed: %2$d (%3$s)</string>
+    <string name="vnlib_extracting">Extracting</string>
+    <string name="vnlib_extracted_title">Archive extracted</string>
+    <string name="vnlib_extracted_message">Extracted to \"%1$s\". Add the game to the library?</string>
+    <string name="vnlib_add_to_library">Add to library</string>
+    <string name="vnlib_reading">Reading archive…</string>
+    <string name="vnlib_more_files">…and %1$d more</string>
+    <string name="vnlib_charset_japanese">Japanese</string>
+    <string name="vnlib_charset_utf8">UTF-8</string>
+    <string name="vnlib_charset_chinese">Chinese (GBK)</string>
+    <string name="vnlib_charset_korean">Korean</string>
+    <string name="vnlib_archive_unsafe">Not extracted: the archive contains a path that leaves its folder (%1$s)</string>
+    <string name="vnlib_archive_no_space">Not enough free space to extract this archive</string>
+    <string name="vnlib_archive_encrypted">Password protected archives are not supported</string>
+    <string name="vnlib_archive_unsupported">This archive uses a compression method that is not supported (%1$s)</string>
+    <string name="vnlib_archive_empty">The archive has no files</string>
+    <string name="vnlib_archive_failed">Extraction failed: %1$s</string>
+    <string name="vnlib_lookup_title">Look up new games on VNDB</string>
+    <string name="vnlib_lookup_summary">When a game is added, its folder name is sent to vndb.org to link the title and download the cover. Off by default.</string>
+</resources>

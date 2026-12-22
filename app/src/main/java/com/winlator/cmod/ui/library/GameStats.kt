@@ -3,6 +3,7 @@ package com.winlator.cmod.ui.library
 import android.content.Context
 import android.os.Environment
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.VnEngine
 import java.io.File
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -119,6 +120,12 @@ object GameStatsLoader {
             up++
         }
         return dir
+    }
+
+    /** The engine of the game's folder, or null. Lists the folder: call off the main thread. */
+    fun engine(shortcut: Shortcut): VnEngine.Detection? {
+        val dir = gameFolder(shortcut) ?: return null
+        return if (isBroadFolder(shortcut, dir)) null else VnEngine.forFolder(dir)
     }
 
     /** True for folders that hold more than one game (storage root, Download, a whole drive). */
