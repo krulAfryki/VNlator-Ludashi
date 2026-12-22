@@ -143,6 +143,8 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeInput)(JNIEnv* env, jclass, jlo
         else if (kind == 5) server->PointerDevice().SetRawInputEnabled(a != 0);
         else if (kind == 1) server->PointerDevice().SetButton(a, b != 0);
         else if (kind == 2) server->Keys().SetKeyState(static_cast<uint32_t>(a), b != 0);
+        // Text input: a = X keysym (code point for Latin-1, else 0x01000000 | code point).
+        else if (kind == 6) server->Keys().InjectKeysym(static_cast<uint32_t>(a), b != 0);
     } catch (const std::exception& e) { fail(env, e.what()); }
 }
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeOptions)(JNIEnv*, jclass, jlong handle, jboolean fullscreen,

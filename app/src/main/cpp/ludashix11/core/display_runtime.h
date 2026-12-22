@@ -86,6 +86,8 @@ public:
     void SelectRawInput(ClientSession* client, bool enabled);
     void SendRawMotion(s32 dx, s32 dy);
     void SendRawButton(u16 button, bool down);
+    // MappingNotify(keyboard) to every connected client. Under Lock.
+    void SendKeyboardMapping(u8 firstKeyCode, u8 count);
 
 private:
     void Shutdown();

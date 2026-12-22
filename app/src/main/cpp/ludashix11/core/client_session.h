@@ -41,6 +41,7 @@ public:
     bool IsInputSuspended() const { return inputSuspended; }
     void SendPacket(const void* data, size_t size) { WriteImmediately(data, size); }
     u16 Sequence() const { return sequence; }
+    bool IsEstablished() const { return established; }
     int Socket() const { return connection.Get(); }
 
     void DeliverEvent(const xEvent& event);

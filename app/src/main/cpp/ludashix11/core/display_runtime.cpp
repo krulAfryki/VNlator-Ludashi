@@ -206,6 +206,15 @@ void DisplayRuntime::OnClientConnection(OwnedDescriptor socket) {
     auto session = std::make_unique<ClientSession>(*this, std::move(socket));
     clients.emplace(fd, std::move(session));
 }
+void DisplayRuntime::SendKeyboardMapping(u8 firstKeyCode, u8 count) {
+    xEvent event{};
+    event.u.u.type = MappingNotify;
+    event.u.mappingNotify.request = MappingKeyboard;
+    event.u.mappingNotify.firstKeyCode = firstKeyCode;
+    event.u.mappingNotify.count = count;
+    for (const auto& [fd, client] : clients)
+        if (client->IsEstablished()) client->DeliverEvent(event);
+}
 void DisplayRuntime::AddResource(const sp<ProtocolObject>& r) {
     if (!resources.try_emplace(r->id, r).second) throw std::runtime_error("Duplicate X11 resource");
 }
