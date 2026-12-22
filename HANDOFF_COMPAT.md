@@ -19,7 +19,7 @@ evidence, status table, open work). This file is the short version plus the curr
   - `build-apk.yml`: the debug APK. It is path-filtered: `wine-patches/`, `tools/vnprobe/`, `tools/vnlab/`, `*.md`
     don't trigger it. **Owner rule: only build an APK when a compatibility change needs app code** (Java/Kotlin/C++
     in `app/`). Put `[skip ci]` in commit messages for doc-only or lab-only pushes.
-  - `build.yml`, `steam-port.yml`, `native-x11-test.yml` are upstream workflows: ignore them.
+  - `build.yml` is an upstream workflow: ignore it.
 - Check CI after pushing:
   `gh api "repos/krulAfryki/VNlator-Ludashi/actions/runs?branch=claude/visual-novel-winlator-compat-2xmuv8&per_page=6" --jq '.workflow_runs[] | "\(.head_sha[0:7]) \(.name) \(.run_number) \(.status) \(.conclusion)"'`
 - **Never** change `app/vnnlator-debug.keystore` or the applicationId (users would have to uninstall).
