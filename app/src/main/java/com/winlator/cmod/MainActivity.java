@@ -220,6 +220,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             navigationView.setCheckedItem(menuItemId);
             selectBottomDestination(menuItemId);
 
+            if (savedInstanceState == null) com.winlator.cmod.core.LastSession.showIfAny(this);
+
             if (!ImageFsInstaller.installIfNeeded(this, () -> requestAppPermissions())) {
                 if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
                     startForegroundService(notificationService);

@@ -116,7 +116,7 @@
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection|uiMode|fontScale|touchscreen|mcc|mnc"
             android:exported="true" />
 
         <activity
@@ -146,12 +146,6 @@
             android:theme="@style/AppTheme"
             android:screenOrientation="sensor"
             android:exported="false" />
-
-        <receiver android:name=".ShortcutBroadcastReceiver" android:exported="true">
-            <intent-filter>
-                <action android:name="com.winlator.cmod.SHORTCUT_ADDED" />
-            </intent-filter>
-        </receiver>
 
         <provider
             android:name="androidx.core.content.FileProvider"

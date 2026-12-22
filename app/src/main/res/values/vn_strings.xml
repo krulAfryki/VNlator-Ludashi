@@ -9,4 +9,18 @@
     <string name="vn_restored_files">Restored %1$s files.</string>
     <string name="vn_auto_backup_note">Keeps the last 5 different saves when the game exits</string>
     <string name="vn_container_action_failed">Failed. Close the game and check the free storage space.</string>
+    <string name="vn_the_game">The game</string>
+    <string name="vn_exit_title">Close %1$s?</string>
+    <string name="vn_exit_message">Progress you have not saved in the game is lost.</string>
+    <string name="vn_exit_for_other_game">Another game was started. Close this one first (progress you have not saved is lost), then start the other one from the library.</string>
+    <string name="vn_direct_touch">Direct touch</string>
+    <string name="vn_direct_touch_note">Tap clicks where you touch, two fingers right-click. Off: the screen is a trackpad.</string>
+    <string name="vn_session_ended_title">Game closed</string>
+    <string name="vn_session_missing">%1$s needs %2$s, which Wine does not include. Open the game\'s settings → Advanced → Missing components and install it there.</string>
+    <string name="vn_session_quick_exit">%1$s closed after %2$d seconds.\n\nIf you did not close it yourself, it probably failed to start. Try another emulator (FEXCore or Box64) or DirectX wrapper in its settings, or turn on the full debug log and start it once more. The log is saved in the logs folder.</string>
+    <string name="vn_session_enable_log">Turn on debug log</string>
+    <string name="vn_session_log_enabled">Full debug log is on. Start the game again; turn it off later in Settings → Logs (it slows games down).</string>
+    <string name="vn_runtime_still_missing">%1$s still cannot find %2$s although %3$s is installed.</string>
+    <string name="vn_notification_running">VNlator is running</string>
+    <string name="vn_notification_game">%1$s is running. Do not swipe the app away.</string>
 </resources>

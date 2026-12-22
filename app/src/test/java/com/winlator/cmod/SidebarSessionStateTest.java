@@ -32,13 +32,27 @@ public class SidebarSessionStateTest {
     }
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
-    @Test public void backgroundSuspensionAlwaysPausesTheGuest() throws Exception {
+    @Test public void returningToTheAppKeepsAUserPause() {
+        assertTrue(XServerDisplayActivity.resumesWithActivity(false));
+        assertFalse(XServerDisplayActivity.resumesWithActivity(true));
+    }
+
+    @Test public void onlyQuickOrIncompleteSessionsAreExplained() {
+        assertTrue(com.winlator.cmod.core.LastSession.isWorthTelling(3_000, null));
+        assertFalse(com.winlator.cmod.core.LastSession.isWorthTelling(60_000, null));
+        assertTrue(com.winlator.cmod.core.LastSession.isWorthTelling(60_000, "MFC (mfc140u.dll)"));
+    }
+
+    @Test public void directTouchChosenInTheSidebarIsKeptInTheShortcut() throws Exception {
         Container container = new Container(1);
         container.setRootDir(temporary.newFolder());
-        Shortcut shortcut = new Shortcut(container, temporary.newFile("steam.desktop"));
-        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(null));
-        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
-        assertTrue(XServerDisplayActivity.shouldSuspendGuestOnPause(shortcut));
+        XServerDisplayActivity activity = activity(container);
+        java.io.File file = temporary.newFile("game.desktop");
+        ReflectionHelpers.setField(activity, "shortcut", new Shortcut(container, file));
+        activity.setSidebarDirectTouch(true);
+        assertEquals("1", new Shortcut(container, file).getExtra("simTouchScreen"));
+        activity.setSidebarDirectTouch(false);
+        assertEquals("0", new Shortcut(container, file).getExtra("simTouchScreen"));
     }
 
     private XServerDisplayActivity activity(Container container) {

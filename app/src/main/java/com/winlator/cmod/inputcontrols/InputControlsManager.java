@@ -2,7 +2,6 @@ package com.winlator.cmod.inputcontrols;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.content.res.AssetManager;
 import android.media.MediaScannerConnection;
 import android.net.Uri;
 import android.os.Environment;
@@ -11,7 +10,6 @@ import android.util.JsonReader;
 import androidx.preference.PreferenceManager;
 
 import com.winlator.cmod.SettingsFragment;
-import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.core.FileUtils;
 
 import org.json.JSONException;
@@ -58,39 +56,25 @@ public class InputControlsManager {
             FileUtils.copy(context, "inputcontrols/profiles", profilesDir);
             return;
         }
+        // Existing profiles are never overwritten by an app update: users edit the bundled ones too.
+    }
 
+    private static final String VN_PROFILE_ASSET = "inputcontrols/profiles/controls-5.icp";
+    private static final String PREF_VN_PROFILE_ADDED = "vn_controls_profile_added";
+
+    /** Installs that predate the "Visual Novel" profile get it once, under a free id. */
+    private void addVnProfileOnce() {
         SharedPreferences preferences = PreferenceManager.getDefaultSharedPreferences(context);
-
-        int newVersion = AppUtils.getVersionCode(context);
-        int oldVersion = preferences.getInt("inputcontrols_app_version", 0);
-        if (oldVersion == newVersion) return;
-        preferences.edit().putInt("inputcontrols_app_version", newVersion).apply();
-
-        File[] files = profilesDir.listFiles();
-        if (files == null) return;
-
+        if (preferences.getBoolean(PREF_VN_PROFILE_ADDED, false)) return;
+        preferences.edit().putBoolean(PREF_VN_PROFILE_ADDED, true).apply();
         try {
-            AssetManager assetManager = context.getAssets();
-            String[] assetFiles = assetManager.list("inputcontrols/profiles");
-            for (String assetFile : assetFiles) {
-                String assetPath = "inputcontrols/profiles/"+assetFile;
-                ControlsProfile originProfile = loadProfile(context, assetManager.open(assetPath));
-
-                File targetFile = null;
-                for (File file : files) {
-                    ControlsProfile targetProfile = loadProfile(context, file);
-                    if (originProfile.id == targetProfile.id && originProfile.getName().equals(targetProfile.getName())) {
-                        targetFile = file;
-                        break;
-                    }
-                }
-
-                if (targetFile != null) {
-                    FileUtils.copy(context, assetPath, targetFile);
-                }
+            JSONObject data = new JSONObject(FileUtils.readString(context, VN_PROFILE_ASSET));
+            for (ControlsProfile profile : profiles) {
+                if (data.getString("name").equals(profile.getName())) return;
             }
+            importProfile(data);
         }
-        catch (IOException e) {}
+        catch (JSONException e) {}
     }
 
     public void loadProfiles(boolean ignoreTemplates) {
@@ -110,6 +94,7 @@ public class InputControlsManager {
         sortAlphabetically(profiles);
         this.profiles = profiles;
         profilesLoaded = true;
+        addVnProfileOnce();
     }
 
     private static void sortAlphabetically(ArrayList<ControlsProfile> list) {

@@ -175,6 +175,7 @@ private fun Sidebar(state: ModernSidebarController) {
                         if (panel == R.id.LLSubGraphics)
                             RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows)
                         if (panel == R.id.LLSubScreen) FullscreenModeSelector(state)
+                        if (panel == R.id.LLSubInput) DirectTouchToggle(state)
                         if (source is ViewGroup)
                             LegacyFields(source, revision, true, state::refresh,
                                 stringResource(section.label),
@@ -309,6 +310,24 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
             }
             view is TextView -> if (view.text.isNotBlank()) Text(view.text.toString(), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             view is ViewGroup -> LegacyFields(view, revision, active, refresh, heading, sidebar)
+        }
+    }
+}
+
+/** Trackpad (default) or "click where I touch"; saved in the shortcut. */
+@Composable
+private fun DirectTouchToggle(state: ModernSidebarController) {
+    val direct = remember(state.revision) { state.activity.isSidebarDirectTouch }
+    Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth()
+            .toggleable(direct, role = Role.Switch, onValueChange = { state.activity.isSidebarDirectTouch = it; state.refresh() })
+            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(uiStr(R.string.vn_direct_touch), style = MaterialTheme.typography.bodyMedium)
+                Text(uiStr(R.string.vn_direct_touch_note), style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Switch(direct, null)
         }
     }
 }

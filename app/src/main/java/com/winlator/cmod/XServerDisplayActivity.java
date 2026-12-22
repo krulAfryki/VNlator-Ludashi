@@ -722,13 +722,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 PendingIntent.FLAG_IMMUTABLE);
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_ab_gear_0011)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running, do not kill or swipe this notification")
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.vn_notification_game,
+                        shortcutName != null && !shortcutName.isEmpty() ? shortcutName : container.getName()))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setContentIntent(pendingIntent)
                 .setAutoCancel(false)
                 .setOngoing(true)
-                .addAction(R.drawable.icon_exit, "Exit", com.winlator.cmod.services.NotificationService.exitPendingIntent(this));
+                .addAction(R.drawable.icon_exit, getString(R.string.ui_exit), com.winlator.cmod.services.NotificationService.exitPendingIntent(this));
 
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, builder.build());
 
@@ -787,7 +788,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (line.startsWith("container_id:")) {
-                        containerId = Integer.parseInt(line.split(":")[1].trim());
+                        containerId = Integer.parseInt(line.substring("container_id:".length()).trim());
                         break;
                     }
                 }
@@ -881,21 +882,42 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
-    static boolean shouldSuspendGuestOnPause(Shortcut shortcut) {
-        return true;
+    /** The guest is stopped because the app is not visible (not because the user paused it). */
+    private boolean guestSuspended = false;
+
+    private void suspendGuest() {
+        if (guestSuspended) return;
+        guestSuspended = true;
+        if (environment != null) environment.onPause();
+        ProcessHelper.pauseAllWineProcesses();
+    }
+
+    /** A game the user paused in the sidebar stays paused until they press Resume. */
+    static boolean resumesWithActivity(boolean pausedByUser) {
+        return !pausedByUser;
+    }
+
+    private void resumeGuest() {
+        if (!guestSuspended) return;
+        guestSuspended = false;
+        if (!resumesWithActivity(isPaused)) return;
+        ProcessHelper.resumeAllWineProcesses();
+        if (environment != null) environment.onResume();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        // Picture-in-picture comes back from a screen lock without onResume.
+        if (isInPictureInPictureMode()) resumeGuest();
     }
 
     @Override
     public void onResume() {
         super.onResume();
 
-        if (!isInPictureInPictureMode()) {
-            if (shouldSuspendGuestOnPause(shortcut)) {
-                ProcessHelper.resumeAllWineProcesses();
-                if (environment != null) environment.onResume();
-            }
-            if (xServerView != null) xServerView.onResume();
-        }
+        resumeGuest();
+        if (!isInPictureInPictureMode() && xServerView != null) xServerView.onResume();
         startTime = System.currentTimeMillis();
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
@@ -907,13 +929,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         super.onPause();
 
         if (!isInPictureInPictureMode()) {
-            boolean suspendGuest = shouldSuspendGuestOnPause(shortcut);
-            if (environment != null) {
-                if (xServerView != null) xServerView.onPause();
-                if (suspendGuest) environment.onPause();
-            }
-
-            if (suspendGuest) ProcessHelper.pauseAllWineProcesses();
+            if (environment != null && xServerView != null) xServerView.onPause();
+            suspendGuest();
         }
 
         savePlaytimeData();
@@ -1010,13 +1027,31 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
         if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
-        if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) return;
+        if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) {
+            // Installing it again would not help; say so instead of leaving a game that just does not start.
+            android.widget.Toast.makeText(this, getString(R.string.vn_runtime_still_missing, s.getNeededBy(), s.getDll(), s.getLabel()),
+                    android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
         com.winlator.cmod.core.MissingRuntime.record(this, container, s);
+        missingRuntimeLabel = s.getLabel() + " (" + s.getDll() + ")";
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.missing_runtime_title)
                 .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel()))
                 .setPositiveButton(android.R.string.ok, null)
                 .show();
+    }
+
+    private long guestStartedAt;
+    private String missingRuntimeLabel;
+
+    /** The game (or everything in the container) ended by itself. */
+    private void onGuestExited() {
+        if (!exiting.get() && shortcut != null) {
+            com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName,
+                    android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel);
+        }
+        exit();
     }
 
     private void exit() {
@@ -1033,12 +1068,47 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (launchCancelled) {
             new Thread(() -> {
                 synchronized (startupLock) { }
-                runOnUiThread(this::finishExitAfterSteam);
+                runOnUiThread(this::finishExit);
             }, "CancelGameLaunch").start();
-        } else finishExitAfterSteam();
+        } else finishExit();
     }
 
-    private void finishExitAfterSteam() {
+    /** Android destroyed the activity without our exit: Wine must not keep running without a screen. */
+    private void stopOrphanedSession() {
+        Log.w("XServerDisplayActivity", "Destroyed with a running session, stopping Wine");
+        if (midiHandler != null) midiHandler.stop();
+        environment.stopEnvironmentComponents();
+        if (winHandler != null) winHandler.stop();
+        if (wineRequestHandler != null) wineRequestHandler.stop();
+        final int containerId = container.id;
+        final boolean lease = ownsPrefixLease;
+        ownsPrefixLease = false;
+        new Thread(() -> {
+            stopWineProcesses();
+            if (lease) com.winlator.cmod.core.ContainerSessionGate.stop(containerId);
+        }, "OrphanedSession").start();
+    }
+
+    private static void stopWineProcesses() {
+        ProcessHelper.terminateAllWineProcesses();
+
+        long start = System.currentTimeMillis();
+        while (!ProcessHelper.listRunningWineProcesses().isEmpty()) {
+            if (System.currentTimeMillis() - start >= 1500) {
+                for (String pid : ProcessHelper.listRunningWineProcesses()) {
+                    ProcessHelper.killProcess(Integer.parseInt(pid));
+                }
+                break;
+            }
+            try {
+                Thread.sleep(50);
+            } catch (InterruptedException ignored) {
+                break;
+            }
+        }
+    }
+
+    private void finishExit() {
         if (xServerView != null) xServerView.forceCleanup();
         if (midiHandler != null)
             midiHandler.stop();
@@ -1056,24 +1126,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         Executors.newSingleThreadExecutor().execute(() -> {
 
-            ProcessHelper.terminateAllWineProcesses();
-
-            long start = System.currentTimeMillis();
-            while (!ProcessHelper.listRunningWineProcesses().isEmpty()) {
-                long elapsed = System.currentTimeMillis() - start;
-                if (elapsed >= 1500) {
-
-                    for (String pid : ProcessHelper.listRunningWineProcesses()) {
-                        ProcessHelper.killProcess(Integer.parseInt(pid));
-                    }
-                    break;
-                }
-                try {
-                    Thread.sleep(50);
-                } catch (InterruptedException ignored) {
-                    break;
-                }
-            }
+            stopWineProcesses();
             if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {
@@ -1122,12 +1175,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
         }
+        if (environment != null && exiting.compareAndSet(false, true)) stopOrphanedSession();
         super.onDestroy();
     }
 
     @Override
     protected void onStop() {
         super.onStop();
+        // Picture-in-picture closed or the screen went off: onPause left the game running.
+        if (!exiting.get()) suspendGuest();
         savePlaytimeData();
         handler.removeCallbacks(savePlaytimeRunnable);
     }
@@ -1407,7 +1463,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::exit));
+        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::onGuestExited));
 
         environment.addComponent(guestProgramLauncherComponent);
 
@@ -1417,6 +1473,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (exiting.get()) return;
+        guestStartedAt = android.os.SystemClock.elapsedRealtime();
         environment.startEnvironmentComponents();
 
         com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64);
@@ -1427,7 +1484,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     + " box64Preset=" + (container == null ? "" : shortcut != null ? shortcut.getExtra("box64Preset", container.getBox64Preset()) : container.getBox64Preset())
                     + " fexPreset=" + (container == null ? "" : shortcut != null ? shortcut.getExtra("fexcorePreset", container.getFEXCorePreset()) : container.getFEXCorePreset())
                     + " dxwrapper=" + dxwrapper + " graphicsDriver=" + graphicsDriver
-                    + " screen=" + (container == null ? "" : container.getScreenSize())
+                    + " screen=" + xServer.screenInfo
                     + " cpus=" + hexMask(taskAffinityMask) + "/" + hexMask(taskAffinityMaskWoW64)
                     + " cpuTopology=" + wineCpuTopologyValue;
             final java.io.File debugExe = shortcut != null ? com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut) : null;
@@ -1688,7 +1745,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean shouldStretch = false;
 
-        if (shortcut != null && shortcutFullscreenStretched != null) {
+        if (shortcutFullscreenStretched != null && !shortcutFullscreenStretched.isEmpty()) {
 
             shouldStretch = shortcutFullscreenStretched.equals("1");
         } else if (container != null && container.isFullscreenStretched()) {
@@ -1721,6 +1778,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         setupSidebarHudControls();
         setupSidebarGraphicsControls();
+        restoreDisplayMode();
+    }
+
+    private static final String EXTRA_DISPLAY_MODE = "displayMode";
+
+    /** Soft stretch and integer scaling as chosen in the sidebar last time (fit/stretch: fullscreenStretched). */
+    private void restoreDisplayMode() {
+        if (shortcut == null) return;
+        String saved = shortcut.getExtra(EXTRA_DISPLAY_MODE);
+        int mode = "2".equals(saved) ? 2 : "3".equals(saved) ? 3 : 0;
+        // The shortcut editor only knows fit/stretch: when it was changed there, that wins.
+        if (mode != 0 && (mode == 2) == shortcut.getExtra("fullscreenStretched").equals("1")) applyDisplayMode(mode);
     }
 
     private ActivityResultLauncher<Intent> controlsEditorActivityResultLauncher = registerForActivityResult(
@@ -1739,7 +1808,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 String line;
                 while ((line = reader.readLine()) != null) {
                     if (line.startsWith("Name=")) {
-                        shortcutName = line.split("=")[1].trim();
+                        shortcutName = line.substring("Name=".length()).trim();
                         break;
                     }
                 }
@@ -1788,6 +1857,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             btItemPause.setOnClickListener(v -> {
                 if (isPaused) {
                     ProcessHelper.resumeAllWineProcesses();
+                    if (environment != null) environment.onResume();
                     if (pauseIcon != null) pauseIcon.setImageResource(R.drawable.icon_pause);
                 } else {
                     ProcessHelper.pauseAllWineProcesses();
@@ -1931,9 +2001,34 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (btItemExit != null) {
             btItemExit.setOnClickListener(v -> {
                 drawerLayout.closeDrawers();
-                exit();
+                confirmExit(0);
             });
         }
+    }
+
+    /** Asks before closing the game; messageId 0 is the plain "unsaved progress is lost" text. */
+    private void confirmExit(int messageId) {
+        if (exiting.get() || isFinishing()) return;
+        String game = shortcutName != null && !shortcutName.isEmpty() ? shortcutName : getString(R.string.vn_the_game);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(getString(R.string.vn_exit_title, game))
+                .setMessage(messageId != 0 ? messageId : R.string.vn_exit_message)
+                .setPositiveButton(R.string.ui_exit, (dialog, which) -> exit())
+                .setNegativeButton(R.string.cancel, null)
+                .show();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        // The activity is single-task: starting another game while one runs only comes back here.
+        String path = intent.getStringExtra("shortcut_path");
+        int id = intent.getIntExtra("container_id", 0);
+        if ((path == null || path.isEmpty()) && id == 0) return;
+        String running = getIntent().getStringExtra("shortcut_path");
+        boolean same = path != null && !path.isEmpty() ? path.equals(running)
+                : (running == null || running.isEmpty()) && container != null && id == container.id;
+        if (!same) confirmExit(R.string.vn_exit_for_other_game);
     }
 
     // Read-only diagnostics adapted from squalle0nhart's Ludashi Plus.
@@ -2034,8 +2129,30 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void setSidebarDisplayMode(int mode) {
+        if (!applyDisplayMode(mode) || shortcut == null) return;
+        shortcut.putExtra("fullscreenStretched", mode == 1 || mode == 2 ? "1" : "0");
+        shortcut.putExtra(EXTRA_DISPLAY_MODE, mode >= 2 ? String.valueOf(mode) : null);
+        shortcut.saveData();
+    }
+
+    /** "Direct touch": the game is clicked where the finger lands instead of moving a cursor. */
+    public boolean isSidebarDirectTouch() {
+        return simulateTouchScreen;
+    }
+
+    public void setSidebarDirectTouch(boolean enabled) {
+        simulateTouchScreen = enabled;
+        if (touchpadView != null) touchpadView.setSimTouchScreen(enabled);
+        applyCursorVisibility();
+        if (shortcut != null) {
+            shortcut.putExtra("simTouchScreen", enabled ? "1" : "0");
+            shortcut.saveData();
+        }
+    }
+
+    private boolean applyDisplayMode(int mode) {
         if (xServerView == null || mode < 0 || mode > 3
-                || (mode >= 2 && !isSidebarSoftStretchSupported())) return;
+                || (mode >= 2 && !isSidebarSoftStretchSupported())) return false;
         boolean newSoft = mode == 2;
         boolean wasInteger = xServerView.isIntegerScaling();
         boolean newInteger = mode == 3;
@@ -2049,6 +2166,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             touchpadView.toggleFullscreen();
         View softButton = findViewById(R.id.BTItemSoftStretch);
         if (softButton != null) softButton.setSelected(newSoft);
+        return true;
     }
 
     private int activeSidebarItemId = R.id.BTItemFPS;

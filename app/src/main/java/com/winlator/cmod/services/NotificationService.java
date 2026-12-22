@@ -50,8 +50,8 @@ public class NotificationService extends Service {
             return START_NOT_STICKY;
         }
 
-        Intent launchIntent = new Intent(this, MainActivity.class)
-                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        // Like the launcher icon: brings the app back as it is. CLEAR_TOP to MainActivity destroyed a running game.
+        Intent launchIntent = getPackageManager().getLaunchIntentForPackage(getPackageName());
         PendingIntent contentIntent = PendingIntent.getActivity(
                 this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
@@ -59,11 +59,11 @@ public class NotificationService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, MainActivity.NOTIFICATION_CHANNEL_ID)
                 .setSmallIcon(R.drawable.winlator_mark)
-                .setContentTitle("Winlator")
-                .setContentText("Winlator is running")
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(getString(R.string.vn_notification_running))
                 .setPriority(NotificationCompat.PRIORITY_LOW)
                 .setContentIntent(contentIntent)
-                .addAction(R.drawable.icon_exit, "Exit", exitPendingIntent)
+                .addAction(R.drawable.icon_exit, getString(R.string.ui_exit), exitPendingIntent)
                 .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
                 .setOngoing(true)
                 .build();
