@@ -1,0 +1,17 @@
+Name the patched build in the Box64 log, so a log shows which DLL ran.
+
+ wine/wow64/wowbox64.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 2fd2ab90..12bdafd5 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -260,6 +260,7 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
+         box64_sysinfo.frequency = tsc << box64_rdtsc_shift;
+ 
+     if (!BOX64ENV(nobanner)) PrintBox64Version(1);
++    if (!BOX64ENV(nobanner)) printf_log(LOG_NONE, "[BOX64] VNnlator patches: exception delivery and RDTSC (0.4.4-vn)\n");
+     if (DetectHostCpuFeatures())
+         PrintHostCpuFeatures();
+     else {

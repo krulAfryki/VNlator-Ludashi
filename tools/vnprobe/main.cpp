@@ -361,6 +361,7 @@ int WINAPI wWinMain(HINSTANCE, HINSTANCE, LPWSTR, int) {
     registerClass();
 
     registerSystemTests();
+    registerCpuTests();
     registerGraphicsTests();
     registerD3D8Tests();
     registerTimingTests();

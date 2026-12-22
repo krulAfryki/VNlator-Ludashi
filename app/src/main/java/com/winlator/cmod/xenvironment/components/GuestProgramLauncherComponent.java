@@ -19,6 +19,7 @@ import com.winlator.cmod.container.Shortcut;
 import com.winlator.cmod.contents.ContentProfile;
 import com.winlator.cmod.contents.ContentsManager;
 import com.winlator.cmod.core.Callback;
+import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 import com.winlator.cmod.core.FileUtils;
 import com.winlator.cmod.core.GPUInformation;
@@ -168,7 +169,17 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         Log.d("GuestProgramLauncherComponent", "box64Version in use: " + wowbox64Version);
         Log.d("GuestProgramLauncherComponent", "fexcoreVersion in use: " + fexcoreVersion);
 
-        if (!wowbox64Version.equals(container.getExtra("box64Version"))) {
+        // An APK built without the patched WoWBox64 falls back to the stock one.
+        boolean vnBuild = DefaultVersion.WOWBOX64_VN.equals(wowbox64Version);
+        if (vnBuild && FileUtils.getSize(context, "wowbox64/wowbox64-" + wowbox64Version + ".tzst") == 0) {
+            Log.w("GuestProgramLauncherComponent", "No WOWBox64 " + wowbox64Version + " in this APK, using "
+                    + DefaultVersion.WOWBOX64);
+            wowbox64Version = DefaultVersion.WOWBOX64;
+            vnBuild = false;
+        }
+
+        // The patched build keeps its name across app updates, so it is copied on every start.
+        if (vnBuild || !wowbox64Version.equals(container.getExtra("box64Version"))) {
             boolean applied = applyRuntimeContent(
                     ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,
                     wowbox64Version,

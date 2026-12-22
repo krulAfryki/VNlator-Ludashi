@@ -1,0 +1,245 @@
+Deliver guest memory faults instead of retrying them forever.
+
+v0.4.4 treats every write access violation as a write into translated code: it lifts
+protection and retries, so a write to a read-only or unmapped page (game bug, IsBadWritePtr,
+write traps of packers) loops at 100% CPU. Retry only pages the DynaRec protected
+(upstream 3266f6c4). For faults in translated code publish the guest registers, flags and
+FPU/SSE state and the guest address (upstream a489cfe7, which also fixes the host PC being
+truncated to 32 bits, and the adjust_arch part of 3266f6c4; arm64 adjust_arch is enabled
+for Windows contexts). The ESI/ESP fixup is box64's adjustregs reduced to 32-bit cases.
+
+ src/dynarec/arm64/dynarec_arm64_arch.c | 29 ++++++----
+ src/dynarec/arm64/dynarec_arm64_arch.h |  8 +--
+ wine/wow64/wowbox64.c                  | 97 ++++++++++++++++++++++++++++------
+ 3 files changed, 107 insertions(+), 27 deletions(-)
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_arch.c b/src/dynarec/arm64/dynarec_arm64_arch.c
+index 54641e52..18cb4bfb 100644
+--- a/src/dynarec/arm64/dynarec_arm64_arch.c
++++ b/src/dynarec/arm64/dynarec_arm64_arch.c
+@@ -267,8 +267,15 @@ void* populate_arch(dynarec_arm_t* dyn, void* p, size_t tot_sz)
+ // NZCV V
+ #define NZCV_V      28
+ 
+-#ifndef _WIN32 // TODO: Implemented this for Win32
+-void adjust_arch(dynablock_t* db, x64emu_t* emu, ucontext_t* p, uintptr_t x64pc)
++#ifdef _WIN32
++typedef ARM64_NT_CONTEXT arm_signal_context_t;
++#define PSTATE(p)   ((p)->Cpsr)
++#else
++typedef ucontext_t arm_signal_context_t;
++#define PSTATE(p)   ((p)->uc_mcontext.pstate)
++#endif
++
++void adjust_arch(dynablock_t* db, x64emu_t* emu, arm_signal_context_t* p, uintptr_t x64pc)
+ {
+     if(!db->arch_size || !db->arch)
+         return;
+@@ -311,25 +318,29 @@ void adjust_arch(dynablock_t* db, x64emu_t* emu, ucontext_t* p, uintptr_t x64pc)
+             //return;
+         }
+         if(flags->nf) {
+-            CONDITIONAL_SET_FLAG(p->uc_mcontext.pstate&(1<<NZCV_N), F_SF);
++            CONDITIONAL_SET_FLAG(PSTATE(p)&(1<<NZCV_N), F_SF);
+         }
+         if(flags->vf) {
+-            CONDITIONAL_SET_FLAG(p->uc_mcontext.pstate&(1<<NZCV_V), F_OF);
++            CONDITIONAL_SET_FLAG(PSTATE(p)&(1<<NZCV_V), F_OF);
+         }
+         if(flags->eq) {
+-            CONDITIONAL_SET_FLAG(p->uc_mcontext.pstate&(1<<NZCV_Z), F_ZF);
++            CONDITIONAL_SET_FLAG(PSTATE(p)&(1<<NZCV_Z), F_ZF);
+         }
+         if(flags->cf) {
+             if(flags->inv_cf) {
+-                CONDITIONAL_SET_FLAG((p->uc_mcontext.pstate&(1<<NZCV_C))==0, F_CF);
++                CONDITIONAL_SET_FLAG((PSTATE(p)&(1<<NZCV_C))==0, F_CF);
+             } else {
+-                CONDITIONAL_SET_FLAG(p->uc_mcontext.pstate&(1<<NZCV_C), F_CF);
++                CONDITIONAL_SET_FLAG(PSTATE(p)&(1<<NZCV_C), F_CF);
+             }
+         }
+         if(flags->pf_v) {
+-            CONDITIONAL_SET_FLAG(p->uc_mcontext.pstate&(1<<NZCV_V), F_PF);
++            CONDITIONAL_SET_FLAG(PSTATE(p)&(1<<NZCV_V), F_PF);
+         }
+     }
++#ifdef _WIN32
++    // the NEON registers are part of the context
++    struct { __uint128_t* vregs; } fpsimd_nt = { (__uint128_t*)p->V }, *fpsimd = &fpsimd_nt;
++#else
+     struct fpsimd_context *fpsimd = NULL;
+     // find fpsimd struct
+     {
+@@ -341,6 +352,7 @@ void adjust_arch(dynablock_t* db, x64emu_t* emu, ucontext_t* p, uintptr_t x64pc)
+                 ff = (struct _aarch64_ctx*)((uintptr_t)ff + ff->size);
+         }
+     }
++#endif
+     if(sse) {
+         dynarec_log_prefix(0, LOG_INFO, " sse[%x (fpsimd=%p)] ", sse->sse, fpsimd);
+         for(int i=0; i<16; ++i)
+@@ -401,7 +413,6 @@ void adjust_arch(dynablock_t* db, x64emu_t* emu, ucontext_t* p, uintptr_t x64pc)
+     }
+     dynarec_log_prefix(0, LOG_INFO, "\n");
+ }
+-#endif
+ 
+ int arch_unaligned(dynablock_t* db, uintptr_t x64pc)
+ {
+diff --git a/src/dynarec/arm64/dynarec_arm64_arch.h b/src/dynarec/arm64/dynarec_arm64_arch.h
+index ccdd2121..2bacf830 100644
+--- a/src/dynarec/arm64/dynarec_arm64_arch.h
++++ b/src/dynarec/arm64/dynarec_arm64_arch.h
+@@ -12,12 +12,14 @@
+ size_t get_size_arch(dynarec_arm_t* dyn);
+ //populate the array
+ void* populate_arch(dynarec_arm_t* dyn, void* p, size_t sz);
+-#ifndef _WIN32
++#ifdef _WIN32
++#include <winnt.h>
++//adjust flags and cached SIMD/x87 state after a fault in translated code
++void adjust_arch(dynablock_t* db, x64emu_t* emu, ARM64_NT_CONTEXT* p, uintptr_t x64pc);
++#else
+ #include <ucontext.h>
+ //adjust flags and more
+ void adjust_arch(dynablock_t* db, x64emu_t* emu, ucontext_t* p, uintptr_t x64pc);
+-#else
+-#define adjust_arch(db, emu, p, x64pc)
+ #endif
+ // get if instruction can be regenerated for unaligned access
+ int arch_unaligned(dynablock_t* db, uintptr_t x64pc);
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index b1212743..c299f597 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -13,9 +13,12 @@
+ #include "os.h"
+ #include "custommem.h"
+ #include "dynablock.h"
++#include "dynarec_native.h"
++#include "dynarec/arm64/dynarec_arm64_arch.h"
+ #include "env.h"
+ #include "emu/x64emu_private.h"
+ #include "emu/x87emu_private.h"
++#include "emu/x64run_private.h"
+ #include "x64trace.h"
+ #include "box64context.h"
+ #include "box64cpu.h"
+@@ -297,37 +300,101 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
+     return STATUS_SUCCESS;
+ }
+ 
+-static uint8_t box64_is_addr_in_jit(void* addr)
++static void save_guest_context(WOW64_CONTEXT* ctx, x64emu_t* emu)
+ {
+-    if (!addr)
+-        return FALSE;
+-    return !!FindDynablockFromNativeAddress(addr);
++    CHECK_FLAGS(emu);
++    ctx->Eax = R_EAX;
++    ctx->Ecx = R_ECX;
++    ctx->Edx = R_EDX;
++    ctx->Ebx = R_EBX;
++    ctx->Esp = R_ESP;
++    ctx->Ebp = R_EBP;
++    ctx->Esi = R_ESI;
++    ctx->Edi = R_EDI;
++    ctx->Eip = R_RIP;
++    ctx->EFlags = emu->eflags.x64;
++    box_to_fpu(ctx, emu);
++}
++
++// Undo what a faulting instruction had already done to the guest registers (32-bit cases of
++// box64's adjustregs: MOVS moved ESI, POP r/m moved ESP).
++static void adjust_partial_instruction(x64emu_t* emu, void* pc)
++{
++    const uint8_t* mem = (const uint8_t*)R_RIP;
++    int is66 = 0, idx = 0;
++    while (mem[idx] == 0xF2 || mem[idx] == 0xF3 || mem[idx] == 0x66) {
++        if (mem[idx] == 0x66)
++            is66 = 1;
++        ++idx;
++    }
++    if (mem[idx] == 0xA4 || mem[idx] == 0xA5) {
++        uint32_t opcode = *(uint32_t*)pc;
++        // the read is done, the write is not: a post-indexed STR would have advanced ESI
++        if ((opcode & 0b00111111111000000000110000000000) == 0b00111000000000000000010000000000) {
++            int offset = (opcode >> 12) & 0b111111111;
++            offset <<= 31 - 9;
++            offset >>= 31 - 9;
++            R_RSI -= offset;
++        }
++    } else if (mem[idx] == 0x8F && (mem[idx + 1] & 0xc0) != 0xc0) {
++        R_RSP -= is66 ? 2 : 4;
++    }
+ }
+ 
+ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ {
+     printf_log(LOG_DEBUG, "BTCpuResetToConsistentState(%p)\n", ptrs);
+     x64emu_t* emu = NtCurrentTeb()->TlsSlots[WOW64_TLS_EMU];
++    if (!emu)
++        return STATUS_SUCCESS;
+     EXCEPTION_RECORD* rec = ptrs->ExceptionRecord;
+     CONTEXT* ctx = ptrs->ContextRecord;
+ 
+-    if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
+-        dynablock_t* db = NULL;
+-        void* addr = NULL;
+-        uint32_t prot;
+-
+-        if (rec->NumberParameters == 2 && rec->ExceptionInformation[0] == 1)
+-            addr = ULongToPtr(rec->ExceptionInformation[1]);
+-
+-        if (addr) {
+-            unprotectDB((uintptr_t)addr, 1, 1); // unprotect 1 byte... But then, the whole page will be unprotected
++    int write_fault = rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters == 2
++        && rec->ExceptionInformation[0] == 1;
++    if (write_fault) {
++        // Only retry writes that faulted because the DynaRec write-protected the page. Every
++        // other one is the program's own access violation and must reach it.
++        uintptr_t addr = rec->ExceptionInformation[1];
++        uint32_t prot = getProtection(addr);
++        if (prot & PROT_DYNAREC) {
++            unprotectDB(addr, 1, 1); // unprotect 1 byte... But then, the whole page will be unprotected
+             NtContinue(ctx, FALSE);
++        } else if (prot & PROT_WRITE) {
++            // Another thread may have lifted our protection before we got here.
++            // The guest can also have made the page read-only since then.
++            MEMORY_BASIC_INFORMATION info;
++            if (NT_SUCCESS(NtQueryVirtualMemory(NtCurrentProcess(), (void*)addr, MemoryBasicInformation, &info, sizeof(info), NULL))
++                && info.State == MEM_COMMIT && !(info.Protect & PAGE_GUARD)
++                && (info.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE)))
++                NtContinue(ctx, FALSE);
+         }
+     }
+ 
+-    if (!box64_is_addr_in_jit(ULongToPtr(ctx->Pc)))
++    dynablock_t* db = FindDynablockFromNativeAddress((void*)ctx->Pc);
++    if (!db)
+         return STATUS_SUCCESS;
+ 
++    // The fault is in translated code: give the guest the registers it had at that instruction.
++    {
++        WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
++        WOW64_CONTEXT* wctx = (WOW64_CONTEXT*)(cpu + 1);
++        uintptr_t x64pc = getX64Address(db, ctx->Pc);
++
++        for (int i = 0; i < 8; i++) // x10-x17 hold RAX-RDI
++            emu->regs[i].q[0] = (uint32_t)ctx->X[10 + i];
++        emu->eflags.x64 = (uint32_t)ctx->X[26];
++        R_RIP = x64pc ? x64pc : (uint32_t)ctx->X[27];
++        if (x64pc && (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION
++                || rec->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION)) {
++            if (write_fault)
++                adjust_partial_instruction(emu, (void*)ctx->Pc);
++            adjust_arch(db, emu, ctx, x64pc); // flags, x87, MMX and SSE still in ARM registers
++        }
++        rec->ExceptionAddress = ULongToPtr(R_EIP);
++        save_guest_context(wctx, emu);
++    }
++
+     /* Replace the host context with one captured before JIT entry so host code can unwind */
+     memcpy(ctx, NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT], sizeof(*ctx));
+     return STATUS_SUCCESS;

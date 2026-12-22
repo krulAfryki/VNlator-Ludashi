@@ -74,6 +74,7 @@ const Clip& clip(const char* file);
 void addTest(const char* id, const char* usedBy, DWORD timeoutMs, std::function<Result()> fn);
 
 void registerSystemTests();
+void registerCpuTests();   // cpu_tests.cpp: seh.*, cpu.*
 void registerGraphicsTests();
 void registerD3D8Tests();
 void registerAudioTests();

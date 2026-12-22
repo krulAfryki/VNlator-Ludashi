@@ -103,6 +103,26 @@ jobs:
       - name: Prepare native tools without apt
         run: bash .github/scripts/prepare-native-tools.sh
 
+      # WoWBox64 0.4.4-vn (box64 v0.4.4 + wowbox64-patches/), the second selectable version.
+      # A failure here does not fail the APK: the app then lists only the stock 0.4.4.
+      - name: Cache patched WoWBox64
+        id: wowbox64
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/wowbox64/wowbox64-0.4.4-vn.tzst
+          key: wowbox64-vn-${{ hashFiles('.github/scripts/build-wowbox64.sh', 'wowbox64-patches/**') }}
+      - name: Build patched WoWBox64
+        if: steps.wowbox64.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          if bash .github/scripts/build-wowbox64.sh "$RUNNER_TEMP/wowbox64-vn.tzst"; then
+            mv "$RUNNER_TEMP/wowbox64-vn.tzst" app/src/main/assets/wowbox64/wowbox64-0.4.4-vn.tzst
+          else
+            echo "::warning::patched WoWBox64 failed to build; this APK has only the stock one"
+            exit 1
+          fi
+
       - name: Bundle the Wine patches + VNprobe
         timeout-minutes: 30
         run: bash .github/scripts/bundle-vn-patches.sh

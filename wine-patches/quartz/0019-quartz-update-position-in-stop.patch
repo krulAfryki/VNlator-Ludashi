@@ -6,7 +6,9 @@ Cause: Stop() on a running graph kept the position of the last Pause or seek.
 Effect: the position read after Stop was old, and Run went back there.
 Unlike upstream, the result is clamped to the stop position.
 Behaviour: Stop then Run now continues where it stopped, as on Windows.
-Test: winetest quartz filtergraph (one todo_wine in test_graph_seeking passes).
+Test: winetest quartz filtergraph is unchanged by this patch. Its check of the
+filters' position after Stop stays todo_wine: quartz/0010 does not count the
+first 200 ms of a run.
 ---
 diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
 index 5eeb74d..8f9dcd8 100644

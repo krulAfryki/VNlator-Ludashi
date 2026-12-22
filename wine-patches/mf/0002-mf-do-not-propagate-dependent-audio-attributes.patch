@@ -1,0 +1,28 @@
+From: VNnlator
+Subject: [PATCH] mf/topology_loader: Do not propagate dependent audio media type attributes.
+
+Backport of upstream 04fc97d0 (Wine bug 60481).
+Cause: block alignment, byte rate, channel mask and similar were copied to the
+next node's type although they depend on its own format.
+Effect: a Media Foundation movie whose audio needs conversion could fail to
+build its topology.
+Test: winetest mf, unchanged.
+---
+diff --git a/dlls/mf/topology_loader.c b/dlls/mf/topology_loader.c
+index a07249c..da50fc7 100644
+--- a/dlls/mf/topology_loader.c
++++ b/dlls/mf/topology_loader.c
+@@ -341,13 +341,8 @@ static HRESULT update_media_type_from_upstream(IMFMediaType *media_type, IMFMedi
+ 
+     /* propagate common audio attributes */
+     media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_NUM_CHANNELS, &hr);
+-    media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_BLOCK_ALIGNMENT, &hr);
+     media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_BITS_PER_SAMPLE, &hr);
+     media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_SAMPLES_PER_SECOND, &hr);
+-    media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_AVG_BYTES_PER_SECOND, &hr);
+-    media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_CHANNEL_MASK, &hr);
+-    media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_SAMPLES_PER_BLOCK, &hr);
+-    media_type_try_copy_attr(media_type, upstream_type, &MF_MT_AUDIO_VALID_BITS_PER_SAMPLE, &hr);
+ 
+     return hr;
+ }

@@ -1,0 +1,88 @@
+Write back preloaded XMM registers after a fault inside a loop.
+
+box64 preloads XMM registers for small loops and keeps them dirty in NEON registers across the
+back edge, while the cache state recorded at the loop head says "read". A fault there (commit on
+first touch, guard pages) then handed the guest, and resumed it with, stale SSE values.
+adjust_arch now restores them too. Found with VNprobe seh.commit_on_write; no upstream commit.
+
+ src/dynarec/arm64/dynarec_arm64_arch.c | 29 +++++++++++++++++++++++++++++
+ src/dynarec/dynablock_private.h        |  1 +
+ src/dynarec/dynarec_native.c           |  3 +++
+ 3 files changed, 33 insertions(+)
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_arch.c b/src/dynarec/arm64/dynarec_arm64_arch.c
+index 18cb4bfb..15453a20 100644
+--- a/src/dynarec/arm64/dynarec_arm64_arch.c
++++ b/src/dynarec/arm64/dynarec_arm64_arch.c
+@@ -193,9 +193,30 @@ size_t get_size_arch(dynarec_arm_t* dyn)
+     int nseq = 0;
+     int last = 0;
+     if(!dyn->size) return 0;
++    // XMM registers preloaded for a loop stay dirty in NEON across its back edge while the
++    // cache state at the loop head says "read". Record them so that a fault writes them back.
++    // The state used for a fault at instruction i+1 is record i.
++    uint16_t preload = 0;
++    int preload_end = -1;
+     for(int i=0; i<dyn->size; ++i) {
+         arch_build_t* build = static_build+i;
+         last = arch_build(dyn, i, build, noarch);
++        int j = i+1;
++        if(j>preload_end)
++            preload = 0;
++        if(j<dyn->size && dyn->insts[j].preload_xmmymm) {
++            preload |= dyn->insts[j].preload_xmmymm&0xffff;
++            if(dyn->insts[j].preload_from>preload_end)
++                preload_end = dyn->insts[j].preload_from;
++        }
++        for(int x=0; x<16 && !noarch && preload && j<dyn->size; ++x) {
++            int v = (x>7)?(XMM8+x-8):(XMM0+x);
++            if((preload&(1<<x)) && dyn->insts[j].n.neoncache[v].t==NEON_CACHE_XMMR && dyn->insts[j].n.neoncache[v].n==x) {
++                build->sse = 1;
++                build->sse_.sse |= 1<<x;
++                last |= 1;  // not an empty record
++            }
++        }
+         if(i && (!memcmp(build, previous, sizeof(arch_build_t))) && (seq<((1<<10)-1))) {
+             // same sequence, increment
+             ++seq;
+@@ -277,6 +298,14 @@ typedef ucontext_t arm_signal_context_t;
+ 
+ void adjust_arch(dynablock_t* db, x64emu_t* emu, arm_signal_context_t* p, uintptr_t x64pc)
+ {
++    if(db->preload_xmm && getX64AddressInst(db, x64pc)==0) {
++#ifdef _WIN32
++        const __uint128_t* vregs = (const __uint128_t*)p->V;
++        for(int i=0; i<16; ++i)
++            if(db->preload_xmm&(1<<i))
++                emu->xmm[i].u128 = vregs[(i>7)?(XMM8+i-8):(XMM0+i)];
++#endif
++    }
+     if(!db->arch_size || !db->arch)
+         return;
+     int ninst = getX64AddressInst(db, x64pc);
+diff --git a/src/dynarec/dynablock_private.h b/src/dynarec/dynablock_private.h
+index db7ea7ef..2a4c2cbe 100644
+--- a/src/dynarec/dynablock_private.h
++++ b/src/dynarec/dynablock_private.h
+@@ -39,6 +39,7 @@ typedef struct dynablock_s {
+     int             callret_size;   // size of the array
+     int             isize;
+     int             arch_size;  // size of of arch dependant infos
++    uint16_t        preload_xmm;  // XMM registers preloaded before the first instruction
+     int             sep_size;   // SEP are the Secondary Entry Point
+     instsize_t*     instsize;
+     void*           arch;       // arch dependant per inst info (can be NULL)
+diff --git a/src/dynarec/dynarec_native.c b/src/dynarec/dynarec_native.c
+index 70c9fcfb..35d26bc6 100644
+--- a/src/dynarec/dynarec_native.c
++++ b/src/dynarec/dynarec_native.c
+@@ -879,6 +879,9 @@ dynablock_t* FillBlock64(uintptr_t addr, int is32bits, int inst_max, int is_new,
+             block->dirty = block->always_test;
+             block->is32bits = is32bits;
+             block->relocsize = helper.reloc_size*sizeof(uint32_t);
++            #ifdef ARM64
++            block->preload_xmm = helper.insts[0].preload_xmmymm&0xffff;
++            #endif
+             if(arch_size) {
+                 block->arch_size = arch_size;
+                 block->arch = ARCH_FILL(&helper, arch, arch_size);

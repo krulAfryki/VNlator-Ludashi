@@ -6,7 +6,7 @@ set -euo pipefail
 
 WINE_TAG="wine-11.9"
 RUNTIME_ID="wine-11.9-arm64ec"
-MODULES=(quartz qasf winegstreamer evr wmp winmm gdi32 mfreadwrite mciqtz32 msvfw32 msrle32 ddraw amstream mf mfplat dmime dmusic dmband dmloader dswave msvidc32 mciavi32 mcicda)
+MODULES=(quartz qasf winegstreamer evr wmp winmm gdi32 mfreadwrite mciqtz32 msvfw32 msrle32 ddraw amstream mf mfplat dmime dmusic dmband dmloader dswave msvidc32 mciavi32 mcicda user32)
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="${RUNNER_TEMP:-/tmp}/wine-patches-build"

@@ -22,6 +22,8 @@ app/src/main/assets/*.slim
 app/src/main/assets/proton-*.tar.zst
 app/src/main/assets/wine_patches/
 app/src/main/assets/vnprobe/
+# built by .github/scripts/build-wowbox64.sh in CI
+app/src/main/assets/wowbox64/wowbox64-0.4.4-vn.tzst
 app/src/main/assets/vn-patches-manifest.json
 __pycache__/
 app/src/main/assets/fonts/

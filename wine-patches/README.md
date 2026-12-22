@@ -55,6 +55,18 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `winegstreamer/0012-wm-reader-drop-partly-read-buffers-on-seek.patch` | WMV/ASF through the WM reader: a seek or loop while an audio buffer over 16 KiB was partly read kept the stale rest. With 0001 the reader then looped forever (vanilla 11.9 aborts, Wine bug 59748). Seeking now drops partly read buffers. Test: `tools/vnlab/repro/wmv-seek-hang.cpp` (old: hang, new: reads to the end). |
 | `mfreadwrite/0003-async-read-requests-at-end-of-stream.patch` | Gap in the upstream change taken with 0002: at the end of a decoded stream an asynchronous `ReadSample` was never answered, so a player (Unity's VideoPlayer, 32-bit) never saw the end and could not seek or loop. Every waiting request now gets a drained sample or the end-of-stream flag. Test: `tools/vnlab/repro/unity-video-reader.c`. |
 | `winmm/0002-winmm-mmio-opens-files-with-unicode-paths.patch` | Proposed upstream (MR 11606): `mmioOpen`/MCI `waveaudio` opened files through the ANSI code page, so sounds in a folder with characters outside it (Japanese folder name, English locale) stayed silent. |
+| `winegstreamer/0013-winegstreamer-avi-splitter-video-with-unnamed-decoded-format.patch` | `RenderFile` on an MS Video 1 or Indeo 3/4 AVI gave sound only: the decoded format (YUV 4:1:0 and similar) has no name in winegstreamer, so the AVI splitter pin had no media type. The pin now offers the other raw formats. |
+| `winegstreamer/0014-winegstreamer-do-not-abort-on-unnamed-connected-type.patch` | PNG and MS RLE AVI ended the whole game (assertion in `quartz_parser.c`) on `Run`. |
+| `winegstreamer/0015-winegstreamer-divide-sample-times-by-rate.patch` | Sample times were multiplied by the playback rate instead of divided. Needed by `quartz/0020`. |
+| `msvidc32/0001-msvidc32-rgb555-to-rgb24-channel-order.patch` | 16-bit MS Video 1 decoded to 24 bits had red and blue swapped. |
+| `quartz/0018-quartz-avi-decompressor-bi-rgb-media-type.patch` | Upstream e4b6e739: the AVI Decompressor returned an unknown subtype when the VfW driver answered BI_RGB. |
+| `quartz/0019-quartz-update-position-in-stop.patch` | Upstream 57221ccd, ported next to `0010`: `Stop` on a running graph keeps the reached position, and `Run` continues from there as on Windows. |
+| `quartz/0020-quartz-implement-graph-playback-rate.patch` | `IMediaSeeking::SetRate` on the filter graph was a stub. It now changes the movie and audio speed (pitch changes too). |
+| `mf/0002-…`, `mf/0003-…`, `mfreadwrite/0004-…` | Upstream 04fc97d0, 37fd158b, 524d234d: audio type attributes that depend on the format are no longer copied to the next type (Wine bug 60481); crash on flush without an audio device. |
+| `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
+| `mciavi32/0002-mciavi32-fail-open-without-video-stream.patch` | MCI `open` of an AVI without video crashed; it now returns an error. |
+| `mcicda/0001-mcicda-play-cd-audio-from-track-files.patch` | CD audio music from a folder drive: `<drive>:\.vncdda\toc.txt` plus one raw file per track. Other drives are unchanged. |
+| `user32/0001-report-sizes-larger-than-the-desktop.patch` | Prints one line when a program wants a window or display mode larger than the desktop, so the app can offer a larger screen. |
 
 ## Binary patches
 

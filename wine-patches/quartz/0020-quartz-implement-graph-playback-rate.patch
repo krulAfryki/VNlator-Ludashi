@@ -9,8 +9,8 @@ the graph position by the rate, and set the sound buffer frequency from
 NewSegment() (pitch changes with speed).
 Needs winegstreamer/0015 for the sample times.
 Test: 4 s clips finish in about 2 s at rate 2 and 8 s at rate 0.5; VNprobe
-engine.ds.rate_playback. winetest quartz filtergraph: the rate todo_wine
-checks in test_graph_seeking now pass.
+engine.ds.rate_playback. winetest quartz filtergraph: 7 rate todo_wine checks
+in test_graph_seeking now pass (reported as "succeeded inside todo block").
 ---
 diff --git a/dlls/quartz/dsoundrender.c b/dlls/quartz/dsoundrender.c
 index 867c0b5..a45e7ae 100644
@@ -117,7 +117,7 @@ index 867c0b5..a45e7ae 100644
      object->state_event = CreateEventW(NULL, TRUE, TRUE, NULL);
      object->flush_event = CreateEventW(NULL, TRUE, TRUE, NULL);
 diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
-index 8f9dcd8..e0e66dc 100644
+index 8f9dcd8..b88a516 100644
 --- a/dlls/quartz/filtergraph.c
 +++ b/dlls/quartz/filtergraph.c
 @@ -150,6 +150,8 @@ struct filter_graph
@@ -129,16 +129,16 @@ index 8f9dcd8..e0e66dc 100644
  
      unsigned int needs_async_run : 1;
      unsigned int threaded : 1;
-@@ -686,6 +688,9 @@ static HRESULT WINAPI FilterGraph2_RemoveFilter(IFilterGraph2 *iface, IBaseFilte
- 
-     TRACE("(%p/%p)->(%p)\n", This, iface, pFilter);
- 
-+    /* New pins start at rate 1. */
-+    This->rate = 1.0;
-+
-     LIST_FOR_EACH_ENTRY(entry, &This->filters, struct filter, entry)
-     {
-         if (entry->filter == pFilter)
+@@ -745,6 +747,9 @@ static HRESULT WINAPI FilterGraph2_RemoveFilter(IFilterGraph2 *iface, IBaseFilte
+                 CoTaskMemFree(entry->name);
+                 free(entry);
+                 This->version++;
++                /* A graph built anew starts at rate 1, like its new pins. */
++                if (list_empty(&This->filters))
++                    This->rate = 1.0;
+                 /* Invalidate interfaces in the cache */
+                 for (i = 0; i < This->nItfCacheEntries; i++)
+                     if (pFilter == This->ItfCacheEntries[i].filter)
 @@ -2398,7 +2403,7 @@ static HRESULT WINAPI MediaSeeking_GetCurrentPosition(IMediaSeeking *iface, LONG
               * ahead of the frames made KiriKiri (which checks EC_UPDATE frame
               * numbers against this) skip and renumber frames. */

@@ -56,6 +56,7 @@ import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentVersionOrder
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
+import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.ProtonPackageManager
@@ -297,7 +298,11 @@ internal suspend fun loadSettingsCatalog(
         ),
         wow = versions(
             ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,
-            listOf(DefaultVersion.WOWBOX64), selectedBox, false
+            // the patched build is listed only when this APK carries it
+            listOf(DefaultVersion.WOWBOX64) + listOf(DefaultVersion.WOWBOX64_VN).filter {
+                FileUtils.getSize(context, "wowbox64/wowbox64-$it.tzst") > 0
+            },
+            selectedBox, false
         ),
         drivers = driverOptions.values.toList(),
         rendererDrivers = rendererDrivers

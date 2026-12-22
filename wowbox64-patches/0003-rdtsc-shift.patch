@@ -1,0 +1,33 @@
+Scale RDTSC to 2 GHz or more, as Linux box64 and Box64EC do (upstream
+wine/box64ec/box64ec_init.c). The wow64 build left the shift at 0, so games read the raw
+ARM generic timer.
+
+ wine/wow64/wowbox64.c | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 82817104..2fd2ab90 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -24,6 +24,7 @@
+ #include "box64cpu.h"
+ #include "box64cpu_util.h"
+ #include "build_info.h"
++#include "freq.h"
+ #include "rbtree.h"
+ #include "wine/compiler.h"
+ #include "wine/debug.h"
+@@ -250,6 +251,13 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
+     LoadEnvVariables();
+     InitializeEnvFiles();
+     InitializeSystemInfo();
++    // RDTSC reads the ARM generic timer (19.2 MHz on many SoCs). Report it at 2 GHz or more,
++    // as computeRDTSC does on Linux and Box64EC does, so CPU speed checks see a plausible clock.
++    uint64_t tsc = ReadTSCFrequency(NULL);
++    while (tsc && (tsc << box64_rdtsc_shift) < 2000000000 && box64_rdtsc_shift < 31)
++        ++box64_rdtsc_shift;
++    if (tsc)
++        box64_sysinfo.frequency = tsc << box64_rdtsc_shift;
+ 
+     if (!BOX64ENV(nobanner)) PrintBox64Version(1);
+     if (DetectHostCpuFeatures())

@@ -1,0 +1,33 @@
+From: VNnlator
+Subject: [PATCH] mf/sar: Check for a null audio client before resetting during flush.
+
+Backport of upstream 37fd158b.
+Effect: a seek or stop without a working audio device crashed.
+Test: winetest mf, unchanged.
+---
+diff --git a/dlls/mf/sar.c b/dlls/mf/sar.c
+index 4adcfa4..e2fab61 100644
+--- a/dlls/mf/sar.c
++++ b/dlls/mf/sar.c
+@@ -1665,13 +1665,16 @@ static HRESULT WINAPI audio_renderer_stream_Flush(IMFStreamSink *iface)
+             release_pending_object(obj);
+         }
+         renderer->queued_frames = 0;
+-        if (SUCCEEDED(hr = IAudioClient_Reset(renderer->audio_client)))
++        if (renderer->audio_client)
+         {
+-            renderer->position = 0;
+-            renderer->pts = 0;
++            if (SUCCEEDED(hr = IAudioClient_Reset(renderer->audio_client)))
++            {
++                renderer->position = 0;
++                renderer->pts = 0;
++            }
++            else
++                WARN("Failed to reset audio client, hr %#lx.\n", hr);
+         }
+-        else
+-            WARN("Failed to reset audio client, hr %#lx.\n", hr);
+     }
+     LeaveCriticalSection(&renderer->cs);
+ 

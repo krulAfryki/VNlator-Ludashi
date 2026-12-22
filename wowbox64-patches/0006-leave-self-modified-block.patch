@@ -1,0 +1,61 @@
+Do not keep running a block that has just written into itself.
+
+A write fault on a protected page was retried after unprotecting it, so a block that patches its
+own following instructions ran the old translation (box64's Linux signal handler leaves the
+block; the Windows port did not). The writing instruction and the rest of its basic block now run
+in the interpreter. Found with VNprobe cpu.selfmod_same_page; no upstream commit.
+
+ wine/wow64/wowbox64.c | 19 ++++++++++++++++++-
+ 1 file changed, 18 insertions(+), 1 deletion(-)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 12bdafd5..62e12236 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -13,6 +13,7 @@
+ #include "os.h"
+ #include "custommem.h"
+ #include "dynablock.h"
++#include "dynarec/dynablock_private.h"
+ #include "dynarec_native.h"
+ #include "dynarec/arm64/dynarec_arm64_arch.h"
+ #include "env.h"
+@@ -391,14 +392,20 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ 
+     int write_fault = rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters == 2
+         && rec->ExceptionInformation[0] == 1;
++    int own_code = 0;
+     if (write_fault) {
+         // Only retry writes that faulted because the DynaRec write-protected the page. Every
+         // other one is the program's own access violation and must reach it.
+         uintptr_t addr = rec->ExceptionInformation[1];
+         uint32_t prot = getProtection(addr);
+         if (prot & PROT_DYNAREC) {
++            // A block that writes into its own instructions must not run on: it is stale.
++            dynablock_t* writer = FindDynablockFromNativeAddress((void*)ctx->Pc);
++            own_code = writer && addr >= (uintptr_t)writer->x64_addr
++                && addr < (uintptr_t)writer->x64_addr + writer->x64_size && getX64Address(writer, ctx->Pc);
+             unprotectDB(addr, 1, 1); // unprotect 1 byte... But then, the whole page will be unprotected
+-            NtContinue(ctx, FALSE);
++            if (!own_code)
++                NtContinue(ctx, FALSE);
+         } else if (prot & PROT_WRITE) {
+             // Another thread may have lifted our protection before we got here.
+             // The guest can also have made the page read-only since then.
+@@ -424,6 +431,16 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             emu->regs[i].q[0] = (uint32_t)ctx->X[10 + i];
+         emu->eflags.x64 = (uint32_t)ctx->X[26];
+         R_RIP = x64pc ? x64pc : (uint32_t)ctx->X[27];
++        if (own_code) {
++            // Re-run the writing instruction and the rest of its basic block in the
++            // interpreter, which reads the new bytes, then carry on with fresh blocks.
++            adjust_partial_instruction(emu, (void*)ctx->Pc);
++            adjust_arch(db, emu, ctx, x64pc);
++            dynablock_leave_runtime(db);
++            Run(emu, 1);
++            save_guest_context(wctx, emu);
++            NtContinue(NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT], FALSE);
++        }
+         if (x64pc && (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION
+                 || rec->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION)) {
+             if (write_fault)

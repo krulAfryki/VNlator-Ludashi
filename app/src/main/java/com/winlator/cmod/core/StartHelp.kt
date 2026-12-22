@@ -9,10 +9,10 @@ import com.winlator.cmod.fexcore.FEXCorePreset
  * remembered in the shortcut, applied only when the user agrees. When nothing helped, the first settings return.
  */
 object StartHelp {
-    data class Setup(val emulator: String, val fexPreset: String, val boxPreset: String) {
+    data class Setup(val emulator: String, val fexPreset: String, val boxPreset: String, val boxVersion: String = DefaultVersion.WOWBOX64) {
         val usesFex get() = emulator.equals(FEX, true)
         /** Only the active emulator's preset matters. */
-        fun key(is64Bit: Boolean) = if (is64Bit || usesFex) "$FEX:$fexPreset" else "$BOX:$boxPreset"
+        fun key(is64Bit: Boolean) = if (is64Bit || usesFex) "$FEX:$fexPreset" else "$BOX:$boxPreset:$boxVersion"
     }
 
     private const val FEX = "FEXCore"
@@ -24,42 +24,48 @@ object StartHelp {
         val fex = current.copy(emulator = FEX)
         val box = current.copy(emulator = BOX)
         val safeFex = listOf(fex.copy(fexPreset = FEXCorePreset.COMPATIBILITY), fex.copy(fexPreset = FEXCorePreset.STABILITY))
-        val safeBox = box.copy(boxPreset = Box64Preset.STABILITY)
+        // Stock WoWBox64 0.4.4 hangs when the program itself causes and handles an exception; the patched build does not.
+        val fixedBox = box.copy(boxVersion = DefaultVersion.WOWBOX64_VN)
+        val safeBox = fixedBox.copy(boxPreset = Box64Preset.STABILITY)
         val ladder = when {
             is64Bit -> safeFex // 64-bit programs always run on FEXCore here
-            packed -> listOf(fex) + safeFex + safeBox
-            else -> listOf(if (current.usesFex) box else fex) + safeFex + safeBox
+            packed -> listOf(fex, fixedBox) + safeFex + safeBox
+            else -> listOf(if (current.usesFex) fixedBox else fex, fixedBox) + safeFex + safeBox
         }
         return ladder.firstOrNull { it.key(is64Bit) !in tried && it.key(is64Bit) != current.key(is64Bit) }
     }
 
     fun current(shortcut: Shortcut): Setup = shortcut.container.let { c ->
         Setup(shortcut.getExtra("emulator", c.emulator), shortcut.getExtra("fexcorePreset", c.fexCorePreset),
-            shortcut.getExtra("box64Preset", c.box64Preset))
+            shortcut.getExtra("box64Preset", c.box64Preset), shortcut.getExtra("box64Version", c.box64Version))
     }
+
+    private fun isArm64ec(shortcut: Shortcut) = shortcut.container.wineVersion.contains("arm64ec", true)
 
     private fun tried(shortcut: Shortcut): List<String> = shortcut.getExtra(TRIED).split(' ').filter { it.isNotEmpty() }
 
     @JvmStatic
     fun suggest(shortcut: Shortcut, exe: ExeFile?): Setup? {
-        val is64Bit = exe?.kind == ExeFile.Kind.PE64
         val now = current(shortcut)
+        if (!isArm64ec(shortcut)) // an x86_64 Wine runs completely in Box64
+            return now.copy(boxPreset = Box64Preset.STABILITY).takeIf { it.key(false) !in tried(shortcut) && it.key(false) != now.key(false) }
+        val is64Bit = exe?.kind == ExeFile.Kind.PE64
         return next(now, is64Bit, exe?.packed == true, tried(shortcut).toSet() + now.key(is64Bit))
     }
 
     /** [setup] in the words of the settings screen, e.g. "FEXCore, Compatibility". */
     @JvmStatic
     fun describe(context: android.content.Context, setup: Setup, exe: ExeFile?): String {
-        val fex = setup.usesFex || exe?.kind == ExeFile.Kind.PE64
+        val fex = setup.usesFex || (exe?.kind == ExeFile.Kind.PE64 && setup.boxVersion != DefaultVersion.BOX64)
         val preset = if (fex) com.winlator.cmod.fexcore.FEXCorePresetManager.getPreset(context, setup.fexPreset)?.name
         else com.winlator.cmod.box64.Box64PresetManager.getPreset("box64", context, setup.boxPreset)?.name
-        return (if (fex) FEX else "WoWBox64") + ", " + (preset ?: if (fex) setup.fexPreset else setup.boxPreset)
+        return (if (fex) FEX else "WoWBox64 ${setup.boxVersion}") + ", " + (preset ?: if (fex) setup.fexPreset else setup.boxPreset)
     }
 
     /** Stores [setup] for the next start and remembers that the present one failed. */
     @JvmStatic
     fun apply(shortcut: Shortcut, setup: Setup, exe: ExeFile?) {
-        val is64Bit = exe?.kind == ExeFile.Kind.PE64
+        val is64Bit = exe?.kind == ExeFile.Kind.PE64 && isArm64ec(shortcut)
         val done = tried(shortcut) + current(shortcut).key(is64Bit)
         store(shortcut, setup)
         shortcut.putExtra(TRIED, done.distinct().joinToString(" "))
@@ -70,8 +76,9 @@ object StartHelp {
     fun giveUp(shortcut: Shortcut) {
         val first = tried(shortcut).firstOrNull() ?: return
         val now = current(shortcut)
-        val preset = first.substringAfter(':')
-        store(shortcut, if (first.startsWith("$FEX:")) now.copy(emulator = FEX, fexPreset = preset) else now.copy(emulator = BOX, boxPreset = preset))
+        val preset = first.split(':').getOrElse(1) { "" }
+        store(shortcut, if (first.startsWith("$FEX:")) now.copy(emulator = FEX, fexPreset = preset)
+        else now.copy(emulator = BOX, boxPreset = preset, boxVersion = first.split(':').getOrElse(2) { now.boxVersion }))
         shortcut.putExtra(TRIED, null)
         shortcut.saveData()
     }
@@ -88,5 +95,6 @@ object StartHelp {
         shortcut.putExtra("emulator", setup.emulator)
         shortcut.putExtra("fexcorePreset", setup.fexPreset)
         shortcut.putExtra("box64Preset", setup.boxPreset)
+        shortcut.putExtra("box64Version", setup.boxVersion)
     }
 }
