@@ -14,15 +14,13 @@ import com.winlator.cmod.core.Callback;
 import com.winlator.cmod.core.UnitUtils;
 import com.winlator.cmod.widget.LogView;
 
-import java.io.BufferedWriter;
-import java.io.FileWriter;
 import java.io.IOException;
 
 public class DebugDialog extends ContentDialog implements Callback<String> {
     private final LogView logView;
     private android.app.Activity hostActivity;
     private static boolean paused = false;
-    private BufferedWriter writer;
+    private final com.winlator.cmod.core.VnLogSession session;
     private final com.winlator.cmod.ui.DebugLogState composeState = new com.winlator.cmod.ui.DebugLogState();
     private View composeOverlay;
     @Override public void show() {
@@ -60,8 +58,11 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
             ((ImageButton)v).setImageResource(getPaused() ? R.drawable.icon_play : R.drawable.icon_pause);
         });
         llBottomBarPanel.addView(toolbarView);
+        android.content.SharedPreferences preferences = androidx.preference.PreferenceManager.getDefaultSharedPreferences(context);
+        boolean analyze = com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences)
+                || com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences);
         try {
-            writer = new BufferedWriter(new FileWriter(logView.getLogFile(context)), 64 * 1024);
+            session = new com.winlator.cmod.core.VnLogSession(context.getApplicationContext(), LogView.getLogFile(context), analyze);
         }
         catch (IOException e) {
             throw new RuntimeException(e);
@@ -95,9 +96,10 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
 
     @Override
     public void call(final String line) {
-        if (!getPaused()) {
+        java.util.List<String> shown = session.write(line);
+        if (!getPaused() && !shown.isEmpty()) {
             synchronized (pendingLines) {
-                pendingLines.add(line);
+                pendingLines.addAll(shown);
                 // Only the last lines are kept on screen anyway.
                 if (pendingLines.size() > 4000) pendingLines.subList(0, pendingLines.size() - 2000).clear();
                 if (!uiUpdatePosted) {
@@ -107,13 +109,6 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
             }
         }
         synchronized (this) {
-            try {
-                writer.write(line);
-                writer.write('\n');
-            }
-            catch (IOException e) {
-                throw new RuntimeException(e);
-            }
             if (!flushScheduled) {
                 flushScheduled = true;
                 flusher.schedule(flushTask, BATCH_MS, java.util.concurrent.TimeUnit.MILLISECONDS);
@@ -124,14 +119,10 @@ public class DebugDialog extends ContentDialog implements Callback<String> {
     private void flushNow() {
         synchronized (this) {
             flushScheduled = false;
-            try {
-                writer.flush();
-            }
-            catch (IOException ignored) {
-            }
         }
+        session.flush();
     }
-    
+
     public static void setPaused(boolean cond) {
         paused = cond;
     }

@@ -78,6 +78,17 @@ class GameStartTest {
         assertEquals("gecko", MissingRuntime.match("0024:err:mshtml:create_document_object Could not find Wine Gecko. HTML rendering will be disabled.")!!.component)
     }
 
+    @Test fun largerScreens() {
+        assertEquals("1024x768", ScreenAdvisor.parse("vnscreen: mode 1024x768 desktop 1280x720").toString())
+        assertEquals("1152x864", ScreenAdvisor.parse("0024:vnscreen: window 1024x768 desktop 1280x720").toString())
+        assertEquals("1440x1080", ScreenAdvisor.parse("vnscreen: window 1280x960 desktop 1280x720").toString())
+        assertEquals("1920x1080", ScreenAdvisor.parse("vnscreen: window 1920x1080 desktop 1280x720").toString())
+        assertNull(ScreenAdvisor.parse("vnscreen: window 1280x720 desktop 1280x720"))
+        assertNull(ScreenAdvisor.parse("vnscreen: mode 3840x2160 desktop 1280x720"))
+        assertEquals("1280x960", ScreenAdvisor.forEngine("qlie", "1280x720"))
+        assertNull(ScreenAdvisor.forEngine("qlie", "1366x768 (16:9)"))
+    }
+
     @Test fun japaneseFolderNames() {
         assertTrue(JapaneseGame.hasKana(listOf("data.xp3", "はじめに.txt")))
         assertTrue(JapaneseGame.hasKana(listOf("セットアップ.exe")))

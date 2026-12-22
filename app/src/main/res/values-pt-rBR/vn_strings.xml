@@ -51,6 +51,10 @@
     <string name="vn_session_ended_title">Jogo fechado</string>
     <string name="vn_session_missing">%1$s precisa de %2$s, que o Wine não inclui. Abra as configurações do jogo → Avançado → Componentes ausentes e instale por lá.</string>
     <string name="vn_session_quick_exit">%1$s fechou após %2$d segundos.\n\nSe você não o fechou, provavelmente ele não conseguiu iniciar. Tente outro emulador (FEXCore ou Box64) ou outro wrapper DirectX nas configurações dele, ou ligue o log de depuração completo e inicie mais uma vez. O log fica na pasta de logs.</string>
+    <string name="vn_screen_title">Tela maior necessária</string>
+    <string name="vn_screen_message">%1$s quer uma janela ou modo de tela cheia que não cabe na tela %2$s. Com uma tela %3$s ele aparece inteiro. Isso muda só este jogo; você pode voltar atrás nas configurações dele. Esta pergunta aparece só uma vez.</string>
+    <string name="vn_screen_use">Usar %1$s (fechar jogo)</string>
+    <string name="vn_screen_keep">Manter assim</string>
     <string name="vn_start_quick_exit">%1$s fechou após %2$d segundos.\n\nSe você não o fechou, provavelmente ele não conseguiu iniciar. O próximo teste é a configuração de emulador “%3$s”. Se não ajudar, outras serão oferecidas e, no fim, suas próprias configurações voltam.</string>
     <string name="vn_start_try">Usar neste jogo</string>
     <string name="vn_start_try_close">Usar (fechar jogo)</string>
@@ -67,7 +71,7 @@
     <string name="vn_notification_running">O VNlator está em execução</string>
     <string name="vn_notification_game">%1$s está em execução. Não feche o app pelos recentes.</string>
     <string name="vn_share_logs">Compartilhar logs</string>
-    <string name="vn_share_logs_note">Junta os logs das últimas 24 horas em um zip e abre o menu de compartilhamento do Android.</string>
+    <string name="vn_share_logs_note">Um zip pequeno da última sessão de jogo: log, resumo, configurações e o fim da execução anterior.</string>
     <string name="vn_share_logs_none">Ainda não há logs. Ligue um log acima e inicie um jogo.</string>
     <string name="vn_back">Voltar</string>
     <string name="vn_manual_runtime">Não pode ser instalado por aqui. Baixe o \"vbrun60sp6.exe\" da Microsoft e execute-o uma vez neste contêiner.</string>
@@ -76,4 +80,6 @@
     <string name="vn_screenshot">Capturar a tela</string>
     <string name="vn_screenshot_saved">Salvo em %1$s</string>
     <string name="vn_screenshot_failed">Falha na captura: %1$s</string>
+    <string name="vn_full_debug_title">Depuração completa de VN</string>
+    <string name="vn_full_debug_desc">Para um jogo com problema: ligue, rode uma vez e use Compartilhar logs. O jogo fica mais lento, então desligue depois.</string>
 </resources>

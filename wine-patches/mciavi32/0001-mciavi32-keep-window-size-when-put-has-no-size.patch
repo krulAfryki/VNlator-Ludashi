@@ -1,0 +1,26 @@
+From: VNnlator
+Subject: [PATCH] mciavi32: Do not resize the window if width and height are zero.
+
+From wine-staging mciavi32-resize_position (Alistair Leslie-Hughes, Wine bug
+60864).
+Effect: "put <alias> window at X Y 0 0" (move only) collapsed the movie window.
+---
+diff --git a/dlls/mciavi32/wnd.c b/dlls/mciavi32/wnd.c
+index bf3b23e..cadc4f0 100644
+--- a/dlls/mciavi32/wnd.c
++++ b/dlls/mciavi32/wnd.c
+@@ -205,8 +205,13 @@ DWORD	MCIAVI_mciPut(UINT wDevID, DWORD dwFlags, LPMCI_DGV_PUT_PARMS lpParms)
+         return MCIERR_UNRECOGNIZED_COMMAND;
+     }
+     if (dwFlags & MCI_DGV_PUT_WINDOW) {
++        UINT pos_flags = SWP_NOZORDER;
++
+         TRACE("PUT_WINDOW %s\n", wine_dbgstr_rect(&rc));
+-        SetWindowPos(wma->hWndPaint, NULL, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, SWP_NOZORDER);
++
++        if (lpParms->rc.right == 0 && lpParms->rc.bottom == 0)
++            pos_flags |= SWP_NOSIZE;
++        SetWindowPos(wma->hWndPaint, NULL, rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top, pos_flags);
+     }
+     LeaveCriticalSection(&wma->cs);
+     return 0;

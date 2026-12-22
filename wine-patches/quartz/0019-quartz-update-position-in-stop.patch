@@ -1,0 +1,72 @@
+From: VNnlator
+Subject: [PATCH] quartz: Update the current position in Stop().
+
+Hand port of upstream 57221ccd next to quartz/0010 (presentation delay).
+Cause: Stop() on a running graph kept the position of the last Pause or seek.
+Effect: the position read after Stop was old, and Run went back there.
+Unlike upstream, the result is clamped to the stop position.
+Behaviour: Stop then Run now continues where it stopped, as on Windows.
+Test: winetest quartz filtergraph (one todo_wine in test_graph_seeking passes).
+---
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index 5eeb74d..8f9dcd8 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -5156,6 +5156,26 @@ static HRESULT WINAPI MediaFilter_GetClassID(IMediaFilter *iface, CLSID * pClass
+     return E_NOTIMPL;
+ }
+ 
++/* Add the time of the run that is ending to the current position. */
++static void graph_update_positions(struct filter_graph *graph)
++{
++    REFERENCE_TIME time, elapsed = 0;
++
++    if (graph->state != State_Running || graph->needs_async_run || !graph->refClock)
++        return;
++
++    IReferenceClock_GetTime(graph->refClock, &time);
++    if (time - graph->stream_start > graph->stream_delay)
++        elapsed = time - graph->stream_start - graph->stream_delay;
++    /* current_pos already holds the time elapsed before the last run;
++     * adding the whole stream_elapsed again counted it twice on every
++     * further pause. */
++    graph->stream_elapsed += elapsed;
++    graph->current_pos += elapsed;
++    if (graph->stream_stop && graph->current_pos > graph->stream_stop)
++        graph->current_pos = graph->stream_stop;
++}
++
+ static HRESULT WINAPI MediaFilter_Stop(IMediaFilter *iface)
+ {
+     struct filter_graph *graph = impl_from_IMediaFilter(iface);
+@@ -5175,6 +5195,8 @@ static HRESULT WINAPI MediaFilter_Stop(IMediaFilter *iface)
+ 
+     sort_filters(graph);
+ 
++    graph_update_positions(graph);
++
+     if (graph->state == State_Running)
+     {
+         LIST_FOR_EACH_ENTRY(filter, &graph->filters, struct filter, entry)
+@@ -5234,20 +5256,7 @@ static HRESULT WINAPI MediaFilter_Pause(IMediaFilter *iface)
+     if (graph->defaultclock && !graph->refClock)
+         IFilterGraph2_SetDefaultSyncSource(&graph->IFilterGraph2_iface);
+ 
+-    if (graph->state == State_Running && !graph->needs_async_run && graph->refClock)
+-    {
+-        REFERENCE_TIME time;
+-        REFERENCE_TIME elapsed = 0;
+-
+-        IReferenceClock_GetTime(graph->refClock, &time);
+-        if (time - graph->stream_start > graph->stream_delay)
+-            elapsed = time - graph->stream_start - graph->stream_delay;
+-        /* current_pos already holds the time elapsed before the last run;
+-         * adding the whole stream_elapsed again counted it twice on every
+-         * further pause. */
+-        graph->stream_elapsed += elapsed;
+-        graph->current_pos += elapsed;
+-    }
++    graph_update_positions(graph);
+ 
+     LIST_FOR_EACH_ENTRY(filter, &graph->filters, struct filter, entry)
+     {

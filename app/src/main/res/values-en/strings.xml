@@ -205,7 +205,7 @@
     <string name="enable_wine_debug">Enable Wine debug</string>
     <string name="enable_winlator_logs">Enable VNlator logcat</string>
     <string name="enable_box64_logs">Enable Box64 logs</string>
-    <string name="enable_vn_media_debug">Visual novel media debug (Wine media + GStreamer logs)</string>
+    <string name="enable_vn_media_debug">Video/audio log (light: movie and codec messages only)</string>
     <string name="enable_vn_perf_log">Performance log (CPU per thread, low overhead)</string>
     <string name="update_vn_patches">Update Wine patches &amp; VN Probe</string>
     <string name="update_vn_patches_summary">Download the newest Wine fixes and test app from the latest CI build (no app reinstall)</string>

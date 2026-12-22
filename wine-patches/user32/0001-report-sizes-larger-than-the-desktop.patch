@@ -1,0 +1,67 @@
+VNnlator: tell the app when a program wants a window or display mode larger than the desktop.
+
+The default screen is 1280x720. Many visual novels have a 1024x768 or 1280x960 window or full-screen mode: the
+window is cut off at the bottom, the mode does not exist. Print one line per size so that the app can offer a larger
+screen for that game. Behaviour is unchanged.
+--- a/dlls/user32/sysparams.c	2026-12-22 20:34:07.151841736 +0000
++++ b/dlls/user32/sysparams.c	2026-12-22 20:34:07.173735985 +0000
+@@ -41,6 +41,28 @@
+ /* System parameters storage */
+ static UINT system_dpi;
+ 
++/* VNnlator: a program wants a window or a display mode larger than the desktop's own mode. The app reads this
++ * line and offers a larger screen for the game. Printed once per size; nothing changes for the program. */
++static void report_large_size( const char *what, LONG width, LONG height )
++{
++    static LONG reported[8];
++    DEVMODEW mode = {.dmSize = sizeof(mode)};
++    LONG value, old;
++    UINT i;
++
++    if (width < 320 || height < 200 || width > 7680 || height > 4320) return;
++    if (!EnumDisplaySettingsW( NULL, ENUM_REGISTRY_SETTINGS, &mode )) return;
++    if (width <= mode.dmPelsWidth && height <= mode.dmPelsHeight) return;
++    value = MAKELONG( width, height );
++    for (i = 0; i < ARRAY_SIZE(reported); i++)
++    {
++        if (!(old = InterlockedCompareExchange( &reported[i], value, 0 ))) break;
++        if (old == value) return;
++    }
++    if (i == ARRAY_SIZE(reported)) return;
++    MESSAGE( "vnscreen: %s %ldx%ld desktop %lux%lu\n", what, width, height, mode.dmPelsWidth, mode.dmPelsHeight );
++}
++
+ static void SYSPARAMS_LogFont32WTo32A( const LOGFONTW* font32W, LPLOGFONTA font32A )
+ {
+     font32A->lfHeight = font32W->lfHeight;
+@@ -544,8 +566,13 @@
+                                       DWORD flags, LPVOID lparam )
+ {
+     UNICODE_STRING str;
++    LONG ret;
++
+     RtlInitUnicodeString( &str, devname );
+-    return NtUserChangeDisplaySettings( &str, devmode, hwnd, flags, lparam );
++    ret = NtUserChangeDisplaySettings( &str, devmode, hwnd, flags, lparam );
++    if (ret == DISP_CHANGE_BADMODE && devmode && (devmode->dmFields & DM_PELSWIDTH) && (devmode->dmFields & DM_PELSHEIGHT))
++        report_large_size( "mode", devmode->dmPelsWidth, devmode->dmPelsHeight );
++    return ret;
+ }
+ 
+ 
+@@ -1090,6 +1117,7 @@
+ BOOL WINAPI DECLSPEC_HOTPATCH AdjustWindowRect( RECT *rect, DWORD style, BOOL menu )
+ {
+     TRACE( "(%s) %08lx %d\n", wine_dbgstr_rect( rect ), style, menu );
++    if (rect && !(style & WS_CHILD)) report_large_size( "window", rect->right - rect->left, rect->bottom - rect->top );
+     return NtUserAdjustWindowRect( rect, style, menu, 0, GetDpiForSystem() );
+ }
+ 
+@@ -1100,6 +1128,7 @@
+ BOOL WINAPI DECLSPEC_HOTPATCH AdjustWindowRectEx( RECT *rect, DWORD style, BOOL menu, DWORD ex_style )
+ {
+     TRACE( "(%s) %08lx %d %08lx\n", wine_dbgstr_rect( rect ), style, menu, ex_style );
++    if (rect && !(style & WS_CHILD)) report_large_size( "window", rect->right - rect->left, rect->bottom - rect->top );
+     return NtUserAdjustWindowRect( rect, style, menu, ex_style, GetDpiForSystem() );
+ }
+ 

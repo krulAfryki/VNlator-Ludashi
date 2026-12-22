@@ -106,6 +106,10 @@
     <string name="vn_session_ended_title">Game closed</string>
     <string name="vn_session_missing">%1$s needs %2$s, which Wine does not include. Open the game\'s settings → Advanced → Missing components and install it there.</string>
     <string name="vn_session_quick_exit">%1$s closed after %2$d seconds.\n\nIf you did not close it yourself, it probably failed to start. Try another emulator (FEXCore or Box64) or DirectX wrapper in its settings, or turn on the full debug log and start it once more. The log is saved in the logs folder.</string>
+    <string name="vn_screen_title">Larger screen needed</string>
+    <string name="vn_screen_message">%1$s wants a window or full-screen mode that does not fit the %2$s screen. With a %3$s screen it is shown completely. This changes only this game; you can set it back in its settings. This is only asked once.</string>
+    <string name="vn_screen_use">Use %1$s (close game)</string>
+    <string name="vn_screen_keep">Keep as is</string>
     <string name="vn_start_quick_exit">%1$s closed after %2$d seconds.\n\nIf you did not close it yourself, it probably failed to start. The next thing to try is the emulator setting “%3$s”. If that does not help, more settings are offered, and in the end your own settings return.</string>
     <string name="vn_start_try">Use it for this game</string>
     <string name="vn_start_try_close">Use it (close game)</string>
@@ -122,7 +126,7 @@
     <string name="vn_notification_running">VNlator is running</string>
     <string name="vn_notification_game">%1$s is running. Do not swipe the app away.</string>
     <string name="vn_share_logs">Share logs</string>
-    <string name="vn_share_logs_note">Packs the logs of the last 24 hours into one zip and opens Android\'s share menu.</string>
+    <string name="vn_share_logs_note">One small zip of the last game session: log, summary, settings, and the end of the run before it.</string>
     <string name="vn_share_logs_none">No logs yet. Turn on a log above and start a game.</string>
     <string name="vn_back">Back</string>
     <string name="vn_manual_runtime">Cannot be installed from here. Download Microsoft\'s \"vbrun60sp6.exe\" and run it once inside this container.</string>
@@ -131,4 +135,6 @@
     <string name="vn_screenshot">Take a screenshot</string>
     <string name="vn_screenshot_saved">Saved in %1$s</string>
     <string name="vn_screenshot_failed">Screenshot failed: %1$s</string>
+    <string name="vn_full_debug_title">VN full debug</string>
+    <string name="vn_full_debug_desc">For a game that fails: turn on, run it once, then Share logs. Games run slower, so turn it off afterwards.</string>
 </resources>

@@ -21,8 +21,8 @@ public final class VnMediaDebug {
             "msacm", "msvideo", "avifile", "mci",
             "loaddll",
             // Failed LoadLibrary calls (a plugin such as KiriKiri's krmovie.dll that is missing or
-            // does not load) and registry lookups (games that report a "registry error").
-            "warn+module", "reg",
+            // does not load) and the text of message boxes, which is often the error itself.
+            "warn+module", "msgbox",
             // Window/surface decisions: shows which windows Wine renders offscreen and
             // attaches/detaches (needed for video drawn into child windows).
             "x11drv");
@@ -41,19 +41,27 @@ public final class VnMediaDebug {
             "asfdemux:4", "qtdemux:3", "avidemux:3", "matroskademux:3", "oggdemux:3",
             "libav:3", "videoconvert:3", "audioconvert:3", "protonmediaconverter:4");
 
-    /** "VN full debug": everything above plus loader, exceptions, DirectDraw/D3D/window warnings, emulator, DXVK. */
+    /** "VN full debug": everything above plus exceptions, registry, processes, dialogs, emulator, DXVK. */
     public static final String FULL_PREF_KEY = "enable_vn_full_debug";
 
     public static final String FULL_CHANNELS = String.join(",",
-            "err+all", "warn+all", "fixme+all",
-            // Exceptions and crashes (packers, anti-debug, emulator faults), loader, registry, files.
-            "seh", "module", "loaddll", "reg", "warn+file", "warn+process", "warn+thread", "warn+virtual",
-            // Graphics path: DirectDraw, Direct3D, windows, OpenGL/Vulkan setup, display modes.
-            "ddraw", "warn+d3d", "warn+d3d9", "warn+d3d11", "warn+dxgi", "warn+win", "warn+wgl",
-            "x11drv", "warn+winediag",
-            // Audio problems only (the full dsound/mmdevapi traces would drown the log).
-            "warn+dsound", "warn+mmdevapi", "warn+winmm", "warn+xaudio2",
+            // warn+all already covers loader, file, DirectDraw, Direct3D, window and audio warnings.
+            // Not on purpose: +module (100k lines of section mapping), +ddraw, +d3d, +win, +relay
+            // and the audio traces (they change timing).
+            "err+all", "warn+all", "fixme+all", "warn-d3d_perf",
+            // Exceptions and crashes (packers, anti-debug, emulator faults), DLL loads.
+            "seh", "loaddll",
+            // Registry lookups, process start with command line, dialog titles and texts.
+            "reg", "process", "dialog", "msgbox",
+            "x11drv",
             "timestamp", "pid");
+
+    /**
+     * Errors the app reads to tell the user why a game does not start: missing DLLs ("import_dll ...
+     * not found"), DirectDraw errors, "Wine Mono is not installed" and "Could not find Wine Gecko".
+     * Cheap: only printed on failures.
+     */
+    private static final String ALWAYS_CHANNELS = "err+module,err+ddraw,err+mscoree,err+mshtml";
 
     private VnMediaDebug() {}
 
@@ -94,16 +102,15 @@ public final class VnMediaDebug {
             for (String channel : WINE_CHANNELS.split(",")) channels.add(channel);
         if (full)
             for (String channel : FULL_CHANNELS.split(",")) channels.add(channel);
-        // Keep loader errors: "import_dll Library X not found" tells MissingRuntime which
-        // redistributable a game that does not start needs (cheap: only printed on failures).
-        if (channels.isEmpty()) return "-all,err+module,err+ddraw";
+        if (channels.isEmpty()) return "-all," + ALWAYS_CHANNELS;
         StringBuilder out = new StringBuilder();
         for (String channel : channels) {
             if (out.length() > 0) out.append(',');
             // "warn+module" style entries already carry their class and sign.
             out.append(channel.contains("+") || channel.contains("-") ? channel : "+" + channel);
         }
-        return out.toString();
+        // Last, so that they win over anything the user's own channel list switched off.
+        return out.append(',').append(ALWAYS_CHANNELS).toString();
     }
 
     public static void apply(EnvVars envVars) {

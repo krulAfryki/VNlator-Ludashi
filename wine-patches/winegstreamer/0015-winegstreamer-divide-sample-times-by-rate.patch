@@ -1,0 +1,30 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Divide sample times by the playback rate.
+
+Cause: DirectShow sample times are (time - start) / rate; the parser multiplied.
+Effect: a 2x stream played at half speed, so forwarding SetRate made things
+slower. Only matters when the rate is not 1.
+Test: see quartz/0020.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 8e426a3..6c3b631 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1428,7 +1428,7 @@ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+         if (offset)
+             start_reftime += scale_uint64(offset, 10000000, bytes_per_second);
+         start_reftime -= pin->seek.llCurrent;
+-        start_reftime *= pin->seek.dRate;
++        start_reftime /= pin->seek.dRate;
+ 
+         if (buffer->has_duration)
+         {
+@@ -1439,7 +1439,7 @@ static HRESULT send_sample(struct parser_source *pin, IMediaSample *sample,
+             if (offset + size < buffer->size)
+                 end_reftime = end_reftime + scale_uint64(offset + size, 10000000, bytes_per_second);
+             end_reftime -= pin->seek.llCurrent;
+-            end_reftime *= pin->seek.dRate;
++            end_reftime /= pin->seek.dRate;
+ 
+             IMediaSample_SetTime(sample, &start_reftime, &end_reftime);
+             IMediaSample_SetMediaTime(sample, &start_reftime, &end_reftime);

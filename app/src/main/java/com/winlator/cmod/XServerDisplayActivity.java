@@ -529,6 +529,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(() -> showMissingFonts(names));
             return kotlin.Unit.INSTANCE;
         }));
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.ScreenAdvisor.Detector(screen -> {
+            handler.postDelayed(() -> suggestScreen(screen), 3000);
+            return kotlin.Unit.INSTANCE;
+        }));
         if (enableLogs || enableWinlatorLogs) {
             LogView.setFilename(getExecutable());
             LogView.setGameName(shortcutName != null && !shortcutName.isEmpty() ? shortcutName : null);
@@ -1036,6 +1040,27 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 .show();
     }
 
+    private String currentScreen() {
+        return xServer.screenInfo.width + "x" + xServer.screenInfo.height;
+    }
+
+    /** One-time offer of a larger screen for a game whose window or full-screen mode does not fit. */
+    private void suggestScreen(String screen) {
+        if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
+        if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
+        com.winlator.cmod.core.ScreenAdvisor.markAsked(shortcut, screen);
+        new android.app.AlertDialog.Builder(this)
+                .setTitle(R.string.vn_screen_title)
+                .setMessage(getString(R.string.vn_screen_message, shortcutName, currentScreen(), screen))
+                .setPositiveButton(getString(R.string.vn_screen_use, screen), (d, w) -> {
+                    com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen);
+                    android.widget.Toast.makeText(this, R.string.vn_start_again, android.widget.Toast.LENGTH_LONG).show();
+                    exit();
+                })
+                .setNegativeButton(R.string.vn_screen_keep, null)
+                .show();
+    }
+
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
         if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
         if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) {
@@ -1111,6 +1136,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.PatchDlls.merge(envVars.get("WINEDLLOVERRIDES"), patches));
             ProcessHelper.emitDebugLine("[patchdll] using the game folder's own " + patches);
         }
+        java.io.File gameDir = com.winlator.cmod.core.VnEngine.INSTANCE.gameDirOf(exe);
+        com.winlator.cmod.core.VnEngine.Detection engine = gameDir == null ? null : com.winlator.cmod.core.VnEngine.INSTANCE.forFolder(gameDir);
+        if (engine != null) ProcessHelper.emitDebugLine("[start] engine: " + engine.getName());
+        String engineScreen = com.winlator.cmod.core.ScreenAdvisor.forEngine(engine == null ? null : engine.getId(), currentScreen());
+        if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen), 3000);
         if (startedExe == null) return;
         ProcessHelper.emitDebugLine("[start] " + exe.getName() + " " + startedExe.getKind() + (startedExe.getPacked() ? " packed" : ""));
         if (startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.WIN16 || startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.DOS)
@@ -1146,6 +1176,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void stopOrphanedSession() {
         Log.w("XServerDisplayActivity", "Destroyed with a running session, stopping Wine");
         if (midiHandler != null) midiHandler.stop();
+        com.winlator.cmod.core.VnLogSession.finish("activity destroyed");
         environment.stopEnvironmentComponents();
         if (winHandler != null) winHandler.stop();
         if (wineRequestHandler != null) wineRequestHandler.stop();
@@ -1178,6 +1209,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void finishExit() {
+        com.winlator.cmod.core.VnLogSession.finish("closed by the user");
         if (xServerView != null) xServerView.forceCleanup();
         if (midiHandler != null)
             midiHandler.stop();
@@ -1540,7 +1572,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         guestProgramLauncherComponent.setEnvVars(envVars);
-        guestProgramLauncherComponent.setTerminationCallback((status) -> runOnUiThread(this::onGuestExited));
+        guestProgramLauncherComponent.setTerminationCallback((status) -> {
+            com.winlator.cmod.core.VnLogSession.guestExited(status);
+            runOnUiThread(this::onGuestExited);
+        });
 
         environment.addComponent(guestProgramLauncherComponent);
 

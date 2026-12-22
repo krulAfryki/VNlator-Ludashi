@@ -1,0 +1,34 @@
+From: VNnlator
+Subject: [PATCH] mciavi32: Fail the open of an AVI without a video stream.
+
+Cause: the parser read the missing picture format.
+Effect: MCI "open" of an audio-only AVI crashed the game. It now returns
+MCIERR_INVALID_FILE. DirectShow still plays such files.
+Test: mciSendString("open x.avi") on an AVI holding only sound.
+---
+diff --git a/dlls/mciavi32/mmoutput.c b/dlls/mciavi32/mmoutput.c
+index b064d15..b124f0f 100644
+--- a/dlls/mciavi32/mmoutput.c
++++ b/dlls/mciavi32/mmoutput.c
+@@ -173,7 +173,7 @@ static BOOL	MCIAVI_AddFrame(WINE_MCIAVI* wma, LPMMCKINFO mmck,
+      * Default to cktypeDIBcompressed when this case happens.
+      */
+     twocc = TWOCCFromFOURCC(mmck->ckid);
+-    if (twocc == TWOCCFromFOURCC(wma->inbih->biCompression))
++    if (wma->inbih && twocc == TWOCCFromFOURCC(wma->inbih->biCompression))
+         twocc = cktypeDIBcompressed;
+     /* Also detect some chunks that seem to be used by Indeo videos where the chunk is named
+      * after the codec. */
+@@ -389,6 +389,12 @@ BOOL MCIAVI_GetInfo(WINE_MCIAVI* wma)
+     }
+     wma->dwPlayableAudioBlocks = alb.numAudioBlocks;
+ 
++    /* VNnlator: the rest of the driver needs a picture format. */
++    if (!wma->inbih) {
++	WARN("No video stream\n");
++	return FALSE;
++    }
++
+     if (alb.inVideoSize > wma->ash_video.dwSuggestedBufferSize) {
+ 	WARN("inVideoSize=%ld suggestedSize=%ld\n", alb.inVideoSize, wma->ash_video.dwSuggestedBufferSize);
+ 	wma->ash_video.dwSuggestedBufferSize = alb.inVideoSize;

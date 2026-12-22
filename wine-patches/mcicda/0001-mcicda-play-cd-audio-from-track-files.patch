@@ -1,0 +1,469 @@
+From: VNnlator
+Subject: [PATCH] mcicda: Play CD audio from track files in a folder drive.
+
+Cause: a CD drive that is a folder cannot answer the CD-ROM ioctls.
+Effect: games with CD audio music were silent ("open cdaudio" worked, every
+track query failed).
+Fix: if <drive>:\.vncdda\toc.txt exists, answer the ioctls from it:
+    <track> audio|data <start LBA> <file in .vncdda, or ->
+    leadout <LBA>
+Audio files are raw 2352-byte sectors (44.1 kHz 16-bit stereo), from the
+track's INDEX 01 to the next one. For such a drive only: "play ... wait" waits,
+and the end of a play sends MCI_NOTIFY_SUCCESSFUL (games loop music on it).
+Other drives behave as before.
+Test: tools/vnlab/repro/cdda-disc.py and cdda-test.c.
+---
+diff --git a/dlls/mcicda/mcicda.c b/dlls/mcicda/mcicda.c
+index 1a6ef4d..e57f282 100644
+--- a/dlls/mcicda/mcicda.c
++++ b/dlls/mcicda/mcicda.c
+@@ -63,12 +63,20 @@ typedef struct {
+     /* The following are used for digital playback only */
+     HANDLE hThread;
+     HANDLE stopEvent;
+-    DWORD start, end;
++    DWORD start, end, endframe;
+ 
+     IDirectSound *dsObj;
+     IDirectSoundBuffer *dsBuf;
+ 
+     CRITICAL_SECTION cs;
++
++    /* VNnlator: a drive folder with ripped tracks, <X>:\.vncdda\toc.txt */
++    BOOL virtual;
++    WCHAR drive;
++    DWORD pos;                 /* current position in frames, MSF based (LBA + 150) */
++    CDROM_TOC vtoc;
++    DWORD vlba[100];
++    WCHAR vfile[100][40];      /* relative to .vncdda, empty for data tracks */
+ } WINE_MCICDAUDIO;
+ 
+ /*-----------------------------------------------------------------------*/
+@@ -76,10 +84,148 @@ typedef struct {
+ typedef HRESULT(WINAPI*LPDIRECTSOUNDCREATE)(LPCGUID,LPDIRECTSOUND*,LPUNKNOWN);
+ static LPDIRECTSOUNDCREATE pDirectSoundCreate;
+ 
+-static BOOL device_io(HANDLE dev, DWORD code, void *inbuffer, DWORD insize, void *outbuffer, DWORD outsize, DWORD *retsize, OVERLAPPED *overlapped)
++
++/* VNnlator: a CD drive that is a folder cannot answer CD-ROM ioctls. When the folder has
++ * .vncdda\toc.txt, vn_ioctl() answers them from that file and one raw 2352-byte-per-sector
++ * PCM file per audio track. Format, one line per track, then the end of the disc:
++ *     <track> audio|data <start LBA> <file name in .vncdda, or ->
++ *     leadout <LBA>
++ */
++static void vn_set_addr(TRACK_DATA *t, DWORD lba, BOOL data)
++{
++    DWORD f = lba + 2 * CDFRAMES_PERSEC;
++    t->Control = data ? 4 : 0;
++    t->Adr = 1;
++    t->Address[0] = 0;
++    t->Address[1] = f / CDFRAMES_PERMIN;
++    t->Address[2] = (f / CDFRAMES_PERSEC) % 60;
++    t->Address[3] = f % CDFRAMES_PERSEC;
++}
++
++/* toc.txt: "<track> audio|data <start LBA> <file or ->" per line, then "leadout <LBA>" */
++static BOOL vn_load_toc(WINE_MCICDAUDIO *wmcda, WCHAR drive)
++{
++    WCHAR path[32];
++    char buf[8192], *line, *next, type[8], file[40];
++    DWORD len = 0, lba, count = 0, i;
++    unsigned int track;
++    HANDLE h;
++
++    swprintf(path, ARRAY_SIZE(path), L"%c:\\.vncdda\\toc.txt", drive);
++    h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, 0);
++    if (h == INVALID_HANDLE_VALUE) return FALSE;
++    ReadFile(h, buf, sizeof(buf) - 1, &len, NULL);
++    CloseHandle(h);
++    buf[len] = 0;
++    memset(&wmcda->vtoc, 0, sizeof(wmcda->vtoc));
++    for (line = buf; line && *line; line = next)
++    {
++        if ((next = strchr(line, '\n'))) *next++ = 0;
++        if (sscanf(line, "leadout %lu", &lba) == 1 && lba < 100 * CDFRAMES_PERMIN)
++        {
++            if (!count || lba <= wmcda->vlba[count - 1]) return FALSE;
++            vn_set_addr(&wmcda->vtoc.TrackData[count], lba, FALSE);
++            wmcda->vtoc.TrackData[count].TrackNumber = 0xaa;
++            wmcda->vlba[count] = lba;
++            wmcda->vtoc.FirstTrack = 1;
++            wmcda->vtoc.LastTrack = count;
++            return TRUE;
++        }
++        if (sscanf(line, "%u %7s %lu %39s", &track, type, &lba, file) != 4 || track != count + 1 || count >= 99) continue;
++        if (count && lba < wmcda->vlba[count - 1]) return FALSE;
++        vn_set_addr(&wmcda->vtoc.TrackData[count], lba, !strcmp(type, "data"));
++        wmcda->vtoc.TrackData[count].TrackNumber = track;
++        wmcda->vlba[count] = lba;
++        for (i = 0; file[i] && i < 39; i++) wmcda->vfile[count][i] = (unsigned char)file[i];
++        wmcda->vfile[count][i] = 0;
++        if (!strcmp(file, "-")) wmcda->vfile[count][0] = 0;
++        count++;
++    }
++    return FALSE;
++}
++
++static void vn_read(WINE_MCICDAUDIO *wmcda, DWORD lba, DWORD sectors, BYTE *out)
++{
++    DWORD i, n, got;
++    WCHAR path[64];
++    LARGE_INTEGER off;
++    HANDLE h;
++
++    memset(out, 0, sectors * RAW_SECTOR_SIZE);
++    while (sectors)
++    {
++        for (i = 0; i < wmcda->vtoc.LastTrack; i++)
++            if (lba >= wmcda->vlba[i] && lba < wmcda->vlba[i + 1]) break;
++        if (i == wmcda->vtoc.LastTrack) return;
++        n = min(sectors, wmcda->vlba[i + 1] - lba);
++        if (wmcda->vfile[i][0])
++        {
++            swprintf(path, ARRAY_SIZE(path), L"%c:\\.vncdda\\%s", wmcda->drive, wmcda->vfile[i]);
++            h = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, 0);
++            if (h != INVALID_HANDLE_VALUE)
++            {
++                off.QuadPart = (LONGLONG)(lba - wmcda->vlba[i]) * RAW_SECTOR_SIZE;
++                if (SetFilePointerEx(h, off, NULL, FILE_BEGIN)) ReadFile(h, out, n * RAW_SECTOR_SIZE, &got, NULL);
++                CloseHandle(h);
++            }
++        }
++        lba += n;
++        sectors -= n;
++        out += n * RAW_SECTOR_SIZE;
++    }
++}
++
++static BOOL vn_ioctl(WINE_MCICDAUDIO *wmcda, DWORD code, void *in, void *out, DWORD outsize, DWORD *ret)
++{
++    *ret = 0;
++    switch (code)
++    {
++    case IOCTL_CDROM_READ_TOC:
++        memcpy(out, &wmcda->vtoc, min(outsize, sizeof(wmcda->vtoc)));
++        return TRUE;
++    case IOCTL_CDROM_RAW_READ:
++    {
++        RAW_READ_INFO *info = in;
++        DWORD sectors = min(info->SectorCount, outsize / RAW_SECTOR_SIZE);
++        /* the MCI code counts from the start of the first track */
++        vn_read(wmcda, wmcda->vlba[0] + (info->DiskOffset.QuadPart >> 11), sectors, out);
++        return TRUE;
++    }
++    case IOCTL_CDROM_READ_Q_CHANNEL:
++    {
++        SUB_Q_CHANNEL_DATA *q = out;
++        DWORD i, f = wmcda->pos;
++        for (i = 0; i + 1 < wmcda->vtoc.LastTrack; i++)
++            if (f < wmcda->vlba[i + 1] + 2 * CDFRAMES_PERSEC) break;
++        memset(q, 0, sizeof(*q));
++        q->CurrentPosition.Header.AudioStatus = AUDIO_STATUS_NO_STATUS;
++        q->CurrentPosition.TrackNumber = i + 1;
++        q->CurrentPosition.IndexNumber = 1;
++        q->CurrentPosition.AbsoluteAddress[1] = f / CDFRAMES_PERMIN;
++        q->CurrentPosition.AbsoluteAddress[2] = (f / CDFRAMES_PERSEC) % 60;
++        q->CurrentPosition.AbsoluteAddress[3] = f % CDFRAMES_PERSEC;
++        return TRUE;
++    }
++    case IOCTL_CDROM_SEEK_AUDIO_MSF:
++    {
++        CDROM_SEEK_AUDIO_MSF *s = in;
++        wmcda->pos = s->M * CDFRAMES_PERMIN + s->S * CDFRAMES_PERSEC + s->F;
++        return TRUE;
++    }
++    case IOCTL_CDROM_PLAY_AUDIO_MSF:
++        SetLastError(ERROR_NOT_SUPPORTED);   /* no dsound device */
++        return FALSE;
++    default:
++        return TRUE;
++    }
++}
++
++static BOOL device_io(WINE_MCICDAUDIO *wmcda, DWORD code, void *inbuffer, DWORD insize, void *outbuffer, DWORD outsize, DWORD *retsize, OVERLAPPED *overlapped)
+ {
+     const char *str;
+-    BOOL ret = DeviceIoControl(dev, code, inbuffer, insize, outbuffer, outsize, retsize, overlapped);
++    HANDLE dev = wmcda->handle;
++    BOOL ret = wmcda->virtual ? vn_ioctl(wmcda, code, inbuffer, outbuffer, outsize, retsize)
++                              : DeviceIoControl(dev, code, inbuffer, insize, outbuffer, outsize, retsize, overlapped);
+ 
+ #define XX(x) case (x): str = #x; break
+     switch (code)
+@@ -106,7 +252,9 @@ static DWORD CALLBACK MCICDA_playLoop(void *ptr)
+     WINE_MCICDAUDIO *wmcda = (WINE_MCICDAUDIO*)ptr;
+     DWORD lastPos, curPos, endPos, br;
+     void *cdData;
+-    DWORD lockLen, fragLen;
++    DWORD lockLen, fragLen, prevPos = 0, first;
++    ULONGLONG played = 0;
++    HANDLE cb;
+     DSBCAPS caps;
+     RAW_READ_INFO rdInfo;
+     HRESULT hr = DS_OK;
+@@ -118,9 +266,16 @@ static DWORD CALLBACK MCICDA_playLoop(void *ptr)
+     fragLen = caps.dwBufferBytes/CDDA_FRAG_COUNT;
+     curPos = lastPos = 0;
+     endPos = ~0u;
++    first = wmcda->pos;
+     while (SUCCEEDED(hr) && endPos != lastPos &&
+            WaitForSingleObject(wmcda->stopEvent, 0) != WAIT_OBJECT_0) {
+         hr = IDirectSoundBuffer_GetCurrentPosition(wmcda->dsBuf, &curPos, NULL);
++        if (wmcda->virtual && SUCCEEDED(hr))
++        {
++            played += (curPos - prevPos + caps.dwBufferBytes) % caps.dwBufferBytes;
++            prevPos = curPos;
++            wmcda->pos = min(first + (DWORD)(played / RAW_SECTOR_SIZE), wmcda->endframe);
++        }
+         if ((curPos-lastPos+caps.dwBufferBytes)%caps.dwBufferBytes < fragLen) {
+             Sleep(1);
+             continue;
+@@ -143,7 +298,7 @@ static DWORD CALLBACK MCICDA_playLoop(void *ptr)
+ 
+         if (SUCCEEDED(hr)) {
+             if (rdInfo.SectorCount > 0) {
+-                if (!device_io(wmcda->handle, IOCTL_CDROM_RAW_READ, &rdInfo, sizeof(rdInfo), cdData, lockLen, &br, NULL))
++                if (!device_io(wmcda, IOCTL_CDROM_RAW_READ, &rdInfo, sizeof(rdInfo), cdData, lockLen, &br, NULL))
+                     WARN("CD read failed at sector %ld: 0x%lx\n", wmcda->start, GetLastError());
+             }
+             if (rdInfo.SectorCount*RAW_SECTOR_SIZE < lockLen) {
+@@ -161,6 +316,14 @@ static DWORD CALLBACK MCICDA_playLoop(void *ptr)
+         LeaveCriticalSection(&wmcda->cs);
+     }
+     IDirectSoundBuffer_Stop(wmcda->dsBuf);
++    if (wmcda->virtual && WaitForSingleObject(wmcda->stopEvent, 0) != WAIT_OBJECT_0)
++    {
++        /* Played to the end: games loop their music on this notification. */
++        wmcda->pos = wmcda->endframe;
++        SetEvent(wmcda->stopEvent);
++        if ((cb = InterlockedExchangePointer(&wmcda->hCallback, NULL)))
++            mciDriverNotify(cb, wmcda->wNotifyDeviceID, MCI_NOTIFY_SUCCESSFUL);
++    }
+     SetEvent(wmcda->stopEvent);
+ 
+     /* A design bug in native: the independent CD player called by the
+@@ -254,7 +417,7 @@ static void MCICDA_Notify(DWORD_PTR hWndCallBack, WINE_MCICDAUDIO* wmcda, UINT w
+  */
+ static BOOL MCICDA_ReadTOC(WINE_MCICDAUDIO* wmcda, CDROM_TOC *toc, DWORD *br)
+ {
+-    if (!device_io(wmcda->handle, IOCTL_CDROM_READ_TOC, NULL, 0, toc, sizeof(*toc), br, NULL)) {
++    if (!device_io(wmcda, IOCTL_CDROM_READ_TOC, NULL, 0, toc, sizeof(*toc), br, NULL)) {
+         WARN("error reading TOC !\n");
+         return FALSE;
+     }
+@@ -288,7 +451,7 @@ static	DWORD    MCICDA_GetStatus(WINE_MCICDAUDIO* wmcda)
+                 mode = MCI_MODE_PLAY;
+         }
+     }
+-    else if (!device_io(wmcda->handle, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
++    else if (!device_io(wmcda, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
+                               &data, sizeof(data), &br, NULL)) {
+         if (GetLastError() == ERROR_NOT_READY) mode = MCI_MODE_OPEN;
+     } else {
+@@ -351,7 +514,7 @@ static DWORD MCICDA_CalcFrame(WINE_MCICDAUDIO* wmcda, DWORD dwTime)
+     case MCI_FORMAT_TMSF:
+     default: /* unknown format ! force TMSF ! ... */
+ 	wTrack = MCI_TMSF_TRACK(dwTime);
+-        if (!device_io(wmcda->handle, IOCTL_CDROM_READ_TOC, NULL, 0,
++        if (!device_io(wmcda, IOCTL_CDROM_READ_TOC, NULL, 0,
+                              &toc, sizeof(toc), &br, NULL))
+             return 0;
+         if (wTrack < toc.FirstTrack || wTrack > toc.LastTrack)
+@@ -402,7 +565,7 @@ static DWORD MCICDA_CalcTime(WINE_MCICDAUDIO* wmcda, DWORD tf, DWORD dwFrame, LP
+ 	break;
+     case MCI_FORMAT_TMSF:
+     default:	/* unknown format ! force TMSF ! ... */
+-        if (!device_io(wmcda->handle, IOCTL_CDROM_READ_TOC, NULL, 0,
++        if (!device_io(wmcda, IOCTL_CDROM_READ_TOC, NULL, 0,
+                              &toc, sizeof(toc), &br, NULL))
+             return 0;
+ 	if (dwFrame < FRAME_OF_TOC(toc, toc.FirstTrack) ||
+@@ -488,6 +651,14 @@ static DWORD MCICDA_Open(UINT wDevID, DWORD dwFlags, LPMCI_OPEN_PARMSW lpOpenPar
+     {
+         root[0] = 'A'; root[1] = ':'; root[2] = '\\'; root[3] = '\0';
+         for ( ; root[0] <= 'Z'; root[0]++)
++        {
++            if (GetDriveTypeW(root) == DRIVE_CDROM && vn_load_toc(wmcda, root[0]))
++            {
++                drive = root[0];
++                break;
++            }
++        }
++        if (!drive) for (root[0] = 'A'; root[0] <= 'Z'; root[0]++)
+         {
+             if (GetDriveTypeW(root) == DRIVE_CDROM)
+             {
+@@ -505,6 +676,15 @@ static DWORD MCICDA_Open(UINT wDevID, DWORD dwFlags, LPMCI_OPEN_PARMSW lpOpenPar
+     wmcda->wNotifyDeviceID = dwDeviceID;
+     wmcda->dwTimeFormat = MCI_FORMAT_MSF;
+ 
++    wmcda->drive = drive;
++    wmcda->virtual = vn_load_toc(wmcda, drive);
++    if (wmcda->virtual)
++    {
++        wmcda->handle = NULL;
++        wmcda->pos = 2 * CDFRAMES_PERSEC + wmcda->vlba[0];
++        goto opened;
++    }
++
+     /* now, open the handle */
+     root[0] = root[1] = '\\'; root[2] = '.'; root[3] = '\\'; root[4] = drive; root[5] = ':'; root[6] = '\0';
+     wmcda->handle = CreateFileW(root, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, 0);
+@@ -514,6 +694,7 @@ static DWORD MCICDA_Open(UINT wDevID, DWORD dwFlags, LPMCI_OPEN_PARMSW lpOpenPar
+         goto the_error;
+     }
+ 
++opened:
+     if (dwFlags & MCI_NOTIFY) {
+ 	mciDriverNotify(HWND_32(LOWORD(lpOpenParms->dwCallback)),
+ 			dwDeviceID, MCI_NOTIFY_SUCCESSFUL);
+@@ -539,7 +720,7 @@ static DWORD MCICDA_Close(UINT wDevID, DWORD dwParam, LPMCI_GENERIC_PARMS lpParm
+     MCICDA_Stop(wDevID, MCI_WAIT, NULL);
+ 
+     if (--wmcda->nUseCount == 0) {
+-	CloseHandle(wmcda->handle);
++	if (!wmcda->virtual) CloseHandle(wmcda->handle);
+     }
+     if ((dwParam & MCI_NOTIFY) && lpParms)
+ 	MCICDA_Notify(lpParms->dwCallback, wmcda, MCI_NOTIFY_SUCCESSFUL);
+@@ -672,7 +853,7 @@ static DWORD MCICDA_Info(UINT wDevID, DWORD dwFlags, LPMCI_INFO_PARMSW lpParms)
+         CDROM_TOC   toc;
+         DWORD       br;
+ 
+-        if (!device_io(wmcda->handle, IOCTL_CDROM_READ_TOC, NULL, 0,
++        if (!device_io(wmcda, IOCTL_CDROM_READ_TOC, NULL, 0,
+                              &toc, sizeof(toc), &br, NULL)) {
+ 	    return MCICDA_GetError(wmcda);
+ 	}
+@@ -719,7 +900,7 @@ static DWORD MCICDA_Status(UINT wDevID, DWORD dwFlags, LPMCI_STATUS_PARMS lpParm
+ 	switch (lpParms->dwItem) {
+ 	case MCI_STATUS_CURRENT_TRACK:
+             fmt.Format = IOCTL_CDROM_CURRENT_POSITION;
+-            if (!device_io(wmcda->handle, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
++            if (!device_io(wmcda, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
+                                  &data, sizeof(data), &br, NULL))
+             {
+ 		return MCICDA_GetError(wmcda);
+@@ -797,7 +978,7 @@ static DWORD MCICDA_Status(UINT wDevID, DWORD dwFlags, LPMCI_STATUS_PARMS lpParm
+                 break;
+             case 0:
+                 fmt.Format = IOCTL_CDROM_CURRENT_POSITION;
+-                if (!device_io(wmcda->handle, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
++                if (!device_io(wmcda, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
+                                      &data, sizeof(data), &br, NULL)) {
+                     return MCICDA_GetError(wmcda);
+                 }
+@@ -919,7 +1100,7 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+ 	TRACE("MCI_FROM=%08lX -> %lu\n", lpParms->dwFrom, start);
+     } else {
+         fmt.Format = IOCTL_CDROM_CURRENT_POSITION;
+-        if (!device_io(wmcda->handle, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
++        if (!device_io(wmcda, IOCTL_CDROM_READ_Q_CHANNEL, &fmt, sizeof(fmt),
+                              &data, sizeof(data), &br, NULL)) {
+             return MCICDA_GetError(wmcda);
+         }
+@@ -938,6 +1119,10 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+     if (end < start) return MCIERR_OUTOFRANGE;
+     TRACE("Playing from %lu to %lu\n", start, end);
+ 
++    /* A play thread that is just reaching its end must not send the new command's notification. */
++    if (wmcda->virtual && wmcda->hThread != 0)
++        SetEvent(wmcda->stopEvent);
++
+     oldcb = InterlockedExchangePointer(&wmcda->hCallback,
+ 	(dwFlags & MCI_NOTIFY) ? HWND_32(LOWORD(lpParms->dwCallback)) : NULL);
+     if (oldcb) mciDriverNotify(oldcb, wmcda->wNotifyDeviceID, MCI_NOTIFY_ABORTED);
+@@ -977,6 +1162,12 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+         if (SUCCEEDED(hr)) {
+             IDirectSound_SetCooperativeLevel(wmcda->dsObj, GetDesktopWindow(), DSSCL_PRIORITY);
+ 
++            if (wmcda->virtual)
++            {
++                wmcda->pos = start;
++                wmcda->endframe = end;
++            }
++
+             /* The "raw" frame is relative to the start of the first track */
+             wmcda->start = start - FRAME_OF_TOC(toc, toc.FirstTrack);
+             wmcda->end = end - FRAME_OF_TOC(toc, toc.FirstTrack);
+@@ -1011,7 +1202,7 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+                                      wmcda->end-wmcda->start);
+             rdInfo.TrackMode = CDDA;
+ 
+-            readok = device_io(wmcda->handle, IOCTL_CDROM_RAW_READ,
++            readok = device_io(wmcda, IOCTL_CDROM_RAW_READ,
+                                      &rdInfo, sizeof(rdInfo), cdData, lockLen,
+                                      &br, NULL);
+             IDirectSoundBuffer_Unlock(wmcda->dsBuf, cdData, lockLen, NULL, 0);
+@@ -1025,6 +1216,17 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+             if (wmcda->hThread != 0) {
+                 hr = IDirectSoundBuffer_Play(wmcda->dsBuf, 0, 0, DSBPLAY_LOOPING);
+                 if (SUCCEEDED(hr)) {
++                    if (wmcda->virtual && (dwFlags & MCI_WAIT))
++                    {
++                        HANDLE thread;
++
++                        if (DuplicateHandle(GetCurrentProcess(), wmcda->hThread, GetCurrentProcess(),
++                                            &thread, SYNCHRONIZE, FALSE, 0))
++                        {
++                            WaitForSingleObject(thread, INFINITE);
++                            CloseHandle(thread);
++                        }
++                    }
+                     /* FIXME: implement MCI_WAIT and send notification only in that case */
+                     if (0) {
+                         oldcb = InterlockedExchangePointer(&wmcda->hCallback, NULL);
+@@ -1061,7 +1263,7 @@ static DWORD MCICDA_Play(UINT wDevID, DWORD dwFlags, LPMCI_PLAY_PARMS lpParms)
+     play.EndingM   = end / CDFRAMES_PERMIN;
+     play.EndingS   = (end / CDFRAMES_PERSEC) % 60;
+     play.EndingF   = end % CDFRAMES_PERSEC;
+-    if (!device_io(wmcda->handle, IOCTL_CDROM_PLAY_AUDIO_MSF, &play, sizeof(play),
++    if (!device_io(wmcda, IOCTL_CDROM_PLAY_AUDIO_MSF, &play, sizeof(play),
+                          NULL, 0, &br, NULL)) {
+ 	wmcda->hCallback = NULL;
+ 	ret = MCIERR_HARDWARE;
+@@ -1101,7 +1303,7 @@ static DWORD MCICDA_Stop(UINT wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS lpParms
+         IDirectSound_Release(wmcda->dsObj);
+         wmcda->dsObj = NULL;
+     }
+-    else if (!device_io(wmcda->handle, IOCTL_CDROM_STOP_AUDIO, NULL, 0, NULL, 0, &br, NULL))
++    else if (!device_io(wmcda, IOCTL_CDROM_STOP_AUDIO, NULL, 0, NULL, 0, &br, NULL))
+         return MCIERR_HARDWARE;
+ 
+     if ((dwFlags & MCI_NOTIFY) && lpParms)
+@@ -1131,7 +1333,7 @@ static DWORD MCICDA_Pause(UINT wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS lpParm
+            FAILED(IDirectSoundBuffer_Stop(wmcda->dsBuf)))
+             return MCIERR_HARDWARE;
+     }
+-    else if (!device_io(wmcda->handle, IOCTL_CDROM_PAUSE_AUDIO, NULL, 0, NULL, 0, &br, NULL))
++    else if (!device_io(wmcda, IOCTL_CDROM_PAUSE_AUDIO, NULL, 0, NULL, 0, &br, NULL))
+         return MCIERR_HARDWARE;
+ 
+     if ((dwFlags & MCI_NOTIFY) && lpParms)
+@@ -1157,7 +1359,7 @@ static DWORD MCICDA_Resume(UINT wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS lpPar
+            FAILED(IDirectSoundBuffer_Play(wmcda->dsBuf, 0, 0, DSBPLAY_LOOPING)))
+             return MCIERR_HARDWARE;
+     }
+-    else if (!device_io(wmcda->handle, IOCTL_CDROM_RESUME_AUDIO, NULL, 0, NULL, 0, &br, NULL))
++    else if (!device_io(wmcda, IOCTL_CDROM_RESUME_AUDIO, NULL, 0, NULL, 0, &br, NULL))
+         return MCIERR_HARDWARE;
+ 
+     if ((dwFlags & MCI_NOTIFY) && lpParms)
+@@ -1222,7 +1424,7 @@ static DWORD MCICDA_Seek(UINT wDevID, DWORD dwFlags, LPMCI_SEEK_PARMS lpParms)
+         seek.M = at / CDFRAMES_PERMIN;
+         seek.S = (at / CDFRAMES_PERSEC) % 60;
+         seek.F = at % CDFRAMES_PERSEC;
+-        if (!device_io(wmcda->handle, IOCTL_CDROM_SEEK_AUDIO_MSF, &seek, sizeof(seek),
++        if (!device_io(wmcda, IOCTL_CDROM_SEEK_AUDIO_MSF, &seek, sizeof(seek),
+                              NULL, 0, &br, NULL))
+             return MCIERR_HARDWARE;
+     }
+@@ -1244,7 +1446,7 @@ static DWORD	MCICDA_SetDoor(UINT wDevID, BOOL open)
+ 
+     if (wmcda == NULL) return MCIERR_INVALID_DEVICE_ID;
+ 
+-    if (!device_io(wmcda->handle,
++    if (!device_io(wmcda,
+                          (open) ? IOCTL_STORAGE_EJECT_MEDIA : IOCTL_STORAGE_LOAD_MEDIA,
+                          NULL, 0, NULL, 0, &br, NULL))
+ 	return MCIERR_HARDWARE;

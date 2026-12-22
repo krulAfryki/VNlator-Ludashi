@@ -1,0 +1,55 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Offer raw formats for AVI video whose decoded format has no name.
+
+Cause: MS Video 1 and Indeo 3/4 decode to formats winegstreamer cannot name
+(YUV 4:1:0 and similar). The AVI splitter pin then had no media type at all.
+Effect: RenderFile gave a graph with sound only.
+Fix: for such a pin, offer the other raw formats (videoconvert makes them).
+Test: RenderFile and a sample grabber on msvideo1, IV32 and IV41 AVI files.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 03cc976..42d7e4e 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2784,8 +2784,7 @@ static BOOL avi_splitter_filter_init_gst(struct parser *filter)
+         src->interpolate_timestamps = TRUE;
+ 
+         wg_parser_stream_get_current_format(src->wg_stream, &format);
+-        src->offer_raw_formats = compressed_video && format.major_type == WG_MAJOR_TYPE_VIDEO
+-                && format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN;
++        src->offer_raw_formats = compressed_video && format.major_type == WG_MAJOR_TYPE_VIDEO;
+     }
+ 
+     return TRUE;
+@@ -2800,10 +2799,15 @@ static HRESULT avi_splitter_source_query_accept(struct parser_source *pin, const
+     wg_parser_stream_get_current_format(pin->wg_stream, &format);
+     if (wg_video_format_is_rgb(format.u.video.format))
+         format.u.video.height = -format.u.video.height;
+-    if (!amt_from_wg_format(&pad_mt, &format, false))
+-        return E_OUTOFMEMORY;
+-    hr = compare_media_types(mt, &pad_mt) ? S_OK : S_FALSE;
+-    FreeMediaType(&pad_mt);
++    if (pin->offer_raw_formats && format.u.video.format == WG_VIDEO_FORMAT_UNKNOWN)
++        hr = S_FALSE; /* the decoder's own format has no media type */
++    else
++    {
++        if (!amt_from_wg_format(&pad_mt, &format, false))
++            return E_OUTOFMEMORY;
++        hr = compare_media_types(mt, &pad_mt) ? S_OK : S_FALSE;
++        FreeMediaType(&pad_mt);
++    }
+ 
+     /* For 32 bpp AVI files, also accept ARGB32 format. */
+     if (hr == S_FALSE
+@@ -2864,6 +2868,11 @@ static HRESULT avi_splitter_source_get_media_type(struct parser_source *pin,
+ 
+     wg_parser_stream_get_current_format(pin->wg_stream, &format);
+ 
++    /* VNnlator: a decoder output with no DirectShow equivalent (YUV 4:1:0 from MS Video 1
++     * or Indeo): videoconvert still produces the other raw formats, so start with those. */
++    if (pin->offer_raw_formats && format.u.video.format == WG_VIDEO_FORMAT_UNKNOWN)
++        index++;
++
+     /* VNnlator: after the stream's own format, offer the other raw formats (see
+      * avi_splitter_source_query_accept()). */
+     if (pin->offer_raw_formats && index >= 1)

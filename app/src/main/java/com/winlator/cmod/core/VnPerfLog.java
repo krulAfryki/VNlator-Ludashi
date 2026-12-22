@@ -35,7 +35,8 @@ public final class VnPerfLog {
     private VnPerfLog() {}
 
     public static boolean isEnabled(SharedPreferences preferences) {
-        return preferences.getBoolean(PREF_KEY, false);
+        // The full debug log has frame rate and CPU in it too: one run must be enough.
+        return preferences.getBoolean(PREF_KEY, false) || VnMediaDebug.isFullEnabled(preferences);
     }
 
     public static synchronized void start(NativeX11View view) {

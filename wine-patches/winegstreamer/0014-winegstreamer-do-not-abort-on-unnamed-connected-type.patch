@@ -1,0 +1,26 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Do not abort when the connected media type has no name.
+
+Cause: parser_init_stream() asserted that the connected type converts to a
+winegstreamer format. A PNG or MS RLE AVI connected with its own type does not.
+Effect: the whole game exited (assertion in quartz_parser.c) on Run.
+Fix: keep the stream's own format in that case.
+Test: RenderFile and Run on PNG and MS RLE AVI files.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 42d7e4e..8e426a3 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1777,8 +1777,10 @@ static HRESULT parser_init_stream(struct strmbase_filter *iface)
+ 
+         if (source->pin.pin.peer)
+         {
+-            ret = amt_to_wg_format(&source->pin.pin.mt, &source->current_format);
+-            assert(ret);
++            /* VNnlator: the connected type may be one winegstreamer cannot name (the
++             * stream's own PNG or MS RLE format): keep the stream's format then. */
++            if (!(ret = amt_to_wg_format(&source->pin.pin.mt, &source->current_format)))
++                wg_parser_stream_get_current_format(source->wg_stream, &source->current_format);
+             wg_parser_stream_enable(source->wg_stream, &source->current_format);
+         }
+         else

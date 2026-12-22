@@ -938,12 +938,9 @@ private fun VnLogsExtras() {
     var full by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.core.VnMediaDebug.FULL_PREF_KEY, false)) }
     var probes by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.core.VnProbeInstaller.PREF_SHORTCUTS, false)) }
     ToggleRow(
-        "VN full debug",
+        stringResource(R.string.vn_full_debug_title),
         full,
-        "Everything needed to diagnose a visual novel in one log: all media channels (DirectShow, WMV, Media Foundation, codecs) plus Wine " +
-            "errors/warnings/fixmes, exceptions (+seh), DLL loading, registry, DirectDraw/Direct3D/window warnings, audio warnings, DXVK/VKD3D logs, " +
-            "FEXCore and Box64/WoWBox64 logs, and a [vndebug] header with device, build, settings and the game exe's sections. " +
-            "Logs get large and games run slower: turn it off for normal play."
+        stringResource(R.string.vn_full_debug_desc)
     ) {
         full = it
         prefs.edit().putBoolean(com.winlator.cmod.core.VnMediaDebug.FULL_PREF_KEY, it).apply()

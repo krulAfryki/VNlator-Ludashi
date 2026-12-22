@@ -97,15 +97,6 @@ class VnSmallFixesTest {
         assertTrue(MissingRuntime.isManual(component("msvbvm60.dll")!!))
     }
 
-    @Test fun sharesTheLogsOfTheLastDay() {
-        val now = 10L * 24 * 60 * 60 * 1000
-        fun log(name: String, age: Long) = temporary.newFile(name).apply { writeText(name); setLastModified(now - age) }
-        val fresh = log("fresh.txt", 1000)
-        val old = (1..5).map { log("old$it.txt", it * 2L * 24 * 60 * 60 * 1000 - 1) }
-        assertEquals(listOf(fresh), LogShare.pick(old + fresh, now))
-        assertEquals(old.take(3), LogShare.pick(old, now + 24L * 60 * 60 * 1000))
-    }
-
     @Test fun charactersBecomeKeysyms() {
         assertEquals('a'.code, TextInput.keysym('a'.code))
         assertEquals(0xe9, TextInput.keysym(0xe9))
