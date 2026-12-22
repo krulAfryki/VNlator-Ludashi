@@ -22,12 +22,12 @@ not by switching Wine versions per game.
 - **Don't collide:** one agent per branch. Record what you are doing in
   "Open work" (with your branch) when you start, and clear it when done.
 - **Builds:** three workflows on pushes to `claude/**` (path-filtered, all also manual):
-  `build-apk.yml` (debug APK `VNnlator-debug-<run>` + X++ host tests job; bundles the Wine
-  patch/VNprobe set currently published on release `vn-patches-latest`), `wine-patches.yml`
-  (artifact `wine-patches-<run>`) and `vnprobe.yml` (artifact `vnprobe-<run>`); the last two
-  publish to that release from this branch. A patch/probe change therefore needs no APK build:
-  the phone gets it via Settings → Update. `build.yml`/`steam-port.yml`/`native-x11-test.yml`
-  are upstream workflows (need upstream signing secrets / other branches): ignore them.
+  `build-apk.yml` (debug APK `VNnlator-debug-<run>`, X++ host tests, unit tests), `wine-patches.yml`
+  (artifact `wine-patches-<run>`) and `vnprobe.yml` (artifact `vnprobe-<run>`); the last two publish to release
+  `vn-patches-latest`, only from the compat branch. The phone gets a published set via Settings → Update without a new
+  APK. The APK job bundles the published set, or builds the DLLs/VNprobe itself when this commit's sources differ from it
+  (`bundle-vn-patches.sh`, publishes nothing), so an APK of any branch carries its own patches.
+  `build.yml` is upstream's release workflow (needs upstream signing secrets): ignore it.
 - **Signing:** debug builds use the committed `app/vnnlator-debug.keystore`
   (password `android`, alias `androiddebugkey`). Never change it, or users
   must uninstall to update.
@@ -60,6 +60,12 @@ not by switching Wine versions per game.
 | VN full debug / probe shortcuts | `VnMediaDebug.FULL_PREF_KEY`/`FULL_CHANNELS`/`applyFull`, `core/VnDebugInfo.java`, `VnProbeInstaller.setShortcuts`, Settings → Logs | "VN full debug": media channels + err/warn/fixme all, +seh, module/loaddll/reg, ddraw, warn d3d/win/file/process, audio warnings, +timestamp,+pid; DXVK/VKD3D logs, FEX_OUTPUTLOG, BOX64_LOG/SHOWSEGV/SHOWBT; `[vndebug]` header (device, memory, APK/patch label, settings, simulation, exe PE machine/sections with UNUSUAL names = packer). VN Probe desktop shortcuts are no longer created by default (pref `vn_probe_shortcuts`, Logs toggle adds/removes them in all containers; existing ones are removed at next start). |
 | DirectDraw wrapper advisor | `core/DDrawAdvisor.kt`, `XServerDisplayActivity.suggestDDrawWrapper`, `VnMediaDebug.wineDebug` (default `err+ddraw`) | Never changes the wrapper silently (a wrapper replaces `ddraw.dll` for the whole session, incl. quartz's VMR7 presenter that WA2/Majikoi/Ever17 movies rely on; cnc-ddraw as default was therefore *not* done, unverified on those). Once per shortcut (`ddrawAsked`), when the shortcut uses no wrapper and either the exe names `DirectDrawCreate`/`ddraw.dll` (static scan, 12 s after start) or Wine prints `err:ddraw`, a dialog offers cnc-ddraw (writes `ddrawrapper=cnc-ddraw` into the shortcut's `dxwrapperConfig`, closes the game) or keeps the current setting. |
 | .reg import | `core/RegFileImport.java` (no Android deps), `components/RegImport.kt` (`RegImportEntry`, Advanced tab of container and shortcut editors), `tests/test_reg_import.py` | "Import .reg file": merges a Windows .reg (REGEDIT4 or v5, UTF-16/UTF-8/Shift-JIS, hex types, `[-key]`, `"name"=-`) straight into the container's `system.reg`/`user.reg` (HKLM/HKCR → system.reg, HKCU/HKU\\S-1-5-21-0-0-0-1000 → user.reg, other hives skipped with a warning), only while no Wine session runs (`ContainerSessionGate.edit`), originals kept as `*.vnreg.bak`. Dialog: "32-bit game" maps `HKLM\SOFTWARE\X` to `Software\Wow6432Node\X` (what a 32-bit program reads; files that already name Wow6432Node or touch `Software\Classes` are left as they are), "64-bit game" writes as is. Verified with the lab Wine: `wine reg query /reg:32` reads every type back, `/reg:64` does not see the 32-bit keys. **Game folder paths** (`core/RegPathFix.java`, `tests/test_reg_path_fix.py`): paths of the PC the file came from are moved to the game's folder here (`C:\Muv-Luv\…` → `D:\VisualNovels\Muv-Luv\…`), only when paths below that folder name files that exist in the shortcut's game folder, or (no such file) its name equals the game folder's. Never: drive roots, Windows, Common Files, user documents/AppData, folders already valid in the container, ambiguous matches. The dialog lists old → new with a checkbox (on). From the container editor every shortcut of the container is tried. Not yet built in CI or run on a device (pushed with `[skip ci]`; Kotlin type-checked locally). |
+| Library batch | `core/{VnEngine,GameScanner,ShortcutCreator,GameArchiveImport}.kt`, `ui/filemanager/GameAdd*.kt` | File Manager: add every game of a folder at once, unpack .zip/.7z with Japanese names (cp932), adding the same exe twice keeps its settings. The game page names the engine with advice (`VnEngine`, file based); nothing is changed by itself. VNDB lookup for new games is off by default. |
+| In-game tools | `core/TextInput.java`, `core/Screenshot.kt`, `core/GuestClipboard.java`, `core/ClipboardSync`, `tools/vnprobe/vnclip/` | **Type text into the game** (Input panel): each character is sent as an X keysym (X++ `nativeInput` kind 6 binds a spare keycode and sends MappingNotify; verified with Wine 11.9: kana/kanji arrive as WM_CHAR in Unicode windows and as Shift-JIS byte pairs in ANSI windows under the ja locale). **Take a screenshot** (Screen panel): Pictures/VNlator/<game>. **Game clipboard → Android** (off by default): `vnclip.exe` listens for clipboard changes and sends text over the loopback request handler; it marks itself a Wine system process, otherwise it would keep the session open after the game ends. |
+| Session control | `XServerDisplayActivity`, `core/PanelRefresh.java` | Back opens the sidebar, exit asks first; the game is paused in the background (GuestScheduler too) unless picture-in-picture is on. While X++ runs without fit-window/zoom the panel is asked for 60 Hz and X++ composites at the game's size. |
+| Data safety | `container/ContainerManager.java`, `container/Shortcut.java`, `core/FileUtils.java`, `core/GameSaveManager.java`, `contents/Downloader.java`, `core/TarCompressorUtils.java` (`confined`) | Settings files are replaced atomically; save backups rotate and include saves in the game folder; downloads check their length and drop partial files; packages the user installs cannot write outside their folder. |
+| Share logs | `core/LogShare.kt`, `ui/settings/ShareLogsRow.kt` | Settings → Logs: the newest logs as one zip through Android's share sheet. |
+| Translations | `res/values` (English), `res/values-en` (same text, needed when Portuguese is a secondary locale), `res/values-pt-rBR`; `app/src/test/scripts/test_locales.py` | A new translatable string must be added to all three, with the same placeholders; the `unit-tests` CI job checks it. |
 | Per-game logs | `widget/LogView.java` (`setGameName`, `folderName`) | Game and Winlator logs go to `<winlator path>/logs/<Shortcut_Name>/<exe>_<time>.txt` (spaces → `_`, illegal chars removed, 80 chars max; no shortcut name → exe name, else `Other`). |
 | CI | `.github/workflows/{build-apk,wine-patches,vnprobe}.yml`, `.github/scripts/{fetch,publish,package}-vn-patches.sh` | Separate workflows, no secrets, `contents: write` (release). **APK**: `paths-ignore` for `wine-patches/`, `tools/vnprobe/`, `project-management/`, `*.md`, the other workflows/scripts; X++ host tests run as a parallel job; `fetch-vn-patches.sh` downloads and hash-checks the published set into the assets (warning only if none). **Wine patches / VNprobe**: build only their part; `publish-vn-patches.sh <part>` takes the other part from the published set, repackages with manifest `run` = previous + 1 (per-workflow run numbers restart, the app picks the higher `run`), uploads zip then manifest. Set 41 was the last one from the old combined workflow. VNprobe clips cached; ffmpeg only installed on a cache miss. |
 
@@ -70,6 +76,13 @@ Adding a Wine fix: write the patch against `wine-11.9`, put it in
 VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built yet.
 
 ## Key findings (evidence from logs)
+
+- **X++ dropped or misdrew core X requests (2026-12 sweep, host tests).** GC clip rectangles were ignored by PutImage, raster functions other than
+  copy were drawn as copies, FillPoly/arcs/points/CopyPlane were missing, depth-1 images had the wrong layout, and `CopyArea` with a source
+  partly outside failed. Each has a test in `ludashix11/tests`. Left: PolyLine/PolySegment ignore clip and raster function, PutImage ignores the
+  raster function, plain CopyArea ignores the clip, dashed lines are solid, core text requests are ignored (no core fonts).
+- **Wine 11.9's DirectMusic is broken** (its own `dmime` test crashes: no default instruments, wrong channels). `wine-patches/dmusic/0001` backports
+  the upstream rework; the whole dmime and dmusic test files pass with it.
 
 - **Proton breaks VN movies.** Proton's winegstreamer WM reader spins forever
   (copies from the wrong stream, retries, holds the reader lock) → white square /
@@ -456,11 +469,20 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Owner: phone test of the December 2026 sweep** (branch `ccr-abf9c2bb-2ys1tw`, state and decisions in
+      `project-management/SWEEP_2026-12.md`). Nothing in it ran on a device. The log line `[patches]` shows which patch set is active.
+      1. Movies with the backported Wine patches: WA2, Majikoi, Ever17, Senren＊Banka, Sabbat, one looping-movie game (IMHHW).
+      2. A game with MIDI/DirectMusic music; Akatsuki no Goei Trinity without a DirectDraw wrapper.
+      3. X++ drawing: Grisaia static CGs and settings page, window borders and mouse cursors, Fit game window.
+      4. Type text into the game (Latin and Japanese), screenshot, game clipboard → Android, share logs.
+      5. Session: Back/Exit question, app switch and picture-in-picture, picture sharpness and smoothness (60 Hz panel request).
+      6. Library: add all games of a folder, Japanese .zip/.7z, same exe twice, engine line, save backup and restore.
+      7. Disc mounted while the game runs, font .zip, missing-components card, .lnk shortcuts.
 - [ ] Owner (library batch, `core/{VnEngine,GameScanner,ShortcutCreator,GameArchiveImport}.kt`, `ui/filemanager/GameAdd*.kt`): in the File
       Manager try the add-all button on a folder of games, "Extract here (Japanese names)" on a Japanese zip (names readable, game starts),
       adding the same exe twice (settings kept), the "Engine:" line on a game page, and Settings in the VNDB tab "Look up new games"
       (off by default). Host unit tests pass; nothing was run on a device.
-- [ ] Stub pass (2026-12-20, branch `worktree-agent-a3b4f14ededd23b41`, not pushed): `quartz/0014` (GetAvailable forwarded to the graph's seeking
+- [ ] Stub pass (2026-12-20): `quartz/0014` (GetAvailable forwarded to the graph's seeking
       filters; AddSourceFilter/get_FilterCollection now E_NOTIMPL instead of S_OK with no object) and `quartz/0015` (GetRestorePosition). Verified:
       winetest quartz 0 failures (filtergraph todo 82 → 81), VNprobe `engine.ds.seekapi/restore_position` (vanilla FAIL, patched PASS/WARN).
       **IMediaSeeking::SetRate is still not implemented, and forwarding it is a regression**: the GStreamer parser accepts the rate (strmbase
