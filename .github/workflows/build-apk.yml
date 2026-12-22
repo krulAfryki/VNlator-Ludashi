@@ -21,6 +21,9 @@ on:
       - ".github/workflows/steam-port.yml"
       - ".github/workflows/native-x11-test.yml"
       - ".github/scripts/build-wine-patches.sh"
+      - ".github/scripts/build-wine-patches-arm64ec.sh"
+      - ".github/scripts/check-arm64ec-dlls.py"
+      - ".github/scripts/wine-arm64ec-reference.json"
       - ".github/scripts/package-vn-patches.sh"
       - ".github/scripts/publish-vn-patches.sh"
 
@@ -124,7 +127,7 @@ jobs:
           fi
 
       - name: Bundle the Wine patches + VNprobe
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: bash .github/scripts/bundle-vn-patches.sh
 
       # Japanese fonts standing in for MS Gothic/Mincho (WineFontManager).

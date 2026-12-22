@@ -16,12 +16,16 @@ import java.io.RandomAccessFile
 object DDrawAdvisor {
     const val WRAPPER = "cnc-ddraw"
     private const val ASKED = "ddrawAsked"
-    private val NEEDLES = listOf("DirectDrawCreate", "ddraw.dll").map { it.lowercase().toByteArray(Charsets.US_ASCII) }
+    private val NEEDLES = listOf("directdrawcreate", "ddraw.dll")
 
     /** True when [exe] mentions DirectDraw (import table or a GetProcAddress/LoadLibrary string). */
     @JvmStatic
-    fun usesDirectDraw(exe: File?): Boolean {
-        if (exe == null || !exe.isFile) return false
+    fun usesDirectDraw(exe: File?): Boolean = findText(exe, NEEDLES) != null
+
+    /** The first of the lower case ASCII [needles] (at most 32 characters) found in [exe], ignoring case. */
+    internal fun findText(exe: File?, needles: List<String>): String? {
+        if (exe == null || !exe.isFile) return null
+        val patterns = needles.map { it.toByteArray(Charsets.US_ASCII) }
         return try {
             RandomAccessFile(exe, "r").use { f ->
                 val limit = minOf(f.length(), 48L shl 20)
@@ -36,15 +40,15 @@ object DDrawAdvisor {
                         val c = buf[i].toInt()
                         buf[i] = (if (c in 65..90) c + 32 else c).toByte()
                     }
-                    for (needle in NEEDLES) if (indexOf(buf, len, needle) >= 0) return true
+                    patterns.forEachIndexed { i, pattern -> if (indexOf(buf, len, pattern) >= 0) return needles[i] }
                     carry = minOf(32, len)
                     System.arraycopy(buf, len - carry, buf, 0, carry)
                     pos += n
                 }
-                false
+                null
             }
         } catch (e: Exception) {
-            false
+            null
         }
     }
 

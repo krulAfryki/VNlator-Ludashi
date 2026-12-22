@@ -26,11 +26,13 @@ install_tools() {
 }
 
 rebuilt=0
-if changed wine-patches .github/scripts/build-wine-patches.sh; then
+if changed wine-patches .github/scripts/build-wine-patches.sh .github/scripts/build-wine-patches-arm64ec.sh \
+    .github/scripts/check-arm64ec-dlls.py .github/scripts/wine-arm64ec-reference.json; then
   echo "Wine patches differ from the published set ($published): building them"
   install_tools gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison
   rm -rf "$assets/wine_patches"
   bash .github/scripts/build-wine-patches.sh
+  bash .github/scripts/build-wine-patches-arm64ec.sh
   rebuilt=1
 fi
 if changed tools/vnprobe; then

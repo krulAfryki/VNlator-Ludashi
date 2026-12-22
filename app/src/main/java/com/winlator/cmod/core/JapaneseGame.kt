@@ -42,6 +42,13 @@ object JapaneseGame {
         return neutral && hasKana(names.asList())
     }
 
+    /** Engines that fail at start under another code page, whatever language the exe's resources have. */
+    private val JAPANESE_ENGINES = setOf("fvp", "cmvs")
+
+    @JvmStatic
+    fun isJapaneseEngine(exe: File?): Boolean =
+        exe != null && VnEngine.gameDirOf(exe)?.let { VnEngine.forFolder(it) }?.id in JAPANESE_ENGINES
+
     internal fun hasKana(names: List<String>): Boolean =
         names.take(5000).any { name -> name.any { it in '\u3041'..'\u3096' || it in '\u30a1'..'\u30fa' || it in '\uff66'..'\uff9d' } }
 

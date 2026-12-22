@@ -11,6 +11,9 @@ on:
     paths:
       - "wine-patches/**"
       - ".github/scripts/build-wine-patches.sh"
+      - ".github/scripts/build-wine-patches-arm64ec.sh"
+      - ".github/scripts/check-arm64ec-dlls.py"
+      - ".github/scripts/wine-arm64ec-reference.json"
       - ".github/scripts/package-vn-patches.sh"
       - ".github/scripts/publish-vn-patches.sh"
       - ".github/scripts/fetch-vn-patches.sh"
@@ -27,7 +30,7 @@ concurrency:
 jobs:
   wine-patches:
     runs-on: ubuntu-24.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
 
@@ -45,6 +48,10 @@ jobs:
       - name: Build patched Wine DLLs
         timeout-minutes: 20
         run: bash .github/scripts/build-wine-patches.sh
+
+      - name: Build patched 64-bit (ARM64X) Wine DLLs
+        timeout-minutes: 30
+        run: bash .github/scripts/build-wine-patches-arm64ec.sh
 
       - name: Upload patched Wine DLLs
         uses: actions/upload-artifact@v4

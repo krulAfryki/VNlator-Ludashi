@@ -1113,9 +1113,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final com.winlator.cmod.core.StartHelp.Setup next = com.winlator.cmod.core.StartHelp.suggest(shortcut, startedExe);
         com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] no game window after " + NO_WINDOW_MS / 1000 + " s, next suggestion: " + next);
         if (next == null) return;
+        com.winlator.cmod.core.Protection protection = startedProtection;
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.vn_start_no_window_title)
-                .setMessage(getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe)))
+                .setMessage(getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
+                        + (protection == null ? "" : "\n\n" + getString(protection.getText(), protection.getLabel())))
                 .setPositiveButton(R.string.vn_start_try_close, (d, w) -> {
                     com.winlator.cmod.core.StartHelp.apply(shortcut, next, startedExe);
                     exit();
@@ -1125,12 +1127,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private com.winlator.cmod.core.ExeFile startedExe;
+    private volatile com.winlator.cmod.core.Protection startedProtection;
 
     /** Things about the game's files that decide how it has to be started. */
     private void prepareGameFiles(EnvVars envVars) {
         java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
         if (exe == null) return;
         startedExe = com.winlator.cmod.core.ExeFile.read(exe);
+        new Thread(() -> {
+            startedProtection = com.winlator.cmod.core.Protection.of(exe);
+            if (startedProtection != null) ProcessHelper.emitDebugLine("[protect] " + startedProtection.getLabel());
+        }, "vn-protection").start();
         java.util.List<String> patches = com.winlator.cmod.core.PatchDlls.find(exe.getParentFile());
         if (!patches.isEmpty()) {
             envVars.put("WINEDLLOVERRIDES", com.winlator.cmod.core.PatchDlls.merge(envVars.get("WINEDLLOVERRIDES"), patches));
@@ -1139,6 +1146,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
         java.io.File gameDir = com.winlator.cmod.core.VnEngine.INSTANCE.gameDirOf(exe);
         com.winlator.cmod.core.VnEngine.Detection engine = gameDir == null ? null : com.winlator.cmod.core.VnEngine.INSTANCE.forFolder(gameDir);
         if (engine != null) ProcessHelper.emitDebugLine("[start] engine: " + engine.getName());
+        // Unity's VideoPlayer shows nothing on DXVK with an Adreno GPU (no shared texture handle). Reporting an
+        // AMD vendor makes Unity test sharing itself and fall back to software decoding. DXVK 2.x and later.
+        if (engine != null && "unity".equals(engine.getId()) && !"0".equals(shortcut.getExtra("unityVideoFix", "1"))) {
+            String conf = envVars.get("DXVK_CONFIG");
+            if (!conf.contains("dxgi.customVendorId")) {
+                envVars.put("DXVK_CONFIG", (conf.isEmpty() ? "" : conf + "; ") + "dxgi.customVendorId = 1002");
+                ProcessHelper.emitDebugLine("[start] unity video fix: dxgi.customVendorId = 1002");
+            }
+        }
+        // The game speed follows the frame rate: too fast on a 90/120 Hz display.
+        if (engine != null && "mages".equals(engine.getId()) && !envVars.has("DXVK_FRAME_RATE")) {
+            envVars.put("DXVK_FRAME_RATE", "60");
+            ProcessHelper.emitDebugLine("[start] MAGES. engine: 60 fps");
+        }
         String engineScreen = com.winlator.cmod.core.ScreenAdvisor.forEngine(engine == null ? null : engine.getId(), currentScreen());
         if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen), 3000);
         if (startedExe == null) return;
@@ -1435,7 +1456,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // Shift-JIS text shows as "????" and their font names are not found. A locale set in the shortcut wins.
         if (shortcut != null && shortcut.getExtra("lc_all").isEmpty() && !lc_all.startsWith("ja_")
                 && (com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
-                    || com.winlator.cmod.core.JapaneseGame.isJapaneseFolder(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)))) {
+                    || com.winlator.cmod.core.JapaneseGame.isJapaneseFolder(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+                    || com.winlator.cmod.core.JapaneseGame.isJapaneseEngine(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)))) {
             lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
                     + " (code page 932). Set a locale in the shortcut settings to override.");

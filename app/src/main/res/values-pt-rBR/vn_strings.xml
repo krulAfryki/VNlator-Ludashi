@@ -63,6 +63,9 @@
     <string name="vn_start_no_window_title">Ainda sem janela do jogo</string>
     <string name="vn_start_no_window">%1$s está rodando há um tempo sem abrir uma janela. Pode ter travado. O próximo teste é a configuração de emulador “%2$s”.</string>
     <string name="vn_start_keep_waiting">Continuar esperando</string>
+    <string name="vn_protect_steam">Esta cópia é protegida com %1$s e provavelmente precisa do cliente Steam, que não roda aqui. Uma edição sem a proteção do Steam (por exemplo do GOG, JAST ou DLsite) pode funcionar.</string>
+    <string name="vn_protect_softdenchi">Esta cópia parece usar %1$s. O componente dela ainda não funciona no Wine, então o jogo provavelmente não vai abrir. Uma edição sem essa proteção pode funcionar.</string>
+    <string name="vn_protect_disc">Esta cópia parece usar a proteção de disco %1$s, que precisa de um driver do Windows ou do disco original e não pode funcionar aqui. Uma versão digital ou uma edição mais nova pode funcionar.</string>
     <string name="vn_start_16bit_title">Programa de 16 bits</string>
     <string name="vn_start_16bit">Este arquivo é um programa de 16 bits (Windows 3.1 ou DOS), que não roda aqui. CDs antigos muitas vezes têm um instalador de 16 bits para um jogo de 32 bits: procure outro .exe no disco, ou copie a pasta do jogo do disco e adicione o .exe dele diretamente.</string>
     <string name="vn_session_enable_log">Ligar log de depuração</string>

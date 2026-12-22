@@ -45,6 +45,26 @@ class GameStartTest {
         assertNull(ExeFile.read(File(tmp.root, "missing.exe")))
     }
 
+    @Test fun protectionsThatCannotWork() {
+        assertEquals(Protection.STEAM, Protection.of(file("steam.exe", pe(listOf(".text", ".bind")))))
+        assertEquals(Protection.SAFEDISC, Protection.of(file("sd.exe", pe(listOf(".text", "stxt371")))))
+        assertEquals(Protection.SOFT_DENCHI, Protection.of(file("paltio.exe", pe(listOf(".text")) + "xxUCOpgDlg.dll".toByteArray())))
+        assertEquals(Protection.ALPHA_ROM, Protection.of(file("alpha.exe", pe(listOf(".text")) + "SETTEC0000".toByteArray())))
+        val plain = file("plain.exe", pe(listOf(".text")))
+        assertNull(Protection.of(plain))
+        assertNull(Protection.of(file("notes.txt", ByteArray(10))))
+        file("PROTECT.PRO", ByteArray(1))
+        assertEquals(Protection.RING, Protection.of(plain))
+    }
+
+    @Test fun engineThatNeedsTheJapaneseCodePage() {
+        val exe = file("game.exe", pe(listOf(".text")))
+        assertFalse(JapaneseGame.isJapaneseEngine(exe))
+        val other = File(tmp.newFolder("hoshi"), "HoshimemoHD.exe").apply { writeBytes(pe(listOf(".text"))) }
+        File(other.parentFile, "Hoshimemo.hcb").writeText("x")
+        assertTrue(JapaneseGame.isJapaneseEngine(other))
+    }
+
     @Test fun patchDllsNextToTheGame() {
         file("DINPUT8.dll", pe(listOf(".text")))
         file("xinput1_3.dll", pe(listOf(".text")) + "Microsoft Corporation".toByteArray(Charsets.UTF_16LE))
