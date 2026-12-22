@@ -28,7 +28,10 @@ public:
     // With `clip` (drawable coordinates), only the parts of the image inside it are written,
     // as one revision.
     void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16, const std::vector<Rect>* clip = nullptr);
-    void WriteBinaryPixels(const u8*, u16, u16, u32, u32);
+    // X bitmap (32-bit scanline pad, least significant bit first) of w x h pixels placed
+    // at dx/dy, skipping leftPad bits of each scanline; set bits write fg, clear ones bg.
+    void WriteBinaryPixels(const u8*, u16 w, u16 h, u32 fg, u32 bg, s16 dx = 0, s16 dy = 0,
+                           u8 leftPad = 0, const std::vector<Rect>* clip = nullptr);
     void CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h);
     void FillRect(s32, s32, u32, u32, u32);
     // Fills rectangles already clipped to the drawable, as one revision.

@@ -224,14 +224,26 @@ void NativeDrawable::FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 c
         std::fill(line + left, line + right, color);
     }
 }
-void NativeDrawable::WriteBinaryPixels(const u8* src, u16 w, u16 h, u32 fg, u32 bg) {
-    Writable(); auto* dst = static_cast<u8*>(Map());
+void NativeDrawable::WriteBinaryPixels(const u8* src, u16 w, u16 h, u32 fg, u32 bg, s16 dx, s16 dy,
+                                       u8 leftPad, const std::vector<Rect>* clip) {
+    const Rect image = Rect{dx, dy, dx + s32{w}, dy + s32{h}}.Intersection({0, 0, width, height});
+    if (image.Empty()) return;
+    Writable(image.top, image.bottom); auto* dst = static_cast<u8*>(Map());
     // X11 bitmaps use a 32-bit scanline pad.
-    size_t row_bytes = ((size_t(w) + 31) / 32) * 4;
-    for (u32 y = 0; y < std::min(h, height); ++y)
-        for (u32 x = 0; x < std::min(w, width); ++x)
-            reinterpret_cast<u32*>(dst + size_t(y) * stride)[x] =
-                (src[y * row_bytes + x / 8] & (1u << (x % 8))) ? fg : bg;
+    const size_t row_bytes = ((size_t(w) + leftPad + 31) / 32) * 4;
+    const auto write = [&](const Rect& area) {
+        for (int y = area.top; y < area.bottom; ++y) {
+            const u8* row = src + size_t(y - dy) * row_bytes;
+            auto* line = reinterpret_cast<u32*>(dst + size_t(y) * stride);
+            for (int x = area.left; x < area.right; ++x) {
+                const u32 bit = u32(x - dx) + leftPad;
+                line[x] = (row[bit / 8] & (1u << (bit % 8))) ? fg : bg;
+            }
+        }
+    };
+    if (!clip) { write(image); return; }
+    for (const auto& r : *clip)
+        if (const Rect part = r.Intersection(image); !part.Empty()) write(part);
 }
 void NativeDrawable::Line(xPoint a, xPoint b, u32 color, u32 line_width, u8*& destination) {
     const int radius = std::clamp<int>(line_width, 1, 64) / 2;

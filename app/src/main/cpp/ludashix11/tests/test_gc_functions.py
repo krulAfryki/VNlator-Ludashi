@@ -32,7 +32,7 @@ def run(binary):
                 def fill(drawable, color, context=gc, function=3, planes=0xffffffff, w=8):
                     set_gc(context, 1 | 2 | 4, function, planes, color)
                     c.send(70, 0, struct.pack('<IIhhHH', drawable, context, 0, 0, w, 8))
-                def pixel(drawable, x=0, y=0):
+                def pixel(drawable, x=0, y=0):  # depth 1 answers one bit per pixel
                     p = c.reply(c.send(73, 2, struct.pack('<IhhHHI', drawable, x, y, 1, 1, 0xffffffff)))
                     return struct.unpack_from('<I', p, 32)[0] & 0xffffff
                 def copy(source, target, function, context=gc, sx=0, dx=0, w=8):

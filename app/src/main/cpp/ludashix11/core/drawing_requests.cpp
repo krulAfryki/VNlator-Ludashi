@@ -9,6 +9,7 @@
 #include "native_screen.h"
 #include "core/window_node.h"
 #include <algorithm>
+#include <cstring>
 #include <bit>
 #include <vector>
 #include "core/raster.h"
@@ -207,15 +208,18 @@ void ClientSession::UploadImage(u8) {
     if (!context) throw BadGCError(request.gc);
     if (request.format > ZPixmap) throw BadValueError(request.format);
     if (request.format == XYBitmap && request.depth != 1) throw BadMatchError();
-    if (request.depth != image->GetDepth() || (request.format == ZPixmap && request.leftPad))
+    // A bitmap (depth 1, XY formats) may be drawn on a drawable of any depth.
+    if ((request.format != XYBitmap && request.depth != image->GetDepth()) ||
+            (request.format == ZPixmap && request.leftPad) || request.leftPad >= 32)
         throw BadMatchError();
-    const bool binary = image->GetDepth() == 1;
-    if (!binary && image->GetDepth() != 24 && image->GetDepth() != 32) throw BadMatchError();
-    const uint64_t rowBytes = binary ? (u32{request.width} + 31) / 32 * 4 : u32{request.width} * 4;
+    const bool binary = request.depth == 1;
+    if (image->GetDepth() != 1 && image->GetDepth() != 24 && image->GetDepth() != 32) throw BadMatchError();
+    const uint64_t rowBytes = binary ? (u32{request.width} + request.leftPad + 31) / 32 * 4
+                                     : u32{request.width} * 4;
     if (rowBytes * request.height > request_size - sizeof(request)) throw BadLengthError();
     const auto* pixels = request_buffer.data() + sizeof(request);
     auto& screen = server.GetScreen();
-    auto* window = binary ? nullptr : GetResourceAs<WindowNode>(request.drawable);
+    auto* window = GetResourceAs<WindowNode>(request.drawable);
     // GC clip rectangles (Wine clips a window surface flush to the region it may draw).
     std::vector<Rect> clip;
     if (context->HasClip()) {
@@ -227,16 +231,20 @@ void ClientSession::UploadImage(u8) {
     const auto* region = context->HasClip() ? &clip : nullptr;
     // IncludeInferiors (Wine GDI on a window): children get the pixels; a parent area fully
     // covered by a mapped child is not visible on X, so it is not written at all.
-    const bool covered = window && context->IncludesInferiors() &&
+    const bool covered = window && !binary && context->IncludesInferiors() &&
         screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.width, request.height,
                                     pixels, 0, 0, request.width, region);
     if (!covered) {
         if (window) screen.PrepareCoreWrite(*window);
         screen.MutateDrawable(image, [&] {
             if (binary) {
+                // XYPixmap/ZPixmap bits are the pixel values; XYBitmap uses the GC colours.
+                const bool colors = request.format == XYBitmap;
+                const u32 alpha = image->GetDepth() == 1 ? 0 : 0xff000000;
                 image->WriteBinaryPixels(pixels, request.width, request.height,
-                    request.format == XYBitmap ? context->GetForeground() : 1,
-                    request.format == XYBitmap ? context->GetBackground() : 0);
+                    (colors ? context->GetForeground() : 1) | alpha,
+                    (colors ? context->GetBackground() : 0) | alpha,
+                    request.dstX, request.dstY, request.leftPad, region);
             } else {
                 image->WritePixels(pixels, 0, 0, request.dstX, request.dstY,
                                    request.width, request.height, request.width, region);
@@ -246,11 +254,27 @@ void ClientSession::UploadImage(u8) {
     screen.HudFrame(request.drawable);
 }
 
+namespace {
+// Depth-1 images travel as bitmaps (32-bit scanline pad, least significant bit first).
+size_t ImageBytes(u8 depth, u32 width, u32 height) {
+    return size_t{depth == 1 ? (width + 31) / 32 * 4 : width * 4} * height;
+}
+void PackBitmap(const u32* pixels, u32 width, u32 height, u8* out) {
+    const size_t stride = (width + 31) / 32 * 4;
+    std::memset(out, 0, stride * height);
+    for (u32 y = 0; y < height; ++y)
+        for (u32 x = 0; x < width; ++x)
+            if (pixels[size_t(y) * width + x] & 1) out[y * stride + x / 8] |= u8(1u << (x % 8));
+}
+} // namespace
+
 void ClientSession::DownloadImage(u8) {
     const auto& request = *GetRequestData<xGetImageReq>();
     auto* image = GetDrawable(request.drawable);
     if (!image) throw BadDrawableError(request.drawable);
-    if (request.format != ZPixmap) throw BadValueError(request.format);
+    // One plane: XYPixmap and ZPixmap have the same layout.
+    if (request.format != ZPixmap && !(request.format == XYPixmap && image->GetDepth() == 1))
+        throw BadValueError(request.format);
     const size_t bytes = size_t{request.width} * request.height * 4;
     // Match the transport output bound before allocating the readback.
     if (bytes > 16 * 1024 * 1024 - sizeof(xGetImageReply)) throw BadAllocError();
@@ -261,6 +285,11 @@ void ClientSession::DownloadImage(u8) {
             request.x, request.y, request.width, request.height, request.width))
         image->ReadPixels(pixels.data(), request.x, request.y, request.width, request.height, request.width);
     server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
+    if (image->GetDepth() == 1) {
+        std::vector<u8> packed(ImageBytes(1, request.width, request.height));
+        PackBitmap(reinterpret_cast<const u32*>(pixels.data()), request.width, request.height, packed.data());
+        pixels = std::move(packed);
+    }
     xGetImageReply reply{};
     reply.type = X_Reply;
     reply.sequenceNumber = sequence;
@@ -359,16 +388,26 @@ void ClientSession::ProcShmRequest() {
         if (!region) throw XRequestError(WireExtensions::At(ExtensionOpcode::SharedMemory).error_base, request.shmseg);
         auto* image = GetDrawable(request.drawable);
         if (!image) throw BadDrawableError(request.drawable);
-        const uint64_t bytes = uint64_t{request.width} * request.height * 4;
-        if (request.format != ZPixmap || uint64_t{request.offset} + bytes > region->size)
+        const bool binary = image->GetDepth() == 1;
+        const uint64_t bytes = ImageBytes(image->GetDepth(), request.width, request.height);
+        if ((request.format != ZPixmap && !(binary && request.format == XYPixmap)) ||
+                uint64_t{request.offset} + bytes > region->size ||
+                uint64_t{request.width} * request.height > 64 * 1024 * 1024)
             throw BadMatchError();
         auto* target = static_cast<u8*>(region->addr) + request.offset;
+        std::vector<u32> plane; // Depth 1 is read as 32-bit pixels, then packed.
+        if (binary) {
+            plane.resize(size_t{request.width} * request.height);
+            target = reinterpret_cast<u8*>(plane.data());
+        }
         server.GetScreen().MaterializeAliases(image);
         auto* window = GetResourceAs<WindowNode>(request.drawable);
         if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, target,
                 request.x, request.y, request.width, request.height, request.width))
             image->ReadPixels(target, request.x, request.y, request.width, request.height, request.width);
         server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
+        if (binary) PackBitmap(plane.data(), request.width, request.height,
+                               static_cast<u8*>(region->addr) + request.offset);
         xShmGetImageReply reply{};
         reply.type = X_Reply;
         reply.sequenceNumber = sequence;
