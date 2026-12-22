@@ -13,7 +13,7 @@ template<class Draw> void ClientSession::DrawInto(u32 drawable, NativeDrawable& 
     if (visible.empty()) return;
     auto& screen = server.GetScreen();
     auto* window = context.IncludesInferiors() ? GetResourceAs<WindowNode>(drawable) : nullptr;
-    if (window && !window->GetChildren().empty()) {
+    if (window && NativeScreen::HasMappedChildren(*window)) {
         if (screen.DrawThroughChildren(*window, visible, [&](NativeDrawable& target, const Rect&,
                 const std::vector<Rect>& parts, s32 x, s32 y) {
             screen.MutateDrawable(&target, [&] { draw(target, parts, x, y); });

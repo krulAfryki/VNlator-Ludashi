@@ -89,7 +89,7 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         }
         screen.MaterializeAliases(source);
         // IncludeInferiors onto a window with children draws on them too.
-        const bool inferiors = dstWindow && gc->IncludesInferiors() && !dstWindow->GetChildren().empty();
+        const bool inferiors = dstWindow && gc->IncludesInferiors() && NativeScreen::HasMappedChildren(*dstWindow);
         if (srcWindow || !plain || inferiors) {
             // A snapshot of the source (which may be the target itself), including what was
             // presented to a window (Wine offscreen child/client windows). Fully overwritten

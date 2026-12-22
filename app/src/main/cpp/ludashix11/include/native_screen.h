@@ -209,6 +209,8 @@ public:
     bool PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height,
                               const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride,
                               const std::vector<Rect>* clip = nullptr);
+    // Whether anything below the window can show (mapped InputOutput children).
+    static bool HasMappedChildren(const WindowNode& window);
     // GetImage of a window: its own contents (or presented frame) with what its mapped
     // descendants show on top, as the compositor stacks them.
     void ReadWindowImage(WindowNode& window, NativeDrawable& base, u8* dst,

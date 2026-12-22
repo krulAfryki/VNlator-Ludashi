@@ -383,6 +383,11 @@ bool NativeScreen::PrepareCoreWrite(WindowNode& w) {
     PostInvalidate();
     return true;
 }
+bool NativeScreen::HasMappedChildren(const WindowNode& w) {
+    return std::ranges::any_of(w.GetChildren(), [](const WindowNode* child) {
+        return child->IsMapped() && !child->IsInputOnly();
+    });
+}
 bool NativeScreen::VisitInferiors(WindowNode& w, std::span<const Rect> areas,
                                   const void* callback, InferiorDraw draw) {
     if (w.GetChildren().empty() || areas.empty()) return false;
@@ -447,9 +452,7 @@ bool NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, 
 }
 void NativeScreen::ReadWindowImage(WindowNode& w, NativeDrawable& base, u8* dst,
                                    s16 x, s16 y, u16 width, u16 height) {
-    const bool children = std::ranges::any_of(w.GetChildren(), [](const WindowNode* child) {
-        return child->IsMapped() && !child->IsInputOnly();
-    });
+    const bool children = HasMappedChildren(w);
     // With children, aliased frames belong above them (as composited), not underneath.
     if (!children) MaterializeAliases(&base);
     if (!ReadPresentedPixels(w, base, dst, x, y, width, height, width))
