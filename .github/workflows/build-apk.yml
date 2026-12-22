@@ -40,7 +40,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Native X server tests (host build)
         run: |
-          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libx11-dev libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri
           cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
           cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
           host="$RUNNER_TEMP/x11-host/ludashix11_host"
