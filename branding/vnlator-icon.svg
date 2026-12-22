@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+  <title>VNlator</title>
+  <defs>
+    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#F1F2F4"/><stop offset="0.5" stop-color="#A9ACB2"/><stop offset="1" stop-color="#6E7178"/>
+    </linearGradient>
+    <linearGradient id="pane" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#D3D5D9"/><stop offset="1" stop-color="#9B9EA4"/>
+    </linearGradient>
+  </defs>
+  <rect width="108" height="108" fill="#15171C"/>
+  <rect x="26.5" y="26.5" width="55" height="55" rx="9" fill="none" stroke="url(#frame)" stroke-width="3.6"/>
+  <rect x="31.2" y="31.2" width="21.3" height="45.6" rx="3.2" fill="url(#pane)"/>
+  <rect x="55.5" y="31.2" width="21.3" height="45.6" rx="3.2" fill="url(#pane)"/>
+  <path fill="#15171C" d="M34 42h5.2l2.8 10.5L44.8 42H50l-5.3 22h-5.4z"/>
+  <path fill="#15171C" d="M58 64V42h5.4l5.9 12.2V42h5.2v22h-5.4l-5.9-12.2V64z"/>
+</svg>

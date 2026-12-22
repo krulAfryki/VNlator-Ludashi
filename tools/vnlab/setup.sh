@@ -38,7 +38,7 @@ pkgs=(
   # locales for --locale ja
   locales
   # patch/test/VNprobe builds
-  curl gnupg git gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison make gcc ffmpeg
+  curl gnupg git gcc-mingw-w64-i686 g++-mingw-w64-i686 g++-mingw-w64-x86-64 flex bison make gcc ffmpeg
   # installer extraction
   innoextract p7zip-full 7zip unshield cabextract msitools unzip
 )
