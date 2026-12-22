@@ -21,7 +21,7 @@ import java.util.Set;
  *    SetProcessAffinityMask for the pid in _NET_WM_PID, which on stock Wine is the Unix pid.
  */
 public final class GuestScheduler {
-    private static final String[] SKIP = {"winhandler", "services", "explorer", "winedevice", "wineboot", "plugplay",
+    private static final String[] SKIP = {"winhandler", "services", "explorer", "winedevice", "wineboot", "plugplay", "vnclip", "vndisc",
             "svchost", "rpcss", "conhost", "start", "tabtip", "winemenubuilder", "wineconsole", "wmplayer"};
 
     private static volatile boolean running;

@@ -538,6 +538,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger.start();
             ProcessHelper.addDebugCallback(winlatorLogcatLogger);
         }
+        String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
+        if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
 
         graphicsDriver = container.getGraphicsDriver();
         String graphicsDriverConfig = container.getGraphicsDriverConfig();
@@ -1518,6 +1520,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         winHandler.start();
+        com.winlator.cmod.core.GuestClipboard.start(this, winHandler, container);
 
         if (wineRequestHandler != null)
             wineRequestHandler.start();
