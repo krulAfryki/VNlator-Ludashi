@@ -1,0 +1,25 @@
+--- a/programs/powershell/main.c	2026-12-22 23:45:38.977985479 +0000
++++ b/programs/powershell/main.c	2026-12-22 23:45:38.996186538 +0000
+@@ -20,6 +20,14 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(powershell);
+ 
++/* This stub has no cmdlets. A script asking whether one exists must hear "no": electron-builder
++ * installers probe "Get-Command Get-CimInstance" and, on exit code 0, ask PowerShell whether the
++ * application is running, take 0 as "yes" and can never install. On "no" they use tasklist. */
++static BOOL is_command_probe( const WCHAR *arg )
++{
++    return wcsstr( arg, L"Get-Command " ) != NULL;
++}
++
+ int __cdecl wmain(int argc, WCHAR *argv[])
+ {
+     int i;
+@@ -28,6 +36,7 @@
+     for (i = 0; i < argc; i++)
+     {
+         WINE_FIXME("argv[%d] %s\n", i, wine_dbgstr_w(argv[i]));
++        if (is_command_probe( argv[i] )) return 1;
+         if (!wcsicmp(argv[i], L"-command") && i < argc - 1 && !wcscmp(argv[i + 1], L"-"))
+         {
+             char command[4096], *p;

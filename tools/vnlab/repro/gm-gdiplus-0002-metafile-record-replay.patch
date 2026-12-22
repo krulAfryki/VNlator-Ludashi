@@ -1,0 +1,241 @@
+gdiplus: record and replay of EMF+ metafiles (automatic frame, DrawImage without attributes, dashed pens, video-display flag). Apply after 0001.
+
+diff --git a/dlls/gdiplus/metafile.c b/dlls/gdiplus/metafile.c
+index 20adc83..ff00390 100644
+--- a/dlls/gdiplus/metafile.c
++++ b/dlls/gdiplus/metafile.c
+@@ -918,6 +918,33 @@ static void METAFILE_AdjustFrame(GpMetafile* metafile, const GpPointF *points,
+     }
+ }
+ 
++/* Grows the automatic frame of a metafile being recorded by a rectangle in world coordinates. */
++static void METAFILE_AdjustFrameRect(GpMetafile *metafile, REAL x, REAL y, REAL width, REAL height)
++{
++    GpPointF corners[4];
++
++    if (!metafile->auto_frame || !metafile->record_graphics)
++        return;
++
++    corners[0].X = corners[2].X = x;
++    corners[1].X = corners[3].X = x + width;
++    corners[0].Y = corners[1].Y = y;
++    corners[2].Y = corners[3].Y = y + height;
++
++    if (GdipTransformPoints(metafile->record_graphics, CoordinateSpaceDevice,
++            CoordinateSpaceWorld, corners, 4) == Ok)
++        METAFILE_AdjustFrame(metafile, corners, 4);
++}
++
++static void METAFILE_AdjustFramePath(GpMetafile *metafile, GpPath *path, GpPen *pen)
++{
++    GpRectF rect;
++
++    if (metafile->auto_frame && path->pathdata.Count > 1 &&
++            GdipGetPathWorldBounds(path, &rect, NULL, pen) == Ok)
++        METAFILE_AdjustFrameRect(metafile, rect.X, rect.Y, rect.Width, rect.Height);
++}
++
+ GpStatus METAFILE_GetGraphicsContext(GpMetafile* metafile, GpGraphics **result)
+ {
+     GpStatus stat;
+@@ -2631,7 +2658,8 @@ static GpStatus METAFILE_PlaybackObject(GpMetafile *metafile, UINT flags, UINT d
+         if (pendata->PenDataFlags & PenDataDashedLine)
+         {
+             EmfPlusDashedLineData *dashedline = (EmfPlusDashedLineData *)((BYTE *)pendata + offset);
+-            FIXME("PenDataDashedLine is not supported.\n");
++            if ((status = GdipSetPenDashArray(pen, (REAL *)dashedline->data, dashedline->DashedLineDataSize)) != Ok)
++                goto penfailed;
+             offset += FIELD_OFFSET(EmfPlusDashedLineData, data) + dashedline->DashedLineDataSize * sizeof(float);
+         }
+ 
+@@ -3214,6 +3242,7 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+         }
+         case EmfPlusRecordTypeDrawImage:
+         {
++            GpImageAttributes *attributes;
+             EmfPlusDrawImage *draw = (EmfPlusDrawImage *)header;
+             BYTE image = flags & 0xff;
+             GpPointF points[3];
+@@ -3227,7 +3256,9 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             if (draw->ImageAttributesID >= EmfPlusObjectTableSize ||
+                     real_metafile->objtable[draw->ImageAttributesID].type != ObjectTypeImageAttributes)
+-                return InvalidParameter;
++                attributes = NULL;
++            else
++                attributes = real_metafile->objtable[draw->ImageAttributesID].u.image_attributes;
+ 
+             if (flags & 0x4000) /* C */
+             {
+@@ -3235,8 +3266,8 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+                 points[0].Y = draw->RectData.rect.Y;
+                 points[1].X = points[0].X + draw->RectData.rect.Width;
+                 points[1].Y = points[0].Y;
+-                points[2].X = points[1].X;
+-                points[2].Y = points[1].Y + draw->RectData.rect.Height;
++                points[2].X = points[0].X;
++                points[2].Y = points[0].Y + draw->RectData.rect.Height;
+             }
+             else
+             {
+@@ -3244,16 +3275,17 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+                 points[0].Y = draw->RectData.rectF.Y;
+                 points[1].X = points[0].X + draw->RectData.rectF.Width;
+                 points[1].Y = points[0].Y;
+-                points[2].X = points[1].X;
+-                points[2].Y = points[1].Y + draw->RectData.rectF.Height;
++                points[2].X = points[0].X;
++                points[2].Y = points[0].Y + draw->RectData.rectF.Height;
+             }
+ 
+             return GdipDrawImagePointsRect(real_metafile->playback_graphics, real_metafile->objtable[image].u.image,
+                 points, 3, draw->SrcRect.X, draw->SrcRect.Y, draw->SrcRect.Width, draw->SrcRect.Height, draw->SrcUnit,
+-                real_metafile->objtable[draw->ImageAttributesID].u.image_attributes, NULL, NULL);
++                attributes, NULL, NULL);
+         }
+         case EmfPlusRecordTypeDrawImagePoints:
+         {
++            GpImageAttributes *attributes;
+             EmfPlusDrawImagePoints *draw = (EmfPlusDrawImagePoints *)header;
+             static const UINT fixed_part_size = FIELD_OFFSET(EmfPlusDrawImagePoints, PointData) -
+                 FIELD_OFFSET(EmfPlusDrawImagePoints, ImageAttributesID);
+@@ -3271,7 +3303,9 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             if (draw->ImageAttributesID >= EmfPlusObjectTableSize ||
+                     real_metafile->objtable[draw->ImageAttributesID].type != ObjectTypeImageAttributes)
+-                return InvalidParameter;
++                attributes = NULL;
++            else
++                attributes = real_metafile->objtable[draw->ImageAttributesID].u.image_attributes;
+ 
+             if (draw->count != 3)
+                 return InvalidParameter;
+@@ -3312,7 +3346,7 @@ GpStatus WINGDIPAPI GdipPlayMetafileRecord(GDIPCONST GpMetafile *metafile,
+ 
+             return GdipDrawImagePointsRect(real_metafile->playback_graphics, real_metafile->objtable[image].u.image,
+                 points, 3, draw->SrcRect.X, draw->SrcRect.Y, draw->SrcRect.Width, draw->SrcRect.Height, draw->SrcUnit,
+-                real_metafile->objtable[draw->ImageAttributesID].u.image_attributes, NULL, NULL);
++                attributes, NULL, NULL);
+         }
+         case EmfPlusRecordTypeFillPath:
+         {
+@@ -4275,9 +4309,9 @@ GpStatus WINGDIPAPI GdipCreateMetafileFromEmf(HENHMETAFILE hemf, BOOL delete,
+     (*metafile)->metafile_type = header.Type;
+     (*metafile)->hemf = hemf;
+     (*metafile)->preserve_hemf = !delete;
+-    /* If the 31th bit of EmfPlusFlags was set, metafile was recorded with a DC for a video display.
+-     * If clear, metafile was recorded with a DC for a printer */
+-    (*metafile)->printer_display = !(header.EmfPlusFlags & (1u << 31));
++    /* A video display reference device is marked in EmfPlusFlags: native writes bit 0 (also written
++     * by METAFILE_WriteHeader), [MS-EMFPLUS] draws it as the other end of the field. */
++    (*metafile)->printer_display = !(header.EmfPlusFlags & ((1u << 31) | 1));
+     (*metafile)->logical_dpix = header.LogicalDpiX;
+     (*metafile)->logical_dpiy = header.LogicalDpiY;
+     list_init(&(*metafile)->containers);
+@@ -4833,6 +4867,17 @@ GpStatus METAFILE_DrawImagePointsRect(GpMetafile *metafile, GpImage *image,
+     draw_image_record->count = 3;
+     memcpy(draw_image_record->PointData.pointsF, points, 3 * sizeof(*points));
+     METAFILE_WriteRecords(metafile);
++    {
++        GpPointF quad[4];
++
++        memcpy(quad, points, 3 * sizeof(*points));
++        quad[3].X = points[1].X + points[2].X - points[0].X;
++        quad[3].Y = points[1].Y + points[2].Y - points[0].Y;
++        if (metafile->auto_frame && metafile->record_graphics &&
++                GdipTransformPoints(metafile->record_graphics, CoordinateSpaceDevice,
++                    CoordinateSpaceWorld, quad, 4) == Ok)
++            METAFILE_AdjustFrame(metafile, quad, 4);
++    }
+     return Ok;
+ }
+ 
+@@ -5089,6 +5134,7 @@ GpStatus METAFILE_DrawPath(GpMetafile *metafile, GpPen *pen, GpPath *path)
+     draw_path_record->PenId = pen_id;
+ 
+     METAFILE_WriteRecords(metafile);
++    METAFILE_AdjustFramePath(metafile, path, pen);
+     return Ok;
+ }
+ 
+@@ -5128,6 +5174,7 @@ GpStatus METAFILE_DrawEllipse(GpMetafile *metafile, GpPen *pen, GpRectF *rect)
+         memcpy(&record->RectData.rectF, rect, sizeof(*rect));
+ 
+     METAFILE_WriteRecords(metafile);
++    METAFILE_AdjustFrameRect(metafile, rect->X, rect->Y, rect->Width, rect->Height);
+     return Ok;
+ }
+ 
+@@ -5169,6 +5216,7 @@ GpStatus METAFILE_FillPath(GpMetafile *metafile, GpBrush *brush, GpPath *path)
+     }
+ 
+     METAFILE_WriteRecords(metafile);
++    METAFILE_AdjustFramePath(metafile, path, NULL);
+     return Ok;
+ }
+ 
+@@ -5218,6 +5266,7 @@ GpStatus METAFILE_FillEllipse(GpMetafile *metafile, GpBrush *brush, GpRectF *rec
+         memcpy(&record->RectData.rectF, rect, sizeof(*rect));
+ 
+     METAFILE_WriteRecords(metafile);
++    METAFILE_AdjustFrameRect(metafile, rect->X, rect->Y, rect->Width, rect->Height);
+     return Ok;
+ }
+ 
+@@ -5271,6 +5320,7 @@ GpStatus METAFILE_FillPie(GpMetafile *metafile, GpBrush *brush, const GpRectF *r
+         memcpy(&record->RectData.rectF, rect, sizeof(*rect));
+ 
+     METAFILE_WriteRecords(metafile);
++    METAFILE_AdjustFrameRect(metafile, rect->X, rect->Y, rect->Width, rect->Height);
+     return Ok;
+ }
+ 
+@@ -5428,6 +5478,28 @@ GpStatus METAFILE_DrawDriverString(GpMetafile *metafile, GDIPCONST UINT16 *text,
+ 
+     METAFILE_WriteRecords(metafile);
+ 
++    if (length > 0)
++    {
++        /* rough extent of the run: the glyphs sit on the baseline at the given positions */
++        BOOL realized = !!(flags & DriverStringOptionsRealizedAdvance);
++        REAL em = font->emSize;
++        INT n = realized ? 1 : length;
++        INT p;
++
++        for (p = 0; p < n; p++)
++        {
++            REAL x = positions[p].X, y = positions[p].Y;
++
++            if (matrix)
++            {
++                GpPointF pt = positions[p];
++                GdipTransformMatrixPoints((GpMatrix *)matrix, &pt, 1);
++                x = pt.X;
++                y = pt.Y;
++            }
++            METAFILE_AdjustFrameRect(metafile, x, y - em, realized ? em * length : em, em * 1.3f);
++        }
++    }
+     return Ok;
+ }
+ 
+@@ -5530,6 +5602,11 @@ GpStatus METAFILE_DrawRectangles(GpMetafile *metafile, GpPen *pen, const GpRectF
+ 
+     METAFILE_WriteRecords(metafile);
+ 
++    {
++        INT i;
++        for (i = 0; i < count; i++)
++            METAFILE_AdjustFrameRect(metafile, rects[i].X, rects[i].Y, rects[i].Width, rects[i].Height);
++    }
+     return Ok;
+ }
+ 
+@@ -5575,6 +5652,7 @@ GpStatus METAFILE_DrawArc(GpMetafile *metafile, GpPen *pen, const GpRectF *rect,
+ 
+     METAFILE_WriteRecords(metafile);
+ 
++    METAFILE_AdjustFrameRect(metafile, rect->X, rect->Y, rect->Width, rect->Height);
+     return Ok;
+ }
+ 

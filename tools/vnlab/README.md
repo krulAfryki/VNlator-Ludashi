@@ -15,6 +15,7 @@ in the repo.
 | `screencheck.py <png/dir>` | judge screenshots: black/white/uniform/content, % changed between frames, colour search |
 | `vnprobe.sh [opts] [-- tests]` | run VNprobe (the app's API probe) and summarize |
 | `winetest.sh <dll> [tests]` | build + run Wine's conformance tests for a DLL (with our patches) and summarize todo/failures |
+| `dxvk.sh PREFIX command…` | the same with the phone's DXVK on software Vulkan (lavapipe) instead of wined3d: right for colours and D3D errors, slow |
 | `fetch-winehq.sh` | used by setup.sh: downloads the WineHQ 11.9 .debs, verifying signature and SHA-256 |
 | `catalog.md` | free / official-trial VNs by engine, with download URLs (pick test games here) |
 

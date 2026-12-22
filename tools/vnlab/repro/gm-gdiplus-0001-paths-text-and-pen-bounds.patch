@@ -1,0 +1,161 @@
+gdiplus: flatten S-shaped curves, AddString margins of the default format, pen bounds with arrow caps. For wine-11.9; needs gdiplus in MODULES.
+
+diff --git a/dlls/gdiplus/graphicspath.c b/dlls/gdiplus/graphicspath.c
+index 2475913..4610441 100644
+--- a/dlls/gdiplus/graphicspath.c
++++ b/dlls/gdiplus/graphicspath.c
+@@ -252,9 +252,16 @@ static BOOL flatten_bezier(path_list_node_t *start, REAL x2, REAL y2, REAL x3, R
+         area_triangle = (pt.Y - pt_st.Y)*mp[2].X + (pt_st.X - pt.X)*mp[2].Y + (pt_st.Y*pt.X - pt_st.X*pt.Y);
+         distance_start_end = hypotf(pt.Y - pt_st.Y, pt_st.X - pt.X);
+         if(fabs(area_triangle) <= flatness * distance_start_end){
+-            continue;
++            /* An S-shaped curve can cross the chord exactly at its middle point,
++             * so also check for control points on opposite sides of the chord. */
++            REAL side2 = (pt.Y - pt_st.Y)*(x2 - pt_st.X) - (pt.X - pt_st.X)*(y2 - pt_st.Y);
++            REAL side3 = (pt.Y - pt_st.Y)*(x3 - pt_st.X) - (pt.X - pt_st.X)*(y3 - pt_st.Y);
++
++            if (side2 * side3 >= 0.0f || (fabs(side2) <= flatness * distance_start_end &&
++                    fabs(side3) <= flatness * distance_start_end))
++                continue;
+         }
+-        else
++
+             /* add a middle point */
+             if(!(node = add_path_list_node(start, mp[2].X, mp[2].Y, PathPointTypeLine)))
+             {
+@@ -1012,6 +1019,9 @@ struct format_string_args
+     float maxY;
+     float scale;
+     float ascent;
++    float margin;       /* left and right margin of a non-typographic format */
++    float tracking;     /* horizontal stretch of a non-typographic format */
++    float layout_width;
+ };
+ 
+ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+@@ -1025,8 +1035,28 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+     GpStatus status = Ok;
+     float x = info->rect->X + (info->bounds->X - info->rect->X) * args->scale;
+     float y = info->rect->Y + (info->bounds->Y - info->rect->Y) * args->scale;
++    float line_x;
+     int i;
+ 
++    if (args->tracking != 1.0f)
++    {
++        float width = info->bounds->Width * args->scale * args->tracking;
++
++        switch (info->format->align)
++        {
++        case StringAlignmentCenter:
++            x = info->rect->X + args->layout_width / 2.0f - width / 2.0f;
++            break;
++        case StringAlignmentFar:
++            x = info->rect->X + args->layout_width - width - args->margin;
++            break;
++        default:
++            x = info->rect->X + args->margin;
++            break;
++        }
++    }
++    line_x = x;
++
+     if (info->underlined_index_count)
+         FIXME("hotkey underlines not drawn yet\n");
+ 
+@@ -1077,7 +1107,7 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+             DWORD ofs_start = ofs;
+             ph = (TTPOLYGONHEADER*)&start[ofs];
+             path->pathdata.Types[path->pathdata.Count] = PathPointTypeStart;
+-            path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(ph->pfxStart.x) * args->scale;
++            path->pathdata.Points[path->pathdata.Count].X = line_x + (x - line_x + fromfixedpoint(ph->pfxStart.x) * args->scale) * args->tracking;
+             path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(ph->pfxStart.y) * args->scale;
+             TRACE("Starting at count %i with pos %f, %f)\n", path->pathdata.Count, x, y);
+             ofs += sizeof(*ph);
+@@ -1093,7 +1123,7 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+                     for (j = 0; j < curve->cpfx; ++j)
+                     {
+                         path->pathdata.Types[path->pathdata.Count] = PathPointTypeLine;
+-                        path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(curve->apfx[j].x) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count].X = line_x + (x - line_x + fromfixedpoint(curve->apfx[j].x) * args->scale) * args->tracking;
+                         path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(curve->apfx[j].y) * args->scale;
+                     }
+                     break;
+@@ -1101,7 +1131,7 @@ static GpStatus format_string_callback(struct gdip_format_string_info* info)
+                     for (j = 0; j < curve->cpfx; ++j)
+                     {
+                         path->pathdata.Types[path->pathdata.Count] = PathPointTypeBezier;
+-                        path->pathdata.Points[path->pathdata.Count].X = x + fromfixedpoint(curve->apfx[j].x) * args->scale;
++                        path->pathdata.Points[path->pathdata.Count].X = line_x + (x - line_x + fromfixedpoint(curve->apfx[j].x) * args->scale) * args->tracking;
+                         path->pathdata.Points[path->pathdata.Count++].Y = y + args->ascent - fromfixedpoint(curve->apfx[j].y) * args->scale;
+                     }
+                     break;
+@@ -1161,6 +1191,19 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+     scaled_layout_rect.Width = layoutRect->Width * native_height / emSize;
+     scaled_layout_rect.Height = layoutRect->Height * native_height / emSize;
+ 
++    args.layout_width = layoutRect->Width;
++    args.margin = 0.0f;
++    args.tracking = 1.0f;
++    if (!format->generic_typographic && !(format->attr & StringFormatFlagsDirectionVertical))
++    {
++        args.margin = emSize / 6.0f;
++        args.tracking = 1.03f;
++        /* wrap inside the margins */
++        if (layoutRect->Width > 2.0f * args.margin)
++            scaled_layout_rect.Width = (layoutRect->Width - 2.0f * args.margin) / args.tracking
++                                       * native_height / emSize;
++    }
++
+     if ((status = GdipClonePath(path, &backup)) != Ok)
+         return status;
+ 
+@@ -1218,6 +1261,11 @@ GpStatus WINGDIPAPI GdipAddPathString(GpPath* path, GDIPCONST WCHAR* string, INT
+         free(backup);
+         return status;
+     }
++    /* a non-typographic layout keeps em/8 of space below the last line */
++    if (args.tracking != 1.0f && (format->line_align == StringAlignmentCenter ||
++                                  format->line_align == StringAlignmentFar))
++        args.maxY += emSize / 8.0f;
++
+     if (format->line_align == StringAlignmentCenter && layoutRect->Y + args.maxY < layoutRect->Height)
+     {
+         float inc = layoutRect->Height + layoutRect->Y - args.maxY;
+@@ -1670,14 +1718,35 @@ GpStatus WINGDIPAPI GdipGetPathWorldBounds(GpPath* path, GpRectF* bounds,
+     }
+ 
+     if(pen){
++        const GpCustomLineCap *caps[2] = { pen->customstart, pen->customend };
++
+         path_width = pen->width / 2.0;
+ 
+         if(count > 2)
+             path_width = max(path_width,  pen->width * pen->miterlimit / 2.0);
+-        /* FIXME: this should probably also check for the startcap */
+-        if(pen->endcap & LineCapNoAnchor)
++        if((pen->startcap | pen->endcap) & LineCapNoAnchor)
+             path_width = max(path_width,  pen->width * 2.2);
+ 
++        /* arrow heads reach much further than the line width */
++        for (i = 0; i < 2; i++)
++        {
++            REAL extent = 0.0;
++            INT j;
++
++            if (!caps[i]) continue;
++            if (caps[i]->type == CustomLineCapTypeAdjustableArrow)
++            {
++                const GpAdjustableArrowCap *arrow = (const GpAdjustableArrowCap *)caps[i];
++                extent = hypotf(arrow->height, arrow->width / 2.0);
++            }
++            else
++            {
++                for (j = 0; j < caps[i]->pathdata.Count; j++)
++                    extent = max(extent, hypotf(caps[i]->pathdata.Points[j].X, caps[i]->pathdata.Points[j].Y));
++            }
++            path_width = max(path_width, extent * caps[i]->scale * max(pen->width, 1.0));
++        }
++
+         low_x -= path_width;
+         low_y -= path_width;
+         width += 2.0 * path_width;
