@@ -45,12 +45,13 @@ Order = how many games it helps x how bad the problem is / work and risk.
 | 12 | CD music for mounted `.cue/.bin` discs. Prototype: `tools/vnlab/repro/mcicda-cdda-prototype.patch` | medium | low to medium | tested on a synthetic disc | 03 C1 |
 | 13 | Upstream backports: quartz `e4b6e739`, mf/mfreadwrite `04fc97d0` + `524d234d`, mf `37fd158b` | small | low | source | 06 F3 |
 
-| 14 | NW.js: old runtime (RPG Maker MV era) works with no switches; a 2025 runtime (Chromium 140) quits after 10-25 s, cause unknown | research | - | tested in lab | 08 |
+| 14 | NW.js 0.75+ quits about 10 s after a video starts: `--disable-features=HardwareMediaKeyHandling,MediaSessionService --use-angle=d3d9`. Electron 38 is white: `--no-sandbox --use-angle=d3d9`. Show them as engine hints first, defaults only after a phone test (DXVK there, wined3d in the lab) | small | low as a hint | tested by the agent | 08 |
 
 ## Owner's decisions
 
 - FEXCore instead of WoWBox64 as the default for 32-bit games in new containers (07 no. 5). Compare a few working games first.
 - Font change (no. 3): it alters the look of games that are fine today. IPA could stay as a per-game choice.
+- `--no-sandbox` for Electron games (no. 14) switches off Chromium's own protection; only as a visible choice.
 - CD music (no. 12) only pays off with original CD games that use audio tracks.
 
 ## Not worth it or not possible
@@ -67,3 +68,9 @@ Order = how many games it helps x how bad the problem is / work and risk.
   shows a 1:1 picture at the top left and exact clicks (04 no. 2). Retest before working on it.
 - The default DXVK on Adreno is 2.3.1 (`core/DefaultVersion.java`), not 2.7.1.
 - IPA fonts are not metric-compatible with MS PGothic and MS UI Gothic. A 100x100 dialog-unit box is 175x150 px, not about 150x150.
+
+## Not covered
+
+- Never run: RPG Maker 2000 to VX Ace, LiveMaker, Light.vn, GameMaker, Flash, Director, Java, Shiina Rio, System-NNN.
+- InstallShield, Wise and Setup Factory installers; Proton's own patches; most shop wrappers.
+- TyranoScript message text did not show in the lab; a real TyranoBuilder game is needed to judge it.
