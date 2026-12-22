@@ -1410,7 +1410,7 @@ private fun ShortcutCategoryV2(
             if (s.container != null && com.winlator.cmod.core.MissingRuntime.pending(androidx.compose.ui.platform.LocalContext.current, s.container).isNotEmpty())
                 SettingsCard { com.winlator.cmod.components.MissingComponentsCard(s.container) }
             SettingsCard { com.winlator.cmod.components.WindowsComponentsEntry(s.container) }
-            SettingsCard { com.winlator.cmod.components.RegImportEntry(s.container) }
+            SettingsCard { com.winlator.cmod.components.RegImportEntry(s.container, s.shortcut) }
             SettingsCard {
                 SettingChoice(uiStr(R.string.vkbasalt_sharpness_effects), s.sharpnessEffect, listOf("None", "CAS", "DLS")) {
                     s.sharpnessEffect = it; s.extra("sharpnessEffect", it)

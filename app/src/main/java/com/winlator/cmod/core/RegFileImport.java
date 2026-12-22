@@ -12,6 +12,7 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.function.UnaryOperator;
 
 /**
  * Merges a Windows .reg file (REGEDIT4 / Windows Registry Editor Version 5.00) into a Wine prefix by editing
@@ -191,13 +192,28 @@ public final class RegFileImport {
         return sb.toString();
     }
 
+    /** Runs {@code strings} over UTF-16 string data (REG_SZ/EXPAND_SZ/MULTI_SZ written as hex); unchanged data stays byte-identical. */
+    private static String mapHexString(String payload, UnaryOperator<String> strings) {
+        String[] p = payload.isEmpty() ? new String[0] : payload.split(",");
+        if (p.length % 2 != 0) return payload;
+        StringBuilder text = new StringBuilder();
+        for (int i = 0; i < p.length; i += 2)
+            text.append((char) (Integer.parseInt(p[i].trim(), 16) | Integer.parseInt(p[i + 1].trim(), 16) << 8));
+        String before = text.toString(), after = strings.apply(before);
+        if (after.equals(before)) return payload;
+        StringBuilder sb = new StringBuilder();
+        for (char c : after.toCharArray())
+            sb.append(sb.length() > 0 ? "," : "").append(String.format(Locale.ROOT, "%02x,%02x", c & 0xff, c >> 8));
+        return sb.toString();
+    }
+
     /** Converts the data part of a .reg value to Wine's file syntax, or null when not understood. */
-    private static String convertData(String data, boolean ansi) {
+    private static String convertData(String data, boolean ansi, UnaryOperator<String> strings) {
         data = data.trim();
         if (data.startsWith("\"")) {
             int end = closingQuote(data);
             if (end == -1) return null;
-            return "\"" + escape(stripQuotesRegEscapes(data.substring(0, end + 1))) + "\"";
+            return "\"" + escape(strings.apply(stripQuotesRegEscapes(data.substring(0, end + 1)))) + "\"";
         }
         String lower = data.toLowerCase(Locale.ROOT);
         if (lower.startsWith("dword:")) {
@@ -215,12 +231,13 @@ public final class RegFileImport {
             if (!type.startsWith("(") || !type.endsWith(")")) return null;
             int t = Integer.parseInt(type.substring(1, type.length() - 1), 16);
             if (ansi && (t == 1 || t == 2 || t == 7)) payload = ansiHexToUtf16(payload, Charset.forName("windows-31j"));
+            if (t == 1 || t == 2 || t == 7) payload = mapHexString(payload, strings);
             return wrapHex("hex(" + Integer.toHexString(t) + "):", payload);
         }
         return null;
     }
 
-    static List<Op> parse(String text, boolean view32, Result result) {
+    private static List<Op> parse(String text, boolean view32, Result result, UnaryOperator<String> strings) {
         List<Op> ops = new ArrayList<>();
         String[] rawLines = text.replace("\r\n", "\n").replace('\r', '\n').split("\n", -1);
         // join continuation lines (value lines ending with a backslash)
@@ -290,7 +307,7 @@ public final class RegFileImport {
                 op.name = name;
                 if (data.trim().equals("-")) { op.type = 1; }
                 else {
-                    String v = convertData(data, ansi);
+                    String v = convertData(data, ansi, strings);
                     if (v == null) { result.skipped++; continue; }
                     op.type = 0;
                     op.value = v;
@@ -428,13 +445,26 @@ public final class RegFileImport {
         }
     }
 
+    /** Every string value (REG_SZ, EXPAND_SZ, MULTI_SZ) the file would import, for {@link RegPathFix}. */
+    public static List<String> stringValues(byte[] regFile) {
+        List<String> values = new ArrayList<>();
+        parse(decode(regFile), false, new Result(), s -> { values.add(s); return s; });
+        return values;
+    }
+
+    public static Result importInto(byte[] regFile, boolean view32, File systemReg, File userReg) throws IOException {
+        return importInto(regFile, view32, systemReg, userReg, UnaryOperator.identity());
+    }
+
     /**
      * Imports reg file bytes into system.reg / user.reg (either may be missing = created empty is not done:
      * a missing hive is skipped with a warning). Originals are kept as {@code <name>.vnreg.bak}.
+     * {@code strings} may rewrite string data (see {@link RegPathFix.Plan#apply}).
      */
-    public static Result importInto(byte[] regFile, boolean view32, File systemReg, File userReg) throws IOException {
+    public static Result importInto(byte[] regFile, boolean view32, File systemReg, File userReg,
+                                    UnaryOperator<String> strings) throws IOException {
         Result r = new Result();
-        List<Op> ops = parse(decode(regFile), view32, r);
+        List<Op> ops = parse(decode(regFile), view32, r, strings);
         boolean needSystem = false, needUser = false;
         for (Op op : ops) { if (op.user) needUser = true; else needSystem = true; }
         Hive system = needSystem && systemReg.isFile() ? load(systemReg) : null;
