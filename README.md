@@ -1,68 +1,62 @@
-
-
 <p align="center">
-  <img src="logo.png" alt="Winlator Bionic" width="600">
+  <img src="branding/vnlator-icon.svg" alt="VNlator" width="140">
 </p>
 
-# Winlator Bionic
+# VNlator
 
-[![Downloads](https://img.shields.io/github/downloads/StevenMXZ/Winlator-Ludashi/total.svg?style=flat-square&label=downloads)](https://github.com/StevenMXZ/Winlator-Ludashi/releases) [![Stars](https://img.shields.io/github/stars/StevenMXZ/Winlator-Ludashi?style=flat-square&logo=github&color=ffb300)](https://github.com/StevenMXZ/Winlator-Ludashi/stargazers) [![Discord](https://img.shields.io/badge/Discord-Join-5865F2?style=flat-square&logo=discord&logoColor=white)](https://discord.gg/JWdQqXkayG)
+Windows visual novels on Android. VNlator is a fork of
+[Winlator Ludashi](https://github.com/StevenMXZ/Winlator-Ludashi) by StevenMXZ, set up so that visual novels run with as
+little per-game work as possible: one Wine version for everything, movies that play, Japanese text that shows.
 
-Winlator is an Android application that lets you run Windows (x86\_64) applications with Wine. It supports standard `x86_64` containers using Box86/Box64, as well as `Arm64EC` containers which utilize FEXCore (for 64/32-bit) or an optional WowBox64 (for 32-bit).
+## Install
 
-This is a fully vibecoded fork of the **Winlator Ludashi** project by [StevenMXZ](https://github.com/StevenMXZ/Winlator-Ludashi).
+Builds come from GitHub Actions: open the newest green **Build debug APK** run and download the artifact
+`VNnlator-debug-<number>`. New versions install over the old one; containers and saves stay. The app can also find new
+builds itself (Settings → App updates).
 
-## APK Build Explanations
+The Wine patches and the test program *VN Probe* update separately, without a new APK: Settings → Update Wine patches &
+VN Probe.
 
-### what is Ludashi?
+## First game
 
-The Ludashi Build is functionally identical to the standard Bionic app, but the package name has been renamed to mimic Ludashi, a popular benchmark app. Some Android phones — especially Xiaomi devices — may automatically enable performance mode when such apps are detected, potentially reducing throttling and boosting performance slightly.
+1. Start the app and let it install its system files. Create a container (the defaults are made for visual novels).
+2. Open the file manager, go to the folder with your games and choose **Add all games**, or open one game's `.exe`.
+   `.zip` and `.7z` archives can be unpacked there; Japanese file names are kept.
+3. Tap the game in the library.
 
-### Dev-Vanilla Build
+## What it does for visual novels
 
-This is the standard, unmodified build. It uses the original package name, which allows it to be installed alongside other popular Winlator forks (like the coffincolors version) without any package conflicts.
+- **Wine 11.9 with patches** for the movie paths visual novels use (DirectShow, WM reader, VMR7/VMR9, EVR, Media
+  Foundation, MCI). They are listed in [`wine-patches/README.md`](wine-patches/README.md).
+- **Japanese games** start with the Japanese locale on their own. MS Gothic, MS Mincho, Meiryo and Yu Gothic are mapped
+  to matching fonts; your own fonts (`.ttf`, `.otf`, `.ttc` or a `.zip`) are installed in Settings → Fonts.
+- **Library**: covers and data from [VNDB](https://vndb.org), playtime, the detected engine with hints, save backups.
+- **While playing** (swipe in the sidebar, or press Back): direct touch or trackpad, a *Visual Novel* button layout
+  (skip, log, hide, menu), text entry with the phone's keyboard, screenshots, fit to the game window, virtual CD drives
+  for disc images.
+- **Missing runtimes** (Visual C++, MFC and so on) are named and can be installed in the game's settings.
+- **`.reg` files** can be imported; paths of the old PC are changed to the game's folder here.
 
-### RedMagic Build
+## When a game does not work
 
-This build mimics the package name of Genshin Impact. This is specifically designed for RedMagic devices, as the phone's software may detect this package name to enable hardware-specific gaming enhancements, such as built-in frame generation (framegen). Using this build may unlock these features and improve performance on supported RedMagic phones.
+1. Try the other emulator (FEXCore or Box64) in the game's settings, then another DirectX or DirectDraw wrapper.
+2. Turn on Settings → Logs → **VN full debug**, start the game once, then use **Share logs** on the same page.
+   Turn the debug log off again afterwards: it slows games down.
 
-# Visual novel features
+## For developers
 
-- **VNDB tab** (bottom bar): search visual novels with the website's filters (language, original language, platform, length, release dates, rating, votes, tags incl. exclusion, dev status, sorting), view details, and log in with a VNDB API token (vndb.org/u/tokens) to see and edit your list: status labels, vote, start/finish dates, notes. Any VN can be logged by ID or link.
-- **Library menu (⋮)**: *VNDB* links a game to its VNDB entry and scrapes the cover as the game's artwork (cover, list icon, banner). *Playtime* shows time played, launches and last played, with manual add/set/reset. The VNDB tab can also match covers for the whole library.
-- **Fonts and text** (Settings): CJK fonts from the device are installed into containers and MS Gothic / MS Mincho / Meiryo / Yu Gothic names are mapped to them. Font anti-aliasing (grayscale by default, ClearType or off) is applied at launch. Put your own .ttf/.otf/.ttc files in `Winlator/fonts` to install them in every container.
-
-# Installation
-
-1.  Download and install the latest APK from this repository's [Releases section](https://github.com/StevenMXZ/Winlator-Ludashi/releases) (choose your preferred build: `dev-vanilla`, `ludashi`, or `redmagic`).
-2.  Launch the app and wait for the installation process to finish.
-
-# Useful Tips
-
-  - Here is a tutorial from ZeroKimchi channel on how to use Winlator Bionic:
-    https://youtu.be/EJDWZUGF9sk?si=e3Z-DdmMJSYKduWz
-  - If you are using an `x86_64` container and experiencing performance issues, try changing the Box86/Box64 preset to **Performance** in Container Settings -\> Advanced Tab.
-  - If you are using an `Arm64EC` container, try swapping between different FEXCore versions (2505,2507 etc) in the container settings for better compatibility or performance.
-  - For applications that use .NET Framework, try installing Wine Mono found in Start Menu -\> System Tools.
-  - If some older games don't open, try adding the environment variable MESA\_EXTENSION\_MAX\_YEAR=2003 in Container Settings -\> Environment Variables.
-  - Try running the games using the shortcut on the Winlator home screen, there you can define individual settings for each game.
-  - To speed up the installers, try changing the Box86/Box64 preset to Intermediate in Container Settings -\> Advanced Tab.
-
-# Additional Components & Updates
-
-You can find updated components (known as `wcps`) to improve compatibility and performance, as well as new drivers, at the links below:
-
-  - **Winlator Components (FEXCore, Box64/Box86, DXVK, etc.):**
-      - [StevenMXZ's Winlator-Contents Repository](https://github.com/StevenMXZ/Winlator-Contents)
-  - **Adreno GPU Drivers (Turnip):**
-      - [Kimchi's AdrenoToolsDrivers Releases](https://www.google.com/search?q=https://github.com/K11MCH1/AdrenoToolsDrivers/releases)
+[`CLAUDE.md`](CLAUDE.md) describes the architecture, the findings behind each patch and the state of every tested game.
+`tools/vnprobe` is the Windows test program, `tools/vnlab` runs our Wine on a Linux PC, and the native X server is tested
+with `app/src/main/cpp/ludashix11/tests`.
 
 # Credits and Third-party apps
 
+  - **Winlator Ludashi** by [StevenMXZ](https://github.com/StevenMXZ/Winlator-Ludashi), the direct base of this app
   - **Original Winlator** by [brunodev85](https://github.com/brunodev85/winlator)
   - **Original Winlator Bionic** by [Pipetto-crypto](https://github.com/Pipetto-crypto/winlator)
   - **Winlator (coffincolors fork)** by [coffincolors](https://github.com/coffincolors/winlator)
-  - Ubuntu RootFs (Bionic Beaver): [releases.ubuntu.com/bionic](https://www.google.com/search?q=https://releases.ubuntu.com/bionic)
+  - Ubuntu RootFs (Bionic Beaver): [releases.ubuntu.com/bionic](https://releases.ubuntu.com/bionic)
+  - Bundled Wine 11.9 (arm64ec) build: [WinNative-Components](https://github.com/WinNative-Emu/WinNative)
   - Wine: [winehq.org](https://www.winehq.org/)
   - Box86/Box64 by [ptitseb](https://github.com/ptitSeb)
   - FEX-Emu by [FEX-Emu](https://github.com/FEX-Emu/FEX)
@@ -74,10 +68,8 @@ You can find updated components (known as `wcps`) to improve compatibility and p
   - CNC DDraw: [github.com/FunkyFr3sh/cnc-ddraw](https://github.com/FunkyFr3sh/cnc-ddraw)
   - [ptitseb](https://github.com/ptitSeb) (Box86/Box64), [Danylo](https://blogs.igalia.com/dpiliaiev/tags/mesa/) (Turnip), [alexvorxx](https://github.com/alexvorxx) (Mods/Tips) and others.
   - Frame Generation (LSFG): adapted from [Eden’s LSFG implementation](https://git.eden-emu.dev/eden-emu/eden/src/branch/master/src/video_core/frame_gen).
-  - **WinNative**: credit for half of the Steam integration, from [WinNative](https://github.com/WinNative-Emu/WinNative).
   - **KGSL GPU load monitoring**: adapted from [Bannerlator](https://github.com/The412Banner/Bannerlator), commit [`0ab0473`](https://github.com/The412Banner/Bannerlator/commit/0ab047311ccc55b2911d984727d2d57ac6c0ebf7), originally ported from [DroidDeck](https://github.com/Droid-Deck/DroidDeck) PRs [#1969](https://github.com/Droid-Deck/DroidDeck/pull/1969) and [#1981](https://github.com/Droid-Deck/DroidDeck/pull/1981). Ludashi uses the read-only GPU load fallback, without the GPU clock reader.
   - **BLDP incremental APK updates**: original implementation by [The412Banner](https://github.com/The412Banner) in Bannerlator, commits [`89960a5`](https://github.com/The412Banner/Bannerlator/commit/89960a5c65343e8b75c00e9755a7b8a3b6abc91f) and [`82399dc`](https://github.com/The412Banner/Bannerlator/commit/82399dc898f089dc9a0d85db32bf960980fd4fa7). Ludashi retains BLDP compatibility alongside its new LDU1 format.
-  - **itch.io integration**: credits to [DroidDeck](https://github.com/Droid-Deck/DroidDeck) for API and implementation references: store, library and installation in PR [#1064](https://github.com/Droid-Deck/DroidDeck/pull/1064), commit [`7370145`](https://github.com/Droid-Deck/DroidDeck/commit/7370145f89d77b03badefb6f59c0e74710bf8d10); store browsing in PR [#1473](https://github.com/Droid-Deck/DroidDeck/pull/1473); and version selection and free-game installation in PR [#1503](https://github.com/Droid-Deck/DroidDeck/pull/1503).
 
 # License
 
