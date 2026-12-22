@@ -384,12 +384,22 @@ bool NativeScreen::PrepareCoreWrite(WindowNode& w) {
     return true;
 }
 bool NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, s32 height,
-                                        const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride) {
+                                        const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride,
+                                        const std::vector<Rect>* clip) {
     if (w.GetChildren().empty() || width <= 0 || height <= 0) return false;
     const Rect bounds = w.ContentBounds();
     const Rect drawn{bounds.left + x, bounds.top + y, bounds.left + x + width, bounds.top + y + height};
-    const Rect area = drawn.Intersection(bounds);
+    Rect area = drawn.Intersection(bounds);
+    if (clip) { // Bounding box of the clip region, in screen coordinates.
+        Rect box{area.right, area.bottom, area.left, area.top};
+        for (const auto& r : *clip) {
+            box = {std::min(box.left, bounds.left + r.left), std::min(box.top, bounds.top + r.top),
+                   std::max(box.right, bounds.left + r.right), std::max(box.bottom, bounds.top + r.bottom)};
+        }
+        area = area.Intersection(box);
+    }
     if (area.Empty()) return false;
+    std::vector<Rect> parts;
     bool covered = false;
     const auto visit = [&](const auto& self, WindowNode& parent, bool direct) -> void {
         for (auto* child : parent.GetChildren()) {
@@ -397,12 +407,26 @@ bool NativeScreen::PaintThroughChildren(WindowNode& w, s32 x, s32 y, s32 width, 
             const Rect childBounds = child->ContentBounds();
             const Rect hit = childBounds.Intersection(area);
             if (hit.Empty()) continue;
-            if (auto* target = child->GetDrawable(); target && target->GetDepth() >= 24) {
+            // Clip rectangles in this child's coordinates. A child the clip excludes (Wine
+            // excludes GL child windows from GDI flushes) keeps its presented frame.
+            bool clipped = false;
+            if (clip) {
+                parts.clear();
+                for (const auto& r : *clip) {
+                    const Rect part = hit.Intersection({bounds.left + r.left, bounds.top + r.top,
+                                                        bounds.left + r.right, bounds.top + r.bottom});
+                    if (!part.Empty()) parts.push_back({part.left - childBounds.left, part.top - childBounds.top,
+                                                        part.right - childBounds.left, part.bottom - childBounds.top});
+                }
+                clipped = parts.empty();
+            }
+            if (auto* target = child->GetDrawable(); !clipped && target && target->GetDepth() >= 24) {
                 PrepareCoreWrite(*child);
                 MutateDrawable(target, [&] {
                     target->WritePixels(source, s16(sourceX + hit.left - drawn.left), s16(sourceY + hit.top - drawn.top),
                                         s16(hit.left - childBounds.left), s16(hit.top - childBounds.top),
-                                        u16(hit.right - hit.left), u16(hit.bottom - hit.top), u16(sourceStride));
+                                        u16(hit.right - hit.left), u16(hit.bottom - hit.top), u16(sourceStride),
+                                        clip ? &parts : nullptr);
                 });
                 metricPaintThrough.fetch_add(1, std::memory_order_relaxed);
                 if (direct && hit.left == area.left && hit.top == area.top &&

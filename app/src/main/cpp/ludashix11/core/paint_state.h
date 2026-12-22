@@ -27,6 +27,10 @@ public:
     bool IncludesInferiors() const {
         return attributes[std::countr_zero(u32(GCSubwindowMode))] == IncludeInferiors;
     }
+    bool HasClip() const { return rectangleClip != nullptr; }
+    // The parts of `area` (drawable coordinates) inside the clip rectangles; all of it
+    // without a clip. An empty result means nothing may be drawn.
+    void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
     void PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const;

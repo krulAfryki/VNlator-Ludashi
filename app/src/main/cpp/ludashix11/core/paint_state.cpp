@@ -54,6 +54,18 @@ void PaintState::SetClipRectangles(s16 x, s16 y, const xRectangle* rectangles, s
     rectangleClip = std::move(region);
 }
 
+void PaintState::ClipArea(const Rect& area, std::vector<Rect>& parts) const {
+    parts.clear();
+    if (area.Empty()) return;
+    if (!rectangleClip) { parts.push_back(area); return; }
+    const s32 x = static_cast<s16>(attributes[std::countr_zero(u32(GCClipXOrigin))]);
+    const s32 y = static_cast<s16>(attributes[std::countr_zero(u32(GCClipYOrigin))]);
+    for (const auto& r : *rectangleClip) {
+        const Rect part = area.Intersection({r.left + x, r.top + y, r.right + x, r.bottom + y});
+        if (!part.Empty()) parts.push_back(part);
+    }
+}
+
 void PaintState::PaintRectangle(NativeDrawable& image, const Rect& bounds, u32 color) const {
     const Rect clipped = bounds.Intersection({0, 0, image.GetWidth(), image.GetHeight()});
     if (clipped.Empty()) return;

@@ -194,9 +194,11 @@ public:
     // over its Vulkan/GL client window. Writes the image (source pixels, stride in pixels)
     // drawn at x/y (window-relative) into each overlapped descendant. Returns true when one
     // mapped child covers the whole drawn area: on X those pixels belong to the child, so
-    // the caller skips writing the (hidden) parent.
+    // the caller skips writing the (hidden) parent. `clip` (window-relative, not empty)
+    // limits the drawing as the GC clip rectangles do.
     bool PaintThroughChildren(WindowNode& window, s32 x, s32 y, s32 width, s32 height,
-                              const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride);
+                              const u8* source, s32 sourceX, s32 sourceY, u32 sourceStride,
+                              const std::vector<Rect>* clip = nullptr);
     void WindowGeometryChanged(WindowNode*, u32 pixmapFlags = 0);
     void DispatchCompletions();
     // epoll timeout for delayed producer IDLE notifications (negative = infinite).

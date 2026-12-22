@@ -8,6 +8,7 @@
 #include "core/display_runtime.h"
 #include "native_screen.h"
 #include "core/window_node.h"
+#include <vector>
 
 namespace ludashi::x11 {
 
@@ -119,11 +120,20 @@ void ClientSession::UploadImage(u8) {
     const auto* pixels = request_buffer.data() + sizeof(request);
     auto& screen = server.GetScreen();
     auto* window = binary ? nullptr : GetResourceAs<WindowNode>(request.drawable);
+    // GC clip rectangles (Wine clips a window surface flush to the region it may draw).
+    std::vector<Rect> clip;
+    if (context->HasClip()) {
+        const Rect drawn{request.dstX, request.dstY, request.dstX + s32{request.width},
+                         request.dstY + s32{request.height}};
+        context->ClipArea(drawn.Intersection({0, 0, image->GetWidth(), image->GetHeight()}), clip);
+        if (clip.empty()) { screen.HudFrame(request.drawable); return; }
+    }
+    const auto* region = context->HasClip() ? &clip : nullptr;
     // IncludeInferiors (Wine GDI on a window): children get the pixels; a parent area fully
     // covered by a mapped child is not visible on X, so it is not written at all.
     const bool covered = window && context->IncludesInferiors() &&
         screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.width, request.height,
-                                    pixels, 0, 0, request.width);
+                                    pixels, 0, 0, request.width, region);
     if (!covered) {
         if (window) screen.PrepareCoreWrite(*window);
         screen.MutateDrawable(image, [&] {
@@ -133,7 +143,7 @@ void ClientSession::UploadImage(u8) {
                     request.format == XYBitmap ? context->GetBackground() : 0);
             } else {
                 image->WritePixels(pixels, 0, 0, request.dstX, request.dstY,
-                                   request.width, request.height, request.width);
+                                   request.width, request.height, request.width, region);
             }
         });
     }
@@ -215,14 +225,22 @@ void ClientSession::ProcShmRequest() {
         const auto* pixels = static_cast<const u8*>(region->addr) + request.offset;
         auto& screen = server.GetScreen();
         auto* window = GetResourceAs<WindowNode>(request.drawable);
-        const bool covered = window && context->IncludesInferiors() &&
+        std::vector<Rect> clip;
+        if (context->HasClip()) {
+            const Rect drawn{request.dstX, request.dstY, request.dstX + s32{request.srcWidth},
+                             request.dstY + s32{request.srcHeight}};
+            context->ClipArea(drawn.Intersection({0, 0, image->GetWidth(), image->GetHeight()}), clip);
+        }
+        const auto* area = context->HasClip() ? &clip : nullptr;
+        // A clip with nothing to draw still gets the completion event below.
+        const bool covered = (area && area->empty()) || (window && context->IncludesInferiors() &&
             screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.srcWidth, request.srcHeight,
-                                        pixels, request.srcX, request.srcY, request.totalWidth);
+                                        pixels, request.srcX, request.srcY, request.totalWidth, area));
         if (!covered) {
             if (window) screen.PrepareCoreWrite(*window);
             screen.MutateDrawable(image, [&] {
                 image->WritePixels(pixels, request.srcX, request.srcY, request.dstX, request.dstY,
-                                   request.srcWidth, request.srcHeight, request.totalWidth);
+                                   request.srcWidth, request.srcHeight, request.totalWidth, area);
             });
         }
         screen.HudFrame(request.drawable);

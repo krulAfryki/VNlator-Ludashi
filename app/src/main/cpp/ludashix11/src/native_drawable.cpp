@@ -101,20 +101,35 @@ void NativeDrawable::ReadPixelsTransient(u8* dst, s16 x, s16 y, u16 w, u16 h, u1
     AHardwareBuffer_unlock(buffer, nullptr);
 }
 void NativeDrawable::WritePixels(const u8* src, s16 sx, s16 sy, s16 dx, s16 dy,
-                                  u16 w, u16 h, u16 src_stride) {
+                                  u16 w, u16 h, u16 src_stride, const std::vector<Rect>* clip) {
     if (!src || sx < 0 || sy < 0 || u32(sx) + w > src_stride) throw BadMatchError();
     int left = std::max(0, int(dx)), top = std::max(0, int(dy));
     int right = std::min(int(width), int(dx) + w), bottom = std::min(int(height), int(dy) + h);
     if (right <= left || bottom <= top) return;
+    const Rect image{left, top, right, bottom};
+    if (clip) {
+        // Rows touched by the clipped parts, for the dirty-row upload.
+        top = image.bottom; bottom = image.top;
+        for (const auto& r : *clip) {
+            const Rect part = r.Intersection(image);
+            if (!part.Empty()) { top = std::min<int>(top, part.top); bottom = std::max<int>(bottom, part.bottom); }
+        }
+        if (bottom <= top) return;
+    }
     // CopyArea can read from the same drawable. Preserve source on overlaps.
     std::vector<u8> copy;
     auto* old = static_cast<u8*>(Map());
     if (src == old) { copy.assign(src, src + size_t(stride) * height); src = copy.data(); }
     Writable(top, bottom); auto* dst = static_cast<u8*>(Map());
-    for (int y = top; y < bottom; ++y)
-        memcpy(dst + size_t(y) * stride + left * 4,
-               src + (size_t(sy + y - dy) * src_stride + sx + left - dx) * 4,
-               size_t(right - left) * 4);
+    const auto write = [&](const Rect& area) {
+        for (int y = area.top; y < area.bottom; ++y)
+            memcpy(dst + size_t(y) * stride + size_t(area.left) * 4,
+                   src + (size_t(sy + y - dy) * src_stride + sx + area.left - dx) * 4,
+                   size_t(area.right - area.left) * 4);
+    };
+    if (!clip) { write(image); return; }
+    for (const auto& r : *clip)
+        if (const Rect part = r.Intersection(image); !part.Empty()) write(part);
 }
 void NativeDrawable::CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h) {
     // Keep the source validation and destination clipping of ReadPixels + WritePixels.

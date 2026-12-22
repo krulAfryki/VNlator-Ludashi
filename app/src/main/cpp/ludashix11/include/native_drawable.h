@@ -7,6 +7,7 @@
 #include <X11/Xmd.h>
 #include <X11/Xprotostr.h>
 #include "base/native_types.h"
+#include "base/rectangle.h"
 
 namespace ludashi::x11 {
 class NativeDrawable final {
@@ -23,7 +24,9 @@ public:
     // Like ReadPixels, but never leaves a hardware buffer CPU-locked afterwards
     // (for GPU-owned images such as presented swapchain buffers).
     void ReadPixelsTransient(u8*, s16, s16, u16, u16, u16);
-    void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16);
+    // With `clip` (drawable coordinates), only the parts of the image inside it are written,
+    // as one revision.
+    void WritePixels(const u8*, s16, s16, s16, s16, u16, u16, u16, const std::vector<Rect>* clip = nullptr);
     void WriteBinaryPixels(const u8*, u16, u16, u32, u32);
     void CopyAreaFrom(NativeDrawable& source, s16 sx, s16 sy, s16 dx, s16 dy, u16 w, u16 h);
     void FillRect(s32, s32, u32, u32, u32);
