@@ -5,6 +5,9 @@ import java.io.FileOutputStream
 import java.io.IOException
 import java.nio.ByteBuffer
 import java.nio.channels.FileChannel
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 
 /**
  * Minimal ISO 9660 reader (with Joliet long names) for CD images: plain .iso (2048-byte sectors) and raw
@@ -75,6 +78,9 @@ class IsoImage(private val channel: FileChannel) {
             if (depth > 32 || !visited.add(extent)) return
             val sectors = (size + 2047) / 2048
             val pending = ArrayList<Entry>()
+            // Index in pending of the file whose last record had the multi-extent flag, or -1.
+            var open = -1
+            val names = HashSet<String>()
             for (s in 0 until sectors) {
                 val d = readSector(extent + s)
                 var pos = 0
@@ -89,18 +95,23 @@ class IsoImage(private val channel: FileChannel) {
                     val special = nameLen == 1 && (d[pos + 33].toInt() == 0 || d[pos + 33].toInt() == 1)
                     if (!special && pos + 33 + nameLen <= 2048) {
                         var name = if (joliet) String(d, pos + 33, nameLen and 0xfe, Charsets.UTF_16BE)
-                                   else String(d, pos + 33, nameLen, Charsets.ISO_8859_1)
+                                   else decodeName(d, pos + 33, nameLen)
                         name = name.substringBefore(';')
                         if (!joliet && flags and 2 == 0) name = name.trimEnd('.')
                         name = name.replace('/', '_').replace('\\', '_').replace('\u0000', '_')
                         if (name.isNotEmpty() && name != "." && name != "..") {
                             val path = if (prefix.isEmpty()) name else "$prefix/$name"
-                            val existing = pending.indexOfLast { it.path == path && !it.directory }
-                            if (flags and 2 == 0 && existing >= 0) {
+                            val more = flags and 0x80 != 0
+                            if (open >= 0 && pending[open].path == path) {
                                 // Multi-extent file: the parts follow each other on the disc.
-                                val first = pending[existing]
-                                pending[existing] = Entry(path, first.extent, first.size + fileSize, false)
-                            } else pending.add(Entry(path, fileExtent, fileSize, flags and 2 != 0))
+                                val first = pending[open]
+                                pending[open] = Entry(path, first.extent, first.size + fileSize, false)
+                                if (!more) open = -1
+                            } else if (names.add(path)) {
+                                // Later records with the same name are older versions (";1" after ";2").
+                                pending.add(Entry(path, fileExtent, fileSize, flags and 2 != 0))
+                                open = if (more && flags and 2 == 0) pending.lastIndex else -1
+                            }
                         }
                     }
                     pos += len
@@ -113,6 +124,21 @@ class IsoImage(private val channel: FileChannel) {
         }
         walk(rootExtent, rootSize, "", 0)
         return out
+    }
+
+    /** Discs without Joliet made on Japanese Windows have Shift-JIS names. */
+    private fun decodeName(b: ByteArray, off: Int, length: Int): String {
+        if ((off until off + length).any { b[it] < 0 }) {
+            try {
+                return Charset.forName("windows-31j").newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(b, off, length)).toString()
+            } catch (e: CharacterCodingException) {
+                // Not Shift-JIS: keep the Latin-1 reading.
+            }
+        }
+        return String(b, off, length, Charsets.ISO_8859_1)
     }
 
     /** Unpacks every file into [target]; [progress] gets (bytes done, bytes total). Throws on I/O errors. */
