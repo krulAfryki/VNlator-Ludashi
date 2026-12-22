@@ -115,6 +115,8 @@ static LRESULT CALLBACK wndproc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp)
 int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
 {
     WNDCLASSW wc = {0};
+    LONG (WINAPI *make_system)(HANDLE, ULONG, void *, ULONG);
+    HANDLE no_programs = NULL;
     WSADATA wsa;
     HWND hwnd;
     MSG msg;
@@ -130,6 +132,14 @@ int WINAPI wWinMain(HINSTANCE inst, HINSTANCE prev, PWSTR cmdline, int show)
     hwnd = CreateWindowExW(0, L"vnclip", L"", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, inst, NULL);
     if (!hwnd || !AddClipboardFormatListener(hwnd)) return 1;
 
-    while (GetMessageW(&msg, NULL, 0, 0) > 0) DispatchMessageW(&msg);
-    return 0;
+    /* A normal program would keep the desktop open after the game exits. Wine's own background services mark
+     * themselves like this; the event is signalled when no user program is left. */
+    make_system = (void *)GetProcAddress(GetModuleHandleW(L"ntdll.dll"), "NtSetInformationProcess");
+    if (!make_system || make_system(GetCurrentProcess(), 1000 /* ProcessWineMakeProcessSystem */,
+                                    &no_programs, sizeof(no_programs))) return 1;
+    for (;;)
+    {
+        while (PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE)) DispatchMessageW(&msg);
+        if (MsgWaitForMultipleObjects(1, &no_programs, FALSE, INFINITE, QS_ALLINPUT) == WAIT_OBJECT_0) return 0;
+    }
 }
