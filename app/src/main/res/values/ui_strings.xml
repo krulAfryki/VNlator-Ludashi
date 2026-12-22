@@ -55,7 +55,7 @@
   <string name="ui_choose_an_option">"Choose an option"</string>
   <string name="ui_choose_environment">"Choose environment"</string>
   <string name="ui_choose_folder">"Choose folder"</string>
-  <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">"Choose the Winlator theme. Changes are applied immediately."</string>
+  <string name="ui_choose_the_winlator_theme_changes_are_applied_immediately">"Choose the VNlator theme. Changes are applied immediately."</string>
   <string name="ui_choose_your_theme">"Choose your theme"</string>
   <string name="ui_clear_cache">"Clear cache"</string>
   <string name="ui_clearing">"Clearing…"</string>
@@ -114,8 +114,8 @@
   <string name="ui_enable_dinput">"Enable DInput"</string>
   <string name="ui_enable_lsfg_frame_generation">"Enable LSFG frame generation"</string>
   <string name="ui_enable_xinput">"Enable XInput"</string>
-  <string name="ui_enabled_globally_in_winlator_settings">"Enabled globally in Winlator Settings"</string>
-  <string name="ui_enabled_globally_in_winlator_settings_all_shortcuts_are_backed_up">"Enabled globally in Winlator Settings. All shortcuts are backed up on exit."</string>
+  <string name="ui_enabled_globally_in_winlator_settings">"Enabled globally in VNlator Settings"</string>
+  <string name="ui_enabled_globally_in_winlator_settings_all_shortcuts_are_backed_up">"Enabled globally in VNlator Settings. All shortcuts are backed up on exit."</string>
   <string name="ui_environment">"Environment"</string>
   <string name="ui_environment_variables">"Environment variables"</string>
   <string name="ui_exclusive_input">"Exclusive Input"</string>
@@ -179,7 +179,7 @@
   <string name="ui_path">"Path"</string>
   <string name="ui_performance_mode">"Boost CPU when presenting"</string>
   <string name="ui_pick_the_look_you_prefer_you_can_change_it_later_in_settings">"Pick the look you prefer. You can change it later in Settings."</string>
-  <string name="ui_preparing_winlator_core_in_the_background">"Preparing Winlator core in the background"</string>
+  <string name="ui_preparing_winlator_core_in_the_background">"Preparing VNlator core in the background"</string>
   <string name="ui_preparing_environment">"Preparing environment"</string>
   <string name="ui_preparing">"Preparing…"</string>
   <string name="ui_present_mode">"Present Mode"</string>
@@ -235,7 +235,7 @@
   <string name="ui_touch_area_width">"Touch area width"</string>
   <string name="ui_try_the_system_driver_or_inspect_the_installed_driver_s_package_a">"Try the System driver or inspect the installed driver\'s package and Vulkan dependencies."</string>
   <string name="ui_undo">"Undo"</string>
-  <string name="ui_use_the_components_bundled_with_winlator_and_configure_everything">"Use the components bundled with Winlator and configure everything later."</string>
+  <string name="ui_use_the_components_bundled_with_winlator_and_configure_everything">"Use the components bundled with VNlator and configure everything later."</string>
   <string name="ui_validate_and_benchmark_compatible_vulkan_drivers">"Validate and benchmark compatible Vulkan drivers"</string>
   <string name="ui_vertical_mode">"Vertical mode"</string>
   <string name="ui_video_memory">"Video Memory"</string>
@@ -247,15 +247,15 @@
   <string name="ui_wowbox64_version">"WOWBox64 Version"</string>
   <string name="ui_wallpaper_image">"Wallpaper image"</string>
   <string name="ui_wallpaper_preview">"Wallpaper preview"</string>
-  <string name="ui_welcome_to_winlator">"Welcome to Winlator"</string>
+  <string name="ui_welcome_to_winlator">"Welcome to VNlator"</string>
   <string name="ui_wine_proton">"Wine / Proton"</string>
   <string name="ui_wine_renderer">"Wine Renderer"</string>
   <string name="ui_wine_debug_channels">"Wine debug channels"</string>
   <string name="ui_wined3d_renderer">"WineD3D Renderer"</string>
-  <string name="ui_winlator_hud">"Winlator HUD"</string>
+  <string name="ui_winlator_hud">"VNlator HUD"</string>
   <string name="ui_winlator_path">"Winlator Path"</string>
-  <string name="ui_winlator_core_is_ready">"Winlator core is ready"</string>
-  <string name="ui_winlator_needs_storage_and_notification_access_to_manage_games_an">"Winlator needs storage and notification access to manage games and keep sessions running."</string>
+  <string name="ui_winlator_core_is_ready">"VNlator core is ready"</string>
+  <string name="ui_winlator_needs_storage_and_notification_access_to_manage_games_an">"VNlator needs storage and notification access to manage games and keep sessions running."</string>
   <string name="ui_wrapper_options">"Wrapper options"</string>
   <string name="ui_your_lightweight_pc_emulator_for_android">"Your lightweight PC emulator for Android."</string>
   <string name="ui_storage">"storage"</string>

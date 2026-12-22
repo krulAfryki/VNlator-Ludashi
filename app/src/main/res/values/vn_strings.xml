@@ -28,4 +28,9 @@
     <string name="vn_share_logs_none">No logs yet. Turn on a log above and start a game.</string>
     <string name="vn_back">Back</string>
     <string name="vn_manual_runtime">Cannot be installed from here. Download Microsoft\'s \"vbrun60sp6.exe\" and run it once inside this container.</string>
+    <string name="vn_type_text">Type text into the game</string>
+    <string name="vn_type_text_send">Type</string>
+    <string name="vn_screenshot">Take a screenshot</string>
+    <string name="vn_screenshot_saved">Saved in %1$s</string>
+    <string name="vn_screenshot_failed">Screenshot failed: %1$s</string>
 </resources>

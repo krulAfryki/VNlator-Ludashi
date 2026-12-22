@@ -191,7 +191,7 @@ class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
                     }
                 }
             } }, confirmButton = { Button(enabled = backupParts.isNotEmpty(), onClick = {
-                chooseBackup = false; backup.launch("Ludashi-backup-${java.time.LocalDate.now()}.tar")
+                chooseBackup = false; backup.launch("VNlator-backup-${java.time.LocalDate.now()}.tar")
             }) { Text(uiStr(R.string.storage_backup)) } },
             dismissButton = { TextButton(onClick = { chooseBackup = false }) { Text(uiStr(R.string.cancel)) } })
         restoreUri?.let { uri ->

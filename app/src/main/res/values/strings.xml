@@ -4,7 +4,7 @@
     <!ENTITY TERMUX_X11_APP_NAME "Winlator:X11">
     ]>
 <resources>
-    <string name="app_name">Winlator</string>
+    <string name="app_name">VNlator</string>
     <string name="run">Run</string>
     <string name="edit">Edit</string>
     <string name="remove">Remove</string>
@@ -216,7 +216,7 @@
     <string name="bring_to_front">Bring to Front</string>
     <string name="logs">Logs</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
-    <string name="enable_winlator_logs">Enable Winlator logcat</string>
+    <string name="enable_winlator_logs">Enable VNlator logcat</string>
     <string name="enable_box64_logs">Enable Box64 logs</string>
     <string name="enable_vn_media_debug">Visual novel media debug (Wine media + GStreamer logs)</string>
     <string name="enable_vn_perf_log">Performance log (CPU per thread, low overhead)</string>
@@ -267,7 +267,7 @@
     <string name="startup_essential">Essential (Load only essential services)</string>
     <string name="startup_aggressive">Aggressive (Stop services on startup)</string>
     <string name="help_file_provider"><![CDATA[
-        <i><b>File Provider</b></i> allows access to Winlator\'s internal data through android file manager.<br/><br/>
+        <i><b>File Provider</b></i> allows access to VNlator\'s internal data through android file manager.<br/><br/>
     ]]></string>
 
     <!-- OpenXR specific text -->
@@ -344,7 +344,7 @@
     <string name="storage_backup">Backup</string>
     <string name="storage_restore">Restore backup</string>
     <string name="storage_backup_done">Backup saved.</string>
-    <string name="storage_restore_done">Backup restored. Restart Ludashi to reload all settings.</string>
+    <string name="storage_restore_done">Backup restored. Restart VNlator to reload all settings.</string>
     <string name="storage_restore_confirm">Restore components, games, saves and settings? Existing files will be replaced. Containers are not included.</string>
     <string name="storage_remove_container">Games and saves inside this container will also be removed.</string>
     <string name="ui_hide_cursor">Hide mouse cursor</string>
@@ -354,7 +354,6 @@
     <string name="app_info_stable">Stable</string>
     <string name="app_info_development">Development</string>
     <string name="app_info_check_updates">Check for updates</string>
-    <string name="app_info_report_issue">Report issue</string>
     <string name="app_info_close">Close</string>
     <string name="app_info_developed_by">Developed by</string>
     <string name="app_info_maintainer">Maintainer</string>

@@ -194,7 +194,7 @@ internal object StorageBackup {
     internal fun read(input: InputStream, stage: File, modes: MutableMap<Path, Int>, links: MutableMap<Path, String>, validate: (JSONObject) -> Unit = {}, check: () -> Unit = {}): JSONObject {
         return TarArchiveInputStream(input).use { tar ->
             val first = tar.nextTarEntry ?: error("Empty backup")
-            require(first.name == "ludashi.json" && first.isFile && first.size in 1..8_388_608) { "This is not a Ludashi backup" }
+            require(first.name == "ludashi.json" && first.isFile && first.size in 1..8_388_608) { "This is not a VNlator backup" }
             val metadata = tar.readBytes()
             val manifest = JSONObject(metadata.toString(Charsets.UTF_8))
             require(manifest.getString("format") == "ludashi-data" && manifest.getInt("version") == 1)

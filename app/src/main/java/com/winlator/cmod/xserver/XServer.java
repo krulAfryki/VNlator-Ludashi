@@ -256,6 +256,24 @@ public class XServer {
         }
     }
 
+    private int typedKeysym;
+    private byte typedKeycode = (byte)TYPED_KEYCODE_MIN;
+    /** Keycodes no real key uses; taken in turn, so a queued key event keeps its meaning. */
+    private static final int TYPED_KEYCODE_MIN = 240, TYPED_KEYCODE_MAX = 254;
+
+    /** Text input: presses a character that may have no key of its own (the clients are told about the new key). */
+    public void injectKeysym(int keysym, boolean down) {
+        try (XLock lock = lock(Lockable.WINDOW_MANAGER, Lockable.INPUT_DEVICE)) {
+            if (down) {
+                int next = (typedKeycode & 255) + 1;
+                typedKeycode = (byte)(next > TYPED_KEYCODE_MAX ? TYPED_KEYCODE_MIN : next);
+                typedKeysym = keysym;
+                keyboard.setKeyPress(typedKeycode, keysym);
+            }
+            else if (keysym == typedKeysym) keyboard.setKeyRelease(typedKeycode);
+        }
+    }
+
     private void setupExtensions() {
         extensions.put(BigReqExtension.MAJOR_OPCODE, new BigReqExtension());
         extensions.put(MITSHMExtension.MAJOR_OPCODE, new MITSHMExtension());

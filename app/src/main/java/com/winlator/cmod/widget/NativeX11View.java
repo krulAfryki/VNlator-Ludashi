@@ -354,7 +354,18 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     public synchronized boolean hasWindowHandle(long hwnd) { return handle != 0 && nativeHasWindow(handle, hwnd); }
     @Override public synchronized void onPointerButtonPress(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 1); }
     @Override public synchronized void onPointerButtonRelease(Pointer.Button button) { if (handle != 0) nativeInput(handle, 1, button.code(), 0); }
-    @Override public synchronized void onKeyPress(byte code, int keysym) { if (handle != 0) nativeInput(handle, 2, code & 255, 1); }
+    @Override public synchronized void onKeyPress(byte code, int keysym) {
+        if (handle == 0) return;
+        // A character outside the server's US layout (accents from a hardware keyboard or IME).
+        if (keysym > 0x7e) {
+            int symbol = com.winlator.cmod.core.TextInput.keysym(keysym);
+            nativeInput(handle, 6, symbol, 1);
+            nativeInput(handle, 6, symbol, 0);
+        }
+        else nativeInput(handle, 2, code & 255, 1);
+    }
+    /** Text input by X keysym. */
+    public synchronized void injectKeysym(int keysym, boolean down) { if (handle != 0) nativeInput(handle, 6, keysym, down ? 1 : 0); }
     @Override public synchronized void onKeyRelease(byte code) { if (handle != 0) nativeInput(handle, 2, code & 255, 0); }
     @Override public void toggleFullscreen() { fullscreen = !fullscreen; updateOptions(); }
     @Override public boolean isFullscreen() { return fullscreen; }

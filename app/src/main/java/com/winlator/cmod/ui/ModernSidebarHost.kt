@@ -174,8 +174,18 @@ private fun Sidebar(state: ModernSidebarController) {
                             fontWeight = FontWeight.SemiBold)
                         if (panel == R.id.LLSubGraphics)
                             RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows)
-                        if (panel == R.id.LLSubScreen) FullscreenModeSelector(state)
-                        if (panel == R.id.LLSubInput) DirectTouchToggle(state)
+                        if (panel == R.id.LLSubScreen) {
+                            FullscreenModeSelector(state)
+                            OutlinedButton(state.activity::takeScreenshot, Modifier.fillMaxWidth(), shape = WinZShapes.Medium) {
+                                Text(uiStr(R.string.vn_screenshot))
+                            }
+                        }
+                        if (panel == R.id.LLSubInput) {
+                            DirectTouchToggle(state)
+                            OutlinedButton(state.activity::showTypeText, Modifier.fillMaxWidth(), shape = WinZShapes.Medium) {
+                                Text(uiStr(R.string.vn_type_text))
+                            }
+                        }
                         if (source is ViewGroup)
                             LegacyFields(source, revision, true, state::refresh,
                                 stringResource(section.label),

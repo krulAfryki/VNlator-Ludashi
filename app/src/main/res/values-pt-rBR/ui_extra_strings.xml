@@ -36,7 +36,7 @@
   <string name="ui_sharpness">"Nitidez"</string>
   <string name="ui_black">"Preto"</string>
   <string name="ui_cannot_export_this_preset">"Não foi possível exportar esta predefinição"</string>
-  <string name="ui_winlator_xserver_messages">"Mensagens do XServer do Winlator"</string>
+  <string name="ui_winlator_xserver_messages">"Mensagens do XServer do VNlator"</string>
   <string name="ui_ludashi_x11_native_vulkan">"X++"</string>
   <string name="ui_could_not_update_the_pinned_shortcut">"Não foi possível atualizar o atalho fixado"</string>
   <string name="ui_bilinear">"Bilinear"</string>

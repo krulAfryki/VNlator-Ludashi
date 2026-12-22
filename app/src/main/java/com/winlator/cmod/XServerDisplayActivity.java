@@ -249,7 +249,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private EnvVars overrideEnvVars;
 
     private void createNotifcationChannel() {
-        String name = "Winlator";
+        String name = "VNlator";
         String description = com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_winlator_xserver_messages);
         int importance = NotificationManager.IMPORTANCE_HIGH;
         NotificationChannel channel = new NotificationChannel(NOTIFICATION_CHANNEL_ID, name, importance);
@@ -384,6 +384,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
             public void onDrawerOpened(View drawerView) {
+                // A captured mouse cannot reach the sidebar's buttons.
+                if (touchpadView != null) touchpadView.releasePointerCapture();
                 if (modernSidebar != null) modernSidebar.onOpened(isPaused);
                 else openSidebarPanel(activeSidebarItemId, activeSidebarPanelId);
             }
@@ -392,6 +394,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             public void onDrawerClosed(View drawerView) {
                 if (modernSidebar != null) modernSidebar.onClosed();
                 hideAllSidebarPanels();
+                captureMouse();
             }
         });
 
@@ -1231,12 +1234,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
 
-        if (hasFocus && cursorLock) {
-            touchpadView.requestPointerCapture();
-            touchpadView.requestFocus();
-        }
-        else if (!hasFocus)
-            touchpadView.releasePointerCapture();
+        if (touchpadView == null) return;
+        if (hasFocus) captureMouse();
+        else touchpadView.releasePointerCapture();
+    }
+
+    private void captureMouse() {
+        if (!cursorLock || touchpadView == null || !hasWindowFocus() || touchpadView.hasPointerCapture()
+                || drawerLayout != null && drawerLayout.isDrawerVisible(GravityCompat.START)) return;
+        touchpadView.requestFocus();
+        touchpadView.requestPointerCapture();
     }
 
     private void setupWineSystemFiles() {
@@ -2142,6 +2149,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
         shortcut.putExtra("fullscreenStretched", mode == 1 || mode == 2 ? "1" : "0");
         shortcut.putExtra(EXTRA_DISPLAY_MODE, mode >= 2 ? String.valueOf(mode) : null);
         shortcut.saveData();
+    }
+
+    /** Sidebar: a text box with the phone's own keyboard; the result is typed into the game. */
+    public void showTypeText() {
+        drawerLayout.closeDrawers();
+        com.winlator.cmod.ui.ThemedAlertHost.prompt(this, getString(R.string.vn_type_text), "",
+                getString(R.string.vn_type_text_send),
+                text -> com.winlator.cmod.core.TextInput.type(xServer, xServerView, text));
+    }
+
+    public void takeScreenshot() {
+        boolean letterboxed = getSidebarDisplayMode() == 0 && xServerView != null && xServerView.getFitRect() == null;
+        com.winlator.cmod.core.Screenshot.take(this, xServerView, shortcut != null ? shortcut.name : null, letterboxed);
     }
 
     /** "Direct touch": the game is clicked where the finger lands instead of moving a cursor. */
@@ -3604,6 +3624,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        // Android can refuse the capture right after a focus change: try again when the mouse moves.
+        if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) captureMouse();
         boolean handledByWinHandler = false;
         boolean handledByTouchpadView = false;
 
@@ -3644,6 +3666,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (isSidebarKey(event)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
                 onBackPressed();
+            return true;
+        }
+
+        // A text box of ours (Type text) gets its own keys.
+        if (com.winlator.cmod.ui.ThemedAlertHost.isShowing()) return super.dispatchKeyEvent(event);
+        // Text from an on-screen keyboard that has no key events (kana, emoji).
+        if (event.getAction() == KeyEvent.ACTION_MULTIPLE && event.getCharacters() != null) {
+            com.winlator.cmod.core.TextInput.type(xServer, xServerView, event.getCharacters());
             return true;
         }
 

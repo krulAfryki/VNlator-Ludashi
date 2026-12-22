@@ -36,7 +36,7 @@
   <string name="ui_sharpness">"Sharpness"</string>
   <string name="ui_black">"Black"</string>
   <string name="ui_cannot_export_this_preset">"Cannot export this preset"</string>
-  <string name="ui_winlator_xserver_messages">"Winlator XServer Messages"</string>
+  <string name="ui_winlator_xserver_messages">"VNlator XServer Messages"</string>
   <string name="ui_ludashi_x11_native_vulkan">"X++"</string>
   <string name="ui_could_not_update_the_pinned_shortcut">"Could not update the pinned shortcut"</string>
   <string name="ui_bilinear">"Bilinear"</string>

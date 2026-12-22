@@ -40,7 +40,7 @@ internal fun ClassicWelcomeLandscape(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Column(Modifier.weight(.9f), horizontalAlignment = Alignment.CenterHorizontally) {
-                Image(painterResource(R.drawable.winlator_mark_exact), "Winlator", Modifier.size(132.dp))
+                Image(painterResource(R.drawable.winlator_mark_exact), "VNlator", Modifier.size(132.dp))
                 Spacer(Modifier.height(14.dp))
                 Text(uiStr(R.string.ui_welcome_to_winlator), style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
                 Text(uiStr(R.string.ui_your_lightweight_pc_emulator_for_android), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)

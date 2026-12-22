@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <resources>
-  <string name="app_name">"Winlator"</string>
+  <string name="app_name">"VNlator"</string>
   <string name="run">"Executar"</string>
   <string name="edit">"Editar"</string>
   <string name="remove">"Remover"</string>
@@ -163,7 +163,7 @@
   <string name="bring_to_front">"Trazer para Frente"</string>
   <string name="logs">"Logs"</string>
   <string name="enable_wine_debug">"Ativar depuração do Wine"</string>
-  <string name="enable_winlator_logs">"Ativar logcat do Winlator"</string>
+  <string name="enable_winlator_logs">"Ativar logcat do VNlator"</string>
   <string name="enable_box64_logs">"Ativar logs do Box64"</string>
   <string name="enable_vn_media_debug">"Depuração de mídia de visual novel (logs do Wine e GStreamer)"</string>
   <string name="enable_vn_perf_log">"Log de desempenho (CPU por thread, baixo custo)"</string>
@@ -212,7 +212,7 @@
   <string name="startup_normal">"Normal (carregar todos os serviços)"</string>
   <string name="startup_essential">"Essencial (carregar apenas os serviços essenciais)"</string>
   <string name="startup_aggressive">"Agressivo (parar serviços na inicialização)"</string>
-  <string name="help_file_provider">"O &lt;i&gt;&lt;b&gt;provedor de arquivos&lt;/b&gt;&lt;/i&gt; permite acessar os dados internos do Winlator pelo gerenciador de arquivos do Android.&lt;br/&gt;&lt;br/&gt;"</string>
+  <string name="help_file_provider">"O &lt;i&gt;&lt;b&gt;provedor de arquivos&lt;/b&gt;&lt;/i&gt; permite acessar os dados internos do VNlator pelo gerenciador de arquivos do Android.&lt;br/&gt;&lt;br/&gt;"</string>
   <string name="xr">"XR"</string>
   <string name="enable_touchscreen_timeout">"Tempo limite dos controles na tela (requer reinicialização)"</string>
   <string name="enable_touchscreen_haptics">"Ativar resposta tátil dos controles na tela"</string>
@@ -264,7 +264,7 @@
     <string name="storage_backup">Backup</string>
     <string name="storage_restore">Restaurar backup</string>
     <string name="storage_backup_done">Backup salvo.</string>
-    <string name="storage_restore_done">Backup restaurado. Reinicie o Ludashi para recarregar todas as configurações.</string>
+    <string name="storage_restore_done">Backup restaurado. Reinicie o VNlator para recarregar todas as configurações.</string>
     <string name="storage_restore_confirm">Restaurar componentes, jogos, saves e configurações? Arquivos existentes serão substituídos. Containers não são incluídos.</string>
     <string name="storage_remove_container">Jogos e saves dentro deste container também serão removidos.</string>
     <string name="ui_hide_cursor">Esconder ponteiro do mouse</string>

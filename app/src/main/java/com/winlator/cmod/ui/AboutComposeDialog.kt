@@ -57,7 +57,7 @@ object AboutComposeDialog {
                 Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Image(icon, contentDescription = null, modifier = Modifier.size(68.dp))
-                    Text("Winlator Ludashi", style = MaterialTheme.typography.headlineSmall,
+                    Text("VNlator", style = MaterialTheme.typography.headlineSmall,
                         textAlign = TextAlign.Center)
                     Text(uiStr(R.string.version) + " " + info.versionName.orEmpty(),
                         style = MaterialTheme.typography.bodyMedium,
@@ -68,35 +68,17 @@ object AboutComposeDialog {
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    val horizontal = maxWidth >= 260.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f
-                    val github: @Composable (Modifier) -> Unit = { modifier ->
-                        OutlinedButton(onClick = { uri.openUri("https://github.com/StevenMXZ/Winlator-Ludashi") },
-                            modifier = modifier, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                            Text("GitHub", style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    val report: @Composable (Modifier) -> Unit = { modifier ->
-                        OutlinedButton(onClick = { uri.openUri("https://github.com/StevenMXZ/Winlator-Ludashi/issues") },
-                            modifier = modifier, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
-                            Text(uiStr(R.string.app_info_report_issue), style = MaterialTheme.typography.labelMedium)
-                        }
-                    }
-                    if (horizontal) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        github(Modifier.weight(1f))
-                        report(Modifier.weight(1f))
-                    } else Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        github(Modifier.fillMaxWidth())
-                        report(Modifier.fillMaxWidth())
-                    }
+                OutlinedButton(onClick = { uri.openUri("https://github.com/krulAfryki/VNlator-Ludashi") },
+                    modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+                    Text("GitHub", style = MaterialTheme.typography.labelMedium)
                 }
                 HorizontalDivider()
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(uiStr(R.string.app_info_developed_by), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    TextButton(onClick = { uri.openUri("https://github.com/StevenMXZ") },
+                    TextButton(onClick = { uri.openUri("https://github.com/krulAfryki") },
                         modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
-                        Text("StevenMXZ", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
+                        Text("krulAfryki", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface)
                         Text(uiStr(R.string.app_info_maintainer), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -106,6 +88,7 @@ object AboutComposeDialog {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(uiStr(R.string.app_info_forked_from), style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    ProjectLink("Winlator Ludashi (StevenMXZ)", "https://github.com/StevenMXZ/Winlator-Ludashi")
                     TextButton(onClick = { uri.openUri("https://github.com/Pipetto-crypto/winlator") },
                         modifier = Modifier.fillMaxWidth(), contentPadding = PaddingValues(vertical = 8.dp)) {
                         Icon(Icons.Outlined.AccountTree, contentDescription = null,

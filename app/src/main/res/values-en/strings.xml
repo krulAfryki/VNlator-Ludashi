@@ -4,7 +4,7 @@
     <!ENTITY TERMUX_X11_APP_NAME "Winlator:X11">
     ]>
 <resources>
-    <string name="app_name">Winlator</string>
+    <string name="app_name">VNlator</string>
     <string name="run">Run</string>
     <string name="edit">Edit</string>
     <string name="remove">Remove</string>
@@ -203,7 +203,7 @@
     <string name="bring_to_front">Bring to Front</string>
     <string name="logs">Logs</string>
     <string name="enable_wine_debug">Enable Wine debug</string>
-    <string name="enable_winlator_logs">Enable Winlator logcat</string>
+    <string name="enable_winlator_logs">Enable VNlator logcat</string>
     <string name="enable_box64_logs">Enable Box64 logs</string>
     <string name="enable_vn_media_debug">Visual novel media debug (Wine media + GStreamer logs)</string>
     <string name="enable_vn_perf_log">Performance log (CPU per thread, low overhead)</string>
@@ -254,7 +254,7 @@
     <string name="startup_essential">Essential (Load only essential services)</string>
     <string name="startup_aggressive">Aggressive (Stop services on startup)</string>
     <string name="help_file_provider"><![CDATA[
-        <i><b>File Provider</b></i> allows access to Winlator\'s internal data through android file manager.<br/><br/>
+        <i><b>File Provider</b></i> allows access to VNlator\'s internal data through android file manager.<br/><br/>
     ]]></string>
 
     <!-- OpenXR specific text -->

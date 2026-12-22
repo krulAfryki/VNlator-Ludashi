@@ -105,4 +105,17 @@ class VnSmallFixesTest {
         assertEquals(listOf(fresh), LogShare.pick(old + fresh, now))
         assertEquals(old.take(3), LogShare.pick(old, now + 24L * 60 * 60 * 1000))
     }
+
+    @Test fun charactersBecomeKeysyms() {
+        assertEquals('a'.code, TextInput.keysym('a'.code))
+        assertEquals(0xe9, TextInput.keysym(0xe9))
+        assertEquals(0x01003042, TextInput.keysym(0x3042))
+        assertEquals(0xff0d, TextInput.keysym('\n'.code))
+        assertEquals(0, TextInput.keysym(7))
+    }
+
+    @Test fun screenshotsLeaveOutTheBlackBars() {
+        assertEquals(android.graphics.Rect(240, 0, 2160, 1080), Screenshot.gameArea(2400, 1080, 240, 0, 1920, 1080))
+        assertEquals(android.graphics.Rect(0, 0, 2400, 1080), Screenshot.gameArea(2400, 1080, 0, 0, 0, 0))
+    }
 }
