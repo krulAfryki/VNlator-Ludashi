@@ -1,0 +1,21 @@
+winegstreamer: drop a partly read buffer when the WM reader seeks (Wine bug 59748; with 0001 it looped forever).
+
+--- a/dlls/winegstreamer/wm_reader.c
++++ b/dlls/winegstreamer/wm_reader.c
+@@ -1805,6 +1805,8 @@ static HRESULT wm_reader_read_stream_sample(struct wm_reader *reader, struct wg_
+     if (!wg_parser_stream_copy_buffer(stream->wg_stream, data, stream->current_buffer_offset, size))
+     {
+         /* The GStreamer pin has been flushed. */
++        stream->current_buffer.size = 0;
++        stream->current_buffer_offset = 0;
+         INSSBuffer_Release(*sample);
+         *sample = NULL;
+         return S_FALSE;
+@@ -2595,6 +2597,7 @@ static HRESULT WINAPI reader_SetRange(IWMSyncReader2 *iface, QWORD start, LONGLO
+ 
+     reader->start_time = start;
+ 
++    free_stream_buffers(reader);
+     wg_parser_stream_seek(reader->streams[0].wg_stream, 1.0, start, start + duration,
+             AM_SEEKING_AbsolutePositioning, duration ? AM_SEEKING_AbsolutePositioning : AM_SEEKING_NoPositioning);
+ 

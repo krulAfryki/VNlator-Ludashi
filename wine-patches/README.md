@@ -52,6 +52,8 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `quartz/0017-quartz-put-visible-without-the-graph-lock.patch` | Proposed upstream (MR 5023, not merged): `IVideoWindow::put_Visible` no longer holds the graph lock while the window handles messages (deadlock when the game repaints from its message handler). |
 | `winegstreamer/0010-winegstreamer-stream-select-enable-succeeds.patch` | Upstream: `IAMStreamSelect::Enable` returns S_OK; some KiriKiri games stop their movie when it fails. |
 | `winegstreamer/0011-winegstreamer-robustness-backports.patch` | Upstream crash and leak fixes (PE side only). |
+| `winegstreamer/0012-wm-reader-drop-partly-read-buffers-on-seek.patch` | WMV/ASF through the WM reader: a seek or loop while an audio buffer over 16 KiB was partly read kept the stale rest. With 0001 the reader then looped forever (vanilla 11.9 aborts, Wine bug 59748). Seeking now drops partly read buffers. Test: `tools/vnlab/repro/wmv-seek-hang.cpp` (old: hang, new: reads to the end). |
+| `mfreadwrite/0003-async-read-requests-at-end-of-stream.patch` | Gap in the upstream change taken with 0002: at the end of a decoded stream an asynchronous `ReadSample` was never answered, so a player (Unity's VideoPlayer, 32-bit) never saw the end and could not seek or loop. Every waiting request now gets a drained sample or the end-of-stream flag. Test: `tools/vnlab/repro/unity-video-reader.c`. |
 | `winmm/0002-winmm-mmio-opens-files-with-unicode-paths.patch` | Proposed upstream (MR 11606): `mmioOpen`/MCI `waveaudio` opened files through the ANSI code page, so sounds in a folder with characters outside it (Japanese folder name, English locale) stayed silent. |
 
 ## Binary patches

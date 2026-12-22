@@ -208,7 +208,7 @@ VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built y
   - Japanese font *names* (`ＭＳ ゴシック`, `ＭＳ 明朝`, `メイリオ`) resolve to Arial (no JP glyphs) with ACP 1252;
     the `MS Gothic` substitute is proportional (A=10, あ=16 at 16 px; real MS Gothic is 1:2) and tall
     (tmHeight 24 for a 16 px em). Dialog units with MS UI Gothic 9 pt: 100x100 DLU = 175x213 px (Windows
-    ~150x150): this is the Grisaia settings-page overflow. Font setup belongs to the features branch
+    175x150, see `research/swarm/05`): this is the Grisaia settings-page overflow. Font setup belongs to the features branch
     (`WineFontManager`): request filed in COMPAT_AGENT.md (FontSubstitutes for JP names, metric-compatible
     fonts such as IPAGothic/IPAPGothic).
   - Display modes offered: 640x480, 800x600, 960x540, 1280x720 only (no 1024x768) — winex11 (unix side).
@@ -469,6 +469,10 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Compatibility research swarm (2026-12-22, branch `ccr-abf9c2bb-2ys1tw`)**: results and a ranked to-do list in
+      `tools/vnlab/research/swarm/README.md`, test programs and draft patches in `tools/vnlab/repro/`. Two bugs of our own patch set fixed
+      there and not yet in an APK (`mfreadwrite/0003`: 32-bit async readers never ended; `winegstreamer/0012`: WM reader hang after a seek).
+      Next in the ranking: `dinput8`/`xinput` patch DLLs blocked by `WineUtils.applySystemTweaks`, MIDI off by default, Ume fonts, AVI codecs.
 - [ ] **Owner: phone test of the December 2026 sweep** (branch `ccr-abf9c2bb-2ys1tw`, state and decisions in
       `project-management/SWEEP_2026-12.md`). Nothing in it ran on a device. The log line `[patches]` shows which patch set is active.
       1. Movies with the backported Wine patches: WA2, Majikoi, Ever17, Senren＊Banka, Sabbat, one looping-movie game (IMHHW).
@@ -539,7 +543,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
   Ever17/Majikoi/WA2 movies after this set.
 - [ ] Lab swarm stopped 2026-12-15 (hourly task disabled). Trials left: anemoi OP movie, remaining engines in `tools/vnlab/catalog.md`.
       Lab passes: Yakimochi Stream (krmovie Buffer Renderer, 29.94 fps), maukoro (AdvHD), Tri Anthology (NScripter), Hoshimemo (FVP, owner
-      confirmed on device). **Found, not fixed:** fullscreen display mode smaller than the desktop (1280x720 on 1600x900) stretches the
+      confirmed on device). **Found, not fixed (not reproduced 2026-12-22 in a virtual desktop: 1:1 picture, exact clicks, `research/swarm/04`):** fullscreen display mode smaller than the desktop (1280x720 on 1600x900) stretches the
       picture but mouse coordinates are not scaled (winex11 unix side; repro `/opt/vnlab/var/t-src/modeclick.c`). Workaround: container
       screen = game resolution.
 - [ ] Akatsuki no Goei Trinity CE (KiriKiri 2: sys.tpm + layerEx*/windowEx plugins; 2026-12-15 logs, 5 runs): **works perfectly incl.

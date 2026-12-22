@@ -1,0 +1,22 @@
+mfreadwrite: answer asynchronous read requests at the end of the stream (gap in the upstream change in 0002).
+
+--- a/dlls/mfreadwrite/reader.c
++++ b/dlls/mfreadwrite/reader.c
+@@ -1171,6 +1171,17 @@
+                         /* Wake the synchronous reader loop to break on EOS in case nothing was drained. */
+                         if (!reader->async_callback)
+                             WakeAllConditionVariable(&reader->sample_event);
++                        /* Asynchronous requests have no loop which would notice: answer each of them with a
++                         * drained sample, or with the end of the stream when the transforms are empty. */
++                        else while (SUCCEEDED(hr) && stream->requests)
++                        {
++                            unsigned int requests = stream->requests;
++
++                            if (FAILED(hr = source_reader_drain_transform_samples(reader, stream, entry)))
++                                source_reader_queue_response(reader, stream, hr, 0, 0, NULL);
++                            else if (stream->requests == requests)
++                                source_reader_queue_response(reader, stream, S_OK, MF_SOURCE_READERF_ENDOFSTREAM, 0, NULL);
++                        }
+                     }
+                     else while (stream->requests)
+                         source_reader_queue_response(reader, stream, S_OK, MF_SOURCE_READERF_ENDOFSTREAM, 0, NULL);
