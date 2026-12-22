@@ -68,7 +68,8 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         auto& screen = server.GetScreen();
         auto* dstWindow = GetResourceAs<WindowNode>(r->dstDrawable);
         // Whole GPU pixmap onto a whole window with a plain copy: show it zero-copy.
-        if (!srcWindow && dstWindow && source->HardwareBuffer() && gc->GetFunction() == GXcopy &&
+        const bool plain = gc->PlainCopy();
+        if (!srcWindow && dstWindow && source->HardwareBuffer() && plain &&
                 !sx && !sy && !dx && !dy &&
                 width == target->GetWidth() && height == target->GetHeight() &&
                 width == source->GetWidth() && height == source->GetHeight()) {
@@ -79,13 +80,28 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             }
         }
         // The alias only needs the whole frame inside the requested rectangle: pass it unclipped.
-        if (srcWindow && dstWindow && r->width && r->height &&
+        if (plain && srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
             screen.metricAliasCopies.fetch_add(1, std::memory_order_relaxed);
             noExpose();
             return;
         }
         screen.MaterializeAliases(source);
+        if (!plain) {
+            // Raster functions (Wine builds monochrome cursors and inverts with them): combine
+            // from a snapshot of the source, which may be the target itself.
+            std::vector<u32> pixels(size_t(width) * height);
+            auto* bytes = reinterpret_cast<u8*>(pixels.data());
+            if (!srcWindow || !screen.ReadPresentedPixels(*srcWindow, *source, bytes, sx, sy, width, height, width))
+                source->ReadPixels(bytes, sx, sy, width, height, width);
+            const Rect area{dx, dy, dx + width, dy + height};
+            const auto visible = gc->Visible(*target, {&area, 1});
+            screen.MutateDrawable(target, [&] {
+                target->CombineImage(visible, pixels.data(), width, dx, dy, gc->GetFunction(), gc->WriteMask());
+            });
+            noExpose();
+            return;
+        }
         if (srcWindow) {
             // Read what was presented to the window (Wine offscreen child/client windows).
             // Fully overwritten by the read: skip zero-filling the scratch buffer.

@@ -22,6 +22,12 @@ public:
     bool ReportsExposures() const { return attributes[std::countr_zero(u32(GCGraphicsExposures))] != 0; }
     u8 GetDepth() const { return depth; }
     u32 GetFunction() const { return attributes[0]; }
+    // The bits of a pixel this GC writes on a drawable of its depth (plane mask).
+    u32 WriteMask() const { return attributes[1] & (depth >= 32 ? ~0u : (1u << depth) - 1); }
+    // GXcopy of every plane: the ordinary (fast) paths apply.
+    bool PlainCopy() const {
+        return GetFunction() == GXcopy && WriteMask() == (depth >= 32 ? ~0u : (1u << depth) - 1);
+    }
     u32 GetForeground() const { return attributes[2]; }
     u32 GetBackground() const { return attributes[3]; }
     u32 GetLineWidth() const { return attributes[4]; }
@@ -36,7 +42,10 @@ public:
     void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
-    void Paint(NativeDrawable& image, std::span<const Rect> areas, u32 color) const;
+    // Fills areas with a pixel value, applying the clip and the raster function.
+    void Paint(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
+    // The parts of the areas inside the drawable and the clip.
+    std::vector<Rect> Visible(const NativeDrawable& image, std::span<const Rect> areas) const;
 
 private:
     const u8 depth;

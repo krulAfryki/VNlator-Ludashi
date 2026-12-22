@@ -28,7 +28,7 @@ std::pair<NativeDrawable*, const PaintState*> ClientSession::PaintTarget(u32 dra
 void ClientSession::Paint(u32, NativeDrawable& image, const PaintState& context,
                           std::span<const Rect> areas, u32 pixel) {
     if (areas.empty()) return;
-    server.GetScreen().MutateDrawable(&image, [&] { context.Paint(image, areas, pixel | 0xff000000); });
+    server.GetScreen().MutateDrawable(&image, [&] { context.Paint(image, areas, pixel); });
 }
 
 void ClientSession::ApplyRasterCommand(u8 opcode) {

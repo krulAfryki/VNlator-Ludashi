@@ -177,6 +177,43 @@ void NativeDrawable::FillRects(std::span<const Rect> areas, u32 color) {
     for (const auto& area : areas) FillClipped(area.left, area.top, area.right, area.bottom, color, destination);
 }
 
+namespace {
+// An X raster function is a truth table: bit 0 = src&dst, 1 = src&~dst, 2 = ~src&dst, 3 = neither.
+struct Raster {
+    u32 both, source, destination, neither, mask;
+    Raster(u32 f, u32 writeMask)
+        : both(0u - (f & 1)), source(0u - (f >> 1 & 1)), destination(0u - (f >> 2 & 1)),
+          neither(0u - (f >> 3 & 1)), mask(writeMask) {}
+    u32 operator()(u32 s, u32 d) const {
+        const u32 result = (both & s & d) | (source & s & ~d) | (destination & ~s & d) | (neither & ~s & ~d);
+        return (d & ~mask) | (result & mask);
+    }
+};
+}
+template<class Source> void NativeDrawable::Combine(std::span<const Rect> areas, u32 function, u32 mask,
+                                                    const Source& pixel) {
+    if (areas.empty()) return;
+    int top = height, bottom = 0;
+    for (const auto& area : areas) { top = std::min<int>(top, area.top); bottom = std::max<int>(bottom, area.bottom); }
+    Writable(top, bottom);
+    auto* destination = static_cast<u8*>(Map());
+    const Raster raster(function, mask);
+    for (const auto& area : areas)
+        for (int y = area.top; y < area.bottom; ++y) {
+            auto* line = reinterpret_cast<u32*>(destination + size_t(y) * stride);
+            for (int x = area.left; x < area.right; ++x) line[x] = raster(pixel(x, y), line[x]);
+        }
+}
+void NativeDrawable::CombineRects(std::span<const Rect> areas, u32 color, u32 function, u32 mask) {
+    Combine(areas, function, mask, [color](int, int) { return color; });
+}
+void NativeDrawable::CombineImage(std::span<const Rect> areas, const u32* source, u32 sourceStride, s32 x, s32 y,
+                                  u32 function, u32 mask) {
+    Combine(areas, function, mask, [=](int column, int row) {
+        return source[size_t(row - y) * sourceStride + size_t(column - x)];
+    });
+}
+
 void NativeDrawable::FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination) {
     if (!destination) {
         Writable();

@@ -33,6 +33,12 @@ public:
     void FillRect(s32, s32, u32, u32, u32);
     // Fills rectangles already clipped to the drawable, as one revision.
     void FillRects(std::span<const Rect> areas, u32 color);
+    // GC raster functions other than a plain copy: dst = f(src, dst) in the bits of `mask`.
+    // Areas are already clipped to the drawable. The source is a constant pixel, or an
+    // image (stride in pixels, not this drawable's storage) whose origin lands on x/y.
+    void CombineRects(std::span<const Rect> areas, u32 color, u32 function, u32 mask);
+    void CombineImage(std::span<const Rect> areas, const u32* source, u32 stride, s32 x, s32 y,
+                      u32 function, u32 mask);
     void DrawLines(const xPoint*, u32, u32, u32);
     void DrawPolySegments(const xSegment*, u32, u32, u32);
     void* Map();
@@ -58,6 +64,7 @@ public:
 private:
     // Starts a new revision; top/bottom are the rows it changes (default: all).
     void Writable(int top = 0, int bottom = -1);
+    template<class Source> void Combine(std::span<const Rect>, u32 function, u32 mask, const Source&);
     void FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination);
     void Line(xPoint a, xPoint b, u32 color, u32 width, u8*& destination);
     const u16 width, height;

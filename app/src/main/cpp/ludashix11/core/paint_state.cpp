@@ -66,7 +66,7 @@ void PaintState::ClipArea(const Rect& area, std::vector<Rect>& parts) const {
     }
 }
 
-void PaintState::Paint(NativeDrawable& image, std::span<const Rect> areas, u32 color) const {
+std::vector<Rect> PaintState::Visible(const NativeDrawable& image, std::span<const Rect> areas) const {
     const Rect extent{0, 0, image.GetWidth(), image.GetHeight()};
     std::vector<Rect> visible, parts;
     visible.reserve(areas.size());
@@ -77,6 +77,13 @@ void PaintState::Paint(NativeDrawable& image, std::span<const Rect> areas, u32 c
         ClipArea(inside, parts);
         visible.insert(visible.end(), parts.begin(), parts.end());
     }
-    image.FillRects(visible, color);
+    return visible;
+}
+
+void PaintState::Paint(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const {
+    const auto visible = Visible(image, areas);
+    // Copied pixels are opaque; raster functions keep what their mask excludes.
+    if (PlainCopy()) image.FillRects(visible, pixel | 0xff000000);
+    else image.CombineRects(visible, pixel, GetFunction(), WriteMask());
 }
 } // namespace ludashi::x11
