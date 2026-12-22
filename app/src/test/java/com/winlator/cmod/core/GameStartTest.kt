@@ -70,6 +70,11 @@ class GameStartTest {
         file("xinput1_3.dll", pe(listOf(".text")) + "Microsoft Corporation".toByteArray(Charsets.UTF_16LE))
         file("d3d9.dll", pe(listOf(".text"))) // not forced to Wine's copy, needs nothing
         assertEquals(listOf("dinput8"), PatchDlls.find(tmp.root))
+        // A patch with the version info of the DLL it replaces, and Microsoft's own DLL.
+        val microsoft = pe(listOf(".text")) + "Microsoft Corporation".toByteArray(Charsets.UTF_16LE)
+        file("version.dll", microsoft)
+        file("Winmm.dll", microsoft + "winmm.pdb".toByteArray())
+        assertEquals(listOf("dinput8", "version"), PatchDlls.find(tmp.root))
         assertEquals("dinput8=n,b", PatchDlls.merge(null, listOf("dinput8")))
         assertEquals("ddraw=n;dinput8=n,b", PatchDlls.merge("ddraw=n;", listOf("dinput8")))
         assertEquals("ddraw,dinput8=b", PatchDlls.merge("ddraw,dinput8=b", listOf("dinput8")))
