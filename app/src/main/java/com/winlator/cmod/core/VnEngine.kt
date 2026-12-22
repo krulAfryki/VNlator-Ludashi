@@ -13,6 +13,7 @@ object VnEngine {
     /** Advice known to help an engine; [text] is the string shown to the user. */
     enum class Hint(val text: Int) {
         KIRIKIRI_BLACK_SCREEN(R.string.vnlib_hint_kirikiri),
+        KIRIKIRI_FLOWCHART(R.string.vnlib_hint_kirikiri_flowchart),
         QLIE_SCREEN_SIZE(R.string.vnlib_hint_qlie),
         CMVS_LOCALE(R.string.vnlib_hint_cmvs),
         CATSYSTEM_FONTS(R.string.vnlib_hint_catsystem),
@@ -47,7 +48,9 @@ object VnEngine {
                 has("js/rmmz_core.js", "js/rpg_core.js") || (has("www/js/") && has("nw.dll")) -> found("rpgmaker", "RPG Maker")
             has("tyrano/") -> found("tyrano", "TyranoScript")
             has("resources/app.asar", "package.nw", "nw.dll", "nw.pak") -> found("nwjs", "NW.js / Electron (HTML)")
-            anyExt(".xp3") || has("krkr.exe") -> found("kirikiri", "KiriKiri 2/Z", Hint.KIRIKIRI_BLACK_SCREEN)
+            anyExt(".xp3") || has("krkr.exe") ->
+                if (all.any { it.endsWith("layerexdraw.dll") }) found("kirikiri", "KiriKiri 2/Z", Hint.KIRIKIRI_BLACK_SCREEN, Hint.KIRIKIRI_FLOWCHART)
+                else found("kirikiri", "KiriKiri 2/Z", Hint.KIRIKIRI_BLACK_SCREEN)
             exe("siglusengine") || (has("scene.pck") && has("gameexe.dat")) -> found("siglus", "SiglusEngine")
             has("reallive.exe", "reallivedata/", "seen.txt") -> found("reallive", "RealLive")
             anyExt(".rio") || has("ages3rest.dll") || exe("rugp") -> found("ages", "AGES / rUGP")

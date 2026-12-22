@@ -2,6 +2,7 @@
 <resources>
     <string name="vnlib_engine">Motor: %1$s</string>
     <string name="vnlib_hint_kirikiri">Se for um jogo KiriKiri 2 e a tela cheia ficar preta, mude o wrapper DirectDraw para dd7to9 ou cnc-ddraw.</string>
+    <string name="vnlib_hint_kirikiri_flowchart">Se o fluxograma aparecer errado, instale “gdiplus” em Win Components. Se só um vídeo engasgar, tente o argumento -vomstyle=layer.</string>
     <string name="vnlib_hint_qlie">Jogos QLIE precisam de um tamanho de tela do contêiner de pelo menos 1024x768.</string>
     <string name="vnlib_hint_cmvs">Jogos CMVS podem não iniciar sem o idioma japonês (ja_JP).</string>
     <string name="vnlib_hint_catsystem">Se os textos da janela de configurações aparecerem cortados, instale fontes japonesas do Windows (Configurações, Fontes).</string>

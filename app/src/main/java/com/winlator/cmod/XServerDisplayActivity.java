@@ -3982,6 +3982,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
+    /** Full debug: have the engine write its own log too (picked up by VnLogGame). */
+    private String engineDebugArgs(String execArgs) {
+        if (!com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences) || execArgs.contains("-forcelog")) return "";
+        java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+        java.io.File dir = exe == null ? null : com.winlator.cmod.core.VnEngine.INSTANCE.gameDirOf(exe);
+        com.winlator.cmod.core.VnEngine.Detection engine = dir == null ? null : com.winlator.cmod.core.VnEngine.INSTANCE.forFolder(dir);
+        return engine != null && "kirikiri".equals(engine.getId()) ? " -forcelog=yes" : "";
+    }
+
     private String getWineStartCommand() {
 
         EnvVars envVars = getOverrideEnvVars();
@@ -3991,6 +4000,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (shortcut != null) {
             String execArgs = shortcut.getExtra("execArgs");
             execArgs = !execArgs.isEmpty() ? " " + execArgs : "";
+            execArgs += engineDebugArgs(execArgs);
 
             if (shortcut.path.endsWith(".lnk")) {
                 args += "\"" + shortcut.path + "\"" + execArgs;
@@ -4017,7 +4027,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 int spaceIndex = (dotIndex != -1) ? filename.indexOf(" ", dotIndex) : -1;
 
                 if (spaceIndex != -1) {
-                    execArgs = filename.substring(spaceIndex + 1) + execArgs;
+                    execArgs = filename.substring(spaceIndex) + execArgs;
                     filename = filename.substring(0, spaceIndex);
                 }
 

@@ -2,6 +2,7 @@
 <resources>
     <string name="vnlib_engine">Engine: %1$s</string>
     <string name="vnlib_hint_kirikiri">If this is a KiriKiri 2 game and full screen stays black, set the DirectDraw wrapper to dd7to9 or cnc-ddraw.</string>
+    <string name="vnlib_hint_kirikiri_flowchart">If the flow chart is drawn wrong, install “gdiplus” under Win Components. If only a movie stutters, try the program argument -vomstyle=layer.</string>
     <string name="vnlib_hint_qlie">QLIE games need a container screen size of at least 1024x768.</string>
     <string name="vnlib_hint_cmvs">CMVS games can fail to start without the Japanese locale (ja_JP).</string>
     <string name="vnlib_hint_catsystem">If labels in the settings window are cut off, install Japanese Windows fonts (Settings, Fonts).</string>
