@@ -4,9 +4,11 @@ import android.content.SharedPreferences;
 import android.util.Log;
 import android.view.KeyEvent;
 import android.view.MotionEvent;
+import android.widget.Toast;
 
 import androidx.preference.PreferenceManager;
 
+import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.core.StringUtils;
 import com.winlator.cmod.inputcontrols.ControlsProfile;
@@ -51,7 +53,7 @@ public class WinHandler {
     public static final byte FLAG_INPUT_TYPE_DINPUT = 0x08;
     public static final byte DEFAULT_INPUT_TYPE = FLAG_INPUT_TYPE_XINPUT;
     private DatagramSocket socket;
-    private final ByteBuffer sendData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
+    private final ByteBuffer sendData = ByteBuffer.allocate(WinHandlerPackets.SIZE).order(ByteOrder.LITTLE_ENDIAN);
     private final ByteBuffer receiveData = ByteBuffer.allocate(64).order(ByteOrder.LITTLE_ENDIAN);
     private final DatagramPacket sendPacket = new DatagramPacket(sendData.array(), 64);
     private final DatagramPacket receivePacket = new DatagramPacket(receiveData.array(), 64);
@@ -124,10 +126,11 @@ public class WinHandler {
         }
     }
 
-    public void exec(String command) {
+    /** Runs {@code command} in the guest. Returns false (and tells the user) if it does not fit in one packet. */
+    public boolean exec(String command) {
         command = command.trim();
         if (command.isEmpty())
-            return;
+            return false;
 
         // The `split` function here should be sensitive to paths with spaces.
         // Instead of splitting, let's assume that command is directly provided in two
@@ -158,10 +161,15 @@ public class WinHandler {
             }
         }
 
-        addAction(() -> {
-            byte[] filenameBytes = filename.getBytes();
-            byte[] parametersBytes = parameters.getBytes();
+        byte[] filenameBytes = filename.getBytes();
+        byte[] parametersBytes = parameters.getBytes();
+        if (!WinHandlerPackets.fits(WinHandlerPackets.EXEC_HEADER, filenameBytes.length, parametersBytes.length)) {
+            Log.w("WinHandler", "Command is too long for winhandler: " + command);
+            activity.runOnUiThread(() -> Toast.makeText(activity, R.string.vn_guest_command_too_long, Toast.LENGTH_LONG).show());
+            return false;
+        }
 
+        addAction(() -> {
             sendData.rewind();
             sendData.put(RequestCodes.EXEC);
             sendData.putInt(filenameBytes.length + parametersBytes.length + 8);
@@ -171,13 +179,21 @@ public class WinHandler {
             sendData.put(parametersBytes);
             sendPacket(CLIENT_PORT);
         });
+        return true;
+    }
+
+    private static boolean fitsPacket(int overhead, byte[] name) {
+        if (WinHandlerPackets.fits(overhead, name.length)) return true;
+        Log.w("WinHandler", "Process name is too long for winhandler: " + new String(name));
+        return false;
     }
 
     public void killProcess(final String processName) {
         addAction(() -> {
+            byte[] bytes = processName.getBytes();
+            if (!fitsPacket(WinHandlerPackets.KILL_HEADER, bytes)) return;
             sendData.rewind();
             sendData.put(RequestCodes.KILL_PROCESS);
-            byte[] bytes = processName.getBytes();
             sendData.putInt(bytes.length);
             sendData.put(bytes);
             sendPacket(CLIENT_PORT);
@@ -199,6 +215,7 @@ public class WinHandler {
     public void setProcessAffinity(final String processName, final int affinityMask) {
         addAction(() -> {
             byte[] bytes = processName.getBytes();
+            if (!fitsPacket(WinHandlerPackets.AFFINITY_HEADER, bytes)) return;
             sendData.rewind();
             sendData.put(RequestCodes.SET_PROCESS_AFFINITY);
             sendData.putInt(9 + bytes.length);
@@ -256,19 +273,14 @@ public class WinHandler {
 
     public void bringToFront(final String processName, final long handle) {
         addAction(() -> {
+            // FIXME: Chinese and Japanese names got from winhandler.exe are broken.
+            byte[] bytes = processName.getBytes();
+            if (!fitsPacket(WinHandlerPackets.BRING_TO_FRONT_OVERHEAD, bytes)) return;
             sendData.rewind();
-            try {
-                sendData.put(RequestCodes.BRING_TO_FRONT);
-                byte[] bytes = processName.getBytes();
-                sendData.putInt(bytes.length);
-                // FIXME: Chinese and Japanese got from winhandler.exe are broken, and they
-                // cause overflow.
-                sendData.put(bytes);
-                sendData.putLong(handle);
-            } catch (java.nio.BufferOverflowException e) {
-                e.printStackTrace();
-                sendData.rewind();
-            }
+            sendData.put(RequestCodes.BRING_TO_FRONT);
+            sendData.putInt(bytes.length);
+            sendData.put(bytes);
+            sendData.putLong(handle);
             sendPacket(CLIENT_PORT);
         });
     }
@@ -294,8 +306,13 @@ public class WinHandler {
         Executors.newSingleThreadExecutor().execute(() -> {
             while (running) {
                 synchronized (actions) {
-                    while (initReceived && !actions.isEmpty())
-                        actions.poll().run();
+                    while (initReceived && !actions.isEmpty()) {
+                        try {
+                            actions.poll().run();
+                        } catch (RuntimeException e) {
+                            Log.e("WinHandler", "Could not send a request to winhandler", e);
+                        }
+                    }
                     try {
                         actions.wait();
                     } catch (InterruptedException e) {
@@ -563,8 +580,12 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
                     synchronized (actions) {
                         receiveData.rewind();
-                        byte requestCode = receiveData.get();
-                        handleRequest(requestCode, receivePacket.getPort());
+                        try {
+                            byte requestCode = receiveData.get();
+                            handleRequest(requestCode, receivePacket.getPort());
+                        } catch (RuntimeException e) {
+                            Log.e("WinHandler", "Could not handle a winhandler message", e);
+                        }
                     }
                 }
             } catch (IOException e) {

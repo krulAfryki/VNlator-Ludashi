@@ -771,16 +771,20 @@ private fun FontSettingsCard() {
         scope.launch {
             fontStatus = try {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-                    val added = if (uris.isEmpty()) 0 else com.winlator.cmod.core.WineFontManager.importFonts(context, uris) { n ->
+                    val result = if (uris.isEmpty()) null else com.winlator.cmod.core.WineFontManager.importFonts(context, uris) { n ->
                         scope.launch { fontStatus = "Installing fonts… $n added" }
                     }
+                    val added = result?.installed ?: 0
+                    val failed = result?.failed ?: 0
                     if (uris.isNotEmpty()) scope.launch { fontStatus = "Copying $added font(s) into the containers…" }
                     val containers = com.winlator.cmod.core.WineFontManager.applyToAllContainers(context)
-                    when {
+                    val summary = when {
                         uris.isNotEmpty() && added == 0 -> "No font files added (only .ttf, .otf, .ttc, or a .zip containing them)."
                         uris.isNotEmpty() -> "Installed $added font file(s) into $containers container(s)."
                         else -> "Fonts installed into $containers container(s)."
                     }
+                    if (failed > 0) summary + " " + context.getString(com.winlator.cmod.R.string.vn_guest_fonts_failed, failed)
+                    else summary
                 }
             } catch (e: Exception) {
                 "Font install failed: ${e.message}"

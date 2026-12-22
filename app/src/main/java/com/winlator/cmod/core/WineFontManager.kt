@@ -94,13 +94,14 @@ object WineFontManager {
     /**
      * Copies the picked font files into the app's font folder (only .ttf/.otf/.ttc). A picked .zip is searched through,
      * subfolders included, and every font file in it is added (e.g. a pack of the Japanese Windows fonts). Returns how
-     * many were added; [progress] gets the running count. Run off the UI thread.
+     * many were added and how many failed; [progress] gets the running count. Run off the UI thread.
      */
     @JvmStatic
     @JvmOverloads
-    fun importFonts(context: Context, uris: List<Uri>, progress: ((Int) -> Unit)? = null): Int {
+    fun importFonts(context: Context, uris: List<Uri>, progress: ((Int) -> Unit)? = null): FontImportResult {
         val dir = importedFontsDir(context).apply { mkdirs() }
         var count = 0
+        var failed = 0
         fun add(fileName: String, input: java.io.InputStream): Boolean {
             val base = fileName.substringAfterLast('/').substringAfterLast('\\')
             var name = base.replace(Regex("[^A-Za-z0-9._ ()+-]"), "_")
@@ -116,6 +117,7 @@ object WineFontManager {
                     progress?.invoke(count)
                     return true
                 }
+                failed++
             } finally {
                 if (pending.exists()) pending.delete()
             }
@@ -124,27 +126,41 @@ object WineFontManager {
         for (uri in uris) {
             try {
                 val name = displayName(context, uri)?.substringAfterLast('/') ?: continue
-                context.contentResolver.openInputStream(uri)?.use { input ->
+                val input = context.contentResolver.openInputStream(uri) ?: throw java.io.IOException("Cannot open $name")
+                input.use {
                     if (name.endsWith(".zip", ignoreCase = true)) {
-                        java.util.zip.ZipInputStream(input.buffered()).use { zip ->
-                            while (true) {
-                                val entry = zip.nextEntry ?: break
-                                // Skip folders and macOS metadata (__MACOSX/._name).
-                                if (!entry.isDirectory && !entry.name.contains("__MACOSX/")) {
-                                    try { add(entry.name, zip) } catch (e: Exception) {
-                                        Log.w(TAG, "Could not import ${entry.name}: ${e.message}")
-                                    }
-                                }
-                                zip.closeEntry()
+                        forEachZipFile(input) { entryName, data ->
+                            try { add(entryName, data) } catch (e: Exception) {
+                                failed++
+                                Log.w(TAG, "Could not import $entryName: ${e.message}")
                             }
                         }
                     } else add(name, input)
                 }
             } catch (e: Exception) {
+                // An unreadable file or a damaged archive (what was added before the damage stays).
+                failed++
                 Log.w(TAG, "Could not import font $uri: ${e.message}")
             }
         }
-        return count
+        return FontImportResult(count, failed)
+    }
+
+    data class FontImportResult(val installed: Int, val failed: Int)
+
+    /**
+     * Calls [action] for every file in the zip. Names without the zip UTF-8 flag are read as cp932 (archives made
+     * on Japanese Windows); with the default UTF-8 the first such name aborts the whole archive.
+     */
+    internal fun forEachZipFile(input: java.io.InputStream, action: (String, java.io.InputStream) -> Unit) {
+        java.util.zip.ZipInputStream(input.buffered(), java.nio.charset.Charset.forName("windows-31j")).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                // Skip folders and macOS metadata (__MACOSX/._name).
+                if (!entry.isDirectory && !entry.name.contains("__MACOSX/")) action(entry.name, zip)
+                zip.closeEntry()
+            }
+        }
     }
 
     /** Font files added with "Install font files", by file name. */

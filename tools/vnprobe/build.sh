@@ -21,6 +21,10 @@ x86_64-w64-mingw32-strip "$out/vnprobe64.exe"
 i686-w64-mingw32-gcc -O2 -mwindows -static -Wall "$here"/vndisc/vndisc.c -o "$out/vndisc.exe"
 i686-w64-mingw32-strip "$out/vndisc.exe"
 
+# Guest -> Android clipboard (GuestClipboard.java); installed next to vndisc.exe.
+i686-w64-mingw32-gcc -Os -municode -mwindows -static -Wall "$here"/vnclip/vnclip.c -o "$out/vnclip.exe" -lws2_32
+i686-w64-mingw32-strip "$out/vnclip.exe"
+
 # Test clips come from media.sh (needs ffmpeg); CI caches them. Skipped when already present
 # or with VNPROBE_NO_MEDIA=1 (compile check only).
 if [ "${VNPROBE_NO_MEDIA:-0}" != 1 ] && [ ! -f "$out/media/.complete" ]; then

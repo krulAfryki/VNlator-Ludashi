@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vn_guest_command_too_long">That command is too long to send to the running game.</string>
+    <string name="vn_guest_disc_next_start">Disc mounted in %1$s at the next start (update Wine patches &amp; VN Probe to mount while running).</string>
+    <string name="vn_guest_fonts_failed">%1$d font file(s) failed.</string>
+</resources>

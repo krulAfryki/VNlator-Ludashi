@@ -32,9 +32,17 @@ public final class WinePatchOverlay {
     private static final String MARKER = ".vn_patches";
     private static final String ORIGINALS = ".vn_originals";
 
+    private static volatile String status;
+
     private WinePatchOverlay() {}
 
+    /** One "[patches] ..." line about the last {@link #apply} for the game log, or null when there was nothing to do. */
+    public static String status() {
+        return status;
+    }
+
     public static void apply(Context context, WineInfo wineInfo) {
+        status = null;
         if (wineInfo == null || wineInfo.path == null || wineInfo.path.isEmpty()) return;
         File runtimeDir = new File(wineInfo.path);
         if (!runtimeDir.isDirectory()) return;
@@ -44,54 +52,116 @@ public final class WinePatchOverlay {
         String base = ASSET_ROOT + "/" + wineInfo.identifier();
         String binaryPatchAsset = BINARY_PATCH_ROOT + "/" + wineInfo.identifier() + ".json";
         AssetManager assets = context.getAssets();
+        String label = source.label();
         try {
             List<String> files = source.list(base);
             String binaryPatches = readAsset(assets, binaryPatchAsset);
             File originals = new File(runtimeDir, ORIGINALS);
             List<String> backedUp = new ArrayList<>();
             listFiles(originals, "", backedUp);
+            // An interrupted backup is not an original.
+            for (java.util.Iterator<String> it = backedUp.iterator(); it.hasNext(); ) {
+                String relative = it.next();
+                if (!relative.endsWith(".part")) continue;
+                new File(originals, relative).delete();
+                it.remove();
+            }
             if (files.isEmpty() && binaryPatches == null && backedUp.isEmpty()) return;
 
             String fingerprint = fingerprint(source, base, files, binaryPatches);
             File marker = new File(runtimeDir, MARKER);
             String applied = marker.isFile() ? FileUtils.readString(marker) : null;
-            if (applied != null && fingerprint.equals(applied.trim())) return;
+            // Marker: the fingerprint, then one line per runtime file of an unknown build.
+            if (applied != null && applied.trim().split("\n")[0].equals(fingerprint)) {
+                String[] lines = applied.trim().split("\n");
+                status = statusLine(label, "up to date", files.size(), new ArrayList<>(),
+                        java.util.Arrays.asList(lines).subList(1, lines.length));
+                return;
+            }
 
+            List<String> failed = new ArrayList<>();
+            List<String> unknown = new ArrayList<>();
             // A DLL no longer in the set gets its original back.
             for (String relative : backedUp) {
                 if (files.contains(relative)) continue;
-                File target = new File(runtimeDir, relative);
-                File partial = new File(target.getPath() + ".part");
-                java.nio.file.Files.copy(new File(originals, relative).toPath(), partial.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-                replace(partial, target);
-                new File(originals, relative).delete();
-                Log.i(TAG, "Restored original " + relative);
+                try {
+                    File target = new File(runtimeDir, relative);
+                    File partial = new File(target.getPath() + ".part");
+                    java.nio.file.Files.copy(new File(originals, relative).toPath(), partial.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+                    replace(partial, target);
+                    new File(originals, relative).delete();
+                    Log.i(TAG, "Restored original " + relative);
+                }
+                catch (Exception e) {
+                    Log.e(TAG, "Unable to restore " + relative, e);
+                    failed.add(relative + " (" + e.getMessage() + ")");
+                }
             }
+            int count = 0;
             for (String relative : files) {
-                File target = new File(runtimeDir, relative);
-                File parent = target.getParentFile();
-                if (parent != null) parent.mkdirs();
-                File backup = new File(originals, relative);
-                if (target.isFile() && !backup.exists()) {
-                    backup.getParentFile().mkdirs();
-                    java.nio.file.Files.copy(target.toPath(), backup.toPath());
+                try {
+                    File target = new File(runtimeDir, relative);
+                    File parent = target.getParentFile();
+                    if (parent != null) parent.mkdirs();
+                    File backup = new File(originals, relative);
+                    if (target.isFile() && !backup.exists()) backUp(target, backup);
+                    File partial = new File(target.getPath() + ".part");
+                    try (InputStream in = source.open(base + "/" + relative);
+                         OutputStream out = new java.io.FileOutputStream(partial)) {
+                        byte[] buffer = new byte[64 * 1024];
+                        int read;
+                        while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                    }
+                    replace(partial, target);
+                    count++;
+                    Log.i(TAG, "Applied " + relative + " to " + wineInfo.identifier() + " from " + label);
                 }
-                File partial = new File(target.getPath() + ".part");
-                try (InputStream in = source.open(base + "/" + relative);
-                     OutputStream out = new java.io.FileOutputStream(partial)) {
-                    byte[] buffer = new byte[64 * 1024];
-                    int read;
-                    while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+                catch (Exception e) {
+                    Log.e(TAG, "Unable to apply " + relative, e);
+                    failed.add(relative + " (" + e.getMessage() + ")");
                 }
-                replace(partial, target);
-                Log.i(TAG, "Applied " + relative + " to " + wineInfo.identifier() + " from " + source.label());
             }
 
-            if (binaryPatches != null) applyBinaryPatches(runtimeDir, new JSONObject(binaryPatches));
-            FileUtils.writeString(marker, fingerprint);
+            if (binaryPatches != null) {
+                try {
+                    applyBinaryPatches(runtimeDir, new JSONObject(binaryPatches), unknown);
+                }
+                catch (Exception e) {
+                    Log.e(TAG, "Unable to apply the binary patches", e);
+                    failed.add("binary patch (" + e.getMessage() + ")");
+                }
+            }
+            status = statusLine(label, "applied", count, failed, unknown);
+            // Without the marker a failed set is tried again at the next start.
+            if (failed.isEmpty()) {
+                StringBuilder text = new StringBuilder(fingerprint);
+                for (String file : unknown) text.append('\n').append(file);
+                FileUtils.writeString(marker, text.toString());
+            }
         }
         catch (Exception e) {
             Log.e(TAG, "Unable to apply Wine patch overlay for " + wineInfo.identifier(), e);
+            status = "[patches] " + label + ": FAILED: " + e.getMessage();
+        }
+    }
+
+    static String statusLine(String label, String verb, int files, List<String> failed, List<String> unknown) {
+        StringBuilder line = new StringBuilder("[patches] ").append(label).append(": ").append(files)
+                .append(" files ").append(verb);
+        if (!failed.isEmpty()) line.append(", FAILED: ").append(String.join(", ", failed));
+        if (!unknown.isEmpty()) line.append(", unknown build (binary patch skipped): ").append(String.join(", ", unknown));
+        return line.toString();
+    }
+
+    /** The backup is renamed into place: a copy cut short must never be taken for the original. */
+    static void backUp(File target, File backup) throws IOException {
+        File parent = backup.getParentFile();
+        if (parent != null) parent.mkdirs();
+        File partial = new File(backup.getPath() + ".part");
+        java.nio.file.Files.copy(target.toPath(), partial.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+        if (!partial.renameTo(backup)) {
+            partial.delete();
+            throw new IOException("Unable to back up " + target);
         }
     }
 
@@ -109,8 +179,15 @@ public final class WinePatchOverlay {
      * unix-side .so files). Each patch is applied only when the file's SHA-256 matches the
      * exact original build, and the result must match the expected patched SHA-256.
      */
-    private static void applyBinaryPatches(File runtimeDir, JSONObject root) throws Exception {
+    private static void applyBinaryPatches(File runtimeDir, JSONObject root, List<String> unknown) throws Exception {
         JSONArray patches = root.getJSONArray("patches");
+        // Patches can be chained on one file: a file in any state they produce is not an unknown build.
+        java.util.Set<String> known = new java.util.HashSet<>();
+        for (int i = 0; i < patches.length(); i++) {
+            JSONObject patch = patches.getJSONObject(i);
+            for (String key : new String[] {"sha256", "sha256_patched"})
+                known.add(patch.getString("file") + " " + patch.getString(key).toLowerCase(java.util.Locale.ROOT));
+        }
         for (int i = 0; i < patches.length(); i++) {
             JSONObject patch = patches.getJSONObject(i);
             File target = new File(runtimeDir, patch.getString("file"));
@@ -120,7 +197,11 @@ public final class WinePatchOverlay {
             String current = sha256(data);
             if (current.equalsIgnoreCase(patch.getString("sha256_patched"))) continue;
             if (!current.equalsIgnoreCase(patch.getString("sha256"))) {
-                Log.w(TAG, "Skipping binary patch for " + target + ": unknown build " + current);
+                String file = patch.getString("file");
+                if (!known.contains(file + " " + current)) {
+                    Log.w(TAG, "Skipping binary patch for " + target + ": unknown build " + current);
+                    if (!unknown.contains(file)) unknown.add(file);
+                }
                 continue;
             }
 
