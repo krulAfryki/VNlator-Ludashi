@@ -56,7 +56,7 @@ internal fun DiscPanel(state: ModernSidebarController) {
                 else mounted.entries.joinToString("   ") { (letter, id) ->
                     "${letter.uppercaseChar()}: " + (discs.firstOrNull { it.id == id }?.let { it.label.ifEmpty { it.name } } ?: "?")
                 }, style = MaterialTheme.typography.titleMedium)
-            Text("Disc images (.iso, .bin, .img, .mdf) are unpacked once into the app. Mount disc 1, start the installer, " +
+            Text("Disc images (.iso, .bin, .img, .mdf) are unpacked once into the app. If the game plays CD music, pick the .cue, .ccd or .mds file instead. Mount disc 1, start the installer, " +
                 "and when it asks for the next disc tap \"Put in E:\" on that disc, then OK in the installer. " +
                 "\"New drive\" mounts a disc as an extra drive instead (F:, G:, ...). Unmounting takes effect when the game restarts.",
                 style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)

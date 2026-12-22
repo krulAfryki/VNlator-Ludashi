@@ -11,7 +11,7 @@ import java.nio.charset.CodingErrorAction
 
 /**
  * Minimal ISO 9660 reader (with Joliet long names) for CD images: plain .iso (2048-byte sectors) and raw
- * 2352-byte images (.bin/.img/.mdf, Mode 1 or Mode 2 Form 1). Used to unpack a game disc into a folder that
+ * 2352-byte images (.bin/.img/.mdf, Mode 1 or Mode 2 Form 1; also 2448 with subchannel data). Used to unpack a game disc into a folder that
  * Wine serves as a CD-ROM drive (see [VirtualDiscs]). UDF-only DVD images are not supported.
  *
  * The volume label and serial number are computed the way Wine's mountmgr does for a real CD (best volume
@@ -28,7 +28,7 @@ class IsoImage(private val channel: FileChannel) {
     private val joliet: Boolean
 
     init {
-        val layouts = listOf(2048 to 0, 2352 to 16, 2352 to 24)
+        val layouts = listOf(2048 to 0, 2352 to 16, 2352 to 24, 2448 to 16, 2448 to 24)
         val layout = layouts.firstOrNull { (size, offset) ->
             val b = readRaw(16L * size + offset, 6)
             b != null && b[1] == 'C'.code.toByte() && b[2] == 'D'.code.toByte() && b[3] == '0'.code.toByte() &&

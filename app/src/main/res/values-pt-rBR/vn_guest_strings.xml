@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="vn_guest_command_too_long">Comando longo demais para o jogo em execução.</string>
+    <string name="vn_guest_disc_pick_image">“%1$s” não indica uma trilha de dados legível. Escolha a própria imagem (.bin, .img, .mdf).</string>
+    <string name="vn_guest_disc_music">", %1$d faixas de música"</string>
     <string name="vn_guest_disc_next_start">Disco montado em %1$s na próxima inicialização (atualize os patches do Wine e o VN Probe para montar durante o jogo).</string>
     <string name="vn_guest_fonts_failed">%1$d arquivo(s) de fonte falharam.</string>
 </resources>

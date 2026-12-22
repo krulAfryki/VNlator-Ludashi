@@ -2,6 +2,8 @@ package com.winlator.cmod.core
 
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.compose.runtime.getValue
@@ -246,8 +248,18 @@ object VirtualDiscs {
             var result: Disc? = null
             var part: File? = null
             try {
-                val name = displayName(app, uri) ?: "disc"
-                app.contentResolver.openFileDescriptor(uri, "r").use { pfd ->
+                val picked = displayName(app, uri) ?: "disc"
+                // Music tracks are described in the .cue/.ccd/.mds file next to the image, which only a file path reaches.
+                val local = localFile(app, uri)
+                val tracks = local?.let { CdTracks.find(it) } ?: emptyList()
+                var name = picked
+                var source = uri
+                if (CdTracks.isSheet(picked)) {
+                    val image = tracks.firstOrNull { !it.audio }?.file ?: throw IOException(app.getString(R.string.vn_guest_disc_pick_image, picked))
+                    name = local?.name ?: picked
+                    source = Uri.fromFile(image)
+                }
+                app.contentResolver.openFileDescriptor(source, "r").use { pfd ->
                     requireNotNull(pfd) { "Cannot open $name" }
                     FileInputStream(pfd.fileDescriptor).channel.use { channel ->
                         val iso = IsoImage(channel)
@@ -259,16 +271,15 @@ object VirtualDiscs {
                             status = "$name is already added"
                             return@use
                         }
-                        val bytes = iso.entries().filter { !it.directory }.sumOf { it.size }
+                        val dataBytes = iso.entries().filter { !it.directory }.sumOf { it.size }
+                        val bytes = dataBytes + CdTracks.audioBytes(tracks)
                         root(app).mkdirs()
                         if (root(app).usableSpace < bytes + 64L * 1024 * 1024)
                             throw IllegalStateException("Not enough free space: ${bytes / (1024 * 1024)} MB needed")
                         synchronized(cleanupLock) { part = File(root(app), "$id.part").also { FileUtils.delete(it) } }
                         val disc = File(part, "disc")
-                        iso.extract(disc, { cancelRequested }) { doneBytes, total ->
-                            progress = if (total > 0) doneBytes.toFloat() / total else 1f
-                            status = "Unpacking $name: ${doneBytes / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
-                        }
+                        iso.extract(disc, { cancelRequested }) { doneBytes, _ -> unpacked(name, doneBytes, bytes) }
+                        val music = CdTracks.write(tracks, disc, { cancelRequested }) { unpacked(name, dataBytes + it, bytes) }
                         File(disc, ".windows-label").writeText(iso.label + "\n")
                         File(disc, ".windows-serial").writeText(String.format(Locale.ROOT, "%08x\n", iso.serial))
                         File(part, "info.json").writeText(JSONObject()
@@ -277,7 +288,8 @@ object VirtualDiscs {
                         if (!part!!.renameTo(dir)) throw IllegalStateException("Cannot store the disc")
                         part = null
                         result = Disc(id, name, iso.label, bytes, File(dir, "disc"))
-                        status = "Added $name (${iso.label.ifEmpty { "no label" }})"
+                        status = "Added $name (${iso.label.ifEmpty { "no label" }})" +
+                            if (music > 0) app.getString(R.string.vn_guest_disc_music, music) else ""
                     }
                 }
             } catch (e: Throwable) {
@@ -291,6 +303,29 @@ object VirtualDiscs {
             }
             done(result)
         }, "vn-disc-import").start()
+    }
+
+    private fun unpacked(name: String, done: Long, total: Long) {
+        progress = if (total > 0) done.toFloat() / total else 1f
+        status = "Unpacking $name: ${done / (1024 * 1024)} / ${total / (1024 * 1024)} MB"
+    }
+
+    /** The file behind a picked document, when the app may read its folder. */
+    private fun localFile(context: Context, uri: Uri): File? {
+        val path = when {
+            uri.scheme == "file" -> uri.path
+            !DocumentsContract.isDocumentUri(context, uri) -> null
+            else -> {
+                val id = DocumentsContract.getDocumentId(uri)
+                val rest = id.substringAfter(':', "")
+                when (val volume = id.substringBefore(':')) {
+                    "raw" -> rest
+                    "primary" -> File(Environment.getExternalStorageDirectory(), rest).path
+                    else -> "/storage/$volume/$rest"
+                }
+            }
+        }
+        return path?.let { File(it) }?.takeIf { it.isFile && it.canRead() }
     }
 
     private fun displayName(context: Context, uri: Uri): String? =

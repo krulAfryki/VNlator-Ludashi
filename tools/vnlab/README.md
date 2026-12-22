@@ -100,10 +100,10 @@ but **one run per prefix** (a lock refuses a second one). Use your own prefix na
 ### Prefixes (`prefix.sh`)
 
 `/opt/vnlab/var/prefixes/<name>`, 64-bit (WoW64), all DLLs builtin (no overrides, like the
-phone). Configured like `WineFontManager.kt` does on the phone: IPA fonts (`ipag/ipagp/ipam/ipamp`)
+phone). Configured like `WineFontManager.kt` does on the phone: Ume fonts (`.github/scripts/fetch-jp-fonts.sh`)
 and Noto Sans/Serif CJK copied into `C:\windows\Fonts`; `HKCU\Software\Wine\Fonts\Replacements` maps
-`MS Gothic`, `ＭＳ ゴシック`, `MS ゴシック` → IPAGothic, `MS PGothic`/`ＭＳ Ｐゴシック`/`MS UI Gothic` →
-IPAPGothic, the Mincho names → IPAMincho/IPAPMincho, Meiryo/Yu/Chinese/Korean faces → Noto CJK;
+`MS Gothic`, `ＭＳ ゴシック`, `MS ゴシック` → Ume Gothic, `MS PGothic`/`ＭＳ Ｐゴシック` → Ume P Gothic,
+`MS UI Gothic` → Ume UI Gothic, the Mincho names → Ume Mincho/Ume P Mincho, Meiryo/Yu/Chinese/Korean faces → Noto CJK;
 grayscale font smoothing; audio driver pulse; virtual desktop `shell` 1280x720 (the app starts
 `explorer /desktop=shell,1280x720`); no crash dialog. `--plain` skips the VN settings (used for
 conformance tests), `--force` recreates. run.sh hides the host's fonts from Wine by default (an
@@ -240,7 +240,7 @@ Many trials are zip/7z/rar or self-extracting exes; unpacking avoids installer G
 | `ntdll.so` byte patches: LC_ALL honoured, noexec mprotect retry | not needed: glibc setlocale works (`--locale ja` really gives ACP 932), /tmp is exec |
 | Audio via ALSA-oboe / PulseAudio to the speaker | private PulseAudio with a null sink (paced in real time, no sound) |
 | MIDI device present | no MIDI synth: `midiOut` has 0 devices (VNprobe `audio.midi` WARN) |
-| Fonts: Wine's + WineFontManager's + user font packs | Wine's + the same IPA/Noto set; host fonts hidden unless `--host-fonts` |
+| Fonts: Wine's + WineFontManager's + user font packs | Wine's + the same Ume/Noto set; host fonts hidden unless `--host-fonts` |
 
 So: media-pipeline (DirectShow/MF/GStreamer), locale/font, registry/file and Win32 logic bugs
 reproduce well; GPU, X server and emulator problems do not.
