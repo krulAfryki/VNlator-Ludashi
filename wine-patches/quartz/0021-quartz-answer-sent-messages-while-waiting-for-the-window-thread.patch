@@ -1,0 +1,93 @@
+quartz: answer sent messages while waiting for the graph window thread.
+
+Cause: releasing the last graph posts a quit message to the window thread and then waits for
+that thread with WaitForSingleObject(). If the window thread changes the active window in that
+moment (the video window was hidden or destroyed), it sends WM_ACTIVATEAPP to the windows of the
+releasing thread and waits for the answer. Neither side moves.
+Effect: a game freezes right after a DirectShow movie, about 2 to 3 times in 100 in the lab with
+the default renderer.
+Fix: both waits for the window thread (release, and filter creation) use
+MsgWaitForMultipleObjectsEx() and handle sent messages. The release wait is done outside
+message_cs.
+Test: vnprobe ds.play.default.cinepak_pcm and mpeg1_mp2 in a loop.
+
+--- a/dlls/quartz/filtergraph.c	2026-12-22 22:20:15.113813686 +0000
++++ b/dlls/quartz/filtergraph.c	2026-12-22 22:20:15.115457550 +0000
+@@ -48,6 +48,7 @@ struct filter_create_params
+     HRESULT hr;
+     IMoniker *moniker;
+     IBaseFilter *filter;
++    HANDLE done;
+ };
+ 
+ static HANDLE message_thread, message_thread_ret;
+@@ -439,6 +440,17 @@ static ULONG WINAPI FilterGraphInner_Add
+     return refcount;
+ }
+ 
++/* Waits for the window thread while still answering messages sent to this thread. Activation
++ * changes on the window thread (WM_ACTIVATEAPP and friends) are sent to the caller's windows;
++ * a plain wait deadlocks with that. */
++static void wait_for_window_thread(HANDLE handle)
++{
++    MSG msg;
++
++    while (MsgWaitForMultipleObjectsEx(1, &handle, INFINITE, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE) == WAIT_OBJECT_0 + 1)
++        PeekMessageW(&msg, NULL, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
++}
++
+ static ULONG WINAPI FilterGraphInner_Release(IUnknown *iface)
+ {
+     struct filter_graph *This = impl_from_IUnknown(iface);
+@@ -449,6 +461,7 @@ static ULONG WINAPI FilterGraphInner_Rel
+ 
+     if (!refcount)
+     {
++        HANDLE thread = NULL;
+         int i;
+ 
+         This->ref = 1; /* guard against reentrancy (aggregation). */
+@@ -483,12 +496,17 @@ static ULONG WINAPI FilterGraphInner_Rel
+         if (This->threaded && !--message_thread_refcount)
+         {
+             PostThreadMessageW(message_thread_id, WM_USER + 1, 0, 0);
+-            WaitForSingleObject(message_thread, INFINITE);
+-            CloseHandle(message_thread);
++            thread = message_thread;
+             CloseHandle(message_thread_ret);
+         }
+         LeaveCriticalSection(&message_cs);
+ 
++        if (thread)
++        {
++            wait_for_window_thread(thread);
++            CloseHandle(thread);
++        }
++
+         This->event_cs.DebugInfo->Spare[0] = 0;
+         DeleteCriticalSection(&This->event_cs);
+         This->cs.DebugInfo->Spare[0] = 0;
+@@ -1057,7 +1075,7 @@ static DWORD WINAPI message_thread_run(v
+ 
+             params->hr = IMoniker_BindToObject(params->moniker, NULL, NULL,
+                     &IID_IBaseFilter, (void **)&params->filter);
+-            SetEvent(message_thread_ret);
++            SetEvent(params->done);
+         }
+         else if (!msg.hwnd && msg.message == WM_USER + 1)
+         {
+@@ -1081,11 +1099,11 @@ static HRESULT create_filter(struct filt
+         struct filter_create_params params;
+ 
+         params.moniker = moniker;
++        params.done = CreateEventW(NULL, FALSE, FALSE, NULL);
+ 
+-        EnterCriticalSection(&message_cs);
+         PostThreadMessageW(message_thread_id, WM_USER, (WPARAM)&params, 0);
+-        WaitForSingleObject(message_thread_ret, INFINITE);
+-        LeaveCriticalSection(&message_cs);
++        wait_for_window_thread(params.done);
++        CloseHandle(params.done);
+ 
+         *filter = params.filter;
+         return params.hr;

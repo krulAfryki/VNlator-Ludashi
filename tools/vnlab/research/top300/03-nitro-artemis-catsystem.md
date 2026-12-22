@@ -1,11 +1,11 @@
 # Nitroplus, Artemis, CatSystem, AliceSoft and the smaller engines (125 titles)
 
 ## Summary
-- No Wine engine bug found so far. No patch written. (Report in progress.)
-- Lab trials that start, show Japanese text and advance: AliceSoft System 4 (two builds), Diesel/Mware (Slow Damage), Artemis, ExHibit, EntisGLS.
+- No Wine engine bug found in these families. No patch written.
+- Lab trials that start, show Japanese text and advance: AliceSoft System 4 (two builds), Diesel/Mware (Slow Damage), Artemis, ExHibit, EntisGLS, N2System, System-NNN.
+- **N2System (Muramasa official trial): installer, menu, movie, vertical text all work [tested].** The old "videos need LAV Filters" report (Wine 6.13) does not apply to our build.
 - The earlier "System 4.0 stalls at the logo" result does not reproduce: Manana plays into the story.
 - Main screen-size need: 1024x768 games (AliceSoft, Amakano, QLIE). The app's new larger-screen offer covers them.
-- Biggest open risk: N2System movies (reported not to play on plain Wine without LAV Filters).
 
 ## Engines: path, state, risks
 | engine | draw / movie / audio / other | state | risks |
@@ -15,19 +15,20 @@
 | CatSystem2 / 3 | D3D9 + GDI on one window / DirectShow / DirectSound; settings in a property sheet | **[owner]** Grisaia, Cyanotype | DXVK present-rect path is costly (fixed in X++); CatSystem3 not run |
 | Artemis | D3D9 (new builds D3D11, x86/x64/ARM64EC **[reported]** https://www.ies-net.com/?page_id=24) / DirectShow (FilterGraph CLSID in the exe **[source]**), layer video Ogg Theora / DirectSound | **[tested]** Harmonica, Fireworks prologue (2011) | no trial with a movie run; 64-bit builds get none of our Wine patches |
 | Diesel Engine, Nitroplus middleware (Mware) | D3D11 / Media Foundation source reader / XAudio2 2.8, XInput 1.4 | **[tested]** Slow Damage trial (2020); Saya no Uta **[owner]** | movie not reached; D3D11 on DXVK not judged here |
-| N2System (Nitroplus, older) | D3D9 / DirectShow / DirectSound | not run | videos need LAV Filters on Wine 6.13 **[reported]** https://nipkownix.github.io/ChaoticHead/ |
+| N2System (Nitroplus, older) | DirectDraw + D3D9 / DirectShow `RenderFile` of MPEG-1 files named `.ngs`, as a child window of the game / DirectSound / InstallShield installer | **[tested]** Muramasa trial 2.00: installs, title, promo movie, vertical text advance. 1024x576. titles.tsv files Muramasa under Diesel; its .npa/.nss data is N2System [guess] | Wine 6.13 report of silent videos **[reported]** https://nipkownix.github.io/ChaoticHead/ not reproduced |
+| System-NNN | DirectDraw / DirectShow (`movie/*.wmv`; quartz and winegstreamer load) / DirectSound | **[tested]** Extravaganza trial: title, New Game, text advance. 800x600 window | op movie not judged |
 | ExHibit | D3D9 | **[tested]** Hoshizora Tea Party Extra trial | 1280x720 window plus title bar is taller than a 720 screen |
 | EntisGLS | DirectDraw / own movie DLL | **[tested]** Tsubasa wo Kudasai trial: title, save slot, story | same window size note |
 | QLIE, CMVS, Softpal, ADV Player HD, InnocentGrey | see `research/trials/`, `04-trial-results.md` | **[tested]**/**[owner]** earlier | QLIE needs 1024x768; CMVS needs ja locale |
-| DDSystem, KaGuYa, NekoSDK, Whale, System-NNN, Eushully, Silky, Yox, LC-Script, Rejet, AI5/AI6, Xuse, Marble, SystemAoi, OVERDRIVER, xlvns | | not run | unknown |
+| DDSystem, KaGuYa, NekoSDK, Whale, Eushully, Silky, Yox, LC-Script, Rejet, AI5/AI6, Xuse, Marble, SystemAoi, OVERDRIVER, xlvns | | not run | unknown |
 
 ## Titles
 | rank rating/votes | title | eng | expected | needs |
 |---|---|---|---|---|
 | -/1 | Saya no Uta | DSL | works [owner] | - |
 | 1/276 | Rance X -Kessen- | S4 | likely (same engine run) | 1920x1080 window: take 1920x1080 screen or play full screen |
-| 2/5 | STEINS;GATE | N2 | likely; movies unverified | 1024x576; Steam release is MAGES |
-| 4/38 | Soukou Akki Muramasa | DSL | works | ja locale |
+| 2/5 | STEINS;GATE | N2 | likely (N2System tested) | 1024x576; Steam release is MAGES |
+| 4/38 | Soukou Akki Muramasa | DSL | works [tested trial] | ja; InstallShield setup runs |
 | 89/9 | Grisaia no Kajitsu -LE FRUIT DE LA GRI | CS2 | works [owner] | - |
 | 13/- | Shingakkou -Noli me tangere- | DDS | unknown (engine not run) | Soft-Denchi/PlayDRM disc DRM possible |
 | 17/122 | Sakura no Uta -Sakura no Mori no Ue o  | ART | works (movie not run) | ja locale |
@@ -36,7 +37,7 @@
 | 27/- | Amakano 2+ | CS2 | works | ja locale |
 | 248/29 | Kara no Shoujo | ART | works [owner] | - |
 | 29/165 | Hentai Prison | ART | works (movie not run) | ja locale |
-| -/37 | CHAOS;HEAD | N2 | likely; movies unverified | ja locale |
+| -/37 | CHAOS;HEAD | N2 | works | ja locale |
 | 37/- | Saihate no Ima | XUSE | unknown (not run) | ja locale |
 | 38/226 | Slow Damage | DSL | works [tested trial] | ja |
 | -/40 | Kono Oozora ni, Tsubasa o Hirogete | ADV | works | ja locale; Steam English: default |
@@ -50,7 +51,7 @@
 | 57/102 | Aiyoku no Eustia | ART | works (movie not run) | ja locale; Alpha-ROM disc edition at risk |
 | 243/58 | Grisaia no Meikyuu -LE LABYRINTHE DE L | CS2 | likely | ja |
 | 62/205 | Kara no Shoujo - The Last Episode | ART | works (movie not run) | ja locale |
-| -/64 | CHAOS;HEAD NOAH | N2 | likely; movies unverified | ja locale |
+| -/64 | CHAOS;HEAD NOAH | N2 | works | ja locale |
 | 66/- | Amakano ~Second Season~+ | CS2 | likely | 1024x768: larger screen |
 | 67/- | Mama×Holic ~Miwaku no Mama to Ama Ama  | KAG | unknown (not run) | ja locale |
 | 69/- | Ken ga Kimi | REJ | unknown (not run) | ja locale |
@@ -95,8 +96,9 @@ Rank over 100, grouped (number = best of the two ranks):
 | IG | works | ja locale | FLOWERS -Le volume sur printemps- (192) |
 | KAG | unknown (not run) | ja locale | Mamagoto ~Mama to Naisho no Ecchi Shim (194); Bunny's Mama Daikou Service (247) |
 | LCS | unknown (not run) | ja locale | Koihime † Musou ~Doki ★ Otome Darake n (139); ONE ~Kagayaku Kisetsu e~ (262) |
-| N2 | likely; movies unverified | ja locale | Hanachirasu (136) |
-| NNN | unknown (not run) | ja locale | EXTRAVAGANZA ~Mushi Mederu Shoujo~ (165); Gore Screaming Show (179); SaDistic BlooD (293) |
+| N2 | works | ja locale | Hanachirasu (136) |
+| NNN | likely (same engine tested) | ja locale | Gore Screaming Show (179); SaDistic BlooD (293) |
+| NNN | works [tested trial] | ja; Soft-Denchi/PlayDRM copies may refuse | EXTRAVAGANZA ~Mushi Mederu Shoujo~ (165) |
 | NPS | unknown | ja locale | Kishin Hishou Demonbane (213) |
 | NSDK | unknown (not run) | ja locale | Kyonyuu Fantasy (186) |
 | OVD | unknown (not run) | ja locale | Edelweiss (147) |
@@ -118,3 +120,34 @@ Rank over 100, grouped (number = best of the two ranks):
 - 1024x768 window: Rance 01/03/Quest, Amakano (1, +, Second Season), some QLIE. At 1280x720 the top and bottom are cut off **[tested]** Rance Quest; at 1280x960 it fits. `ScreenAdvisor` offers this **[source]**.
 - 1280x720 window plus frame on a 720 screen (ExHibit, EntisGLS): title bar pushes the bottom out. Full screen or Fit game window avoids it **[guess]**.
 - Full-screen Rance X (1920x1080): pick a 1920x1080 screen.
+
+## Installers [tested]
+- Japanese InstallShield (Muramasa) and a WinRAR self-extractor with Japanese folder names (Extravaganza) both finish under our Wine with the ja locale. The SFX ends with a "no program associated" box; the files are all there.
+
+## Web reports (other than in the tables)
+- FLOWERS printemps (Steam, GOG): protonfixes installs the bundled Overlock-Mod font, else English text overflows the box. FLOWERS hiver: protonfixes replaces the d3d9.dll text proxy and config.json to stop a start crash. **[reported]** https://github.com/Open-Wine-Components/umu-protonfixes . Not tried on our app.
+- Nanairo Reincarnation: one crash after about an hour (2021) **[reported]** https://github.com/ValveSoftware/Proton/issues/5423
+- No report found: CatSystem2, EntisGLS, ExHibit, Eushully, KaGuYa, NekoSDK, DDSystem, QLIE, CMVS, InnocentGrey (apart from FLOWERS), MUSICUS, Apeiria, Akeiro.
+- The search was by engine and for high ranks. A title without a note was not searched one by one.
+- NekoNovel (Lucy, rank 214) is not in my families, so it is not in the table.
+
+## Proposed fixes (ranked)
+| # | fix | size | risk |
+|---|---|---|---|
+| 1 | Phone-test the movie paths below before any code change | owner time | none |
+| 2 | Build the patched DLLs for arm64ec too, for 64-bit games (new Artemis builds) | large | medium |
+| 3 | FLOWERS English: if text overflows, hint to install the font from the game folder (`VnEngine` or notes) | small | low |
+| 4 | Offer a larger screen when only the window frame does not fit (`user32/0001` compares the size itself) **[source]** | small | extra dialogs |
+
+## Owner phone tests
+| title | how to get it | proves |
+|---|---|---|
+| Rance Quest test build (or Rance 03) | download.alicesoft.com/rancequesttest100.zip | the larger-screen offer for 1024x768 on device |
+| Muramasa trial | data.nitroplus.co.jp/dl/fmdm/fmdm_trial2.zip | InstallShield, and an MPEG-1 movie in a child window on X++ |
+| Rance IX | own copy | DrawMovie3 `.alm` movies (fail on some Proton builds) |
+| Slow Damage trial | data.nitroplus.co.jp/dl/slow-damage/slowdamage_trial.zip | D3D11 + Media Foundation + XAudio2 2.8 on DXVK |
+| A recent Artemis game with an opening movie (Nukitashi, Sakura no Toki) | own copy or trial | Artemis movie playback, not judged in the lab |
+
+## Not done
+- Not run: CatSystem3, Eushully, NekoSDK, DDSystem, KaGuYa, Silky, Whale, Yox, LC-Script, Rejet, AI5/AI6, Xuse, Marble, SystemAoi, OVERDRIVER, xlvns.
+- Save/load, full screen, audio output and quit were not judged in my runs. The lab has no DXVK, X++ or emulator.

@@ -44,7 +44,8 @@ if [ "${1:-}" = --update-reference ]; then
     curl -fsSL --retry 3 --max-time 900 -o "$work/runtime.wcp" "$url"
     echo "$sha  $work/runtime.wcp" | sha256sum -c -
     mkdir "$work/runtime"
-    tar -xJf "$work/runtime.wcp" -C "$work/runtime"
+    wanted=(); for module in "${MODULES[@]}"; do wanted+=("*lib/wine/aarch64-windows/$module.dll"); done
+    tar -xJf "$work/runtime.wcp" -C "$work/runtime" --wildcards "${wanted[@]}"
     for module in "${MODULES[@]}"; do
         dll=$(find "$work/runtime" -path "*/lib/wine/aarch64-windows/$module.dll")
         llvm-strip --strip-all -o "$work/shipped/$module.dll" "$dll"
@@ -62,8 +63,9 @@ done
 
 mkdir -p "$work/build"
 cd "$work/build"
+# Relative source path: __FILE__ strings, and so the checked section sizes, do not depend on $work.
 configure() {
-    "$work/wine/configure" --enable-archs=arm64ec,aarch64 --disable-tests --enable-winegstreamer \
+    ../wine/configure --enable-archs=arm64ec,aarch64 --disable-tests --enable-winegstreamer \
         --without-x --without-freetype --without-gstreamer --without-vulkan --without-alsa \
         --without-pulse --without-dbus --without-gnutls --without-fontconfig --without-cups \
         --without-sane --without-krb5 --without-usb --without-pcap --without-netapi \

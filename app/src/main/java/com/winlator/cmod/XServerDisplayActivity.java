@@ -529,8 +529,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(() -> showMissingFonts(names));
             return kotlin.Unit.INSTANCE;
         }));
-        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.ScreenAdvisor.Detector(screen -> {
-            handler.postDelayed(() -> suggestScreen(screen), 3000);
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.ScreenAdvisor.Detector((screen, window) -> {
+            handler.postDelayed(() -> suggestScreen(screen, window), 3000);
             return kotlin.Unit.INSTANCE;
         }));
         if (enableLogs || enableWinlatorLogs) {
@@ -1045,15 +1045,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     /** One-time offer of a larger screen for a game whose window or full-screen mode does not fit. */
-    private void suggestScreen(String screen) {
+    private void suggestScreen(String screen, boolean window) {
         if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
         if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
         com.winlator.cmod.core.ScreenAdvisor.markAsked(shortcut, screen);
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.vn_screen_title)
-                .setMessage(getString(R.string.vn_screen_message, shortcutName, currentScreen(), screen))
+                .setMessage(getString(window ? R.string.vn_screen_message_window : R.string.vn_screen_message,
+                        shortcutName, currentScreen(), screen))
                 .setPositiveButton(getString(R.string.vn_screen_use, screen), (d, w) -> {
-                    com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen);
+                    com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen, window);
                     android.widget.Toast.makeText(this, R.string.vn_start_again, android.widget.Toast.LENGTH_LONG).show();
                     exit();
                 })
@@ -1161,7 +1162,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ProcessHelper.emitDebugLine("[start] MAGES. engine: 60 fps");
         }
         String engineScreen = com.winlator.cmod.core.ScreenAdvisor.forEngine(engine == null ? null : engine.getId(), currentScreen());
-        if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen), 3000);
+        if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen, false), 3000);
         if (startedExe == null) return;
         ProcessHelper.emitDebugLine("[start] " + exe.getName() + " " + startedExe.getKind() + (startedExe.getPacked() ? " packed" : ""));
         if (startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.WIN16 || startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.DOS)
@@ -2254,12 +2255,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public boolean isSidebarFitWindow() {
+        if (hasOwnFitWindow()) return "1".equals(shortcut.getExtra(com.winlator.cmod.core.ScreenAdvisor.FIT_WINDOW));
         return preferences != null && preferences.getBoolean(PREF_FIT_GAME_WINDOW, false);
+    }
+
+    /** Set when the user accepted a larger screen for a game's window; other games keep the common switch. */
+    private boolean hasOwnFitWindow() {
+        return shortcut != null && !shortcut.getExtra(com.winlator.cmod.core.ScreenAdvisor.FIT_WINDOW).isEmpty();
     }
 
     /** Until the user touches the switch, only full-screen games in a mode smaller than the screen are enlarged. */
     private int fitWindowMode() {
-        if (preferences == null || !preferences.contains(PREF_FIT_GAME_WINDOW))
+        if (!hasOwnFitWindow() && (preferences == null || !preferences.contains(PREF_FIT_GAME_WINDOW)))
             return com.winlator.cmod.widget.XServerRendererView.FIT_SMALL_FULLSCREEN;
         return isSidebarFitWindow() ? com.winlator.cmod.widget.XServerRendererView.FIT_WINDOW
                 : com.winlator.cmod.widget.XServerRendererView.FIT_OFF;
@@ -2267,7 +2274,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** "Fit game window": show only the game's main window, scaled to the screen (X++ only). */
     public void setSidebarFitWindow(boolean enabled) {
-        if (preferences != null) preferences.edit().putBoolean(PREF_FIT_GAME_WINDOW, enabled).apply();
+        if (hasOwnFitWindow()) {
+            shortcut.putExtra(com.winlator.cmod.core.ScreenAdvisor.FIT_WINDOW, enabled ? "1" : "0");
+            shortcut.saveData();
+        } else if (preferences != null) preferences.edit().putBoolean(PREF_FIT_GAME_WINDOW, enabled).apply();
         if (xServerView != null) xServerView.setFitWindow(fitWindowMode());
     }
 

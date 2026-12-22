@@ -1,0 +1,71 @@
+VNnlator: report a captioned window that only its frame pushes off the screen (1280x720 game on 1280x720).
+
+--- a/dlls/user32/sysparams.c	2026-12-22 22:14:21.263925901 +0000
++++ b/dlls/user32/sysparams.c	2026-12-22 22:14:21.278641922 +0000
+@@ -41,6 +41,21 @@
+ /* System parameters storage */
+ static UINT system_dpi;
+ 
++static void report_large_size( const char *what, LONG width, LONG height );
++
++/* VNnlator: a window with a caption whose client fits the desktop but whose outer rect does not (a 1280x720
++ * game on a 1280x720 screen) is cut off at the bottom too: report its client size. */
++static void report_framed_size( const RECT *outer, LONG width, LONG height, DWORD style )
++{
++    DEVMODEW mode = {.dmSize = sizeof(mode)};
++
++    if ((style & WS_CAPTION) != WS_CAPTION || width < 640 || height < 400) return;
++    if (!EnumDisplaySettingsW( NULL, ENUM_REGISTRY_SETTINGS, &mode )) return;
++    if (width > mode.dmPelsWidth || height > mode.dmPelsHeight) return; /* reported as "window" already */
++    if (outer->bottom - outer->top <= mode.dmPelsHeight + 8) return;
++    report_large_size( "framed", width, height );
++}
++
+ /* VNnlator: a program wants a window or a display mode larger than the desktop's own mode. The app reads this
+  * line and offers a larger screen for the game. Printed once per size; nothing changes for the program. */
+ static void report_large_size( const char *what, LONG width, LONG height )
+@@ -52,7 +67,7 @@
+ 
+     if (width < 320 || height < 200 || width > 7680 || height > 4320) return;
+     if (!EnumDisplaySettingsW( NULL, ENUM_REGISTRY_SETTINGS, &mode )) return;
+-    if (width <= mode.dmPelsWidth && height <= mode.dmPelsHeight) return;
++    if (strcmp( what, "framed" ) && width <= mode.dmPelsWidth && height <= mode.dmPelsHeight) return;
+     value = MAKELONG( width, height );
+     for (i = 0; i < ARRAY_SIZE(reported); i++)
+     {
+@@ -1117,8 +1132,15 @@
+ BOOL WINAPI DECLSPEC_HOTPATCH AdjustWindowRect( RECT *rect, DWORD style, BOOL menu )
+ {
+     TRACE( "(%s) %08lx %d\n", wine_dbgstr_rect( rect ), style, menu );
+-    if (rect && !(style & WS_CHILD)) report_large_size( "window", rect->right - rect->left, rect->bottom - rect->top );
+-    return NtUserAdjustWindowRect( rect, style, menu, 0, GetDpiForSystem() );
++    LONG width = rect ? rect->right - rect->left : 0, height = rect ? rect->bottom - rect->top : 0;
++    BOOL ret = NtUserAdjustWindowRect( rect, style, menu, 0, GetDpiForSystem() );
++
++    if (ret && rect && !(style & WS_CHILD))
++    {
++        report_large_size( "window", width, height );
++        report_framed_size( rect, width, height, style );
++    }
++    return ret;
+ }
+ 
+ 
+@@ -1128,8 +1150,15 @@
+ BOOL WINAPI DECLSPEC_HOTPATCH AdjustWindowRectEx( RECT *rect, DWORD style, BOOL menu, DWORD ex_style )
+ {
+     TRACE( "(%s) %08lx %d %08lx\n", wine_dbgstr_rect( rect ), style, menu, ex_style );
+-    if (rect && !(style & WS_CHILD)) report_large_size( "window", rect->right - rect->left, rect->bottom - rect->top );
+-    return NtUserAdjustWindowRect( rect, style, menu, ex_style, GetDpiForSystem() );
++    LONG width = rect ? rect->right - rect->left : 0, height = rect ? rect->bottom - rect->top : 0;
++    BOOL ret = NtUserAdjustWindowRect( rect, style, menu, ex_style, GetDpiForSystem() );
++
++    if (ret && rect && !(style & WS_CHILD))
++    {
++        report_large_size( "window", width, height );
++        report_framed_size( rect, width, height, style );
++    }
++    return ret;
+ }
+ 
+ 

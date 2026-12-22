@@ -62,11 +62,13 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `quartz/0018-quartz-avi-decompressor-bi-rgb-media-type.patch` | Upstream e4b6e739: the AVI Decompressor returned an unknown subtype when the VfW driver answered BI_RGB. |
 | `quartz/0019-quartz-update-position-in-stop.patch` | Upstream 57221ccd, ported next to `0010`: `Stop` on a running graph keeps the reached position, and `Run` continues from there as on Windows. |
 | `quartz/0020-quartz-implement-graph-playback-rate.patch` | `IMediaSeeking::SetRate` on the filter graph was a stub. It now changes the movie and audio speed (pitch changes too). |
+| `quartz/0021-quartz-answer-sent-messages-while-waiting-for-the-window-thread.patch` | Releasing a DirectShow graph could freeze the game after a movie (2-3 in 100 lab runs, default renderer): the graph waited for its window thread while that thread sent `WM_ACTIVATEAPP` to the waiting thread. Both waits for the window thread now handle sent messages. |
 | `mf/0002-…`, `mf/0003-…`, `mfreadwrite/0004-…` | Upstream 04fc97d0, 37fd158b, 524d234d: audio type attributes that depend on the format are no longer copied to the next type (Wine bug 60481); crash on flush without an audio device. |
 | `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
 | `mciavi32/0002-mciavi32-fail-open-without-video-stream.patch` | MCI `open` of an AVI without video crashed; it now returns an error. |
 | `mcicda/0001-mcicda-play-cd-audio-from-track-files.patch` | CD audio music from a folder drive: `<drive>:\.vncdda\toc.txt` plus one raw file per track. Other drives are unchanged. |
 | `user32/0001-report-sizes-larger-than-the-desktop.patch` | Prints one line when a program wants a window or display mode larger than the desktop, so the app can offer a larger screen. |
+| `user32/0002-report-windows-pushed-off-the-desktop-by-their-frame.patch` | The same line (`framed`) for a captioned window whose client fits but whose frame does not: a 1280x720 game on the default 1280x720 screen loses its last text line or menu. |
 
 ## Binary patches
 

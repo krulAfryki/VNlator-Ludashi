@@ -5,7 +5,8 @@ import com.winlator.cmod.container.Shortcut
 /**
  * Many visual novels have a 1024x768 or 1280x960 window or full-screen mode, larger than the default 1280x720 screen: the
  * window is cut off at the bottom, the mode does not exist. The user32 VN patch prints
- * `vnscreen: mode|window <w>x<h> desktop <w>x<h>`, and the user is offered a fitting screen size for that game.
+ * `vnscreen: mode|window|framed <w>x<h> desktop <w>x<h>`, and the user is offered a fitting screen size for that game.
+ * "framed": the game's picture fits, but its caption pushes the bottom of it off the screen (a 1280x720 window on 1280x720).
  */
 object ScreenAdvisor {
     data class Size(val width: Int, val height: Int) {
@@ -13,18 +14,25 @@ object ScreenAdvisor {
         fun holds(other: Size) = width >= other.width && height >= other.height
     }
 
-    private val LINE = Regex("""vnscreen: (mode|window) (\d+)x(\d+) desktop (\d+)x(\d+)""")
+    private val LINE = Regex("""vnscreen: (mode|window|framed) (\d+)x(\d+) desktop (\d+)x(\d+)""")
     private const val ASKED = "screenAsked"
+
+    /** Shortcut extra: this game's own "Fit game window" setting (1 on, 0 off, empty: the global one). */
+    const val FIT_WINDOW = "fitGameWindow"
     private val SCREENS = listOf(Size(1024, 768), Size(1152, 864), Size(1280, 960), Size(1600, 900), Size(1440, 1080), Size(1920, 1080))
     private val LARGEST = Size(1920, 1200)
+
+    /** Whether [line] is about a window: on the larger screen only that window should be shown, enlarged. */
+    fun isWindow(line: String) = LINE.find(line)?.groupValues?.get(1).let { it == "window" || it == "framed" }
 
     /** The screen for a program that printed [line], null when it needs none (or something no phone should draw). */
     fun parse(line: String): Size? {
         val (kind, w, h, dw, dh) = LINE.find(line)?.destructured ?: return null
         val wanted = Size(w.toInt(), h.toInt())
-        if (Size(dw.toInt(), dh.toInt()).holds(wanted) || !LARGEST.holds(wanted)) return null
+        val desktop = Size(dw.toInt(), dh.toInt())
+        if (kind != "framed" && desktop.holds(wanted) || !LARGEST.holds(wanted)) return null
         // A full-screen mode fills a screen of exactly its size.
-        return if (kind == "mode") wanted else forWindow(wanted)
+        return if (kind == "mode") wanted else forWindow(wanted).takeUnless { desktop.holds(it) }
     }
 
     /** The window's frame, caption and menu must fit as well; a window as large as the largest screen is played full screen. */
@@ -40,8 +48,9 @@ object ScreenAdvisor {
     }
 
     @JvmStatic
-    fun apply(shortcut: Shortcut, screen: String) {
+    fun apply(shortcut: Shortcut, screen: String, window: Boolean) {
         shortcut.putExtra("screenSize", screen)
+        if (window) shortcut.putExtra(FIT_WINDOW, "1")
         shortcut.saveData()
     }
 
@@ -53,13 +62,13 @@ object ScreenAdvisor {
         return if (Size(w.toInt(), h.toInt()).holds(Size(1024, 768))) null else "1280x960"
     }
 
-    class Detector(private val onLarger: (String) -> Unit) : Callback<String> {
+    class Detector(private val onLarger: (String, Boolean) -> Unit) : Callback<String> {
         private var done = false
         override fun call(line: String) {
             if (done || !line.contains("vnscreen: ")) return
             val screen = parse(line) ?: return
             done = true
-            onLarger(screen.toString())
+            onLarger(screen.toString(), isWindow(line))
         }
     }
 }
