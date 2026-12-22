@@ -34,6 +34,8 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
+import androidx.compose.material.icons.outlined.LibraryAdd
+import androidx.compose.material.icons.outlined.Unarchive
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Storage
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.core.ExeIconExtractor
+import com.winlator.cmod.core.GameArchiveImport
 import com.winlator.cmod.ui.LandscapeMainNavigation
 
 import com.winlator.cmod.ui.theme.controlAccentColor
@@ -149,6 +152,8 @@ interface FileManagerCallbacks {
     fun onOpenDirectory(path: String)
     fun onRunFile(path: String)
     fun onAddGame(path: String)
+    fun onAddAllGames(path: String)
+    fun onExtractArchive(path: String)
     fun onCopyFile(path: String)
     fun onCutFile(path: String)
     fun onRenameFile(path: String)
@@ -188,7 +193,7 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
             Spacer(Modifier.width(4.dp))
             Surface(
                 onClick = { driveSheetOpen = true },
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.weight(1f),
                 shape = WinZShapes.Medium,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, hairlineColor())
@@ -212,6 +217,9 @@ internal fun FileManagerScreen(model: FileManagerModel, callbacks: FileManagerCa
                     )
                     Icon(Icons.Outlined.KeyboardArrowDown, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
+            }
+            IconButton(onClick = { callbacks.onAddAllGames(model.currentPath) }) {
+                Icon(Icons.Outlined.LibraryAdd, uiStr(R.string.vnlib_add_all))
             }
         }
 
@@ -374,6 +382,20 @@ private fun FileRow(entry: FileEntryUiModel, callbacks: FileManagerCallbacks) {
                     text = { Text(uiStr(R.string.ui_add_this_game)) },
                     leadingIcon = { Icon(Icons.Outlined.Add, null) },
                     onClick = { menuExpanded = false; callbacks.onAddGame(entry.path) }
+                )
+            }
+            if (entry.isDirectory) {
+                DropdownMenuItem(
+                    text = { Text(uiStr(R.string.vnlib_add_all)) },
+                    leadingIcon = { Icon(Icons.Outlined.LibraryAdd, null) },
+                    onClick = { menuExpanded = false; callbacks.onAddAllGames(entry.path) }
+                )
+            } else if (GameArchiveImport.isSupported(File(entry.path))) {
+                val zip = GameArchiveImport.isZip(File(entry.path))
+                DropdownMenuItem(
+                    text = { Text(uiStr(if (zip) R.string.vnlib_extract_japanese else R.string.vnlib_extract_here)) },
+                    leadingIcon = { Icon(Icons.Outlined.Unarchive, null) },
+                    onClick = { menuExpanded = false; callbacks.onExtractArchive(entry.path) }
                 )
             }
             DropdownMenuItem(

@@ -32,6 +32,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.VnEngine
 import com.winlator.cmod.ui.KeepLandscapeChromeHidden
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.*
@@ -82,6 +83,7 @@ private val LocalSteamDetail = compositionLocalOf { false }
 private val LocalSteamReady = compositionLocalOf { true }
 private val LocalSteamExecutable = compositionLocalOf { "" }
 private val LocalSteamMode = compositionLocalOf { "RealSteam" }
+private val LocalEngine = compositionLocalOf<VnEngine.Detection?> { null }
 
 @Composable
 private fun GameDetailScreen(title: String, subtitle: String, artworkPath: String?, fallback: Bitmap?, initialFavorite: Boolean, shortcut: Shortcut?, callbacks: GameDetailCallbacks, steamId: Int? = null) {
@@ -140,7 +142,10 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
     val toggle = { favorite = !favorite; callbacks.onFavorite(favorite) }
     val configured = true
     val executable = shortcut?.getExtra("steamExecutable").orEmpty()
-    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides "RealSteam") {
+    val engine by produceState<VnEngine.Detection?>(null, shortcut?.file?.path, resumeSerial) {
+        value = withContext(Dispatchers.IO) { shortcut?.let { GameStatsLoader.engine(it) } }
+    }
+    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides "RealSteam", LocalEngine provides engine) {
     if (landscape) LandscapeDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     else PortraitDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     }
@@ -198,7 +203,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                     } else LocalStoreInstallOptions.current()
                 }
             }
-            if (stats.hasAny || LocalSteamDetail.current || LocalStoreDetail.current) {
+            if (stats.hasAny || LocalEngine.current != null || LocalSteamDetail.current || LocalStoreDetail.current) {
                 Column(
                     Modifier.align(Alignment.BottomStart).padding(18.dp)
                         .width(minOf(statsWidth, 440.dp))
@@ -207,6 +212,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
+                    LocalEngine.current?.let { EngineCard(it, onArtwork = true) }
                     LocalStoreInformation.current()
                 }
             }
@@ -228,6 +234,7 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth())
+            LocalEngine.current?.let { EngineCard(it) }
             if (LocalStoreInstalled.current) {
                 PlayButton(callbacks::onPlay, { mode -> (callbacks as? SteamDetailCallbacks)?.onSteamMode(mode) }, { if (callbacks is StoreDetailCallbacks) callbacks.onStoreExecutable() else (callbacks as? SteamDetailCallbacks)?.onSteamExecutable() })
                 val steamId = LocalSteamInfoId.current
@@ -243,6 +250,22 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
             } else LocalStoreInstallOptions.current()
             LocalStoreInformation.current()
             Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+// The detected engine and what is known to help it. Advice only: no setting is changed.
+@Composable
+private fun EngineCard(engine: VnEngine.Detection, onArtwork: Boolean = false) {
+    Surface(
+        Modifier.fillMaxWidth(), shape = WinZShapes.Medium,
+        color = if (onArtwork) Color.Black.copy(.48f) else MaterialTheme.colorScheme.surface,
+        contentColor = if (onArtwork) Color.White else MaterialTheme.colorScheme.onSurface,
+        border = BorderStroke(1.dp, if (onArtwork) Color.White.copy(.18f) else hairlineColor())
+    ) {
+        Column(Modifier.padding(horizontal = 13.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(stringResource(R.string.vnlib_engine, engine.name), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+            engine.hints.forEach { Text(stringResource(it.text), style = MaterialTheme.typography.bodySmall) }
         }
     }
 }

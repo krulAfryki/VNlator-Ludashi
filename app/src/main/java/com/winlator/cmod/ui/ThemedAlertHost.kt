@@ -375,7 +375,16 @@ object ThemedAlertHost {
         }
     }
 
-    private fun showOverlay(activity: AppCompatActivity, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
+    // A dialog with its own content. With dismissOnOutsideTap = false a stray tap next to the card
+    // does not throw away what was edited in it (Back still closes it).
+    fun custom(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
+        showOverlay(activity, dismissOnOutsideTap, content)
+    }
+
+    private fun showOverlay(activity: AppCompatActivity, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) =
+        showOverlay(activity, true, content)
+
+    private fun showOverlay(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         lateinit var composeView: ComposeView
         composeView = ComposeView(activity).apply {
@@ -409,7 +418,7 @@ object ThemedAlertHost {
                                 .clickable(
                                     indication = null,
                                     interactionSource = remember { MutableInteractionSource() },
-                                    onClick = dismiss
+                                    onClick = { if (dismissOnOutsideTap) dismiss() }
                                 )
                                 .padding(24.dp),
                             contentAlignment = Alignment.Center

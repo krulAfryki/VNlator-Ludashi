@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vnlib_engine">Motor: %1$s</string>
+    <string name="vnlib_hint_kirikiri">Se for um jogo KiriKiri 2 e a tela cheia ficar preta, mude o wrapper DirectDraw para dd7to9 ou cnc-ddraw.</string>
+    <string name="vnlib_hint_qlie">Jogos QLIE precisam de um tamanho de tela do contêiner de pelo menos 1024x768.</string>
+    <string name="vnlib_hint_cmvs">Jogos CMVS podem não iniciar sem o idioma japonês (ja_JP).</string>
+    <string name="vnlib_hint_catsystem">Se os textos da janela de configurações aparecerem cortados, instale fontes japonesas do Windows (Configurações, Fontes).</string>
+    <string name="vnlib_hint_advhd_steam">Na versão em inglês da Steam, use o emulador FEXCore e o idioma padrão.</string>
+    <string name="vnlib_hint_bgi_setup">Uma versão de teste BGI precisa ser instalada pelo Setup.exe antes de o BGI.exe iniciar.</string>
+    <string name="vnlib_add_all">Adicionar todos os jogos desta pasta</string>
+    <string name="vnlib_extract_japanese">Extrair aqui (nomes em japonês)</string>
+    <string name="vnlib_extract_here">Extrair aqui</string>
+    <string name="vnlib_extract">Extrair</string>
+    <string name="vnlib_last_used">%1$s (último usado)</string>
+    <string name="vnlib_already_added">\"%1$s\" já está na biblioteca deste contêiner. As configurações não foram alteradas.</string>
+    <string name="vnlib_added_as">Adicionado como \"%1$s\"</string>
+    <string name="vnlib_add_failed">Não foi possível adicionar o jogo: %1$s</string>
+    <string name="vnlib_scanning">Procurando jogos</string>
+    <string name="vnlib_adding">Adicionando jogos</string>
+    <string name="vnlib_no_games">Nenhum jogo novo encontrado. Já na biblioteca: %1$d.</string>
+    <string name="vnlib_found_games">Jogos encontrados: %1$d</string>
+    <string name="vnlib_already_in_library">Já na biblioteca e não listados: %1$d</string>
+    <string name="vnlib_container">Contêiner: %1$s</string>
+    <string name="vnlib_add_count">Adicionar (%1$d)</string>
+    <string name="vnlib_added_count">Jogos adicionados: %1$d</string>
+    <string name="vnlib_added_count_failed">Jogos adicionados: %1$d, falhas: %2$d (%3$s)</string>
+    <string name="vnlib_extracting">Extraindo</string>
+    <string name="vnlib_extracted_title">Arquivo extraído</string>
+    <string name="vnlib_extracted_message">Extraído para \"%1$s\". Adicionar o jogo à biblioteca?</string>
+    <string name="vnlib_add_to_library">Adicionar à biblioteca</string>
+    <string name="vnlib_reading">Lendo o arquivo…</string>
+    <string name="vnlib_more_files">…e mais %1$d</string>
+    <string name="vnlib_charset_japanese">Japonês</string>
+    <string name="vnlib_charset_utf8">UTF-8</string>
+    <string name="vnlib_charset_chinese">Chinês (GBK)</string>
+    <string name="vnlib_charset_korean">Coreano</string>
+    <string name="vnlib_archive_unsafe">Não extraído: o arquivo contém um caminho que sai da própria pasta (%1$s)</string>
+    <string name="vnlib_archive_no_space">Não há espaço livre suficiente para extrair este arquivo</string>
+    <string name="vnlib_archive_encrypted">Arquivos protegidos por senha não são suportados</string>
+    <string name="vnlib_archive_unsupported">Este arquivo usa um método de compressão não suportado (%1$s)</string>
+    <string name="vnlib_archive_empty">O arquivo está vazio</string>
+    <string name="vnlib_archive_failed">Falha na extração: %1$s</string>
+    <string name="vnlib_lookup_title">Buscar jogos novos no VNDB</string>
+    <string name="vnlib_lookup_summary">Quando um jogo é adicionado, o nome da pasta é enviado ao vndb.org para vincular o título e baixar a capa. Desativado por padrão.</string>
+</resources>

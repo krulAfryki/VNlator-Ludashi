@@ -365,6 +365,8 @@ configurations.configureEach {
 tasks.withType(Test).configureEach {
     maxParallelForks = Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))
     systemProperty 'robolectric.dependency.repo.url', 'https://repo.maven.apache.org/maven2'
+    // Japanese file names, as on Android (a POSIX-locale host would turn them into "?").
+    environment 'LC_ALL', 'C.UTF-8'
     testLogging {
         events 'failed'
         exceptionFormat 'full'

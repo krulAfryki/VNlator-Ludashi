@@ -456,6 +456,10 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] Owner (library batch, `core/{VnEngine,GameScanner,ShortcutCreator,GameArchiveImport}.kt`, `ui/filemanager/GameAdd*.kt`): in the File
+      Manager try the add-all button on a folder of games, "Extract here (Japanese names)" on a Japanese zip (names readable, game starts),
+      adding the same exe twice (settings kept), the "Engine:" line on a game page, and Settings in the VNDB tab "Look up new games"
+      (off by default). Host unit tests pass; nothing was run on a device.
 - [ ] Stub pass (2026-12-20, branch `worktree-agent-a3b4f14ededd23b41`, not pushed): `quartz/0014` (GetAvailable forwarded to the graph's seeking
       filters; AddSourceFilter/get_FilterCollection now E_NOTIMPL instead of S_OK with no object) and `quartz/0015` (GetRestorePosition). Verified:
       winetest quartz 0 failures (filtergraph todo 82 → 81), VNprobe `engine.ds.seekapi/restore_position` (vanilla FAIL, patched PASS/WARN).
