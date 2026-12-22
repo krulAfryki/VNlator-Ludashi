@@ -1,0 +1,129 @@
+quartz: show the video window when the graph starts, SetSite(NULL), video size of an unconnected pin.
+Upstream 9cf12c83b1, 0615d2fb40, 2feb9b273f, 8f4826ad8c, 1f47e34e99, 4edd8205ad, 98942b91c5.
+
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index e19d255427..d606e9a495 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -2903,14 +2903,16 @@ static ULONG WINAPI ObjectWithSite_Release(IObjectWithSite *iface)
+ 
+ /*** IObjectWithSite methods ***/
+ 
+-static HRESULT WINAPI ObjectWithSite_SetSite(IObjectWithSite *iface, IUnknown *pUnkSite)
++static HRESULT WINAPI ObjectWithSite_SetSite(IObjectWithSite *iface, IUnknown *site)
+ {
+-    struct filter_graph *This = impl_from_IObjectWithSite( iface );
++    struct filter_graph *graph = impl_from_IObjectWithSite(iface);
+ 
+-    TRACE("(%p/%p)->()\n", This, iface);
+-    if (This->pSite) IUnknown_Release(This->pSite);
+-    This->pSite = pUnkSite;
+-    IUnknown_AddRef(This->pSite);
++    TRACE("graph %p, site %p.\n", graph, site);
++
++    if (graph->pSite)
++        IUnknown_Release(graph->pSite);
++    if ((graph->pSite = site))
++        IUnknown_AddRef(graph->pSite);
+     return S_OK;
+ }
+ 
+@@ -2922,7 +2924,7 @@ static HRESULT WINAPI ObjectWithSite_GetSite(IObjectWithSite *iface, REFIID riid
+ 
+     *ppvSite = NULL;
+     if (!This->pSite)
+-        return E_FAIL;
++        return E_NOINTERFACE;
+     else
+         return IUnknown_QueryInterface(This->pSite, riid, ppvSite);
+ }
+diff --git a/dlls/quartz/filtermapper.c b/dlls/quartz/filtermapper.c
+index 98b83455b5..5a864ffd3f 100644
+--- a/dlls/quartz/filtermapper.c
++++ b/dlls/quartz/filtermapper.c
+@@ -1351,7 +1351,7 @@ static HRESULT WINAPI FilterMapper_EnumMatchingFilters(
+         if (SUCCEEDED(hrSub))
+         {
+             len = (wcslen(V_BSTR(&var)) + 1) * sizeof(WCHAR);
+-            if (!(regfilters[idx].Name = CoTaskMemAlloc(len*2)))
++            if (!(regfilters[idx].Name = CoTaskMemAlloc(len)))
+                 hr = E_OUTOFMEMORY;
+         }
+ 
+diff --git a/dlls/quartz/videorenderer.c b/dlls/quartz/videorenderer.c
+index 73db6e03d4..f036241d0b 100644
+--- a/dlls/quartz/videorenderer.c
++++ b/dlls/quartz/videorenderer.c
+@@ -175,6 +175,14 @@ static void video_renderer_init_stream(struct strmbase_renderer *iface)
+     VideoRenderer_AutoShowWindow(filter);
+ }
+ 
++static void video_renderer_start_stream(struct strmbase_renderer *iface)
++{
++    struct video_renderer *filter = impl_from_strmbase_renderer(iface);
++
++    if (filter->window.AutoShow)
++        ShowWindow(filter->window.hwnd, SW_SHOW);
++}
++
+ static HRESULT video_renderer_connect(struct strmbase_renderer *iface, const AM_MEDIA_TYPE *mt)
+ {
+     struct video_renderer *filter = impl_from_strmbase_renderer(iface);
+@@ -208,6 +216,7 @@ static const struct strmbase_renderer_ops renderer_ops =
+     .renderer_query_accept = video_renderer_query_accept,
+     .renderer_render = video_renderer_render,
+     .renderer_init_stream = video_renderer_init_stream,
++    .renderer_start_stream = video_renderer_start_stream,
+     .renderer_stop_stream = video_renderer_stop_stream,
+     .renderer_destroy = video_renderer_destroy,
+     .renderer_query_interface = video_renderer_query_interface,
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index c3434dd4b4..760b95eaf0 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -493,6 +493,9 @@ static void vmr_start_stream(struct strmbase_renderer *iface)
+ {
+     struct vmr7 *filter = impl_from_IBaseFilter(&iface->filter.IBaseFilter_iface);
+ 
++    if (filter->window.hwnd && filter->window.AutoShow)
++        ShowWindow(filter->window.hwnd, SW_SHOW);
++
+     IVMRImagePresenter_StartPresenting(filter->presenter, filter->cookie);
+ }
+ 
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index 59576e55fe..b2faf42740 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -500,6 +500,9 @@ static void vmr_start_stream(struct strmbase_renderer *iface)
+ {
+     struct quartz_vmr *filter = impl_from_IBaseFilter(&iface->filter.IBaseFilter_iface);
+ 
++    if (filter->window.hwnd && filter->window.AutoShow)
++        ShowWindow(filter->window.hwnd, SW_SHOW);
++
+     IVMRImagePresenter9_StartPresenting(filter->presenter, filter->cookie);
+ }
+ 
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index fdea1a1748..f30d99ec93 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -1122,6 +1122,8 @@ static HRESULT WINAPI basic_video_get_VideoWidth(IBasicVideo *iface, LONG *width
+ 
+     if (!width)
+         return E_POINTER;
++    if (!window->pPin->peer)
++        return VFW_E_NOT_CONNECTED;
+ 
+     *width = get_bitmap_header(window)->biWidth;
+ 
+@@ -1136,6 +1138,8 @@ static HRESULT WINAPI basic_video_get_VideoHeight(IBasicVideo *iface, LONG *heig
+ 
+     if (!height)
+         return E_POINTER;
++    if (!window->pPin->peer)
++        return VFW_E_NOT_CONNECTED;
+ 
+     *height = abs(get_bitmap_header(window)->biHeight);
+ 

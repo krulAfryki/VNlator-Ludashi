@@ -18,9 +18,10 @@ on:
 permissions:
   contents: write   # vn-patches-latest release
 
+# Both parts are read from and written to the same release: one publisher at a time, never cut short.
 concurrency:
-  group: vnprobe-${{ github.ref }}
-  cancel-in-progress: true
+  group: vn-patches-latest
+  cancel-in-progress: false
 
 jobs:
   vnprobe:

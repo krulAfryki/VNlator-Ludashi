@@ -1,0 +1,3613 @@
+dmime, dmusic, dmband, dmloader, dswave: 65 upstream commits (default MIDI bands, drum channel, compressed waves, segment loops, stop/rewind).
+
+diff --git a/dlls/dmband/dmband_private.h b/dlls/dmband/dmband_private.h
+index 3b2617322f..c67b31a25e 100644
+--- a/dlls/dmband/dmband_private.h
++++ b/dlls/dmband/dmband_private.h
+@@ -36,9 +36,4 @@
+ #include "dmusicf.h"
+ #include "dmusics.h"
+ 
+-/*****************************************************************************
+- * ClassFactory
+- */
+-extern HRESULT create_dmbandtrack(REFIID riid, void **ret_iface);
+-
+ #endif	/* __WINE_DMBAND_PRIVATE_H */
+diff --git a/dlls/dmime/Makefile.in b/dlls/dmime/Makefile.in
+index b19ab35eaf..bb0b10d44a 100644
+--- a/dlls/dmime/Makefile.in
++++ b/dlls/dmime/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = dmime.dll
+-IMPORTS   = dxguid uuid dsound ole32 user32 advapi32
++IMPORTS   = dxguid uuid dsound ole32 user32 advapi32 msacm32
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Interactive Engine"
+@@ -8,6 +8,7 @@ VER_PRODUCTVERSION      = 5,3,1,904
+ SOURCES = \
+ 	audiopath.c \
+ 	band.c \
++	bandtrack.c \
+ 	dmime.idl \
+ 	dmime_main.c \
+ 	dmobject.c \
+diff --git a/dlls/dmime/audiopath.c b/dlls/dmime/audiopath.c
+index 3389f965b8..179bc761c5 100644
+--- a/dlls/dmime/audiopath.c
++++ b/dlls/dmime/audiopath.c
+@@ -545,6 +545,7 @@ static HRESULT WINAPI path_config_IPersistStream_Load(IPersistStream *iface, ISt
+             hr = parse_port_configs_list(This, stream, &chunk);
+             if (FAILED(hr))
+                 return hr;
++            break;
+         case MAKE_IDTYPE(FOURCC_LIST, DMUS_FOURCC_DSBUFFER_LIST):
+             FIXME("buffer attributes are not supported\n");
+             break;
+diff --git a/dlls/dmime/dmime_private.h b/dlls/dmime/dmime_private.h
+index f2d1947d9a..728db4f780 100644
+--- a/dlls/dmime/dmime_private.h
++++ b/dlls/dmime/dmime_private.h
+@@ -77,6 +77,8 @@ extern void set_audiopath_perf_pointer(IDirectMusicAudioPath*,IDirectMusicPerfor
+ extern void set_audiopath_dsound_buffer(IDirectMusicAudioPath*,IDirectSoundBuffer*);
+ extern void set_audiopath_primary_dsound_buffer(IDirectMusicAudioPath*,IDirectSoundBuffer*);
+ 
++extern HRESULT segment_get_rt_length(IDirectMusicSegment *iface, REFERENCE_TIME *length);
++
+ extern HRESULT segment_state_create(IDirectMusicSegment *segment, MUSIC_TIME start_time,
+         IDirectMusicPerformance8 *performance, IDirectMusicSegmentState **ret_iface);
+ extern HRESULT segment_state_play(IDirectMusicSegmentState *iface, IDirectMusicPerformance8 *performance);
+@@ -87,7 +89,7 @@ extern BOOL segment_state_has_segment(IDirectMusicSegmentState *iface, IDirectMu
+ extern BOOL segment_state_has_track(IDirectMusicSegmentState *iface, DWORD track_id);
+ 
+ extern HRESULT wave_track_create_from_chunk(IStream *stream, struct chunk_entry *parent,
+-        IDirectMusicTrack8 **ret_iface);
++        IDirectMusicTrack8 **ret_iface, REFERENCE_TIME *ret_duration);
+ 
+ extern void sequence_track_set_items(IDirectMusicTrack8 *track, DMUS_IO_SEQ_ITEM *items, unsigned int count);
+ 
+diff --git a/dlls/dmime/lyricstrack.c b/dlls/dmime/lyricstrack.c
+index f7da113286..5df882e35f 100644
+--- a/dlls/dmime/lyricstrack.c
++++ b/dlls/dmime/lyricstrack.c
+@@ -259,7 +259,7 @@ static HRESULT parse_lyrics_track_events(IDirectMusicLyricsTrack *This, IStream
+             if (child.id != DMUS_FOURCC_LYRICSTRACKEVENTHEADER_CHUNK)
+                 return DMUS_E_UNSUPPORTED_STREAM;
+ 
+-            if (FAILED(hr = stream_chunk_get_data(stream, &child, &header, child.size))) {
++            if (FAILED(hr = stream_chunk_get_data(stream, &child, &header, sizeof(header)))) {
+                 WARN("Failed to read data of %s\n", debugstr_chunk(&child));
+                 return hr;
+             }
+@@ -276,7 +276,7 @@ static HRESULT parse_lyrics_track_events(IDirectMusicLyricsTrack *This, IStream
+             if (child.id != DMUS_FOURCC_LYRICSTRACKEVENTTEXT_CHUNK)
+                 return DMUS_E_UNSUPPORTED_STREAM;
+ 
+-            if (FAILED(hr = stream_chunk_get_data(stream, &child, &name, child.size))) {
++            if (FAILED(hr = stream_chunk_get_wstr(stream, &child, name, sizeof(name)))) {
+                 WARN("Failed to read data of %s\n", debugstr_chunk(&child));
+                 return hr;
+             }
+diff --git a/dlls/dmime/midi.c b/dlls/dmime/midi.c
+index ee78c6c2a2..03dd1deda9 100644
+--- a/dlls/dmime/midi.c
++++ b/dlls/dmime/midi.c
+@@ -62,6 +62,7 @@ struct midi_parser
+     struct list seqtrack_items;
+     /* Track the initial note on event generated for a note that is currently on. NULL if the note is off. */
+     struct midi_seqtrack_item *note_states[128 * 16];
++    BOOL has_program_change[16];
+ 
+     IDirectMusicTrack *chordtrack;
+     IDirectMusicTrack *bandtrack;
+@@ -251,16 +252,15 @@ static HRESULT midi_parser_handle_set_tempo(struct midi_parser *parser, struct m
+     return IDirectMusicTrack_SetParam(parser->tempotrack, &GUID_TempoParam, dmusic_time, &tempo);
+ }
+ 
+-static HRESULT midi_parser_handle_program_change(struct midi_parser *parser, struct midi_event *event)
++static HRESULT midi_parser_handle_program_change(struct midi_parser *parser, struct midi_event *event, BOOL std_midi)
+ {
+     HRESULT hr;
+     DMUS_IO_INSTRUMENT instrument;
+     IDirectMusicBand *band;
+-    DMUS_BAND_PARAM band_param;
+     MUSIC_TIME dmusic_time = (ULONGLONG)parser->time * DMUS_PPQ / parser->division;
+     instrument.dwPChannel = event->status & 0xf;
+     instrument.dwFlags = DMUS_IO_INST_PATCH;
+-    instrument.dwPatch = event->data[0];
++    instrument.dwPatch = event->data[0] | (instrument.dwPChannel == 9 ? F_INSTRUMENT_DRUMS : 0);
+     if (FAILED(hr = CoCreateInstance(&CLSID_DirectMusicBand, NULL, CLSCTX_INPROC_SERVER,
+                        &IID_IDirectMusicBand, (void **)&band)))
+         return hr;
+@@ -269,20 +269,21 @@ static HRESULT midi_parser_handle_program_change(struct midi_parser *parser, str
+     if (SUCCEEDED(hr))
+     {
+         TRACE("Adding band at time %lu\n", dmusic_time);
+-        band_param.pBand = band;
+-        band_param.mtTimePhysical = dmusic_time;
+-        hr = IDirectMusicTrack_SetParam(parser->bandtrack, &GUID_BandParam, dmusic_time, &band_param);
++        hr = band_track_add_band(parser->bandtrack, dmusic_time, dmusic_time, band, std_midi);
+     }
+     else WARN("Failed to add instrument to band\n");
+ 
+     IDirectMusicBand_Release(band);
++
++    parser->has_program_change[instrument.dwPChannel] = TRUE;
++
+     return hr;
+ }
+ 
+ static HRESULT midi_parser_handle_note_on_off(struct midi_parser *parser, struct midi_event *event)
+ {
+     BYTE new_velocity = (event->status & 0xf0) == MIDI_NOTE_OFF ? 0 : event->data[1]; /* DirectMusic doesn't have noteoff velocity */
+-    BYTE note = event->data[0], channel = event->status & 0xf;
++    BYTE note = event->data[0] & 0x7f, channel = event->status & 0xf;
+     DWORD index = (DWORD)channel * 128 + note;
+     MUSIC_TIME dmusic_time;
+     struct midi_seqtrack_item *note_state = parser->note_states[index];
+@@ -355,7 +356,9 @@ static HRESULT midi_parser_handle_control(struct midi_parser *parser, struct mid
+ static int midi_seqtrack_item_compare(const void *a, const void *b)
+ {
+     const DMUS_IO_SEQ_ITEM *item_a = a, *item_b = b;
+-    return item_a->mtTime - item_b->mtTime;
++    if (item_a->mtTime == item_b->mtTime)
++        return 0;
++    return item_a->mtTime > item_b->mtTime ? 1 : -1;
+ }
+ 
+ static HRESULT midi_parser_parse(struct midi_parser *parser, IDirectMusicSegment8 *segment)
+@@ -372,7 +375,7 @@ static HRESULT midi_parser_parse(struct midi_parser *parser, IDirectMusicSegment
+         .guidClass = CLSID_DirectMusicCollection,
+         .guidObject = GUID_DefaultGMCollection,
+     };
+-    IDirectMusicObject *collection = NULL;
++    IDirectMusicCollection *collection = NULL;
+ 
+     TRACE("(%p, %p): semi-stub\n", parser, segment);
+     if (FAILED(hr = stream_get_object(parser->stream, &default_desc, &IID_IDirectMusicCollection,
+@@ -434,7 +437,7 @@ static HRESULT midi_parser_parse(struct midi_parser *parser, IDirectMusicSegment
+                     hr = midi_parser_handle_control(parser, &event);
+                     break;
+                 case MIDI_PROGRAM_CHANGE:
+-                    hr = midi_parser_handle_program_change(parser, &event);
++                    hr = midi_parser_handle_program_change(parser, &event, FALSE);
+                     break;
+                 default:
+                     FIXME("Unhandled MIDI event type %#02x at time +%lu\n", event.status, parser->time);
+@@ -451,12 +454,37 @@ static HRESULT midi_parser_parse(struct midi_parser *parser, IDirectMusicSegment
+         parser->time = 0;
+         memset(parser->note_states, 0, sizeof(parser->note_states));
+     }
+-    if (FAILED(hr)) return hr;
++    if (FAILED(hr))
++    {
++        if (collection)
++            IDirectMusicCollection_Release(collection);
++        return hr;
++    }
+ 
+     TRACE("End of file\n");
+ 
++    parser->time = 0;
++    for (i = 0; i < 16; ++i)
++    {
++        struct midi_event event = { .status = MIDI_PROGRAM_CHANGE | i };
++
++        if (parser->has_program_change[i])
++            continue;
++
++        if (FAILED(hr = midi_parser_handle_program_change(parser, &event, TRUE)))
++        {
++            if (collection)
++                IDirectMusicCollection_Release(collection);
++            return hr;
++        }
++    }
++
+     if ((seq_items = calloc(parser->seqtrack_items_count, sizeof(DMUS_IO_SEQ_ITEM))) == NULL)
++    {
++        if (collection)
++            IDirectMusicCollection_Release(collection);
+         return E_OUTOFMEMORY;
++    }
+ 
+     i = 0;
+     LIST_FOR_EACH_ENTRY(item, &parser->seqtrack_items, struct midi_seqtrack_item, entry)
+@@ -465,7 +493,11 @@ static HRESULT midi_parser_parse(struct midi_parser *parser, IDirectMusicSegment
+     qsort(seq_items, parser->seqtrack_items_count, sizeof(DMUS_IO_SEQ_ITEM), midi_seqtrack_item_compare);
+ 
+     music_length = (ULONGLONG)music_length * DMUS_PPQ / parser->division + 1;
+-    if (collection) IDirectMusicTrack_SetParam(parser->bandtrack, &GUID_ConnectToDLSCollection, 0, collection);
++    if (collection)
++    {
++        IDirectMusicTrack_SetParam(parser->bandtrack, &GUID_ConnectToDLSCollection, 0, collection);
++        IDirectMusicCollection_Release(collection);
++    }
+     if (SUCCEEDED(hr)) hr = IDirectMusicSegment8_SetLength(segment, music_length);
+     if (SUCCEEDED(hr)) hr = IDirectMusicSegment8_InsertTrack(segment, parser->bandtrack, 0xffff);
+     if (SUCCEEDED(hr)) hr = IDirectMusicSegment8_InsertTrack(segment, parser->chordtrack, 0xffff);
+@@ -484,7 +516,7 @@ static void midi_parser_destroy(struct midi_parser *parser)
+     if (parser->bandtrack) IDirectMusicTrack_Release(parser->bandtrack);
+     if (parser->chordtrack) IDirectMusicTrack_Release(parser->chordtrack);
+     if (parser->tempotrack) IDirectMusicTrack_Release(parser->tempotrack);
+-    if (parser->seqtrack) IDirectMusicTrack_Release(parser->seqtrack);
++    if (parser->seqtrack) IDirectMusicTrack8_Release(parser->seqtrack);
+     LIST_FOR_EACH_ENTRY_SAFE(item, next_item, &parser->seqtrack_items, struct midi_seqtrack_item, entry)
+     {
+         list_remove(&item->entry);
+diff --git a/dlls/dmime/performance.c b/dlls/dmime/performance.c
+index ef33fc3dac..bc74797f88 100644
+--- a/dlls/dmime/performance.c
++++ b/dlls/dmime/performance.c
+@@ -530,27 +530,27 @@ static HRESULT WINAPI performance_Init(IDirectMusicPerformance8 *iface, IDirectM
+ 
+     if (This->dmusic) return DMUS_E_ALREADY_INITED;
+ 
+-    if ((This->dsound = dsound)) IDirectMusic8_AddRef(This->dsound);
++    if ((This->dsound = dsound)) IDirectSound_AddRef(This->dsound);
+     else if (FAILED(hr = performance_init_dsound(This, hwnd))) return hr;
+ 
+     if (dmusic && (This->dmusic = *dmusic)) IDirectMusic_AddRef(This->dmusic);
+     else if (FAILED(hr = performance_init_dmusic(This, This->dsound)))
+     {
+-        IDirectMusicPerformance_CloseDown(iface);
++        IDirectMusicPerformance8_CloseDown(iface);
+         return hr;
+     }
+ 
+     if (FAILED(hr = IDirectMusic_GetMasterClock(This->dmusic, NULL, &This->master_clock))
+             || FAILED(hr = IDirectMusicPerformance8_GetTime(iface, &This->init_time, NULL)))
+     {
+-        IDirectMusicPerformance_CloseDown(iface);
++        IDirectMusicPerformance8_CloseDown(iface);
+         return hr;
+     }
+ 
+     if (!(This->message_thread = CreateThread(NULL, 0, message_thread_proc, This, 0, NULL)))
+     {
+         ERR("Failed to start performance message thread, error %lu\n", GetLastError());
+-        IDirectMusicPerformance_CloseDown(iface);
++        IDirectMusicPerformance8_CloseDown(iface);
+         return HRESULT_FROM_WIN32(GetLastError());
+     }
+ 
+@@ -646,7 +646,7 @@ static BOOL message_needs_flushing(struct message *message, IDirectMusicSegmentS
+ 
+ static void performance_flush_messages(struct performance *This, IDirectMusicSegmentState *state)
+ {
+-    IDirectMusicPerformance *iface = (IDirectMusicPerformance *)&This->IDirectMusicPerformance8_iface;
++    IDirectMusicPerformance8 *iface = (IDirectMusicPerformance8 *)&This->IDirectMusicPerformance8_iface;
+     struct message *message, *next;
+     HRESULT hr;
+ 
+@@ -677,58 +677,11 @@ static HRESULT WINAPI performance_Stop(IDirectMusicPerformance8 *iface, IDirectM
+         IDirectMusicSegmentState *state, MUSIC_TIME music_time, DWORD flags)
+ {
+     struct performance *This = impl_from_IDirectMusicPerformance8(iface);
+-    struct list states = LIST_INIT(states);
+-    struct state_entry *entry, *next;
+-    DMUS_PMSG msg = {.mtTime = -1};
+-    HRESULT hr;
+-
+-    FIXME("(%p, %p, %p, %ld, %ld): semi-stub\n", This, segment, state, music_time, flags);
+-
+-    if (music_time) FIXME("time parameter %lu not implemented\n", music_time);
+-    if (flags != DMUS_SEGF_DEFAULT) FIXME("flags parameter %#lx not implemented\n", flags);
+-
+-    if (!music_time && FAILED(hr = IDirectMusicPerformance8_GetTime(iface, NULL, &music_time)))
+-        return hr;
+ 
+-    EnterCriticalSection(&This->safe);
++    TRACE("(%p, %p, %p, %ld, %ld)\n", This, segment, state, music_time, flags);
+ 
+-    if (!state)
+-        enum_segment_states(This, segment, &states);
+-    else if ((entry = malloc(sizeof(*entry))))
+-    {
+-        entry->state = state;
+-        IDirectMusicSegmentState_AddRef(entry->state);
+-        list_add_tail(&states, &entry->entry);
+-    }
+-
+-    if (!segment && !state)
+-        performance_flush_messages(This, NULL);
+-    else LIST_FOR_EACH_ENTRY(entry, &states, struct state_entry, entry)
+-        performance_flush_messages(This, entry->state);
+-
+-    LIST_FOR_EACH_ENTRY_SAFE(entry, next, &states, struct state_entry, entry)
+-    {
+-        if (FAILED(hr = performance_send_notification_pmsg(This, music_time, This->notification_segment,
+-                GUID_NOTIFICATION_SEGMENT, DMUS_NOTIFICATION_SEGABORT, (IUnknown *)entry->state)))
+-            ERR("Failed to send DMUS_NOTIFICATION_SEGABORT, hr %#lx\n", hr);
+-        if (FAILED(hr = segment_state_stop(entry->state, iface)))
+-            ERR("Failed to stop segment state, hr %#lx\n", hr);
+-
+-        IDirectMusicSegmentState_Release(entry->state);
+-        list_remove(&entry->entry);
+-        free(entry);
+-    }
+-
+-    if (!state && !segment)
+-    {
+-        if (FAILED(hr = performance_send_midi_pmsg(This, &msg, DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_TOOL_IMMEDIATE,
+-                MIDI_SYSTEM_RESET, 0, 0)))
+-            ERR("Failed to send MIDI_SYSTEM_RESET message, hr %#lx\n", hr);
+-    }
+-
+-    LeaveCriticalSection(&This->safe);
+-
+-    return S_OK;
++    return IDirectMusicPerformance8_StopEx(iface, state ? (IUnknown *)state : (IUnknown *)segment,
++            music_time, flags & ~DMUS_SEGF_REFTIME);
+ }
+ 
+ static HRESULT WINAPI performance_GetSegmentState(IDirectMusicPerformance8 *iface,
+@@ -871,7 +824,7 @@ static HRESULT WINAPI performance_MusicToReferenceTime(IDirectMusicPerformance8
+ 
+     for (tempo = 120.0, duration = tempo_time = 0; music_time > 0; tempo_time += next)
+     {
+-        if (FAILED(hr = IDirectMusicPerformance_GetParam(iface, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS,
++        if (FAILED(hr = IDirectMusicPerformance8_GetParam(iface, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS,
+                 tempo_time, &next, &param)))
+             break;
+ 
+@@ -913,7 +866,7 @@ static HRESULT WINAPI performance_ReferenceToMusicTime(IDirectMusicPerformance8
+ 
+     for (tempo = 120.0, tempo_time = 0; duration > 0; tempo_time += next, duration -= step)
+     {
+-        if (FAILED(hr = IDirectMusicPerformance_GetParam(iface, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS,
++        if (FAILED(hr = IDirectMusicPerformance8_GetParam(iface, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS,
+                 tempo_time, &next, &param)))
+             break;
+ 
+@@ -931,12 +884,48 @@ static HRESULT WINAPI performance_ReferenceToMusicTime(IDirectMusicPerformance8
+ }
+ 
+ static HRESULT WINAPI performance_IsPlaying(IDirectMusicPerformance8 *iface,
+-        IDirectMusicSegment *pSegment, IDirectMusicSegmentState *pSegState)
++        IDirectMusicSegment *segment, IDirectMusicSegmentState *state)
+ {
+-        struct performance *This = impl_from_IDirectMusicPerformance8(iface);
++    struct performance *This = impl_from_IDirectMusicPerformance8(iface);
++    struct message *message;
++    MUSIC_TIME time;
++    HRESULT hr;
++
++    TRACE("(%p, %p, %p)\n", This, segment, state);
++
++    if (FAILED(hr = IDirectMusicPerformance_GetTime(iface, NULL, &time)))
++        return hr;
++
++    if (!segment && !state)
++        return E_POINTER;
++
++    EnterCriticalSection(&This->safe);
++
++    LIST_FOR_EACH_ENTRY(message, &This->messages, struct message, entry)
++    {
++        IDirectMusicSegmentState *message_state;
++        MUSIC_TIME start_time;
++
++        if (message->msg.dwType != DMUS_PMSGT_INTERNAL_SEGMENT_TICK
++                && message->msg.dwType != DMUS_PMSGT_INTERNAL_SEGMENT_END)
++            continue;
++
++        message_state = (IDirectMusicSegmentState *)message->msg.punkUser;
+ 
+-	FIXME("(%p, %p, %p): stub\n", This, pSegment, pSegState);
+-	return S_FALSE;
++        if ((!state || message_state != state)
++               && (!segment || !segment_state_has_segment(message_state, segment)))
++            continue;
++
++        if (FAILED(IDirectMusicSegmentState_GetStartTime(message_state, &start_time))) continue;
++        if (time < start_time) continue;
++
++        LeaveCriticalSection(&This->safe);
++        return S_OK;
++    }
++
++    LeaveCriticalSection(&This->safe);
++
++    return S_FALSE;
+ }
+ 
+ static HRESULT WINAPI performance_GetTime(IDirectMusicPerformance8 *iface, REFERENCE_TIME *time, MUSIC_TIME *music_time)
+@@ -1165,10 +1154,10 @@ static HRESULT perf_dmport_create(struct performance *perf, DMUS_PORTPARAMS *par
+     unsigned int i;
+     HRESULT hr;
+ 
+-    if (FAILED(hr = IDirectMusic8_GetDefaultPort(perf->dmusic, &guid)))
++    if (FAILED(hr = IDirectMusic_GetDefaultPort(perf->dmusic, &guid)))
+         return hr;
+ 
+-    if (FAILED(hr = IDirectMusic8_CreatePort(perf->dmusic, &guid, params, &port, NULL)))
++    if (FAILED(hr = IDirectMusic_CreatePort(perf->dmusic, &guid, params, &port, NULL)))
+         return hr;
+ 
+     if (FAILED(hr = IDirectMusicPort_SetDirectSound(port, perf->dsound, NULL))
+@@ -1309,7 +1298,7 @@ static HRESULT WINAPI performance_DownloadInstrument(IDirectMusicPerformance8 *i
+             note_ranges, note_range_count, port, group, music_channel);
+ 
+     if (!port) port = &tmp_port;
+-    if (FAILED(hr = IDirectMusicPerformance_PChannelInfo(iface, port_channel, port, group, music_channel)))
++    if (FAILED(hr = IDirectMusicPerformance8_PChannelInfo(iface, port_channel, port, group, music_channel)))
+         return hr;
+ 
+     hr = IDirectMusicPort_DownloadInstrument(*port, instrument, downloaded, note_ranges, note_range_count);
+@@ -1496,8 +1485,8 @@ static HRESULT WINAPI performance_CloseDown(IDirectMusicPerformance8 *iface)
+         This->dsound = NULL;
+     }
+     if (This->dmusic) {
+-        IDirectMusic8_SetDirectSound(This->dmusic, NULL, NULL);
+-        IDirectMusic8_Release(This->dmusic);
++        IDirectMusic_SetDirectSound(This->dmusic, NULL, NULL);
++        IDirectMusic_Release(This->dmusic);
+         This->dmusic = NULL;
+     }
+     This->audio_paths_enabled = FALSE;
+@@ -1576,7 +1565,7 @@ static HRESULT WINAPI performance_InitAudio(IDirectMusicPerformance8 *iface, IDi
+                 num_channels, FALSE, &This->pDefaultPath);
+         if (FAILED(hr))
+         {
+-            IDirectMusicPerformance_CloseDown(iface);
++            IDirectMusicPerformance8_CloseDown(iface);
+             return hr;
+         }
+     }
+@@ -1649,14 +1638,75 @@ static HRESULT WINAPI performance_PlaySegmentEx(IDirectMusicPerformance8 *iface,
+     return hr;
+ }
+ 
+-static HRESULT WINAPI performance_StopEx(IDirectMusicPerformance8 *iface, IUnknown *pObjectToStop,
+-        __int64 i64StopTime, DWORD dwFlags)
++static HRESULT WINAPI performance_StopEx(IDirectMusicPerformance8 *iface, IUnknown *object,
++        __int64 stop_time, DWORD flags)
+ {
+-        struct performance *This = impl_from_IDirectMusicPerformance8(iface);
++    struct performance *This = impl_from_IDirectMusicPerformance8(iface);
++    IDirectMusicAudioPath *audio_path = NULL;
++    struct list states = LIST_INIT(states);
++    IDirectMusicSegmentState *state = NULL;
++    IDirectMusicSegment *segment = NULL;
++    struct state_entry *entry, *next;
++    DMUS_PMSG msg = {.mtTime = -1};
++    MUSIC_TIME music_time;
++    HRESULT hr;
+ 
+-	FIXME("(%p, %p, 0x%s, %ld): stub\n", This, pObjectToStop,
+-	    wine_dbgstr_longlong(i64StopTime), dwFlags);
+-	return S_OK;
++    FIXME("(%p, %p, %I64d, %ld): semi-stub\n", This, object, stop_time, flags);
++
++    if (object)
++    {
++        hr = IUnknown_QueryInterface(object, &IID_IDirectMusicSegment, (void **)&segment);
++        if (FAILED(hr)) hr = IUnknown_QueryInterface(object, &IID_IDirectMusicSegmentState, (void **)&state);
++        if (FAILED(hr)) hr = IUnknown_QueryInterface(object, &IID_IDirectMusicAudioPath, (void **)&audio_path);
++        if (FAILED(hr)) return hr;
++        IUnknown_Release(object);
++    }
++
++    if (audio_path) FIXME("stopping audio path not implemented\n");
++    if (stop_time) FIXME("time parameter %I64d not implemented\n", stop_time);
++    /* NOTE: The time is in music time unless the DMUS_SEGF_REFTIME flag is set. */
++    if (flags != DMUS_SEGF_DEFAULT) FIXME("flags parameter %#lx not implemented\n", flags);
++
++    if ((!(music_time = stop_time) && FAILED(hr = IDirectMusicPerformance8_GetTime(iface, NULL, &music_time))))
++        return hr;
++
++    EnterCriticalSection(&This->safe);
++
++    if (!state)
++        enum_segment_states(This, segment, &states);
++    else if ((entry = malloc(sizeof(*entry))))
++    {
++        entry->state = state;
++        IDirectMusicSegmentState_AddRef(entry->state);
++        list_add_tail(&states, &entry->entry);
++    }
++
++    if (!segment && !state)
++        performance_flush_messages(This, NULL);
++    else LIST_FOR_EACH_ENTRY(entry, &states, struct state_entry, entry)
++        performance_flush_messages(This, entry->state);
++
++    LIST_FOR_EACH_ENTRY_SAFE(entry, next, &states, struct state_entry, entry)
++    {
++        if (FAILED(hr = performance_send_notification_pmsg(This, music_time, This->notification_segment,
++                GUID_NOTIFICATION_SEGMENT, DMUS_NOTIFICATION_SEGABORT, (IUnknown *)entry->state)))
++            ERR("Failed to send DMUS_NOTIFICATION_SEGABORT, hr %#lx\n", hr);
++        if (FAILED(hr = segment_state_stop(entry->state, iface)))
++            ERR("Failed to stop segment state, hr %#lx\n", hr);
++
++        state_entry_destroy(entry);
++    }
++
++    if (!state && !segment)
++    {
++        if (FAILED(hr = performance_send_midi_pmsg(This, &msg, DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_TOOL_IMMEDIATE,
++                MIDI_SYSTEM_RESET, 0, 0)))
++            ERR("Failed to send MIDI_SYSTEM_RESET message, hr %#lx\n", hr);
++    }
++
++    LeaveCriticalSection(&This->safe);
++
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI performance_ClonePMsg(IDirectMusicPerformance8 *iface, DMUS_PMSG *msg, DMUS_PMSG **clone)
+@@ -1974,7 +2024,7 @@ static HRESULT WINAPI performance_graph_StampPMsg(IDirectMusicGraph *iface, DMUS
+ 
+     if (msg->pGraph)
+     {
+-        IDirectMusicTool_Release(msg->pGraph);
++        IDirectMusicGraph_Release(msg->pGraph);
+         msg->pGraph = NULL;
+     }
+ 
+@@ -1993,7 +2043,7 @@ static HRESULT WINAPI performance_graph_StampPMsg(IDirectMusicGraph *iface, DMUS
+     if (SUCCEEDED(hr))
+     {
+         msg->pGraph = &This->IDirectMusicGraph_iface;
+-        IDirectMusicTool_AddRef(msg->pGraph);
++        IDirectMusicGraph_AddRef(msg->pGraph);
+     }
+ 
+     return hr;
+@@ -2148,7 +2198,7 @@ static HRESULT WINAPI performance_tool_ProcessPMsg(IDirectMusicTool *iface,
+             {
+                 msg->mtTime -= note->nOffset;
+                 msg->mtTime += max(1, note->mtDuration - 1);
+-                if (FAILED(hr = IDirectMusicPerformance8_MusicToReferenceTime(performance, msg->mtTime, &msg->rtTime)))
++                if (FAILED(hr = IDirectMusicPerformance_MusicToReferenceTime(performance, msg->mtTime, &msg->rtTime)))
+                     return hr;
+                 note->bFlags &= ~DMUS_NOTEF_NOTEON;
+                 return DMUS_S_REQUEUE;
+@@ -2226,7 +2276,7 @@ static HRESULT WINAPI performance_tool_ProcessPMsg(IDirectMusicTool *iface,
+             msg->dwFlags &= ~DMUS_PMSGF_TOOL_IMMEDIATE;
+             msg->dwFlags |= DMUS_PMSGF_TOOL_ATTIME;
+ 
+-            if (FAILED(hr = IDirectMusicPerformance8_SendPMsg(performance, msg)))
++            if (FAILED(hr = IDirectMusicPerformance_SendPMsg(performance, msg)))
+             {
+                 ERR("Failed to send notification message, hr %#lx\n", hr);
+                 return DMUS_S_FREE;
+@@ -2252,9 +2302,26 @@ static HRESULT WINAPI performance_tool_ProcessPMsg(IDirectMusicTool *iface,
+     }
+ 
+     case DMUS_PMSGT_WAVE:
++    {
++        DMUS_WAVE_PMSG *wave = (DMUS_WAVE_PMSG *)msg;
++        WAVEFORMATEX format = {0};
++        DWORD pos;
++
++        if (FAILED(hr = IDirectSoundBuffer_GetFormat((IDirectSoundBuffer *)msg->punkUser, &format, sizeof(format),
++                NULL)))
++            WARN("Failed to get wave buffer format, hr %#lx\n", hr);
++
++        IDirectSoundBuffer_Stop((IDirectSoundBuffer *)msg->punkUser);
++
++        pos = wave->rtStartOffset * format.nSamplesPerSec / 10000000 * format.nBlockAlign;
++        if (FAILED(hr = IDirectSoundBuffer_SetCurrentPosition((IDirectSoundBuffer *)msg->punkUser, pos)))
++            WARN("Failed to set wave buffer current position, hr %#lx\n", hr);
++
+         if (FAILED(hr = IDirectSoundBuffer_Play((IDirectSoundBuffer *)msg->punkUser, 0, 0, 0)))
+             WARN("Failed to play wave buffer, hr %#lx\n", hr);
++
+         break;
++    }
+ 
+     case DMUS_PMSGT_INTERNAL_SEGMENT_TICK:
+         msg->rtTime += 10000000;
+@@ -2334,7 +2401,7 @@ HRESULT create_dmperformance(REFIID iid, void **ret_iface)
+     obj->dwPrepareTime  = 1000; /* 1000 ms default */
+ 
+     hr = IDirectMusicPerformance8_QueryInterface(&obj->IDirectMusicPerformance8_iface, iid, ret_iface);
+-    IDirectMusicPerformance_Release(&obj->IDirectMusicPerformance8_iface);
++    IDirectMusicPerformance8_Release(&obj->IDirectMusicPerformance8_iface);
+     return hr;
+ }
+ 
+diff --git a/dlls/dmime/segment.c b/dlls/dmime/segment.c
+index b96f0e2e40..997dd23b1e 100644
+--- a/dlls/dmime/segment.c
++++ b/dlls/dmime/segment.c
+@@ -817,7 +817,10 @@ static HRESULT WINAPI segment_persist_stream_Load(IPersistStream *iface, IStream
+             TRACE("Loading segment %p from wave file\n", This);
+ 
+             This->header.mtLength = 1;
+-            if (FAILED(hr = wave_track_create_from_chunk(stream, &chunk, &track))) break;
++            This->header.dwFlags = DMUS_SEGIOF_REFLENGTH;
++            if (FAILED(hr = wave_track_create_from_chunk(stream, &chunk, &track,
++                    &This->header.rtLength)))
++                break;
+             hr = segment_append_track(This, (IDirectMusicTrack *)track, 1, 0);
+             IDirectMusicTrack8_Release(track);
+             break;
+@@ -889,3 +892,24 @@ HRESULT create_dmsegment(REFIID guid, void **ret_iface)
+ 
+     return hr;
+ }
++
++static inline struct segment *unsafe_impl_from_IDirectMusicSegment8(IDirectMusicSegment8 *iface)
++{
++    if (iface->lpVtbl != &segment_vtbl) return NULL;
++    return CONTAINING_RECORD(iface, struct segment, IDirectMusicSegment8_iface);
++}
++
++HRESULT segment_get_rt_length(IDirectMusicSegment *iface, REFERENCE_TIME *length)
++{
++    struct segment *This = unsafe_impl_from_IDirectMusicSegment8((IDirectMusicSegment8 *)iface);
++
++    if (!This)
++        return E_FAIL;
++
++    if (!(This->header.dwFlags & DMUS_SEGIOF_REFLENGTH))
++        return S_FALSE;
++
++    *length = This->header.rtLength;
++
++    return S_OK;
++}
+diff --git a/dlls/dmime/segmentstate.c b/dlls/dmime/segmentstate.c
+index 4fece4181e..457666a894 100644
+--- a/dlls/dmime/segmentstate.c
++++ b/dlls/dmime/segmentstate.c
+@@ -52,12 +52,13 @@ struct segment_state
+     IDirectMusicSegment *segment;
+     MUSIC_TIME start_time;
+     MUSIC_TIME start_point;
++    MUSIC_TIME length;
++    MUSIC_TIME loop_start;
++    MUSIC_TIME loop_end;
++    MUSIC_TIME actual_start_time;
+     MUSIC_TIME end_point;
+     MUSIC_TIME played;
+ 
+-    REFERENCE_TIME actual_duration;
+-    MUSIC_TIME actual_end_point;
+-
+     BOOL auto_download;
+     DWORD repeats, actual_repeats;
+     DWORD track_flags;
+@@ -231,29 +232,10 @@ static ULONG WINAPI segment_state_graph_Release(IDirectMusicGraph *iface)
+ static HRESULT WINAPI segment_state_graph_StampPMsg(IDirectMusicGraph *iface, DMUS_PMSG *msg)
+ {
+     struct segment_state *This = impl_from_IDirectMusicGraph(iface);
+-    HRESULT hr;
+ 
+     TRACE("(%p, %p)\n", This, msg);
+ 
+-    if (!msg) return E_POINTER;
+-
+-    hr = IDirectMusicGraph_StampPMsg(This->parent_graph, msg);
+-    if (SUCCEEDED(hr))
+-    {
+-        switch (msg->dwType)
+-        {
+-        case DMUS_PMSGT_WAVE:
+-            if (msg->dwFlags & (DMUS_PMSGF_REFTIME | DMUS_PMSGF_MUSICTIME))
+-            {
+-                if (((DMUS_WAVE_PMSG *)msg)->rtDuration > This->actual_duration)
+-                    This->actual_duration = ((DMUS_WAVE_PMSG *)msg)->rtDuration;
+-            }
+-            break;
+-        default: ;
+-        }
+-    }
+-
+-    return hr;
++    return IDirectMusicGraph_StampPMsg(This->parent_graph, msg);
+ }
+ 
+ static HRESULT WINAPI segment_state_graph_InsertTool(IDirectMusicGraph *iface, IDirectMusicTool *tool,
+@@ -316,6 +298,8 @@ HRESULT segment_state_create(IDirectMusicSegment *segment, MUSIC_TIME start_time
+     struct segment_state *This;
+     IDirectMusicGraph *graph;
+     IDirectMusicTrack *track;
++    REFERENCE_TIME rt_length;
++    REFERENCE_TIME time;
+     HRESULT hr;
+     UINT i;
+ 
+@@ -337,9 +321,26 @@ HRESULT segment_state_create(IDirectMusicSegment *segment, MUSIC_TIME start_time
+ 
+     This->start_time = start_time;
+     if (SUCCEEDED(hr)) hr = IDirectMusicSegment_GetStartPoint(segment, &This->start_point);
+-    if (SUCCEEDED(hr)) hr = IDirectMusicSegment_GetLength(segment, &This->end_point);
++    if (SUCCEEDED(hr)) hr = IDirectMusicSegment_GetLength(segment, &This->length);
++    if (SUCCEEDED(hr)) hr = IDirectMusicSegment_GetLoopPoints(segment, &This->loop_start, &This->loop_end);
+     if (SUCCEEDED(hr)) hr = IDirectMusicSegment_GetRepeats(segment, &This->repeats);
+-    if (SUCCEEDED(hr)) This->actual_repeats = This->repeats;
++    if (SUCCEEDED(hr))
++    {
++        if (S_OK == segment_get_rt_length(This->segment, &rt_length))
++        {
++            hr = IDirectMusicPerformance8_MusicToReferenceTime(performance, start_time, &time);
++            if (SUCCEEDED(hr))
++                hr = IDirectMusicPerformance8_ReferenceToMusicTime(performance, time + rt_length, &This->end_point);
++            if (SUCCEEDED(hr)) This->end_point -= start_time;
++        }
++        else
++        {
++            This->end_point = This->repeats && This->loop_end ? This->loop_end : This->length;
++            This->played = This->start_point;
++        }
++        This->actual_start_time = start_time - This->played;
++        This->actual_repeats = This->repeats;
++    }
+ 
+     for (i = 0; SUCCEEDED(hr); i++)
+     {
+@@ -392,16 +393,13 @@ static HRESULT segment_state_play_until(struct segment_state *This, IDirectMusic
+     HRESULT hr = S_OK;
+     MUSIC_TIME played;
+ 
+-    played = min(end_time - This->start_time, This->end_point - This->start_point);
+-
+-    if (This->track_flags & DMUS_TRACKF_DIRTY)
+-        This->actual_duration = 0;
++    played = min(end_time - This->actual_start_time, This->end_point);
+ 
+     LIST_FOR_EACH_ENTRY(entry, &This->tracks, struct track_entry, entry)
+     {
+         if (FAILED(hr = IDirectMusicTrack_Play(entry->track, entry->state_data,
+-                This->start_point + This->played, This->start_point + played,
+-                This->start_time, track_flags, (IDirectMusicPerformance *)performance,
++                This->played, played,
++                This->actual_start_time, track_flags, (IDirectMusicPerformance *)performance,
+                 iface, entry->track_id)))
+         {
+             WARN("Failed to play track %p, hr %#lx\n", entry->track, hr);
+@@ -411,7 +409,7 @@ static HRESULT segment_state_play_until(struct segment_state *This, IDirectMusic
+ 
+     This->played = played;
+     This->track_flags &= ~(DMUS_TRACKF_START|DMUS_TRACKF_DIRTY);
+-    if (This->start_point + This->played >= This->end_point) return S_FALSE;
++    if (This->played >= This->end_point) return S_FALSE;
+     return S_OK;
+ }
+ 
+@@ -419,12 +417,13 @@ static HRESULT segment_state_play_chunk(struct segment_state *This, IDirectMusic
+         REFERENCE_TIME duration)
+ {
+     IDirectMusicSegmentState *iface = (IDirectMusicSegmentState *)&This->IDirectMusicSegmentState8_iface;
++    REFERENCE_TIME rt_length;
+     MUSIC_TIME next_time;
+     REFERENCE_TIME time;
+     HRESULT hr;
+ 
+     if (FAILED(hr = IDirectMusicPerformance8_MusicToReferenceTime(performance,
+-            This->start_time + This->played, &time)))
++            This->actual_start_time + This->played, &time)))
+         return hr;
+     if (FAILED(hr = IDirectMusicPerformance8_ReferenceToMusicTime(performance,
+             time + duration, &next_time)))
+@@ -434,7 +433,7 @@ static HRESULT segment_state_play_chunk(struct segment_state *This, IDirectMusic
+     {
+         if (!This->actual_repeats)
+         {
+-            MUSIC_TIME end_time = This->start_time + This->played;
++            MUSIC_TIME end_time = This->actual_start_time + This->played;
+ 
+             if (FAILED(hr = performance_send_segment_end(performance, end_time, iface, FALSE)))
+             {
+@@ -445,25 +444,24 @@ static HRESULT segment_state_play_chunk(struct segment_state *This, IDirectMusic
+             return S_FALSE;
+         }
+ 
+-        if (FAILED(hr = IDirectMusicSegment_GetLoopPoints(This->segment, &This->played,
+-                &This->end_point)))
+-            break;
+-        if (!This->played && !This->end_point)
++        This->actual_repeats--;
++        This->actual_start_time += This->end_point;
++        if (S_OK == segment_get_rt_length(This->segment, &rt_length))
+         {
+-            if (!This->actual_end_point && This->actual_duration)
+-            {
+-                IDirectMusicPerformance_ReferenceToMusicTime(performance, time + This->actual_duration, &This->actual_end_point);
+-                This->actual_end_point -= This->start_time + This->played;
+-            }
+-            This->end_point = This->actual_end_point;
+-            if (next_time < This->start_time + This->end_point)
+-                next_time += This->end_point - This->start_point;
++            IDirectMusicPerformance8_MusicToReferenceTime(performance, This->actual_start_time, &time);
++            IDirectMusicPerformance8_ReferenceToMusicTime(performance, time + rt_length, &This->end_point);
++            This->end_point -= This->actual_start_time;
++            This->played = 0;
+         }
+-        This->start_time += This->end_point - This->start_point;
+-        This->actual_repeats--;
++        else
++        {
++            This->end_point = This->actual_repeats && This->loop_end ? This->loop_end : This->length;
++            This->played = This->loop_start;
++        }
++        This->actual_start_time -= This->played;
+         This->track_flags |= DMUS_TRACKF_LOOP | DMUS_TRACKF_SEEK;
+ 
+-        if (next_time <= This->start_time || This->end_point <= This->start_point) break;
++        if (next_time <= This->actual_start_time || This->end_point <= 0) break;
+     }
+ 
+     return S_OK;
+@@ -476,7 +474,7 @@ HRESULT segment_state_play(IDirectMusicSegmentState *iface, IDirectMusicPerforma
+ 
+     TRACE("%p %p\n", iface, performance);
+ 
+-    if (FAILED(hr = performance_send_segment_start(performance, This->start_time, iface)))
++    if (FAILED(hr = performance_send_segment_start(performance, This->actual_start_time, iface)))
+     {
+         ERR("Failed to send segment start, hr %#lx\n", hr);
+         return hr;
+@@ -487,7 +485,7 @@ HRESULT segment_state_play(IDirectMusicSegmentState *iface, IDirectMusicPerforma
+         return hr;
+ 
+     if (hr == S_FALSE) return S_OK;
+-    return performance_send_segment_tick(performance, This->start_time, iface);
++    return performance_send_segment_tick(performance, This->actual_start_time, iface);
+ }
+ 
+ HRESULT segment_state_tick(IDirectMusicSegmentState *iface, IDirectMusicPerformance8 *performance)
+@@ -505,8 +503,8 @@ HRESULT segment_state_stop(IDirectMusicSegmentState *iface, IDirectMusicPerforma
+ 
+     TRACE("%p %p\n", iface, performance);
+ 
+-    This->played = This->end_point - This->start_point;
+-    return performance_send_segment_end(performance, This->start_time + This->played, iface, TRUE);
++    This->played = This->end_point;
++    return performance_send_segment_end(performance, This->actual_start_time + This->played, iface, TRUE);
+ }
+ 
+ HRESULT segment_state_end_play(IDirectMusicSegmentState *iface, IDirectMusicPerformance8 *performance)
+diff --git a/dlls/dmime/segtriggertrack.c b/dlls/dmime/segtriggertrack.c
+index 3f8e628b25..6aa59a7d87 100644
+--- a/dlls/dmime/segtriggertrack.c
++++ b/dlls/dmime/segtriggertrack.c
+@@ -277,7 +277,7 @@ static HRESULT parse_segment_item(IDirectMusicSegTriggerTrack *This, IStream *st
+         goto error;
+ 
+     TRACE("Found DMUS_IO_SEGMENT_ITEM_HEADER\n");
+-    TRACE("\tlTimePhysical: %lu\n", item->header.lTimeLogical);
++    TRACE("\tlTimeLogical\t: %lu\n", item->header.lTimeLogical);
+     TRACE("\tlTimePhysical: %lu\n", item->header.lTimePhysical);
+     TRACE("\tdwPlayFlags: %#08lx\n", item->header.dwPlayFlags);
+     TRACE("\tdwFlags: %#08lx\n", item->header.dwFlags);
+diff --git a/dlls/dmime/seqtrack.c b/dlls/dmime/seqtrack.c
+index 1b0e99bd77..2d31f5d7e0 100644
+--- a/dlls/dmime/seqtrack.c
++++ b/dlls/dmime/seqtrack.c
+@@ -80,6 +80,8 @@ static ULONG WINAPI sequence_track_Release(IDirectMusicTrack8 *iface)
+     TRACE("(%p) ref=%ld\n", This, ref);
+ 
+     if (!ref) {
++        free(This->curve_items);
++        free(This->items);
+         free(This);
+     }
+ 
+diff --git a/dlls/dmime/tests/dmime.c b/dlls/dmime/tests/dmime.c
+index 389f2546c0..9a9eb62245 100644
+--- a/dlls/dmime/tests/dmime.c
++++ b/dlls/dmime/tests/dmime.c
+@@ -109,6 +109,30 @@ static void check_dmus_note_pmsg_(int line, DMUS_NOTE_PMSG *msg, MUSIC_TIME time
+     ok_(__FILE__, line)(!msg->cTranspose, "got cTranspose %u\n", msg->cTranspose);
+ }
+ 
++#define check_downloaded_instrument(performance, collection, patch, expected) \
++        check_downloaded_instrument_(__LINE__, performance, collection, patch, expected)
++static void check_downloaded_instrument_(int line, IDirectMusicPerformance *performance,
++        IDirectMusicCollection *collection, DWORD patch, BOOL expected)
++{
++    IDirectMusicDownloadedInstrument *downloaded;
++    IDirectMusicInstrument *instrument;
++    IDirectMusicPort *port;
++    DWORD channel;
++    DWORD group;
++    HRESULT hr;
++
++    hr = IDirectMusicCollection_GetInstrument(collection, patch, &instrument);
++    ok_(__FILE__, line)(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_DownloadInstrument(performance, instrument, 0, &downloaded, NULL,
++            0, &port, &group, &channel);
++    ok_(__FILE__, line)(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPort_UnloadInstrument(port, downloaded);
++    ok_(__FILE__, line)(hr == (expected ? S_FALSE : S_OK), "got %#lx\n", hr);
++    IDirectMusicDownloadedInstrument_Release(downloaded);
++    IDirectMusicPort_Release(port);
++    IDirectMusicInstrument_Release(instrument);
++}
++
+ static void load_resource(const WCHAR *name, WCHAR *filename)
+ {
+     static WCHAR path[MAX_PATH];
+@@ -715,7 +739,7 @@ static HRESULT WINAPI test_track_Play(IDirectMusicTrack *iface, void *state_data
+     ok(state_data == &This->data, "got %p\n", state_data);
+     ok(start_time == 50, "got %lu\n", start_time);
+     ok(end_time == 100, "got %lu\n", end_time);
+-    todo_wine ok(time_offset < 0, "got %lu\n", time_offset);
++    ok(time_offset < 0, "got %lu\n", time_offset);
+     ok(segment_flags == (DMUS_TRACKF_DIRTY|DMUS_TRACKF_START|DMUS_TRACKF_SEEK),
+             "got %#lx\n", segment_flags);
+     ok(!!performance, "got %p\n", performance);
+@@ -1476,7 +1500,7 @@ static void test_graph(void)
+     ok(msg.pTool == tool1, "got %p\n", msg.pTool);
+     IDirectMusicGraph_Release(msg.pGraph);
+     msg.pGraph = NULL;
+-    IDirectMusicGraph_Release(msg.pTool);
++    IDirectMusicTool_Release(msg.pTool);
+     msg.pTool = NULL;
+ 
+ 
+@@ -1661,6 +1685,14 @@ static void test_midi(void)
+         0x3c,                   /* event data, middle C */
+         0x0,
+     };
++    DMUS_OBJECTDESC collection_desc =
++    {
++        .dwSize = sizeof(DMUS_OBJECTDESC),
++        .dwValidData = DMUS_OBJ_OBJECT | DMUS_OBJ_CLASS,
++        .guidClass = CLSID_DirectMusicCollection,
++        .guidObject = GUID_DefaultGMCollection,
++    };
++    IDirectMusicCollection *collection = NULL;
+     IDirectMusicSegment8 *segment = NULL;
+     IDirectMusicTrack *track = NULL;
+     IDirectMusicLoader8 *loader;
+@@ -1673,9 +1705,11 @@ static void test_midi(void)
+     ULARGE_INTEGER position = { .QuadPart = 0 };
+     WCHAR test_mid[MAX_PATH], bogus_mid[MAX_PATH];
+     HRESULT hr;
++    DWORD chan;
+     ULONG ret;
++    ULONG ref;
+     DWORD track_length, trace2_length;
+-    MUSIC_TIME next;
++    MUSIC_TIME next, start_time;
+     DMUS_PMSG *msg;
+     DMUS_NOTE_PMSG *note;
+     DMUS_MIDI_PMSG *midi;
+@@ -1709,6 +1743,11 @@ static void test_midi(void)
+     hr = CoCreateInstance(&CLSID_DirectMusicLoader, NULL, CLSCTX_INPROC_SERVER,
+             &IID_IDirectMusicLoader8, (void **)&loader);
+     ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicLoader8_GetObject(loader, &collection_desc, &IID_IDirectMusicCollection,
++            (void **)&collection);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
+     hr = IDirectMusicLoader8_LoadObjectFromFile(loader, &CLSID_DirectMusicSegment,
+             &IID_IDirectMusicSegment, test_mid, (void **)&segment);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -1735,7 +1774,7 @@ static void test_midi(void)
+             &IID_IDirectMusicSegment, (void **)&segment);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicSegment8_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -1758,7 +1797,7 @@ static void test_midi(void)
+     expect_track(segment, BandTrack, -1, 0);
+     expect_track(segment, ChordTrack, -1, 1);
+     expect_track(segment, SeqTrack, -1, 2);
+-    IDirectMusicSegment_Release(segment);
++    IDirectMusicSegment8_Release(segment);
+ 
+     /* parse MIDI file with 1 track that has 1 event. */
+ 
+@@ -1766,7 +1805,7 @@ static void test_midi(void)
+             &IID_IDirectMusicSegment, (void **)&segment);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicSegment8_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -1796,18 +1835,18 @@ static void test_midi(void)
+     expect_track(segment, TempoTrack, -1, 2);
+     expect_track(segment, SeqTrack, -1, 3);
+ 
+-    hr = IDirectMusicSegment_GetParam(segment, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS, 0, &next, &tempo_param);
++    hr = IDirectMusicSegment8_GetParam(segment, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS, 0, &next, &tempo_param);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     ok(next == 24, "got %ld, expected 24\n", next);
+     ok(tempo_param.mtTime == 24, "got %ld, expected 24\n", tempo_param.mtTime);
+     ok(tempo_param.dblTempo == 300.0, "got %f, expected 300.0\n", tempo_param.dblTempo);
+ 
+-    hr = IDirectMusicSegment_GetParam(segment, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS, 26, &next, &tempo_param);
++    hr = IDirectMusicSegment8_GetParam(segment, &GUID_TempoParam, -1, DMUS_SEG_ALLTRACKS, 26, &next, &tempo_param);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     ok(next == 0, "got %ld, expected 24\n", next);
+     ok(tempo_param.mtTime == -2, "got %ld, expected -6\n", tempo_param.mtTime);
+     ok(tempo_param.dblTempo == 300.0, "got %f, expected 300.0\n", tempo_param.dblTempo);
+-    IDirectMusicSegment_Release(segment);
++    IDirectMusicSegment8_Release(segment);
+ 
+     /* parse MIDI file with a track with 0 length, but has an event. */
+ 
+@@ -1815,7 +1854,7 @@ static void test_midi(void)
+             &IID_IDirectMusicSegment, (void **)&segment);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicSegment8_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -1844,7 +1883,7 @@ static void test_midi(void)
+     expect_track(segment, ChordTrack, -1, 1);
+     /* there is no tempo track. */
+     expect_track(segment, SeqTrack, -1, 2);
+-    IDirectMusicSegment_Release(segment);
++    IDirectMusicSegment8_Release(segment);
+ 
+     /* parse MIDI file with program change event. */
+ 
+@@ -1852,7 +1891,7 @@ static void test_midi(void)
+             &IID_IDirectMusicSegment, (void **)&segment);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicSegment8_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -1926,7 +1965,10 @@ static void test_midi(void)
+     /* now play the segment, and check produced messages */
+     hr = IDirectMusicPerformance_Init(performance, NULL, 0, 0);
+     ok(hr == S_OK, "got %#lx\n", hr);
+-    hr = IDirectMusicPerformance_PlaySegment(performance, (IDirectMusicSegment *)segment, 0x800, 0, NULL);
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &start_time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    start_time += 1000;
++    hr = IDirectMusicPerformance_PlaySegment(performance, (IDirectMusicSegment *)segment, 0, start_time, NULL);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+@@ -1939,7 +1981,7 @@ static void test_midi(void)
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_PATCH, "got msg type %#lx, expected PATCH\n", msg->dwType);
+     ok(msg->dwPChannel == 1, "got pchannel %lu, expected 1\n", msg->dwPChannel);
+-    todo_wine ok(msg->mtTime == 23, "got mtTime %lu, expected 23\n", msg->mtTime);
++    todo_wine ok(msg->mtTime == start_time + 23, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 23);
+     patch = (DMUS_PATCH_PMSG *)msg;
+     ok(patch->byInstrument == 0x30, "got instrument %#x, expected 0x30\n", patch->byInstrument);
+     hr = IDirectMusicPerformance_FreePMsg(performance, msg);
+@@ -1948,7 +1990,7 @@ static void test_midi(void)
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
+-    ok(msg->mtTime == 24, "got mtTime %lu, expected 24\n", msg->mtTime);
++    ok(msg->mtTime == start_time + 24, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 24);
+     note = (DMUS_NOTE_PMSG *)msg;
+     ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
+     ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
+@@ -1960,7 +2002,7 @@ static void test_midi(void)
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
+-    ok(msg->mtTime == 49, "got mtTime %lu, expected 49\n", msg->mtTime);
++    ok(msg->mtTime == start_time + 49, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 49);
+     note = (DMUS_NOTE_PMSG *)msg;
+     ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
+     ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
+@@ -1972,7 +2014,7 @@ static void test_midi(void)
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
+-    ok(msg->mtTime == 74, "got mtTime %lu, expected 74\n", msg->mtTime);
++    ok(msg->mtTime == start_time + 74, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 74);
+     note = (DMUS_NOTE_PMSG *)msg;
+     ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
+     ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
+@@ -1984,7 +2026,7 @@ static void test_midi(void)
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
+-    ok(msg->mtTime == 124, "got mtTime %lu, expected 124\n", msg->mtTime);
++    ok(msg->mtTime == start_time + 124, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 124);
+     note = (DMUS_NOTE_PMSG *)msg;
+     ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
+     ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
+@@ -1996,7 +2038,7 @@ static void test_midi(void)
+     ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
+     ok(!ret, "got %#lx\n", ret);
+     ok(msg->dwType == DMUS_PMSGT_MIDI, "got msg type %#lx, expected MIDI\n", msg->dwType);
+-    ok(msg->mtTime == 649, "got mtTime %lu, expected 649\n", msg->mtTime);
++    ok(msg->mtTime == start_time + 649, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 649);
+     ok(msg->dwPChannel == 1, "got pchannel %lu, expected 1\n", msg->dwPChannel);
+     midi = (DMUS_MIDI_PMSG *)msg;
+     ok(midi->bStatus == 0xb0, "got status %#x, expected 0xb1\n", midi->bStatus);
+@@ -2014,12 +2056,241 @@ static void test_midi(void)
+         ok(hr == S_OK, "got %#lx\n", hr);
+     }
+ 
++    hr = IDirectMusicPerformance_Stop(performance, (IDirectMusicSegment *)segment, NULL, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    /* download the segment and check the downloaded instruments */
++
++    hr = IDirectMusicPerformance_AddPort(performance, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_ConnectToDLSCollection, -1, DMUS_SEG_ALLTRACKS, 0, collection);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, FALSE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, TRUE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Unload, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, FALSE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Enable_Auto_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &start_time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    start_time += 1000;
++    hr = IDirectMusicPerformance_PlaySegment(performance, (IDirectMusicSegment *)segment, 0, start_time, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, TRUE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicPerformance_Stop(performance, (IDirectMusicSegment *)segment, NULL, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Disable_Auto_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
+     hr = IDirectMusicPerformance_CloseDown(performance);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     IDirectMusicPerformance_Release(performance);
+     IDirectMusicTool_Release(tool);
+-    IDirectMusicSegment_Release(segment);
++
++    /* setting GUID_StandardMIDIFile enables the default bands */
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_StandardMIDIFile, -1, DMUS_SEG_ALLTRACKS, 0, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = test_tool_create(message_types, ARRAY_SIZE(message_types), &tool);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicPerformance, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicPerformance, (void **)&performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicGraph, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicGraph, (void **)&graph);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicGraph_InsertTool(graph, (IDirectMusicTool *)tool, NULL, 0, -1);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_SetGraph(performance, graph);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicGraph_Release(graph);
++
++    /* now play the segment, and check produced messages */
++    hr = IDirectMusicPerformance_Init(performance, NULL, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &start_time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    start_time += 1000;
++    hr = IDirectMusicPerformance_PlaySegment(performance, (IDirectMusicSegment *)segment, 0, start_time, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_DIRTY, "got %#lx, expected DIRTY\n", msg->dwType);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    for (chan = 0; chan < 16; ++chan)
++    {
++        if (chan == 1)
++            continue;
++
++        ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++        ok(!ret, "got %#lx\n", ret);
++        ok(msg->dwType == DMUS_PMSGT_PATCH, "got msg type %#lx, expected PATCH\n", msg->dwType);
++        ok(msg->dwPChannel == chan, "got pchannel %lu, expected %lu\n", msg->dwPChannel, chan);
++        ok(msg->mtTime == start_time, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time);
++        patch = (DMUS_PATCH_PMSG *)msg;
++        ok(!patch->byInstrument, "got instrument %#x, expected 0\n", patch->byInstrument);
++        hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++        ok(hr == S_OK, "got %#lx\n", hr);
++    }
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_PATCH, "got msg type %#lx, expected PATCH\n", msg->dwType);
++    ok(msg->dwPChannel == 1, "got pchannel %lu, expected 1\n", msg->dwPChannel);
++    todo_wine ok(msg->mtTime == start_time + 23, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 23);
++    patch = (DMUS_PATCH_PMSG *)msg;
++    ok(patch->byInstrument == 0x30, "got instrument %#x, expected 0x30\n", patch->byInstrument);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
++    ok(msg->mtTime == start_time + 24, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 24);
++    note = (DMUS_NOTE_PMSG *)msg;
++    ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
++    ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
++    ok(note->mtDuration == 600, "got mtDuration %lu, expected 600\n", note->mtDuration);
++    ok(note->dwPChannel == 1, "got pchannel %lu, expected 1\n", note->dwPChannel);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
++    ok(msg->mtTime == start_time + 49, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 49);
++    note = (DMUS_NOTE_PMSG *)msg;
++    ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
++    ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
++    ok(note->mtDuration == 50, "got mtDuration %lu, expected 50\n", note->mtDuration);
++    ok(note->dwPChannel == 1, "got pchannel %lu, expected 1\n", note->dwPChannel);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
++    ok(msg->mtTime == start_time + 74, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 74);
++    note = (DMUS_NOTE_PMSG *)msg;
++    ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
++    ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
++    ok(note->mtDuration == 1, "got mtDuration %lu, expected 1\n", note->mtDuration);
++    ok(note->dwPChannel == 1, "got pchannel %lu, expected 1\n", note->dwPChannel);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_NOTE, "got msg type %#lx, expected NOTE\n", msg->dwType);
++    ok(msg->mtTime == start_time + 124, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 124);
++    note = (DMUS_NOTE_PMSG *)msg;
++    ok(note->bMidiValue == 0x3c, "got note %#x, expected 0x3c\n", note->bMidiValue);
++    ok(note->bVelocity == 0x40, "got velocity %#x, expected 0x40\n", note->bVelocity);
++    ok(note->mtDuration == 1, "got mtDuration %ld, expected 1\n", note->mtDuration);
++    ok(note->dwPChannel == 1, "got pchannel %lu, expected 1\n", note->dwPChannel);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_MIDI, "got msg type %#lx, expected MIDI\n", msg->dwType);
++    ok(msg->mtTime == start_time + 649, "got mtTime %lu, expected %lu\n", msg->mtTime, start_time + 649);
++    ok(msg->dwPChannel == 1, "got pchannel %lu, expected 1\n", msg->dwPChannel);
++    midi = (DMUS_MIDI_PMSG *)msg;
++    ok(midi->bStatus == 0xb0, "got status %#x, expected 0xb1\n", midi->bStatus);
++    ok(midi->bByte1 == 0x07, "got byte1 %#x, expected 0x07\n", midi->bByte1);
++    ok(midi->bByte2 == 0x40, "got byte2 %#x, expected 0x40\n", midi->bByte2);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    /* wine generates an extra DIRTY event. */
++    ret = test_tool_wait_message(tool, 500, (DMUS_PMSG **)&msg);
++    todo_wine ok(ret == WAIT_TIMEOUT, "unexpected message\n");
++    if (!ret)
++    {
++        hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++        ok(hr == S_OK, "got %#lx\n", hr);
++    }
++
++    hr = IDirectMusicPerformance_Stop(performance, (IDirectMusicSegment *)segment, NULL, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    /* download the segment and check the downloaded instruments */
++
++    hr = IDirectMusicPerformance_AddPort(performance, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_ConnectToDLSCollection, -1, DMUS_SEG_ALLTRACKS, 0, collection);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, FALSE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, TRUE);
++    check_downloaded_instrument(performance, collection, 0, TRUE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, TRUE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Unload, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, FALSE);
++    check_downloaded_instrument(performance, collection, 0, FALSE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, FALSE);
++
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Enable_Auto_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &start_time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    start_time += 1000;
++    hr = IDirectMusicPerformance_PlaySegment(performance, (IDirectMusicSegment *)segment, 0, start_time, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    check_downloaded_instrument(performance, collection, 48, TRUE);
++    check_downloaded_instrument(performance, collection, 0, TRUE);
++    check_downloaded_instrument(performance, collection, F_INSTRUMENT_DRUMS, TRUE);
++
++    hr = IDirectMusicPerformance_Stop(performance, (IDirectMusicSegment *)segment, NULL, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicSegment8_SetParam(segment, &GUID_Disable_Auto_Download, -1, DMUS_SEG_ALLTRACKS, 0, performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_CloseDown(performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicPerformance_Release(performance);
++    IDirectMusicTool_Release(tool);
++    IDirectMusicSegment8_Release(segment);
+     IDirectMusicLoader8_Release(loader);
++    ref = IDirectMusicCollection_Release(collection);
++    ok(!ref, "collection ref count got %ld expected 0\n", ref);
+ }
+ 
+ static void _add_track(IDirectMusicSegment8 *seg, REFCLSID class, const char *name, DWORD group)
+@@ -3597,67 +3868,286 @@ static void test_performance_pmsg(void)
+     IDirectMusicTool_Release(tool);
+ }
+ 
+-#define check_dmus_dirty_pmsg(a, b) check_dmus_dirty_pmsg_(__LINE__, a, b)
+-static void check_dmus_dirty_pmsg_(int line, DMUS_PMSG *msg, MUSIC_TIME music_time)
+-{
+-    ok_(__FILE__, line)(msg->dwSize == sizeof(*msg), "got dwSize %#lx\n", msg->dwSize);
+-    ok_(__FILE__, line)(abs(msg->mtTime - music_time) <= 100, "got mtTime %ld\n", msg->mtTime);
+-    ok_(__FILE__, line)(msg->dwFlags == (DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_REFTIME | DMUS_PMSGF_TOOL_IMMEDIATE),
+-            "got dwFlags %#lx\n", msg->dwFlags);
+-    ok_(__FILE__, line)(msg->dwPChannel == 0, "got dwPChannel %#lx\n", msg->dwPChannel);
+-    ok_(__FILE__, line)(msg->dwVirtualTrackID == 0, "got dwVirtualTrackID %#lx\n", msg->dwVirtualTrackID);
+-    ok_(__FILE__, line)(msg->pTool != 0, "got pTool %p\n", msg->pTool);
+-    ok_(__FILE__, line)(msg->pGraph != 0, "got pGraph %p\n", msg->pGraph);
+-    ok_(__FILE__, line)(msg->dwType == DMUS_PMSGT_DIRTY, "got dwType %#lx\n", msg->dwType);
+-    ok_(__FILE__, line)(msg->dwVoiceID == 0, "got dwVoiceID %#lx\n", msg->dwVoiceID);
+-    todo_wine ok_(__FILE__, line)(msg->dwGroupID == -1, "got dwGroupID %#lx\n", msg->dwGroupID);
+-    ok_(__FILE__, line)(msg->punkUser == 0, "got punkUser %p\n", msg->punkUser);
+-}
+-
+-#define check_dmus_notification_pmsg(a, b, c, d, e, f) check_dmus_notification_pmsg_(__LINE__, a, b, c, d, e, f)
+-static void check_dmus_notification_pmsg_(int line, DMUS_NOTIFICATION_PMSG *msg, MUSIC_TIME music_time, DWORD flags,
+-        const GUID *type, DWORD option, void *user)
++static void test_performance_isplaying(void)
+ {
+-    ok_(__FILE__, line)(msg->dwSize == sizeof(*msg), "got dwSize %#lx\n", msg->dwSize);
+-    ok_(__FILE__, line)(msg->rtTime > 0, "got rtTime %I64d\n", msg->rtTime);
+-    ok_(__FILE__, line)(abs(msg->mtTime - music_time) <= 100, "got mtTime %ld\n", msg->mtTime);
+-    todo_wine_if(flags == DMUS_PMSGF_TOOL_ATTIME)
+-    ok_(__FILE__, line)(msg->dwFlags == (DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_REFTIME | flags),
+-            "got dwFlags %#lx\n", msg->dwFlags);
+-    ok_(__FILE__, line)(msg->dwPChannel == 0, "got dwPChannel %#lx\n", msg->dwPChannel);
+-    ok_(__FILE__, line)(msg->dwVirtualTrackID == 0, "got dwVirtualTrackID %#lx\n", msg->dwVirtualTrackID);
+-    if (flags == DMUS_PMSGF_TOOL_ATTIME)
+-    {
+-        todo_wine ok_(__FILE__, line)(msg->pTool == 0, "got pTool %p\n", msg->pTool);
+-        ok_(__FILE__, line)(msg->pGraph == 0, "got pGraph %p\n", msg->pGraph);
+-    }
+-    else
+-    {
+-        ok_(__FILE__, line)(msg->pTool != 0, "got pTool %p\n", msg->pTool);
+-        ok_(__FILE__, line)(msg->pGraph != 0, "got pGraph %p\n", msg->pGraph);
+-    }
+-    ok_(__FILE__, line)(msg->dwType == DMUS_PMSGT_NOTIFICATION, "got dwType %#lx\n", msg->dwType);
+-    ok_(__FILE__, line)(msg->dwVoiceID == 0, "got dwVoiceID %#lx\n", msg->dwVoiceID);
+-    todo_wine ok_(__FILE__, line)(msg->dwGroupID == -1, "got dwGroupID %#lx\n", msg->dwGroupID);
+-    ok_(__FILE__, line)(msg->punkUser == (IUnknown *)user, "got punkUser %p\n", msg->punkUser);
++    IDirectMusicPerformance *performance;
++    IDirectMusicSegmentState *state2;
++    IDirectMusicSegmentState *state;
++    IDirectMusicSegment *segment2;
++    IDirectMusicSegment *segment;
++    IDirectMusicTrack *track;
++    MUSIC_TIME start_time;
++    MUSIC_TIME stop_time;
++    MUSIC_TIME length;
++    MUSIC_TIME time;
++    HRESULT hr;
++    int i;
+ 
+-    ok_(__FILE__, line)(IsEqualGUID(&msg->guidNotificationType, type),
+-            "got guidNotificationType %s\n", debugstr_guid(&msg->guidNotificationType));
+-    ok_(__FILE__, line)(msg->dwNotificationOption == option,
+-            "got dwNotificationOption %#lx\n", msg->dwNotificationOption);
+-    ok_(__FILE__, line)(!msg->dwField1, "got dwField1 %lu\n", msg->dwField1);
+-    ok_(__FILE__, line)(!msg->dwField2, "got dwField2 %lu\n", msg->dwField2);
++    hr = CoCreateInstance(&CLSID_DirectMusicPerformance, NULL, CLSCTX_INPROC_SERVER, &IID_IDirectMusicPerformance,
++            (void **)&performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    if (!IsEqualGUID(&msg->guidNotificationType, &GUID_NOTIFICATION_SEGMENT))
+-        ok_(__FILE__, line)(!msg->punkUser, "got punkUser %p\n", msg->punkUser);
+-    else
+-    {
+-        check_interface_(line, msg->punkUser, &IID_IDirectMusicSegmentState, TRUE, FALSE);
+-        check_interface_(line, msg->punkUser, &IID_IDirectMusicSegmentState8, TRUE, FALSE);
+-    }
+-}
++    hr = CoCreateInstance(&CLSID_DirectMusicSegment, NULL, CLSCTX_INPROC_SERVER, &IID_IDirectMusicSegment,
++            (void **)&segment);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = CoCreateInstance(&CLSID_DirectMusicSegment, NULL, CLSCTX_INPROC_SERVER, &IID_IDirectMusicSegment,
++            (void **)&segment2);
++    ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-static void test_notification_pmsg(void)
++    hr = test_track_create(&track, FALSE);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicSegment_InsertTrack(segment, track, 1);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicTrack_Release(track);
++
++    /* IsPlaying returns DMUS_E_NO_MASTER_CLOCK before Init */
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, NULL, NULL);
++    ok(hr == DMUS_E_NO_MASTER_CLOCK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_Init(performance, NULL, NULL, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    /* IsPlaying returns E_POINTER if the segment and the state are both NULL */
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, NULL, NULL);
++    ok(hr == E_POINTER, "got %#lx\n", hr);
++
++    /* IsPlaying returns S_FALSE if nothing is playing */
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    /* IsPlaying returns S_FALSE before the segment start time */
++
++    length = 2 * 2 * DMUS_PPQ;
++    hr = IDirectMusicSegment_SetLength(segment, length);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    start_time = time + 2 * 2 * DMUS_PPQ;
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, &state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_Stop(performance, segment, state, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    IDirectMusicSegmentState_Release(state);
++
++    /* IsPlaying returns S_OK after the segment start time */
++
++    length = 2 * 2 * DMUS_PPQ;
++    hr = IDirectMusicSegment_SetLength(segment, length);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    start_time = time + 2 * DMUS_PPQ / 10;
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, &state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    for (i = 0; i < 200; ++i)
++    {
++        hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++        if (hr == S_OK || FAILED(hr))
++            break;
++        Sleep(10);
++    }
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    ok(time > start_time, "got %ld\n", time);
++
++    hr = IDirectMusicPerformance_Stop(performance, segment, state, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    IDirectMusicSegmentState_Release(state);
++
++    /* IsPlaying returns S_FALSE after the segment end time */
++
++    length = 2 * DMUS_PPQ / 10;
++    hr = IDirectMusicSegment_SetLength(segment, length);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    start_time = time;
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, &state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    for (i = 0; i < 200; ++i)
++    {
++        hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++        if (hr == S_FALSE || FAILED(hr))
++            break;
++        Sleep(10);
++    }
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    ok(time > start_time + length, "got %ld\n", time);
++
++    hr = IDirectMusicPerformance_Stop(performance, segment, state, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    IDirectMusicSegmentState_Release(state);
++
++    /* IsPlaying returns S_FALSE after stopping the playback */
++
++    length = 2 * 2 * DMUS_PPQ;
++    hr = IDirectMusicSegment_SetLength(segment, length);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    start_time = time;
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, &state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    stop_time = start_time + 2 * DMUS_PPQ / 10;
++    hr = IDirectMusicPerformance_Stop(performance, segment, state, stop_time, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    for (i = 0; i < 200; ++i)
++    {
++        hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++        if (hr == S_FALSE || FAILED(hr))
++            break;
++        Sleep(10);
++    }
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    todo_wine ok(time > stop_time, "got %ld\n", time);
++
++    IDirectMusicSegmentState_Release(state);
++
++    /* IsPlaying returns S_OK if either the segment or the state is playing */
++
++    length = 2 * 2 * DMUS_PPQ;
++    hr = IDirectMusicSegment_SetLength(segment, length);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    start_time = time;
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, &state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment2, DMUS_SEGF_SECONDARY, start_time, &state2);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_Stop(performance, segment2, state2, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, NULL, state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment2, NULL);
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, NULL, state2);
++    ok(hr == S_FALSE, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment, state2);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, segment2, state);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_Stop(performance, segment, state, 0, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    IDirectMusicSegmentState_Release(state2);
++    IDirectMusicSegmentState_Release(state);
++
++    hr = IDirectMusicPerformance_CloseDown(performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    /* IsPlaying returns DMUS_E_NO_MASTER_CLOCK after CloseDown */
++
++    hr = IDirectMusicPerformance_IsPlaying(performance, NULL, NULL);
++    ok(hr == DMUS_E_NO_MASTER_CLOCK, "got %#lx\n", hr);
++
++    IDirectMusicSegment_Release(segment2);
++    IDirectMusicSegment_Release(segment);
++    IDirectMusicPerformance_Release(performance);
++}
++
++#define check_dmus_dirty_pmsg(a, b) check_dmus_dirty_pmsg_(__LINE__, a, b)
++static void check_dmus_dirty_pmsg_(int line, DMUS_PMSG *msg, MUSIC_TIME music_time)
++{
++    ok_(__FILE__, line)(msg->dwSize == sizeof(*msg), "got dwSize %#lx\n", msg->dwSize);
++    ok_(__FILE__, line)(abs(msg->mtTime - music_time) <= 100, "got mtTime %ld\n", msg->mtTime);
++    ok_(__FILE__, line)(msg->dwFlags == (DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_REFTIME | DMUS_PMSGF_TOOL_IMMEDIATE),
++            "got dwFlags %#lx\n", msg->dwFlags);
++    ok_(__FILE__, line)(msg->dwPChannel == 0, "got dwPChannel %#lx\n", msg->dwPChannel);
++    ok_(__FILE__, line)(msg->dwVirtualTrackID == 0, "got dwVirtualTrackID %#lx\n", msg->dwVirtualTrackID);
++    ok_(__FILE__, line)(msg->pTool != 0, "got pTool %p\n", msg->pTool);
++    ok_(__FILE__, line)(msg->pGraph != 0, "got pGraph %p\n", msg->pGraph);
++    ok_(__FILE__, line)(msg->dwType == DMUS_PMSGT_DIRTY, "got dwType %#lx\n", msg->dwType);
++    ok_(__FILE__, line)(msg->dwVoiceID == 0, "got dwVoiceID %#lx\n", msg->dwVoiceID);
++    todo_wine ok_(__FILE__, line)(msg->dwGroupID == -1, "got dwGroupID %#lx\n", msg->dwGroupID);
++    ok_(__FILE__, line)(msg->punkUser == 0, "got punkUser %p\n", msg->punkUser);
++}
++
++#define check_dmus_notification_pmsg(a, b, c, d, e, f) check_dmus_notification_pmsg_(__LINE__, a, b, c, d, e, f)
++static void check_dmus_notification_pmsg_(int line, DMUS_NOTIFICATION_PMSG *msg, MUSIC_TIME music_time, DWORD flags,
++        const GUID *type, DWORD option, void *user)
++{
++    ok_(__FILE__, line)(msg->dwSize == sizeof(*msg), "got dwSize %#lx\n", msg->dwSize);
++    ok_(__FILE__, line)(msg->rtTime > 0, "got rtTime %I64d\n", msg->rtTime);
++    ok_(__FILE__, line)(abs(msg->mtTime - music_time) <= 100, "got mtTime %ld\n", msg->mtTime);
++    todo_wine_if(flags == DMUS_PMSGF_TOOL_ATTIME)
++    ok_(__FILE__, line)(msg->dwFlags == (DMUS_PMSGF_MUSICTIME | DMUS_PMSGF_REFTIME | flags),
++            "got dwFlags %#lx\n", msg->dwFlags);
++    ok_(__FILE__, line)(msg->dwPChannel == 0, "got dwPChannel %#lx\n", msg->dwPChannel);
++    ok_(__FILE__, line)(msg->dwVirtualTrackID == 0, "got dwVirtualTrackID %#lx\n", msg->dwVirtualTrackID);
++    if (flags == DMUS_PMSGF_TOOL_ATTIME)
++    {
++        todo_wine ok_(__FILE__, line)(msg->pTool == 0, "got pTool %p\n", msg->pTool);
++        ok_(__FILE__, line)(msg->pGraph == 0, "got pGraph %p\n", msg->pGraph);
++    }
++    else
++    {
++        ok_(__FILE__, line)(msg->pTool != 0, "got pTool %p\n", msg->pTool);
++        ok_(__FILE__, line)(msg->pGraph != 0, "got pGraph %p\n", msg->pGraph);
++    }
++    ok_(__FILE__, line)(msg->dwType == DMUS_PMSGT_NOTIFICATION, "got dwType %#lx\n", msg->dwType);
++    ok_(__FILE__, line)(msg->dwVoiceID == 0, "got dwVoiceID %#lx\n", msg->dwVoiceID);
++    todo_wine ok_(__FILE__, line)(msg->dwGroupID == -1, "got dwGroupID %#lx\n", msg->dwGroupID);
++    ok_(__FILE__, line)(msg->punkUser == (IUnknown *)user, "got punkUser %p\n", msg->punkUser);
++
++    ok_(__FILE__, line)(IsEqualGUID(&msg->guidNotificationType, type),
++            "got guidNotificationType %s\n", debugstr_guid(&msg->guidNotificationType));
++    ok_(__FILE__, line)(msg->dwNotificationOption == option,
++            "got dwNotificationOption %#lx\n", msg->dwNotificationOption);
++    ok_(__FILE__, line)(!msg->dwField1, "got dwField1 %lu\n", msg->dwField1);
++    ok_(__FILE__, line)(!msg->dwField2, "got dwField2 %lu\n", msg->dwField2);
++
++    if (!IsEqualGUID(&msg->guidNotificationType, &GUID_NOTIFICATION_SEGMENT))
++        ok_(__FILE__, line)(!msg->punkUser, "got punkUser %p\n", msg->punkUser);
++    else
++    {
++        check_interface_(line, msg->punkUser, &IID_IDirectMusicSegmentState, TRUE, FALSE);
++        check_interface_(line, msg->punkUser, &IID_IDirectMusicSegmentState8, TRUE, FALSE);
++    }
++}
++
++static void test_notification_pmsg(void)
+ {
+     static const DWORD message_types[] =
+     {
+@@ -4072,6 +4562,14 @@ static void test_wave_pmsg(unsigned num_repeats)
+     ok(ret == WAIT_TIMEOUT, "got %#lx\n", ret);
+     ok(!msg, "got %p\n", msg);
+ 
++    for (;;)
++    {
++        hr = IDirectMusicPerformance_IsPlaying(performance, segment, NULL);
++        if (hr != S_OK)
++            break;
++        Sleep(10);
++    }
++    ok(hr == S_FALSE, "got %#lx\n", hr);
+ 
+     /* a single DMUS_PMSGT_WAVE message is sent with punkUser set */
+ 
+@@ -4419,7 +4917,7 @@ static void test_band_track_play(void)
+             &IID_IDirectMusicTrack, (void **)&track);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(track, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicTrack_QueryInterface(track, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -4508,7 +5006,7 @@ static void test_band_track_play(void)
+ 
+     hr = test_loader_stream_create(stream, loader, &loader_stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+-    IDirectMusicLoader8_Release(loader);
++    IDirectMusicLoader_Release(loader);
+ 
+     hr = IPersistStream_Load(persist, loader_stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -4730,7 +5228,7 @@ static void test_tempo_track_play(void)
+             &IID_IDirectMusicTrack, (void **)&track);
+     ok(hr == S_OK, "got %#lx\n", hr);
+ 
+-    hr = IDirectMusicSegment_QueryInterface(track, &IID_IPersistStream, (void **)&persist);
++    hr = IDirectMusicTrack_QueryInterface(track, &IID_IPersistStream, (void **)&persist);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     hr = CreateStreamOnHGlobal(0, TRUE, &stream);
+     ok(hr == S_OK, "got %#lx\n", hr);
+@@ -5188,6 +5686,292 @@ static void test_segment_state(void)
+     IDirectMusicTool_Release(tool);
+ }
+ 
++static void check_loop(const char *label, IDirectMusicSegment *segment, const WORD *expected_notes,
++        DWORD expected_note_count)
++{
++    static const DWORD message_types[] =
++    {
++        DMUS_PMSGT_DIRTY,
++        DMUS_PMSGT_NOTE,
++    };
++    static const LARGE_INTEGER zero = {0};
++    IDirectMusicPerformance *performance;
++    IDirectMusicGraph *graph;
++    IDirectMusicTrack *track;
++    IPersistStream *persist;
++    IDirectMusicTool *tool;
++    MUSIC_TIME start_time;
++    DMUS_NOTE_PMSG *note;
++    IStream *stream;
++    DMUS_PMSG *msg;
++    HRESULT hr;
++    DWORD ret;
++    int i;
++
++    winetest_push_context("%s", label);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicSeqTrack, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicTrack, (void **)&track);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicTrack_QueryInterface(track, &IID_IPersistStream, (void **)&persist);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = CreateStreamOnHGlobal(0, TRUE, &stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    CHUNK_BEGIN(stream, "seqt")
++    {
++        DMUS_IO_SEQ_ITEM items[128];
++        for (i = 0; i < 128; ++i)
++        {
++            items[i].mtTime = i * 10;
++            items[i].mtDuration = 0;
++            items[i].dwPChannel = 0;
++            items[i].nOffset = 0;
++            items[i].bStatus = 0x90;
++            items[i].bByte1 = i;
++            items[i].bByte2 = 127;
++        }
++        CHUNK_ARRAY(stream, "evtl", items);
++    }
++    CHUNK_END;
++
++    hr = IStream_Seek(stream, zero, 0, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IPersistStream_Load(persist, stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IPersistStream_Release(persist);
++    IStream_Release(stream);
++
++    hr = IDirectMusicSegment_InsertTrack(segment, (IDirectMusicTrack *)track, 1);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = test_tool_create(message_types, ARRAY_SIZE(message_types), &tool);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicPerformance, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicPerformance, (void **)&performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicGraph, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicGraph, (void **)&graph);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPerformance_SetGraph(performance, graph);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicGraph_InsertTool(graph, tool, NULL, 0, -1);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicGraph_Release(graph);
++
++    hr = IDirectMusicPerformance8_InitAudio((IDirectMusicPerformance8 *)performance, NULL, NULL,
++            NULL, DMUS_APATH_SHARED_STEREOPLUSREVERB, 64, DMUS_AUDIOF_ALL, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicSegment8_Download((IDirectMusicSegment8 *)segment, (IUnknown *)performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_GetTime(performance, NULL, &start_time);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_PlaySegment(performance, segment, 0, start_time, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 2000, &msg);
++    ok(!ret, "got %#lx\n", ret);
++    ok(msg->dwType == DMUS_PMSGT_DIRTY, "got %#lx\n", msg->dwType);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    for (i = 0; i < expected_note_count; ++i)
++    {
++        ret = test_tool_wait_message(tool, 2000, (DMUS_PMSG **)&note);
++        ok(!ret, "%d: got %#lx\n", i, ret);
++        ok(note->dwType == DMUS_PMSGT_NOTE, "%d: got %#lx\n", i, note->dwType);
++        ok(note->mtTime == start_time + i * 10, "%d: got mtTime %ld, expected %ld\n", i, note->mtTime,
++                start_time + i * 10);
++        ok(note->wMusicValue == expected_notes[i], "%d: got wMusicValue %d, expected %d\n", i, note->wMusicValue,
++                expected_notes[i]);
++        hr = IDirectMusicPerformance_FreePMsg(performance, (DMUS_PMSG *)note);
++        ok(hr == S_OK, "got %#lx\n", hr);
++    }
++
++    ret = test_tool_wait_message(tool, 2000, &msg);
++    ok(!ret, "got %#lx\n", ret);
++    hr = IDirectMusicPerformance_FreePMsg(performance, msg);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    ret = test_tool_wait_message(tool, 100, (DMUS_PMSG **)&msg);
++    ok(ret == WAIT_TIMEOUT, "unexpected message\n");
++
++    hr = IDirectMusicSegment8_Unload((IDirectMusicSegment8 *)segment, (IUnknown *)performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicPerformance_CloseDown(performance);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    IDirectMusicPerformance_Release(performance);
++    IDirectMusicTool_Release(tool);
++
++    hr = IDirectMusicSegment_RemoveTrack(segment, track);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicTrack_Release(track);
++
++    winetest_pop_context();
++}
++
++static void test_loop(void)
++{
++    static const WORD expected_notes_default[] =
++    {
++        0, 1, 2, 3, 4, 5, 6,
++    };
++    static const WORD expected_notes_set_repeats[] =
++    {
++        0, 1, 2, 3, 4, 5, 6,
++        0, 1, 2, 3, 4, 5, 6,
++        0, 1, 2, 3, 4, 5, 6,
++    };
++    static const WORD expected_notes_set_start_point[] =
++    {
++        2, 3, 4, 5, 6,
++        0, 1, 2, 3, 4, 5, 6,
++        0, 1, 2, 3, 4, 5, 6,
++    };
++    static const WORD expected_notes_set_length[] =
++    {
++        2, 3, 4,
++        0, 1, 2, 3, 4,
++        0, 1, 2, 3, 4,
++    };
++    static const WORD expected_notes_set_loop_points[] =
++    {
++        2, 3,
++        1, 2, 3,
++        1, 2, 3, 4,
++    };
++    static const LARGE_INTEGER zero = {0};
++    IDirectMusicSegment *wave_segment;
++    IDirectMusicSegment *segment;
++    IDirectMusicLoader8 *loader;
++    IDirectMusicTrack *track;
++    WCHAR test_wav[MAX_PATH];
++    IPersistStream *persist;
++    IStream *stream;
++    HRESULT hr;
++
++    hr = CoCreateInstance(&CLSID_DirectMusicSegment, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicSegment, (void **)&segment);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = CreateStreamOnHGlobal(0, TRUE, &stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    CHUNK_RIFF(stream, "DMSG")
++    {
++        DMUS_IO_SEGMENT_HEADER head = {.mtLength = 70};
++        CHUNK_DATA(stream, "segh", head);
++        CHUNK_DATA(stream, "guid", CLSID_DirectMusicSegment);
++    }
++    CHUNK_END;
++
++    hr = IStream_Seek(stream, zero, 0, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IPersistStream_Load(persist, stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IPersistStream_Release(persist);
++    IStream_Release(stream);
++
++    check_loop("default", segment, expected_notes_default, ARRAYSIZE(expected_notes_default));
++
++    hr = IDirectMusicSegment_SetRepeats(segment, 2);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("SetRepeats", segment, expected_notes_set_repeats, ARRAYSIZE(expected_notes_set_repeats));
++
++    hr = IDirectMusicSegment_SetStartPoint(segment, 20);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("SetStartPoint", segment, expected_notes_set_start_point, ARRAYSIZE(expected_notes_set_start_point));
++
++    hr = IDirectMusicSegment_SetLength(segment, 50);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("SetLength", segment, expected_notes_set_length, ARRAYSIZE(expected_notes_set_length));
++
++    hr = IDirectMusicSegment_SetLoopPoints(segment, 10, 40);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("SetLoopPoints", segment, expected_notes_set_loop_points, ARRAYSIZE(expected_notes_set_loop_points));
++
++    load_resource(L"test.wav", test_wav);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicLoader, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicLoader8, (void **)&loader);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicLoader8_LoadObjectFromFile(loader, &CLSID_DirectMusicSegment,
++            &IID_IDirectMusicSegment, test_wav, (void **)&wave_segment);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicLoader8_Release(loader);
++
++    hr = IDirectMusicSegment_GetTrack(wave_segment, &CLSID_DirectMusicWaveTrack, -1, 0, &track);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicSegment_InsertTrack(segment, track, 1);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicTrack_Release(track);
++
++    check_loop("wave track, SetLoopPoints", segment, expected_notes_set_loop_points,
++            ARRAYSIZE(expected_notes_set_loop_points));
++
++    IDirectMusicSegment_Release(wave_segment);
++    IDirectMusicSegment_Release(segment);
++
++    hr = CoCreateInstance(&CLSID_DirectMusicSegment, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IDirectMusicSegment, (void **)&segment);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    hr = IDirectMusicSegment_QueryInterface(segment, &IID_IPersistStream, (void **)&persist);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = CreateStreamOnHGlobal(0, TRUE, &stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++
++    CHUNK_RIFF(stream, "DMSG")
++    {
++        DMUS_IO_SEGMENT_HEADER head =
++        {
++            .mtLength = 30,
++            .rtLength = 455729,
++            .dwFlags = DMUS_SEGIOF_REFLENGTH,
++        };
++        CHUNK_DATA(stream, "segh", head);
++        CHUNK_DATA(stream, "guid", CLSID_DirectMusicSegment);
++    }
++    CHUNK_END;
++
++    hr = IStream_Seek(stream, zero, 0, NULL);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IPersistStream_Load(persist, stream);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IPersistStream_Release(persist);
++    IStream_Release(stream);
++
++    check_loop("RT length, default", segment, expected_notes_default, ARRAYSIZE(expected_notes_default));
++
++    hr = IDirectMusicSegment_SetRepeats(segment, 2);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("RT length, SetRepeats", segment, expected_notes_set_repeats, ARRAYSIZE(expected_notes_set_repeats));
++
++    hr = IDirectMusicSegment_SetStartPoint(segment, 20);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("RT length, SetStartPoint", segment, expected_notes_set_repeats, ARRAYSIZE(expected_notes_set_repeats));
++
++    hr = IDirectMusicSegment_SetLength(segment, 50);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("RT length, SetLength", segment, expected_notes_set_repeats, ARRAYSIZE(expected_notes_set_repeats));
++
++    hr = IDirectMusicSegment_SetLoopPoints(segment, 10, 40);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    check_loop("RT length, SetLoopPoints", segment, expected_notes_set_repeats, ARRAYSIZE(expected_notes_set_repeats));
++
++    IDirectMusicSegment_Release(segment);
++}
++
+ START_TEST(dmime)
+ {
+     CoInitialize(NULL);
+@@ -5220,6 +6004,7 @@ START_TEST(dmime)
+     test_performance_graph();
+     test_performance_time();
+     test_performance_pmsg();
++    test_performance_isplaying();
+     test_notification_pmsg();
+     test_wave_pmsg(0);
+     test_wave_pmsg(10);
+@@ -5229,6 +6014,7 @@ START_TEST(dmime)
+     test_tempo_track_play();
+     test_connect_to_collection();
+     test_segment_state();
++    test_loop();
+ 
+     CoUninitialize();
+ }
+diff --git a/dlls/dmime/wavetrack.c b/dlls/dmime/wavetrack.c
+index 64480c6422..2da2b9de98 100644
+--- a/dlls/dmime/wavetrack.c
++++ b/dlls/dmime/wavetrack.c
+@@ -136,10 +136,27 @@ static HRESULT WINAPI wave_track_InitPlay(IDirectMusicTrack8 *iface,
+     return S_OK;
+ }
+ 
+-static HRESULT WINAPI wave_track_EndPlay(IDirectMusicTrack8 *iface, void *pStateData)
++static HRESULT WINAPI wave_track_EndPlay(IDirectMusicTrack8 *iface, void *state_data)
+ {
+     struct wave_track *This = impl_from_IDirectMusicTrack8(iface);
+-    FIXME("(%p, %p): stub\n", This, pStateData);
++    struct wave_part *part;
++    struct wave_item *item;
++    HRESULT hr;
++
++    TRACE("(%p, %p)\n", This, state_data);
++
++    LIST_FOR_EACH_ENTRY(part, &This->parts, struct wave_part, entry)
++    {
++        LIST_FOR_EACH_ENTRY(item, &part->items, struct wave_item, entry)
++        {
++            if (!item->buffer) continue;
++
++            hr = IDirectSoundBuffer_Stop(item->buffer);
++            if (FAILED(hr))
++                WARN("Failed to stop wave buffer, hr %#lx\n", hr);
++        }
++    }
++
+     return S_OK;
+ }
+ 
+@@ -221,6 +238,69 @@ static HRESULT WINAPI wave_track_GetParam(IDirectMusicTrack8 *iface, REFGUID typ
+     return DMUS_E_GET_UNSUPPORTED;
+ }
+ 
++static HRESULT download_to_audio_path(struct wave_track *This, IUnknown *object)
++{
++    IDirectMusicPerformance8 *performance;
++    IDirectMusicAudioPath *audio_path;
++    struct wave_part *part;
++    struct wave_item *item;
++    IDirectSound *dsound;
++    HRESULT hr;
++
++    if (FAILED(hr = IUnknown_QueryInterface(object, &IID_IDirectMusicPerformance8, (void **)&performance))
++            && SUCCEEDED(hr = IUnknown_QueryInterface(object, &IID_IDirectMusicAudioPath, (void **)&audio_path)))
++    {
++        hr = IDirectMusicAudioPath_GetObjectInPath(audio_path, DMUS_PCHANNEL_ALL, DMUS_PATH_PERFORMANCE, 0,
++                &GUID_All_Objects, 0, &IID_IDirectMusicPerformance8, (void **)&performance);
++        IDirectMusicAudioPath_Release(audio_path);
++    }
++
++    if (SUCCEEDED(hr))
++        hr = performance_get_dsound(performance, &dsound);
++    IDirectMusicPerformance8_Release(performance);
++
++    if (FAILED(hr))
++    {
++        WARN("Failed to get direct sound from param %p, hr %#lx\n", object, hr);
++        return hr;
++    }
++
++    LIST_FOR_EACH_ENTRY(part, &This->parts, struct wave_part, entry)
++    {
++        LIST_FOR_EACH_ENTRY(item, &part->items, struct wave_item, entry)
++        {
++            if (item->buffer) continue;
++            if (FAILED(hr = wave_download_to_dsound(item->object, dsound, &item->buffer)))
++            {
++                WARN("Failed to download wave %p to direct sound, hr %#lx\n", item->object, hr);
++                goto done;
++            }
++        }
++    }
++
++done:
++    IDirectSound_Release(dsound);
++    return hr;
++}
++
++static HRESULT unload_from_audio_path(struct wave_track *This)
++{
++    struct wave_part *part;
++    struct wave_item *item;
++
++    LIST_FOR_EACH_ENTRY(part, &This->parts, struct wave_part, entry)
++    {
++        LIST_FOR_EACH_ENTRY(item, &part->items, struct wave_item, entry)
++        {
++            if (!item->buffer) continue;
++            IDirectSoundBuffer_Release(item->buffer);
++            item->buffer = NULL;
++        }
++    }
++
++    return S_OK;
++}
++
+ static HRESULT WINAPI wave_track_SetParam(IDirectMusicTrack8 *iface, REFGUID type, MUSIC_TIME time,
+         void *param)
+ {
+@@ -238,46 +318,8 @@ static HRESULT WINAPI wave_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+     }
+     if (IsEqualGUID(type, &GUID_DownloadToAudioPath))
+     {
+-        IDirectMusicPerformance8 *performance;
+-        IDirectMusicAudioPath *audio_path;
+         IUnknown *object = param;
+-        struct wave_part *part;
+-        struct wave_item *item;
+-        IDirectSound *dsound;
+-        HRESULT hr;
+-
+-        if (FAILED(hr = IDirectMusicAudioPath_QueryInterface(object, &IID_IDirectMusicPerformance8, (void **)&performance))
+-                && SUCCEEDED(hr = IDirectMusicAudioPath_QueryInterface(object, &IID_IDirectMusicAudioPath, (void **)&audio_path)))
+-        {
+-            hr = IDirectMusicAudioPath_GetObjectInPath(audio_path, DMUS_PCHANNEL_ALL, DMUS_PATH_PERFORMANCE, 0,
+-                    &GUID_All_Objects, 0, &IID_IDirectMusicPerformance8, (void **)&performance);
+-            IDirectMusicAudioPath_Release(audio_path);
+-        }
+-
+-        if (SUCCEEDED(hr))
+-            hr = performance_get_dsound(performance, &dsound);
+-        IDirectMusicPerformance_Release(performance);
+-
+-        if (FAILED(hr))
+-        {
+-            WARN("Failed to get direct sound from param %p, hr %#lx\n", param, hr);
+-            return hr;
+-        }
+-
+-        LIST_FOR_EACH_ENTRY(part, &This->parts, struct wave_part, entry)
+-        {
+-            LIST_FOR_EACH_ENTRY(item, &part->items, struct wave_item, entry)
+-            {
+-                if (item->buffer) continue;
+-                if (FAILED(hr = wave_download_to_dsound(item->object, dsound, &item->buffer)))
+-                {
+-                    WARN("Failed to download wave %p to direct sound, hr %#lx\n", item->object, hr);
+-                    return hr;
+-                }
+-            }
+-        }
+-
+-        return hr;
++        return download_to_audio_path(This, object);
+     }
+     if (IsEqualGUID(type, &GUID_Enable_Auto_Download)) {
+         FIXME("GUID_Enable_Auto_Download not handled yet\n");
+@@ -288,22 +330,7 @@ static HRESULT WINAPI wave_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+         return S_OK;
+     }
+     if (IsEqualGUID(type, &GUID_UnloadFromAudioPath))
+-    {
+-        struct wave_part *part;
+-        struct wave_item *item;
+-
+-        LIST_FOR_EACH_ENTRY(part, &This->parts, struct wave_part, entry)
+-        {
+-            LIST_FOR_EACH_ENTRY(item, &part->items, struct wave_item, entry)
+-            {
+-                if (!item->buffer) continue;
+-                IDirectSoundBuffer_Release(item->buffer);
+-                item->buffer = NULL;
+-            }
+-        }
+-
+-        return S_OK;
+-    }
++        return unload_from_audio_path(This);
+ 
+     return DMUS_E_TYPE_UNSUPPORTED;
+ }
+@@ -448,7 +475,8 @@ static HRESULT parse_wave_item(struct wave_part *part, IStream *stream, struct c
+         goto error;
+     }
+ 
+-    if (FAILED(hr = stream_chunk_get_data(stream, &chunk, &item->header, sizeof(item->header)))) {
++    if (FAILED(hr = stream_chunk_get_data_alt(stream, &chunk, &item->header, sizeof(item->header),
++                offsetof(DMUS_IO_WAVE_ITEM_HEADER, wVolumeRange)))) {
+         WARN("Failed to read data of %s\n", debugstr_chunk(&chunk));
+         goto error;
+     }
+@@ -542,7 +570,7 @@ static HRESULT WINAPI wave_IPersistStream_Load(IPersistStream *iface, IStream *s
+     if (!stream)
+         return E_POINTER;
+ 
+-    if ((hr = stream_get_chunk(stream, &wavt) != S_OK))
++    if ((hr = stream_get_chunk(stream, &wavt)) != S_OK)
+         return hr;
+     if (wavt.id != FOURCC_LIST || wavt.type != DMUS_FOURCC_WAVETRACK_LIST)
+         return DMUS_E_UNSUPPORTED_STREAM;
+@@ -603,7 +631,7 @@ HRESULT create_dmwavetrack(REFIID lpcGUID, void **ppobj)
+ }
+ 
+ HRESULT wave_track_create_from_chunk(IStream *stream, struct chunk_entry *parent,
+-        IDirectMusicTrack8 **ret_iface)
++        IDirectMusicTrack8 **ret_iface, REFERENCE_TIME *ret_duration)
+ {
+     IDirectMusicTrack8 *iface;
+     struct wave_track *This;
+@@ -634,5 +662,6 @@ HRESULT wave_track_create_from_chunk(IStream *stream, struct chunk_entry *parent
+     list_add_tail(&part->items, &item->entry);
+ 
+     *ret_iface = iface;
++    *ret_duration = item->header.rtDuration;
+     return S_OK;
+ }
+diff --git a/dlls/dmloader/loader.c b/dlls/dmloader/loader.c
+index 0291fffc06..c00588bb9a 100644
+--- a/dlls/dmloader/loader.c
++++ b/dlls/dmloader/loader.c
+@@ -142,7 +142,7 @@ static HRESULT WINAPI loader_QueryInterface(IDirectMusicLoader8 *iface, REFIID r
+ 	if (IsEqualIID (riid, &IID_IUnknown) || 
+ 	    IsEqualIID (riid, &IID_IDirectMusicLoader) ||
+ 	    IsEqualIID (riid, &IID_IDirectMusicLoader8)) {
+-		IDirectMusicLoader_AddRef (iface);
++		IDirectMusicLoader8_AddRef (iface);
+ 		*ppobj = This;
+ 		return S_OK;
+ 	}
+@@ -874,10 +874,8 @@ static HRESULT WINAPI loader_LoadObjectFromFile(IDirectMusicLoader8 *iface, REFG
+ 		TRACE(": cannot find file\n");
+ 		return DMUS_E_LOADER_FAILEDOPEN;
+ 	}
+-	
+ 	TRACE(": full file path = %s\n", debugstr_w (ObjDesc.wszFileName));
+-	
+-	return IDirectMusicLoader_GetObject(iface, &ObjDesc, iidInterfaceID, ppObject);
++	return IDirectMusicLoader8_GetObject(iface, &ObjDesc, iidInterfaceID, ppObject);
+ }
+ 
+ static const IDirectMusicLoader8Vtbl loader_vtbl =
+@@ -942,10 +940,10 @@ HRESULT create_dmloader(REFIID lpcGUID, void **ppobj)
+     Desc.guidClass = CLSID_DirectMusicCollection;
+     Desc.guidObject = GUID_DefaultGMCollection;
+     if (SUCCEEDED(hr = get_default_gm_path(Desc.wszFileName, ARRAY_SIZE(Desc.wszFileName))))
+-        hr = IDirectMusicLoader_SetObject(&obj->IDirectMusicLoader8_iface, &Desc);
++        hr = IDirectMusicLoader8_SetObject(&obj->IDirectMusicLoader8_iface, &Desc);
+     if (FAILED(hr)) WARN("Failed to load the default collection, hr %#lx\n", hr);
+ 
+-    hr = IDirectMusicLoader_QueryInterface(&obj->IDirectMusicLoader8_iface, lpcGUID, ppobj);
+-    IDirectMusicLoader_Release(&obj->IDirectMusicLoader8_iface);
++    hr = IDirectMusicLoader8_QueryInterface(&obj->IDirectMusicLoader8_iface, lpcGUID, ppobj);
++    IDirectMusicLoader8_Release(&obj->IDirectMusicLoader8_iface);
+     return hr;
+ }
+diff --git a/dlls/dmloader/tests/loader.c b/dlls/dmloader/tests/loader.c
+index 4f7d52e566..cf57cb6438 100644
+--- a/dlls/dmloader/tests/loader.c
++++ b/dlls/dmloader/tests/loader.c
+@@ -58,56 +58,56 @@ static void test_directory(void)
+     ok(hr == S_OK, "Couldn't create Loader %#lx\n", hr);
+ 
+     /* ScanDirectory without a previous SetSearchDirectory isn't failing */
+-    hr = IDirectMusicLoader_ScanDirectory(loader, &CLSID_DirectMusicContainer, con, NULL);
++    hr = IDirectMusicLoader8_ScanDirectory(loader, &CLSID_DirectMusicContainer, con, NULL);
+     ok(hr == S_FALSE, "ScanDirectory for \"con\" files failed with %#lx\n", hr);
+ 
+     /* SetSearchDirectory with invalid path */
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, NULL, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, NULL, 0);
+     ok(hr == E_POINTER, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, invalid_path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, invalid_path, 0);
+     ok(hr == DMUS_E_LOADER_BADPATH, "SetSearchDirectory failed with %#lx\n", hr);
+ 
+     /* SetSearchDirectory with the current directory */
+     GetCurrentDirectoryW(ARRAY_SIZE(path), path);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
+     ok(hr == S_OK, "SetSearchDirectory failed with %#lx\n", hr);
+ 
+     /* Two consecutive SetSearchDirectory with the same path */
+     GetTempPathW(ARRAY_SIZE(path), path);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
+     ok(hr == S_OK, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, path, 0);
+     ok(hr == S_FALSE, "Second SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &CLSID_DirectSoundWave, path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &CLSID_DirectSoundWave, path, 0);
+     ok(hr == S_OK, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &CLSID_DirectSoundWave, path, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &CLSID_DirectSoundWave, path, 0);
+     ok(hr == S_FALSE, "Second SetSearchDirectory failed with %#lx\n", hr);
+ 
+     /* Invalid GUIDs */
+     if (0)
+-        IDirectMusicLoader_SetSearchDirectory(loader, NULL, path, 0); /* Crashes on Windows */
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &IID_IDirectMusicLoader8, path, 0);
++        IDirectMusicLoader8_SetSearchDirectory(loader, NULL, path, 0); /* Crashes on Windows */
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &IID_IDirectMusicLoader8, path, 0);
+     ok(hr == S_OK, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_ScanDirectory(loader, &GUID_DirectMusicAllTypes, con, NULL);
++    hr = IDirectMusicLoader8_ScanDirectory(loader, &GUID_DirectMusicAllTypes, con, NULL);
+     ok(hr == REGDB_E_CLASSNOTREG, "ScanDirectory failed, received %#lx\n", hr);
+ 
+     /* NULL extension is not an error */
+-    hr = IDirectMusicLoader_ScanDirectory(loader, &CLSID_DirectSoundWave, NULL, NULL);
++    hr = IDirectMusicLoader8_ScanDirectory(loader, &CLSID_DirectSoundWave, NULL, NULL);
+     ok(hr == S_FALSE, "ScanDirectory for \"wav\" files failed, received %#lx\n", hr);
+ 
+-    IDirectMusicLoader_Release(loader);
++    IDirectMusicLoader8_Release(loader);
+ 
+     /* An empty path is a valid path */
+     hr = CoCreateInstance(&CLSID_DirectMusicLoader, NULL, CLSCTX_INPROC, &IID_IDirectMusicLoader8,
+             (void**)&loader);
+     ok(hr == S_OK, "Couldn't create Loader %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, empty, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, empty, 0);
+     ok(hr == S_OK, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, empty, 0);
++    hr = IDirectMusicLoader8_SetSearchDirectory(loader, &GUID_DirectMusicAllTypes, empty, 0);
+     ok(hr == S_FALSE, "SetSearchDirectory failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_ScanDirectory(loader, &CLSID_DirectMusicContainer, con, NULL);
++    hr = IDirectMusicLoader8_ScanDirectory(loader, &CLSID_DirectMusicContainer, con, NULL);
+     ok(hr == S_FALSE, "ScanDirectory for \"con\" files failed with %#lx\n", hr);
+-    IDirectMusicLoader_Release(loader);
++    IDirectMusicLoader8_Release(loader);
+ }
+ 
+ static void test_caching(void)
+@@ -121,31 +121,31 @@ static void test_caching(void)
+ 
+     /* Invalid GUID */
+     if (0) /* Crashes on Windows */
+-        IDirectMusicLoader_EnableCache(loader, NULL, TRUE);
+-    hr = IDirectMusicLoader_EnableCache(loader, &IID_IDirectMusicLoader8, TRUE);
++        IDirectMusicLoader8_EnableCache(loader, NULL, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &IID_IDirectMusicLoader8, TRUE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+ 
+     /* Caching is enabled by default */
+-    hr = IDirectMusicLoader_EnableCache(loader, &CLSID_DirectMusicContainer, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &CLSID_DirectMusicContainer, TRUE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+ 
+     /* Disabling/enabling the cache for all types */
+-    hr = IDirectMusicLoader_EnableCache(loader, &GUID_DirectMusicAllTypes, FALSE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &GUID_DirectMusicAllTypes, FALSE);
+     ok(hr == S_OK, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &CLSID_DirectMusicContainer, FALSE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &CLSID_DirectMusicContainer, FALSE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
+     ok(hr == S_OK, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &CLSID_DirectMusicContainer, FALSE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &CLSID_DirectMusicContainer, FALSE);
+     ok(hr == S_OK, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &GUID_DirectMusicAllTypes, TRUE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+-    hr = IDirectMusicLoader_EnableCache(loader, &CLSID_DirectMusicContainer, TRUE);
++    hr = IDirectMusicLoader8_EnableCache(loader, &CLSID_DirectMusicContainer, TRUE);
+     ok(hr == S_FALSE, "EnableCache failed with %#lx\n", hr);
+ 
+-    IDirectMusicLoader_Release(loader);
++    IDirectMusicLoader8_Release(loader);
+ }
+ 
+ static void test_release_object(void)
+@@ -156,10 +156,10 @@ static void test_release_object(void)
+     hr = CoCreateInstance(&CLSID_DirectMusicLoader, NULL, CLSCTX_INPROC, &IID_IDirectMusicLoader8, (void**)&loader);
+     ok(hr == S_OK, "Couldn't create Loader %08lx\n", hr);
+ 
+-    hr = IDirectMusicLoader_ReleaseObject(loader, NULL);
++    hr = IDirectMusicLoader8_ReleaseObject(loader, NULL);
+     ok(hr == E_POINTER, "Expected E_POINTER, received %#lx\n", hr);
+ 
+-    IDirectMusicLoader_Release(loader);
++    IDirectMusicLoader8_Release(loader);
+ }
+ 
+ static void test_clear_cache(void)
+@@ -180,7 +180,7 @@ static void test_clear_cache(void)
+     desc.dwValidData = DMUS_OBJ_OBJECT | DMUS_OBJ_CLASS;
+     desc.guidObject = GUID_DefaultGMCollection;
+     desc.guidClass = CLSID_DirectMusicCollection;
+-    hr = IDirectMusicLoader_GetObject(loader, &desc, &IID_IDirectMusicCollection, (void **)&collection);
++    hr = IDirectMusicLoader8_GetObject(loader, &desc, &IID_IDirectMusicCollection, (void **)&collection);
+     ok(hr == S_OK, "GetObject failed with %#lx\n", hr);
+ 
+     memset(&desc, 0, sizeof(desc));
+@@ -190,11 +190,11 @@ static void test_clear_cache(void)
+     desc.llMemLength = sizeof(rifffile);
+     desc.pbMemData = rifffile;
+     segment = NULL;
+-    hr = IDirectMusicLoader_GetObject(loader, &desc, &IID_IDirectMusicSegment, (void **)&segment);
++    hr = IDirectMusicLoader8_GetObject(loader, &desc, &IID_IDirectMusicSegment, (void **)&segment);
+     if (FAILED(hr))
+-        win_skip("GetObject failed with %#lx, skipping segment tests\n", hr);
++        skip("GetObject failed with %#lx, skipping segment tests\n", hr);
+ 
+-    hr = IDirectMusicLoader_ClearCache(loader, &GUID_DirectMusicAllTypes);
++    hr = IDirectMusicLoader8_ClearCache(loader, &GUID_DirectMusicAllTypes);
+     ok(hr == S_OK, "ClearCache failed with %#lx\n", hr);
+ 
+     /* ClearCache releases the loaded objects */
+@@ -209,13 +209,13 @@ static void test_clear_cache(void)
+     /* ClearCache doesn't remove the default collection */
+     memset(&desc, 0, sizeof(desc));
+     desc.dwSize = sizeof(desc);
+-    hr = IDirectMusicLoader_EnumObject(loader, &CLSID_DirectMusicCollection, 0, &desc);
++    hr = IDirectMusicLoader8_EnumObject(loader, &CLSID_DirectMusicCollection, 0, &desc);
+     ok(hr == S_OK, "EnumObject failed with %#lx\n", hr);
+     ok(IsEqualGUID(&desc.guidObject, &GUID_DefaultGMCollection),
+             "Got object guid %s, expected GUID_DefaultGMCollection\n",
+             wine_dbgstr_guid(&desc.guidObject));
+ 
+-    IDirectMusicLoader_Release(loader);
++    IDirectMusicLoader8_Release(loader);
+ }
+ 
+ static void test_simple_playing(void)
+diff --git a/dlls/dmusic/Makefile.in b/dlls/dmusic/Makefile.in
+index df0ddcaeea..39cf9ec127 100644
+--- a/dlls/dmusic/Makefile.in
++++ b/dlls/dmusic/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = dmusic.dll
+-IMPORTS   = dxguid uuid ole32 advapi32 dsound user32 winmm
++IMPORTS   = dxguid uuid ole32 advapi32 dsound user32 winmm msacm32
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic"
+ VER_PRODUCTVERSION      = 5,3,1,904
+@@ -7,6 +7,7 @@ VER_OLESELFREGISTER     = 1
+ 
+ SOURCES = \
+ 	band.c \
++	bandtrack.c \
+ 	buffer.c \
+ 	clock.c \
+ 	collection.c \
+diff --git a/dlls/dmusic/band.c b/dlls/dmusic/band.c
+index d6cc4aab44..d197377c15 100644
+--- a/dlls/dmusic/band.c
++++ b/dlls/dmusic/band.c
+@@ -106,7 +106,7 @@ static HRESULT WINAPI band_QueryInterface(IDirectMusicBand *iface, REFIID riid,
+         return E_NOINTERFACE;
+     }
+ 
+-    IDirectMusicBand_AddRef((IUnknown*)*ret_iface);
++    IUnknown_AddRef((IUnknown*)*ret_iface);
+     return S_OK;
+ }
+ 
+@@ -323,10 +323,12 @@ static HRESULT parse_dmbd_chunk(struct band *This, IStream *stream, struct chunk
+             break;
+         }
+ 
+-        if (FAILED(hr)) break;
++        if (FAILED(hr)) return hr;
+     }
+ 
+-    return hr;
++    if (list_empty(&This->instruments))
++        return DMUS_E_UNSUPPORTED_STREAM;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI band_object_ParseDescriptor(IDirectMusicObject *iface,
+@@ -505,9 +507,8 @@ HRESULT band_send_messages(IDirectMusicBand *iface, IDirectMusicPerformance *per
+         msg->dwVirtualTrackID = track_id;
+         msg->dwType = DMUS_PMSGT_PATCH;
+         msg->dwGroupID = 1;
+-        msg->byInstrument = entry->instrument.dwPatch;
+ 
+-        msg->byInstrument = patch & 0x7F;
++        msg->byInstrument = patch & 0x7f;
+         patch >>= 8;
+         msg->byLSB = patch & 0x7f;
+         patch >>= 8;
+diff --git a/dlls/dmband/bandtrack.c b/dlls/dmusic/bandtrack.c
+similarity index 89%
+rename from dlls/dmband/bandtrack.c
+rename to dlls/dmusic/bandtrack.c
+index 45346ad1f7..07e9814ceb 100644
+--- a/dlls/dmband/bandtrack.c
++++ b/dlls/dmusic/bandtrack.c
+@@ -16,9 +16,8 @@
+  * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
+  */
+ 
+-#include "dmband_private.h"
++#include "dmusic_private.h"
+ #include "dmusic_band.h"
+-#include "dmobject.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(dmband);
+ 
+@@ -27,11 +26,12 @@ struct band_entry
+     struct list entry;
+     DMUS_IO_BAND_ITEM_HEADER2 head;
+     IDirectMusicBand *band;
++    BOOL std_midi;
+ };
+ 
+ static void band_entry_destroy(struct band_entry *entry)
+ {
+-    IDirectMusicTrack_Release(entry->band);
++    IDirectMusicBand_Release(entry->band);
+     free(entry);
+ }
+ 
+@@ -42,6 +42,7 @@ struct band_track
+     LONG ref;
+     DMUS_IO_BAND_TRACK_HEADER header;
+     struct list bands;
++    BOOL std_midi;
+ };
+ 
+ static inline struct band_track *impl_from_IDirectMusicTrack8(IDirectMusicTrack8 *iface)
+@@ -131,6 +132,8 @@ static HRESULT WINAPI band_track_InitPlay(IDirectMusicTrack8 *iface,
+     {
+         LIST_FOR_EACH_ENTRY(entry, &This->bands, struct band_entry, entry)
+         {
++            if (entry->std_midi && !This->std_midi)
++                continue;
+             if (FAILED(hr = IDirectMusicBand_Download(entry->band, performance)))
+                 return hr;
+         }
+@@ -151,6 +154,8 @@ static HRESULT WINAPI band_track_EndPlay(IDirectMusicTrack8 *iface, void *state_
+     {
+         LIST_FOR_EACH_ENTRY(entry, &This->bands, struct band_entry, entry)
+         {
++            if (entry->std_midi && !This->std_midi)
++                continue;
+             if (FAILED(hr = IDirectMusicBand_Unload(entry->band, NULL)))
+                 return hr;
+         }
+@@ -190,6 +195,9 @@ static HRESULT WINAPI band_track_Play(IDirectMusicTrack8 *iface, void *state_dat
+             music_time += time_offset;
+         }
+ 
++        if (entry->std_midi && !This->std_midi)
++            continue;
++
+         if (FAILED(hr = band_send_messages(entry->band, performance, graph, music_time, track_id)))
+             break;
+     }
+@@ -245,27 +253,11 @@ static HRESULT WINAPI band_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+ 
+     if (IsEqualGUID(type, &GUID_BandParam))
+     {
+-        struct band_entry *new_entry = NULL, *entry, *next_entry;
+         DMUS_BAND_PARAM *band_param = param;
+-        if (!band_param || !band_param->pBand)
++        if (!band_param)
+             return E_POINTER;
+-        if (!(new_entry = calloc(1, sizeof(*new_entry))))
+-            return E_OUTOFMEMORY;
+-        new_entry->band = band_param->pBand;
+-        new_entry->head.lBandTimeLogical = time;
+-        new_entry->head.lBandTimePhysical = band_param->mtTimePhysical;
+-        IDirectMusicBand_AddRef(new_entry->band);
+-        if (list_empty(&This->bands))
+-            list_add_tail(&This->bands, &new_entry->entry);
+-        else
+-        {
+-            LIST_FOR_EACH_ENTRY_SAFE(entry, next_entry, &This->bands, struct band_entry, entry)
+-                if (entry->entry.next == &This->bands || next_entry->head.lBandTimeLogical > time)
+-                {
+-                    list_add_after(&entry->entry, &new_entry->entry);
+-                    break;
+-                }
+-        }
++        return band_track_add_band((IDirectMusicTrack *)&This->IDirectMusicTrack8_iface, time,
++                band_param->mtTimePhysical, band_param->pBand, FALSE);
+     }
+     else if (IsEqualGUID(type, &GUID_Clear_All_Bands))
+         FIXME("GUID_Clear_All_Bands not handled yet\n");
+@@ -278,9 +270,7 @@ static HRESULT WINAPI band_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+     }
+     else if (IsEqualGUID(type, &GUID_Disable_Auto_Download))
+         This->header.bAutoDownload = FALSE;
+-    else if (IsEqualGUID(type, &GUID_Download))
+-        FIXME("GUID_Download not handled yet\n");
+-    else if (IsEqualGUID(type, &GUID_DownloadToAudioPath))
++    else if (IsEqualGUID(type, &GUID_Download) || IsEqualGUID(type, &GUID_DownloadToAudioPath))
+     {
+         IDirectMusicPerformance *performance;
+         IDirectMusicAudioPath *audio_path;
+@@ -288,8 +278,9 @@ static HRESULT WINAPI band_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+         struct band_entry *entry;
+         HRESULT hr;
+ 
+-        if (FAILED(hr = IDirectMusicAudioPath_QueryInterface(object, &IID_IDirectMusicPerformance8, (void **)&performance))
+-                && SUCCEEDED(hr = IDirectMusicAudioPath_QueryInterface(object, &IID_IDirectMusicAudioPath, (void **)&audio_path)))
++        if (FAILED(hr = IUnknown_QueryInterface(object, &IID_IDirectMusicPerformance8, (void **)&performance))
++                && IsEqualGUID(type, &GUID_DownloadToAudioPath)
++                && SUCCEEDED(hr = IUnknown_QueryInterface(object, &IID_IDirectMusicAudioPath, (void **)&audio_path)))
+         {
+             hr = IDirectMusicAudioPath_GetObjectInPath(audio_path, DMUS_PCHANNEL_ALL, DMUS_PATH_PERFORMANCE, 0,
+                     &GUID_All_Objects, 0, &IID_IDirectMusicPerformance8, (void **)&performance);
+@@ -303,7 +294,11 @@ static HRESULT WINAPI band_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+         }
+ 
+         LIST_FOR_EACH_ENTRY(entry, &This->bands, struct band_entry, entry)
++        {
++            if (entry->std_midi && !This->std_midi)
++                continue;
+             if (FAILED(hr = IDirectMusicBand_Download(entry->band, performance))) break;
++        }
+ 
+         IDirectMusicPerformance_Release(performance);
+     }
+@@ -312,14 +307,18 @@ static HRESULT WINAPI band_track_SetParam(IDirectMusicTrack8 *iface, REFGUID typ
+     else if (IsEqualGUID(type, &GUID_IDirectMusicBand))
+         FIXME("GUID_IDirectMusicBand not handled yet\n");
+     else if (IsEqualGUID(type, &GUID_StandardMIDIFile))
+-        FIXME("GUID_StandardMIDIFile not handled yet\n");
+-    else if (IsEqualGUID(type, &GUID_UnloadFromAudioPath))
++        This->std_midi = TRUE;
++    else if (IsEqualGUID(type, &GUID_Unload) || IsEqualGUID(type, &GUID_UnloadFromAudioPath))
+     {
+         struct band_entry *entry;
+         HRESULT hr;
+ 
+         LIST_FOR_EACH_ENTRY(entry, &This->bands, struct band_entry, entry)
++        {
++            if (entry->std_midi && !This->std_midi)
++                continue;
+             if (FAILED(hr = IDirectMusicBand_Unload(entry->band, NULL))) break;
++        }
+     }
+ 
+     return S_OK;
+@@ -459,7 +458,7 @@ static HRESULT parse_lbnd_list(struct band_track *This, IStream *stream, struct
+     struct chunk_entry chunk = {.parent = parent};
+     DMUS_IO_BAND_ITEM_HEADER2 header2;
+     struct band_entry *entry;
+-    IDirectMusicBand *band;
++    IDirectMusicBand *band = NULL;
+     HRESULT hr;
+ 
+     while ((hr = stream_next_chunk(stream, &chunk)) == S_OK)
+@@ -506,10 +505,10 @@ static HRESULT parse_lbnd_list(struct band_track *This, IStream *stream, struct
+             break;
+         }
+ 
+-        if (FAILED(hr)) break;
++        if (FAILED(hr)) return hr;
+     }
+ 
+-    if (FAILED(hr)) return hr;
++    if (!band) return S_FALSE;
+ 
+     if (!(entry = calloc(1, sizeof(*entry)))) return E_OUTOFMEMORY;
+     entry->head = header2;
+@@ -538,7 +537,7 @@ static HRESULT parse_lbdl_list(struct band_track *This, IStream *stream, struct
+             break;
+         }
+ 
+-        if (FAILED(hr)) break;
++        if (FAILED(hr)) return hr;
+     }
+ 
+     return S_OK;
+@@ -668,3 +667,36 @@ HRESULT create_dmbandtrack(REFIID lpcGUID, void **ppobj)
+ 
+     return hr;
+ }
++
++HRESULT band_track_add_band(IDirectMusicTrack *iface, MUSIC_TIME time, MUSIC_TIME time_physical,
++        IDirectMusicBand *band, BOOL std_midi)
++{
++    struct band_track *This = impl_from_IDirectMusicTrack8((IDirectMusicTrack8 *)iface);
++    struct band_entry *new_entry = NULL;
++    struct list *entry;
++
++    if (!band)
++        return E_POINTER;
++
++    if (!(new_entry = calloc(1, sizeof(*new_entry))))
++        return E_OUTOFMEMORY;
++
++    new_entry->band = band;
++    new_entry->head.lBandTimeLogical = time;
++    new_entry->head.lBandTimePhysical = time_physical;
++    new_entry->std_midi = std_midi;
++    IDirectMusicBand_AddRef(new_entry->band);
++
++    entry = This->bands.next;
++    for (;;)
++    {
++        if (entry == &This->bands)
++            break;
++        if (LIST_ENTRY(entry, struct band_entry, entry)->head.lBandTimeLogical > time)
++            break;
++        entry = entry->next;
++    }
++    list_add_before(entry, &new_entry->entry);
++
++    return S_OK;
++}
+diff --git a/dlls/dmusic/collection.c b/dlls/dmusic/collection.c
+index ac57b062e1..6d1a3d8ef9 100644
+--- a/dlls/dmusic/collection.c
++++ b/dlls/dmusic/collection.c
+@@ -163,7 +163,7 @@ static ULONG WINAPI collection_Release(IDirectMusicCollection *iface)
+         LIST_FOR_EACH_ENTRY_SAFE(wave_entry, next, &This->waves, struct wave_entry, entry)
+         {
+             list_remove(&wave_entry->entry);
+-            IDirectMusicInstrument_Release(wave_entry->wave);
++            IDirectMusicObject_Release(wave_entry->wave);
+             free(wave_entry);
+         }
+ 
+diff --git a/dlls/dmusic/dmusic_band.h b/dlls/dmusic/dmusic_band.h
+index fe40e3fb7f..b45ed951f2 100644
+--- a/dlls/dmusic/dmusic_band.h
++++ b/dlls/dmusic/dmusic_band.h
+@@ -25,3 +25,7 @@ extern HRESULT band_connect_to_collection(IDirectMusicBand *iface, IDirectMusicC
+ extern HRESULT band_send_messages(IDirectMusicBand *iface, IDirectMusicPerformance *performance,
+         IDirectMusicGraph *graph, MUSIC_TIME time, DWORD track_id);
+ HRESULT band_add_instrument(IDirectMusicBand *iface, DMUS_IO_INSTRUMENT *instrument);
++
++extern HRESULT create_dmbandtrack(REFIID riid, void **ret_iface);
++extern HRESULT band_track_add_band(IDirectMusicTrack *iface, MUSIC_TIME time,
++        MUSIC_TIME time_physical, IDirectMusicBand *band, BOOL std_midi);
+diff --git a/dlls/dmusic/instrument.c b/dlls/dmusic/instrument.c
+index 5cfbce5f99..7f50e9ee55 100644
+--- a/dlls/dmusic/instrument.c
++++ b/dlls/dmusic/instrument.c
+@@ -76,16 +76,26 @@ static void region_destroy(struct region *region)
+     free(region);
+ }
+ 
++struct downloaded_instrument
++{
++    IDirectMusicDownloadedInstrument IDirectMusicDownloadedInstrument_iface;
++    struct list entry;
++    LONG ref;
++
++    LONG download_count;
++    IDirectMusicPortDownload *port;
++    IDirectMusicDownload *download;
++    struct list downloaded_waves;
++};
++
+ struct instrument
+ {
+     IDirectMusicInstrument IDirectMusicInstrument_iface;
+-    IDirectMusicDownloadedInstrument IDirectMusicDownloadedInstrument_iface;
+     LONG ref;
+ 
+     INSTHEADER header;
+-    IDirectMusicDownload *download;
++    struct list downloaded_instruments;
+     struct collection *collection;
+-    struct list downloaded_waves;
+     struct list articulations;
+     struct list regions;
+ };
+@@ -144,9 +154,18 @@ static ULONG WINAPI instrument_Release(LPDIRECTMUSICINSTRUMENT iface)
+ 
+     if (!ref)
+     {
++        struct downloaded_instrument *downloaded_instrument, *next_downloaded_instrument;
+         struct articulation *articulation, *next_articulation;
+         struct region *region, *next_region;
+ 
++        LIST_FOR_EACH_ENTRY_SAFE(downloaded_instrument, next_downloaded_instrument,
++                &This->downloaded_instruments, struct downloaded_instrument, entry)
++        {
++            list_remove(&downloaded_instrument->entry);
++            list_init(&downloaded_instrument->entry);
++            IDirectMusicDownloadedInstrument_Release(&downloaded_instrument->IDirectMusicDownloadedInstrument_iface);
++        }
++
+         LIST_FOR_EACH_ENTRY_SAFE(articulation, next_articulation, &This->articulations, struct articulation, entry)
+         {
+             list_remove(&articulation->entry);
+@@ -197,9 +216,9 @@ static const IDirectMusicInstrumentVtbl instrument_vtbl =
+     instrument_SetPatch,
+ };
+ 
+-static inline struct instrument* impl_from_IDirectMusicDownloadedInstrument(IDirectMusicDownloadedInstrument *iface)
++static inline struct downloaded_instrument* impl_from_IDirectMusicDownloadedInstrument(IDirectMusicDownloadedInstrument *iface)
+ {
+-    return CONTAINING_RECORD(iface, struct instrument, IDirectMusicDownloadedInstrument_iface);
++    return CONTAINING_RECORD(iface, struct downloaded_instrument, IDirectMusicDownloadedInstrument_iface);
+ }
+ 
+ static HRESULT WINAPI downloaded_instrument_QueryInterface(IDirectMusicDownloadedInstrument *iface, REFIID riid, VOID **ret_iface)
+@@ -220,14 +239,25 @@ static HRESULT WINAPI downloaded_instrument_QueryInterface(IDirectMusicDownloade
+ 
+ static ULONG WINAPI downloaded_instrument_AddRef(IDirectMusicDownloadedInstrument *iface)
+ {
+-    struct instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
+-    return IDirectMusicInstrument_AddRef(&This->IDirectMusicInstrument_iface);
++    struct downloaded_instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
++    ULONG ref = InterlockedIncrement(&This->ref);
++
++    TRACE("(%p): new ref = %lu\n", iface, ref);
++
++    return ref;
+ }
+ 
+ static ULONG WINAPI downloaded_instrument_Release(IDirectMusicDownloadedInstrument *iface)
+ {
+-    struct instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
+-    return IDirectMusicInstrument_Release(&This->IDirectMusicInstrument_iface);
++    struct downloaded_instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
++    ULONG ref = InterlockedDecrement(&This->ref);
++
++    TRACE("(%p): new ref = %lu\n", iface, ref);
++
++    if (!ref)
++        free(This);
++
++    return ref;
+ }
+ 
+ static const IDirectMusicDownloadedInstrumentVtbl downloaded_instrument_vtbl =
+@@ -244,10 +274,9 @@ static HRESULT instrument_create(struct collection *collection, IDirectMusicInst
+     *ret_iface = NULL;
+     if (!(instrument = calloc(1, sizeof(*instrument)))) return E_OUTOFMEMORY;
+     instrument->IDirectMusicInstrument_iface.lpVtbl = &instrument_vtbl;
+-    instrument->IDirectMusicDownloadedInstrument_iface.lpVtbl = &downloaded_instrument_vtbl;
+     instrument->ref = 1;
+     collection_internal_addref((instrument->collection = collection));
+-    list_init(&instrument->downloaded_waves);
++    list_init(&instrument->downloaded_instruments);
+     list_init(&instrument->articulations);
+     list_init(&instrument->regions);
+ 
+@@ -1028,7 +1057,7 @@ HRESULT instrument_create_from_soundfont(struct soundfont *soundfont, UINT index
+         This->header.Locale.ulBank = F_INSTRUMENT_DRUMS;
+     This->header.Locale.ulInstrument = preset->preset;
+     MultiByteToWideChar(CP_ACP, 0, preset->name, strlen(preset->name) + 1,
+-            desc->wszName, sizeof(desc->wszName));
++            desc->wszName, ARRAY_SIZE(desc->wszName));
+ 
+     for (i = preset->bag_ndx; SUCCEEDED(hr) && i < (preset + 1)->bag_ndx; i++)
+     {
+@@ -1148,16 +1177,28 @@ HRESULT instrument_download_to_port(IDirectMusicInstrument *iface, IDirectMusicP
+         IDirectMusicDownloadedInstrument **downloaded)
+ {
+     struct instrument *This = impl_from_IDirectMusicInstrument(iface);
++    struct downloaded_instrument *downloaded_instrument;
+     struct downloaded_wave *downloaded_wave;
+     struct articulation *articulation;
+     struct download_buffer *buffer;
+-    IDirectMusicDownload *download;
+     DWORD size, offset_count;
+     struct region *region;
+     IDirectMusicObject *wave;
+     HRESULT hr;
+ 
+-    if (This->download) goto done;
++    LIST_FOR_EACH_ENTRY(downloaded_instrument, &This->downloaded_instruments, struct downloaded_instrument, entry)
++        if (downloaded_instrument->port == port)
++            goto done;
++
++    if (&downloaded_instrument->entry == &This->downloaded_instruments)
++    {
++        if (!(downloaded_instrument = calloc(1, sizeof(struct downloaded_instrument))))
++            return E_OUTOFMEMORY;
++        downloaded_instrument->IDirectMusicDownloadedInstrument_iface.lpVtbl = &downloaded_instrument_vtbl;
++        downloaded_instrument->ref = 1;
++        downloaded_instrument->port = port;
++        list_init(&downloaded_instrument->downloaded_waves);
++    }
+ 
+     size = sizeof(DMUS_DOWNLOADINFO);
+     size += sizeof(ULONG) + sizeof(DMUS_INSTRUMENT);
+@@ -1185,9 +1226,13 @@ HRESULT instrument_download_to_port(IDirectMusicInstrument *iface, IDirectMusicP
+         }
+     }
+ 
+-    if (FAILED(hr = IDirectMusicPortDownload_AllocateBuffer(port, size, &download))) return hr;
++    if (FAILED(hr = IDirectMusicPortDownload_AllocateBuffer(port, size, &downloaded_instrument->download)))
++    {
++        free(downloaded_instrument);
++        return hr;
++    }
+ 
+-    if (SUCCEEDED(hr = IDirectMusicDownload_GetBuffer(download, (void **)&buffer, &size))
++    if (SUCCEEDED(hr = IDirectMusicDownload_GetBuffer(downloaded_instrument->download, (void **)&buffer, &size))
+             && SUCCEEDED(hr = IDirectMusicPortDownload_GetDLId(port, &buffer->info.dwDLId, 1)))
+     {
+         BYTE *ptr = (BYTE *)&buffer->offsets[offset_count];
+@@ -1231,12 +1276,12 @@ HRESULT instrument_download_to_port(IDirectMusicInstrument *iface, IDirectMusicP
+             dmus_region->WSMP = region->wave_sample;
+             dmus_region->WLOOP[0] = region->wave_loop;
+ 
+-            LIST_FOR_EACH_ENTRY(downloaded_wave, &This->downloaded_waves, struct downloaded_wave, entry)
++            LIST_FOR_EACH_ENTRY(downloaded_wave, &downloaded_instrument->downloaded_waves, struct downloaded_wave, entry)
+             {
+                 if (downloaded_wave->index == region->wave_link.ulTableIndex)
+                     break;
+             }
+-            if (&downloaded_wave->entry == &This->downloaded_waves)
++            if (&downloaded_wave->entry == &downloaded_instrument->downloaded_waves)
+             {
+                 downloaded_wave = calloc(1, sizeof(struct downloaded_wave));
+                 if (!downloaded_wave)
+@@ -1255,7 +1300,7 @@ HRESULT instrument_download_to_port(IDirectMusicInstrument *iface, IDirectMusicP
+                     free(downloaded_wave);
+                     goto failed;
+                 }
+-                list_add_tail(&This->downloaded_waves, &downloaded_wave->entry);
++                list_add_tail(&downloaded_instrument->downloaded_waves, &downloaded_wave->entry);
+             }
+ 
+             dmus_region->WaveLink.ulTableIndex = downloaded_wave->id;
+@@ -1264,28 +1309,34 @@ HRESULT instrument_download_to_port(IDirectMusicInstrument *iface, IDirectMusicP
+                     &dmus_region->ulRegionArtIdx, &index);
+         }
+ 
+-        if (FAILED(hr = IDirectMusicPortDownload_Download(port, download))) goto failed;
++        if (FAILED(hr = IDirectMusicPortDownload_Download(port, downloaded_instrument->download)))
++            goto failed;
+     }
+ 
+-    This->download = download;
++    list_add_tail(&This->downloaded_instruments, &downloaded_instrument->entry);
+ 
+ done:
+-    *downloaded = &This->IDirectMusicDownloadedInstrument_iface;
++    ++downloaded_instrument->download_count;
++    *downloaded = &downloaded_instrument->IDirectMusicDownloadedInstrument_iface;
+     IDirectMusicDownloadedInstrument_AddRef(*downloaded);
+     return S_OK;
+ 
+ failed:
+     WARN("Failed to download instrument to port, hr %#lx\n", hr);
+-    IDirectMusicDownload_Release(download);
++    IDirectMusicDownload_Release(downloaded_instrument->download);
++    free(downloaded_instrument);
+     return hr;
+ }
+ 
+ HRESULT instrument_unload_from_port(IDirectMusicDownloadedInstrument *iface, IDirectMusicPortDownload *port)
+ {
+-    struct instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
++    struct downloaded_instrument *This = impl_from_IDirectMusicDownloadedInstrument(iface);
+     HRESULT hr;
+ 
+-    if (!This->download) return DMUS_E_NOT_DOWNLOADED_TO_PORT;
++    if (!This->download_count || This->port != port) return DMUS_E_NOT_DOWNLOADED_TO_PORT;
++
++    --This->download_count;
++    if (This->download_count) return S_FALSE;
+ 
+     if (FAILED(hr = IDirectMusicPortDownload_Unload(port, This->download)))
+         WARN("Failed to unload instrument download buffer, hr %#lx\n", hr);
+@@ -1311,7 +1362,12 @@ HRESULT instrument_unload_from_port(IDirectMusicDownloadedInstrument *iface, IDi
+     }
+ 
+     IDirectMusicDownload_Release(This->download);
+-    This->download = NULL;
++
++    if (!list_empty(&This->entry))
++    {
++        list_remove(&This->entry);
++        IDirectMusicDownloadedInstrument_Release(&This->IDirectMusicDownloadedInstrument_iface);
++    }
+ 
+     return hr;
+ }
+diff --git a/dlls/dmusic/port.c b/dlls/dmusic/port.c
+index 1945bf82c4..4e1939e195 100644
+--- a/dlls/dmusic/port.c
++++ b/dlls/dmusic/port.c
+@@ -214,7 +214,7 @@ static HRESULT WINAPI synth_port_GetLatencyClock(IDirectMusicPort *iface, IRefer
+ 
+     TRACE("(%p, %p)\n", iface, clock);
+ 
+-    return IDirectMusicSynth8_GetLatencyClock(This->synth, clock);
++    return IDirectMusicSynth_GetLatencyClock(This->synth, clock);
+ }
+ 
+ static HRESULT WINAPI synth_port_GetRunningStats(IDirectMusicPort *iface, DMUS_SYNTHSTATS *stats)
+@@ -743,7 +743,6 @@ HRESULT synth_port_create(IDirectMusic8Impl *parent, DMUS_PORTPARAMS *port_param
+ {
+     struct synth_port *obj;
+     HRESULT hr = E_FAIL;
+-    int i;
+ 
+     TRACE("(%p, %p)\n", port_params, port);
+ 
+@@ -807,33 +806,6 @@ HRESULT synth_port_create(IDirectMusic8Impl *parent, DMUS_PORTPARAMS *port_param
+                 sizeof(volume), &volume_size);
+     }
+ 
+-    if (0)
+-    {
+-        if (port_params->dwValidParams & DMUS_PORTPARAMS_CHANNELGROUPS) {
+-            obj->nrofgroups = port_params->dwChannelGroups;
+-            /* Setting default priorities */
+-            for (i = 0; i < obj->nrofgroups; i++) {
+-                TRACE ("Setting default channel priorities on channel group %i\n", i + 1);
+-                obj->group[i].channel[0].priority = DAUD_CHAN1_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[1].priority = DAUD_CHAN2_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[2].priority = DAUD_CHAN3_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[3].priority = DAUD_CHAN4_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[4].priority = DAUD_CHAN5_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[5].priority = DAUD_CHAN6_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[6].priority = DAUD_CHAN7_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[7].priority = DAUD_CHAN8_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[8].priority = DAUD_CHAN9_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[9].priority = DAUD_CHAN10_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[10].priority = DAUD_CHAN11_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[11].priority = DAUD_CHAN12_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[12].priority = DAUD_CHAN13_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[13].priority = DAUD_CHAN14_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[14].priority = DAUD_CHAN15_DEF_VOICE_PRIORITY;
+-                obj->group[i].channel[15].priority = DAUD_CHAN16_DEF_VOICE_PRIORITY;
+-            }
+-        }
+-    }
+-
+     if (SUCCEEDED(hr)) {
+         *port = &obj->IDirectMusicPort_iface;
+         return S_OK;
+diff --git a/dlls/dmusic/tests/dmusic.c b/dlls/dmusic/tests/dmusic.c
+index 41041294fa..6ee5291895 100644
+--- a/dlls/dmusic/tests/dmusic.c
++++ b/dlls/dmusic/tests/dmusic.c
+@@ -29,6 +29,7 @@
+ #include "dmusici.h"
+ #include "dmusicf.h"
+ #include "dmksctrl.h"
++#include "mmreg.h"
+ 
+ static ULONG get_refcount(void *iface)
+ {
+@@ -580,7 +581,7 @@ static BOOL missing_dmusic(void)
+ 
+     if (hr == S_OK && dm)
+     {
+-        IDirectMusic_Release(dm);
++        IDirectMusic8_Release(dm);
+         return FALSE;
+     }
+     return TRUE;
+@@ -1227,11 +1228,11 @@ static void test_port_download(void)
+ static void test_download_instrument(void)
+ {
+     static const LARGE_INTEGER zero = {0};
+-    IDirectMusicDownloadedInstrument *downloaded;
++    IDirectMusicDownloadedInstrument *downloaded, *downloaded2;
+     IDirectMusicCollection *collection;
+     IDirectMusicInstrument *instrument, *tmp_instrument;
+     IPersistStream *persist;
+-    IDirectMusicPort *port;
++    IDirectMusicPort *port, *port2;
+     IDirectMusic *dmusic;
+     WCHAR name[MAX_PATH];
+     IStream *stream;
+@@ -1239,6 +1240,7 @@ static void test_download_instrument(void)
+     HRESULT hr;
+ 
+     port = create_synth_port(&dmusic);
++    port2 = create_synth_port(&dmusic);
+ 
+     hr = CoCreateInstance(&CLSID_DirectMusicCollection, NULL, CLSCTX_INPROC_SERVER,
+             &IID_IDirectMusicCollection, (void **)&collection);
+@@ -1251,15 +1253,15 @@ static void test_download_instrument(void)
+ 
+     CHUNK_RIFF(stream, "DLS ")
+     {
+-        DLSHEADER colh = {.cInstruments = 1};
++        DLSHEADER colh = {.cInstruments = 2};
+         struct
+         {
+             POOLTABLE head;
+-            POOLCUE cues[1];
++            POOLCUE cues[2];
+         } ptbl =
+         {
+             .head = {.cbSize = sizeof(POOLTABLE), .cCues = ARRAY_SIZE(ptbl.cues)},
+-            .cues = {{.ulOffset = 0}}, /* offsets in wvpl */
++            .cues = {{.ulOffset = 0}, {.ulOffset = 12 + 8 + 16 + 8 + sizeof(WAVEFORMATEX)}}, /* offsets in wvpl */
+         };
+ 
+         CHUNK_DATA(stream, "colh", colh);
+@@ -1298,6 +1300,39 @@ static void test_download_instrument(void)
+                 CHUNK_END;
+             }
+             CHUNK_END;
++            CHUNK_LIST(stream, "ins ")
++            {
++                INSTHEADER insh = {.cRegions = 1, .Locale = {.ulBank = 0x12, .ulInstrument = 0x35}};
++
++                CHUNK_DATA(stream, "insh", insh);
++                CHUNK_LIST(stream, "lrgn")
++                {
++                    CHUNK_LIST(stream, "rgn ")
++                    {
++                        RGNHEADER rgnh =
++                        {
++                            .RangeKey = {.usLow = 0, .usHigh = 127},
++                            .RangeVelocity = {.usLow = 1, .usHigh = 127},
++                        };
++                        WAVELINK wlnk = {.ulChannel = 1, .ulTableIndex = 1};
++                        WSMPL wsmp = {.cbSize = sizeof(WSMPL)};
++
++                        CHUNK_DATA(stream, "rgnh", rgnh);
++                        CHUNK_DATA(stream, "wsmp", wsmp);
++                        CHUNK_DATA(stream, "wlnk", wlnk);
++                    }
++                    CHUNK_END;
++                }
++                CHUNK_END;
++
++                CHUNK_LIST(stream, "lart")
++                {
++                    CONNECTIONLIST connections = {.cbSize = sizeof(connections)};
++                    CHUNK_DATA(stream, "art1", connections);
++                }
++                CHUNK_END;
++            }
++            CHUNK_END;
+         }
+         CHUNK_END;
+         CHUNK_DATA(stream, "ptbl", ptbl);
+@@ -1321,6 +1356,63 @@ static void test_download_instrument(void)
+                 CHUNK_DATA(stream, "fmt ", fmt);
+             }
+             CHUNK_END;
++            CHUNK_LIST(stream, "wave")
++            {
++                struct
++                {
++                    WORD reserved;
++                    WAVEFORMATEX wfx;
++                } wavu =
++                {
++                    .reserved = 0x0101,
++                    .wfx =
++                    {
++                        .wFormatTag = WAVE_FORMAT_PCM,
++                        .nChannels = 1,
++                        .wBitsPerSample = 16,
++                        .nSamplesPerSec = 22050,
++                        .nAvgBytesPerSec = 44100,
++                        .nBlockAlign = 2,
++                    },
++                };
++                static const struct
++                {
++                    WAVEFORMATEX wfx;
++                    WORD samples_per_block;
++                    WORD coef_count;
++                    ADPCMCOEFSET coefs[7];
++                } fmt =
++                {
++                    .wfx =
++                    {
++                        .wFormatTag = WAVE_FORMAT_ADPCM,
++                        .nChannels = 1,
++                        .wBitsPerSample = 4,
++                        .nSamplesPerSec = 22050,
++                        .nAvgBytesPerSec = 11155,
++                        .nBlockAlign = 512,
++                        .cbSize = 32,
++                    },
++                    .samples_per_block = 1012,
++                    .coef_count = 7,
++                    .coefs = {
++                        {256, 0},
++                        {512, -256},
++                        {0, 0},
++                        {192, 64},
++                        {240, 0},
++                        {460, -208},
++                        {392, -232},
++                    },
++                };
++                BYTE data[512] = {0};
++
++                /* native returns DMUS_E_INVALIDOFFSET from DownloadInstrument if data is last */
++                CHUNK_DATA(stream, "wavu", wavu);
++                CHUNK_DATA(stream, "data", data);
++                CHUNK_DATA(stream, "fmt ", fmt);
++            }
++            CHUNK_END;
+         }
+         CHUNK_END;
+     }
+@@ -1339,7 +1431,13 @@ static void test_download_instrument(void)
+     ok(hr == S_OK, "got %#lx\n", hr);
+     ok(patch == 0x1234, "got %#lx\n", patch);
+     ok(*name == 0, "got %s\n", debugstr_w(name));
++    patch = 0xdeadbeef;
++    wcscpy(name, L"DeadBeef");
+     hr = IDirectMusicCollection_EnumInstrument(collection, 1, &patch, name, ARRAY_SIZE(name));
++    ok(hr == S_OK, "got %#lx\n", hr);
++    ok(patch == 0x1235, "got %#lx\n", patch);
++    ok(*name == 0, "got %s\n", debugstr_w(name));
++    hr = IDirectMusicCollection_EnumInstrument(collection, 2, &patch, name, ARRAY_SIZE(name));
+     ok(hr == S_FALSE, "got %#lx\n", hr);
+ 
+     hr = IDirectMusicCollection_GetInstrument(collection, 0x1234, &instrument);
+@@ -1367,18 +1465,46 @@ static void test_download_instrument(void)
+ 
+     hr = IDirectMusicPort_DownloadInstrument(port, instrument, &downloaded, NULL, 0);
+     ok(hr == S_OK, "got %#lx\n", hr);
++    downloaded2 = NULL;
++    hr = IDirectMusicPort_DownloadInstrument(port, instrument, &downloaded2, NULL, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    ok(downloaded == downloaded2, "downloaded instruments didn't match\n");
+ 
+     check_interface(downloaded, &IID_IDirectMusicObject, FALSE);
+     check_interface(downloaded, &IID_IDirectMusicDownload, FALSE);
+     check_interface(downloaded, &IID_IDirectMusicInstrument, FALSE);
+ 
++    hr = IDirectMusicPort_DownloadInstrument(port2, instrument, &downloaded2, NULL, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    ok(downloaded != downloaded2, "downloaded instruments are the same\n");
++
++    hr = IDirectMusicPort_UnloadInstrument(port, downloaded2);
++    ok(hr == DMUS_E_NOT_DOWNLOADED_TO_PORT, "got %#lx\n", hr);
++    hr = IDirectMusicPort_UnloadInstrument(port2, downloaded2);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPort_UnloadInstrument(port2, downloaded2);
++    ok(hr == DMUS_E_NOT_DOWNLOADED_TO_PORT, "got %#lx\n", hr);
++    IDirectMusicDownloadedInstrument_Release(downloaded2);
++
++    hr = IDirectMusicPort_UnloadInstrument(port, downloaded);
++    ok(hr == S_FALSE, "got %#lx\n", hr);
+     hr = IDirectMusicPort_UnloadInstrument(port, downloaded);
+     ok(hr == S_OK, "got %#lx\n", hr);
+     IDirectMusicDownloadedInstrument_Release(downloaded);
+ 
+     IDirectMusicInstrument_Release(instrument);
+ 
++    hr = IDirectMusicCollection_GetInstrument(collection, 0x1235, &instrument);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPort_DownloadInstrument(port, instrument, &downloaded, NULL, 0);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    hr = IDirectMusicPort_UnloadInstrument(port, downloaded);
++    ok(hr == S_OK, "got %#lx\n", hr);
++    IDirectMusicDownloadedInstrument_Release(downloaded);
++    IDirectMusicInstrument_Release(instrument);
++
+     IDirectMusicCollection_Release(collection);
++    IDirectMusicPort_Release(port2);
+     IDirectMusicPort_Release(port);
+     IDirectMusic_Release(dmusic);
+ }
+diff --git a/dlls/dmusic/wave.c b/dlls/dmusic/wave.c
+index d49d1d03a9..8a67d670b7 100644
+--- a/dlls/dmusic/wave.c
++++ b/dlls/dmusic/wave.c
+@@ -17,6 +17,8 @@
+  */
+ 
+ #include "dmusic_private.h"
++#include "mmreg.h"
++#include "msacm.h"
+ #include "soundfont.h"
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(dmusic);
+@@ -29,6 +31,13 @@ struct sample
+ 
+ C_ASSERT(sizeof(struct sample) == offsetof(struct sample, loops[0]));
+ 
++struct pcm_format
++{
++    BYTE reserved1;
++    BYTE reserved2;
++    WAVEFORMATEX format;
++};
++
+ struct wave
+ {
+     IUnknown IUnknown_iface;
+@@ -36,9 +45,12 @@ struct wave
+     LONG ref;
+ 
+     struct sample *sample;
++    struct pcm_format pcm_format;
+     WAVEFORMATEX *format;
+     UINT data_size;
+     IStream *data;
++    HACMSTREAM has;
++    DWORD pcm_size;
+ };
+ 
+ static inline struct wave *impl_from_IUnknown(IUnknown *iface)
+@@ -69,7 +81,7 @@ static HRESULT WINAPI wave_QueryInterface(IUnknown *iface, REFIID riid, void **r
+     if (IsEqualIID(riid, &IID_IPersistStream))
+     {
+         *ret_iface = &This->dmobj.IPersistStream_iface;
+-        IDirectMusicObject_AddRef(&This->dmobj.IPersistStream_iface);
++        IPersistStream_AddRef(&This->dmobj.IPersistStream_iface);
+         return S_OK;
+     }
+ 
+@@ -95,6 +107,7 @@ static ULONG WINAPI wave_Release(IUnknown *iface)
+ 
+     if (!ref)
+     {
++        if (This->has) acmStreamClose(This->has, 0);
+         free(This->format);
+         if (This->data) IStream_Release(This->data);
+         free(This->sample);
+@@ -144,9 +157,23 @@ static HRESULT parse_wave_chunk(struct wave *This, IStream *stream, struct chunk
+     {
+         switch (MAKE_IDTYPE(chunk.id, chunk.type))
+         {
++        case mmioFOURCC('w','a','v','u'):
++            hr = stream_chunk_get_data(stream, &chunk, &This->pcm_format, sizeof(This->pcm_format));
++            break;
++
+         case mmioFOURCC('f','m','t',' '):
+-            if (!(This->format = malloc(chunk.size))) return E_OUTOFMEMORY;
++            free(This->format);
++            if (!(This->format = calloc(1, max(sizeof(WAVEFORMATEX), chunk.size)))) return E_OUTOFMEMORY;
+             hr = stream_chunk_get_data(stream, &chunk, This->format, chunk.size);
++            if (This->format->wFormatTag == WAVE_FORMAT_PCM)
++            {
++                if (chunk.size < sizeof(PCMWAVEFORMAT)) return E_FAIL;
++            }
++            else
++            {
++                if (chunk.size < sizeof(WAVEFORMATEX)) return E_FAIL;
++                if (chunk.size < sizeof(WAVEFORMATEX) + This->format->cbSize) return E_FAIL;
++            }
+             break;
+ 
+         case mmioFOURCC('d','a','t','a'):
+@@ -159,7 +186,6 @@ static HRESULT parse_wave_chunk(struct wave *This, IStream *stream, struct chunk
+             hr = parse_wsmp_chunk(This, stream, &chunk);
+             break;
+ 
+-        case mmioFOURCC('w','a','v','u'):
+         case mmioFOURCC('s','m','p','l'):
+         case MAKE_IDTYPE(FOURCC_LIST, DMUS_FOURCC_INFO_LIST):
+             break;
+@@ -172,8 +198,46 @@ static HRESULT parse_wave_chunk(struct wave *This, IStream *stream, struct chunk
+         if (FAILED(hr)) break;
+     }
+ 
+-    if (This->format && This->data) return S_OK;
+-    return hr;
++    if (!This->format || !This->data) return hr;
++
++    if (This->has)
++    {
++        acmStreamClose(This->has, 0);
++        This->has = NULL;
++    }
++
++    if (This->format->wFormatTag == WAVE_FORMAT_PCM)
++    {
++        This->pcm_format.format = *This->format;
++        This->pcm_size = This->data_size;
++        return S_OK;
++    }
++
++    if (!This->pcm_format.reserved1)
++    {
++        This->pcm_format.format.wFormatTag = WAVE_FORMAT_PCM;
++        This->pcm_format.format.nChannels = This->format->nChannels;
++        This->pcm_format.format.nSamplesPerSec = This->format->nSamplesPerSec;
++        This->pcm_format.format.wBitsPerSample = 16;
++        This->pcm_format.format.nBlockAlign = This->pcm_format.format.nChannels
++                * This->pcm_format.format.wBitsPerSample / 8;
++        This->pcm_format.format.nAvgBytesPerSec = This->pcm_format.format.nSamplesPerSec
++                * This->pcm_format.format.nBlockAlign;
++        This->pcm_format.format.cbSize = 0;
++    }
++
++    if (acmStreamOpen(&This->has, NULL, This->format, &This->pcm_format.format, NULL, 0, 0,
++            ACM_STREAMOPENF_NONREALTIME))
++        return E_INVALIDARG;
++
++    if (acmStreamSize(This->has, This->data_size, &This->pcm_size, ACM_STREAMSIZEF_SOURCE))
++    {
++        acmStreamClose(This->has, 0);
++        This->has = NULL;
++        return E_INVALIDARG;
++    }
++
++    return S_OK;
+ }
+ 
+ static inline struct wave *impl_from_IDirectMusicObject(IDirectMusicObject *iface)
+@@ -374,8 +438,10 @@ HRESULT wave_create_from_soundfont(struct soundfont *soundfont, UINT index, IDir
+ 
+     This = impl_from_IDirectMusicObject(iface);
+     This->format = format;
++    This->pcm_format.format = *format;
+     This->sample = sample;
+     This->data_size = data_size;
++    This->pcm_size = data_size;
+     This->data = stream;
+ 
+     if (TRACE_ON(dmusic))
+@@ -417,16 +483,62 @@ failed:
+ 
+ static HRESULT wave_read_data(struct wave *This, void *data, DWORD *data_size)
+ {
++    ACMSTREAMHEADER header;
+     IStream *stream;
++    DWORD src_size;
+     HRESULT hr;
++    void *src;
+ 
+-    if (SUCCEEDED(hr = IStream_Clone(This->data, &stream)))
++    if (FAILED(hr = IStream_Clone(This->data, &stream)))
++        return hr;
++
++    if (This->format->wFormatTag == WAVE_FORMAT_PCM)
+     {
+         hr = IStream_Read(stream, data, This->data_size, data_size);
+         IStream_Release(stream);
++        return hr;
+     }
+ 
+-    return hr;
++    if (!(src = malloc(This->data_size)))
++    {
++        IStream_Release(stream);
++        return E_OUTOFMEMORY;
++    }
++
++    hr = IStream_Read(stream, src, This->data_size, &src_size);
++    IStream_Release(stream);
++    if (FAILED(hr))
++    {
++        free(src);
++        return hr;
++    }
++
++    memset(&header, 0, sizeof(header));
++    header.cbStruct = sizeof(header);
++    header.pbSrc = src;
++    header.cbSrcLength = src_size;
++    header.pbDst = data;
++    header.cbDstLength = This->pcm_size;
++
++    if (acmStreamPrepareHeader(This->has, &header, 0))
++    {
++        free(src);
++        return DMUS_E_BADWAVE;
++    }
++
++    if (acmStreamConvert(This->has, &header, ACM_STREAMCONVERTF_START | ACM_STREAMCONVERTF_END))
++    {
++        acmStreamUnprepareHeader(This->has, &header, 0);
++        free(src);
++        return DMUS_E_BADWAVE;
++    }
++
++    *data_size = header.cbDstLengthUsed;
++
++    acmStreamUnprepareHeader(This->has, &header, 0);
++    free(src);
++
++    return S_OK;
+ }
+ 
+ HRESULT wave_download_to_port(IDirectMusicObject *iface, IDirectMusicPortDownload *port, DWORD *id)
+@@ -440,7 +552,7 @@ HRESULT wave_download_to_port(IDirectMusicObject *iface, IDirectMusicPortDownloa
+     } *buffer;
+ 
+     struct wave *This = impl_from_IDirectMusicObject(iface);
+-    DWORD size = offsetof(struct download_buffer, data.byData[This->data_size]);
++    DWORD size = offsetof(struct download_buffer, data.byData[This->pcm_size]);
+     IDirectMusicDownload *download;
+     HRESULT hr;
+ 
+@@ -456,7 +568,7 @@ HRESULT wave_download_to_port(IDirectMusicObject *iface, IDirectMusicPortDownloa
+         buffer->offsets[0] = offsetof(struct download_buffer, wave);
+         buffer->offsets[1] = offsetof(struct download_buffer, data);
+ 
+-        buffer->wave.WaveformatEx = *This->format;
++        buffer->wave.WaveformatEx = This->pcm_format.format;
+         buffer->wave.ulWaveDataIdx = 1;
+         buffer->wave.ulCopyrightIdx = 0;
+         buffer->wave.ulFirstExtCkIdx = 0;
+@@ -479,8 +591,8 @@ HRESULT wave_download_to_dsound(IDirectMusicObject *iface, IDirectSound *dsound,
+     DSBUFFERDESC desc =
+     {
+         .dwSize = sizeof(desc),
+-        .dwBufferBytes = This->data_size,
+-        .lpwfxFormat = This->format,
++        .dwBufferBytes = This->pcm_size,
++        .lpwfxFormat = &This->pcm_format.format,
+     };
+     IDirectSoundBuffer *buffer;
+     HRESULT hr;
+@@ -495,7 +607,7 @@ HRESULT wave_download_to_dsound(IDirectMusicObject *iface, IDirectSound *dsound,
+         return hr;
+     }
+ 
+-    if (SUCCEEDED(hr = IDirectSoundBuffer_Lock(buffer, 0, This->data_size, &data, &size, NULL, 0, 0)))
++    if (SUCCEEDED(hr = IDirectSoundBuffer_Lock(buffer, 0, This->pcm_size, &data, &size, NULL, 0, 0)))
+     {
+         if (FAILED(hr = wave_read_data(This, data, &size)))
+             WARN("Failed to read wave data from stream, hr %#lx\n", hr);
+diff --git a/dlls/dswave/Makefile.in b/dlls/dswave/Makefile.in
+index d7ff472936..337bd3dc25 100644
+--- a/dlls/dswave/Makefile.in
++++ b/dlls/dswave/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = dswave.dll
+-IMPORTS   = dxguid uuid ole32 advapi32
++IMPORTS   = dxguid uuid ole32 advapi32 msacm32
+ PARENTSRC = ../dmusic
+ 
+ VER_FILEDESCRIPTION_STR = "Wine DirectMusic Wave"
+diff --git a/include/dmusici.h b/include/dmusici.h
+index 267f726753..225b75f47e 100644
+--- a/include/dmusici.h
++++ b/include/dmusici.h
+@@ -1671,16 +1671,16 @@ DECLARE_INTERFACE_(IDirectMusicScript,IUnknown)
+ #define IDirectMusicScript_AddRef(p)                           (p)->lpVtbl->AddRef(p)
+ #define IDirectMusicScript_Release(p)                          (p)->lpVtbl->Release(p)
+ /*** IDirectMusicScript methods ***/
+-#define IDirectMusicPatternTrack_Init(p,a,b)                   (p)->lpVtbl->Init(p,a,b)
+-#define IDirectMusicPatternTrack_CallRoutine(p,a,b)            (p)->lpVtbl->CallRoutine(p,a,b)
+-#define IDirectMusicPatternTrack_SetVariableVariant(p,a,b,c,d) (p)->lpVtbl->SetVariableVariant(p,a,b,c,d)
+-#define IDirectMusicPatternTrack_GetVariableVariant(p,a,b,c)   (p)->lpVtbl->GetVariableVariant(p,a,b,c)
+-#define IDirectMusicPatternTrack_SetVariableNumber(p,a,b,c)    (p)->lpVtbl->SetVariableNumber(p,a,b,c)
+-#define IDirectMusicPatternTrack_GetVariableNumber(p,a,b,c)    (p)->lpVtbl->GetVariableNumber(p,a,b,c)
+-#define IDirectMusicPatternTrack_SetVariableObject(p,a,b,c)    (p)->lpVtbl->SetVariableObject(p,a,b,c)
+-#define IDirectMusicPatternTrack_GetVariableObject(p,a,b,c,d)  (p)->lpVtbl->GetVariableObject(p,a,b,c,d)
+-#define IDirectMusicPatternTrack_EnumRoutine(p,a,b)            (p)->lpVtbl->EnumRoutine(p,a,b)
+-#define IDirectMusicPatternTrack_EnumVariable(p,a,b)           (p)->lpVtbl->EnumVariable(p,a,b)
++#define IDirectMusicScript_Init(p,a,b)                   (p)->lpVtbl->Init(p,a,b)
++#define IDirectMusicScript_CallRoutine(p,a,b)            (p)->lpVtbl->CallRoutine(p,a,b)
++#define IDirectMusicScript_SetVariableVariant(p,a,b,c,d) (p)->lpVtbl->SetVariableVariant(p,a,b,c,d)
++#define IDirectMusicScript_GetVariableVariant(p,a,b,c)   (p)->lpVtbl->GetVariableVariant(p,a,b,c)
++#define IDirectMusicScript_SetVariableNumber(p,a,b,c)    (p)->lpVtbl->SetVariableNumber(p,a,b,c)
++#define IDirectMusicScript_GetVariableNumber(p,a,b,c)    (p)->lpVtbl->GetVariableNumber(p,a,b,c)
++#define IDirectMusicScript_SetVariableObject(p,a,b,c)    (p)->lpVtbl->SetVariableObject(p,a,b,c)
++#define IDirectMusicScript_GetVariableObject(p,a,b,c,d)  (p)->lpVtbl->GetVariableObject(p,a,b,c,d)
++#define IDirectMusicScript_EnumRoutine(p,a,b)            (p)->lpVtbl->EnumRoutine(p,a,b)
++#define IDirectMusicScript_EnumVariable(p,a,b)           (p)->lpVtbl->EnumVariable(p,a,b)
+ #endif
+ 
+ 

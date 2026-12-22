@@ -2,7 +2,8 @@ name: Build debug APK
 
 # Debug APK only (no signing secrets). Wine patches and VNprobe have their own workflows
 # (wine-patches.yml, vnprobe.yml) that publish to the rolling release vn-patches-latest; this
-# build bundles the set published there. Run it from the Actions tab or push to a claude/ branch.
+# build bundles the set published there and rebuilds a part whose sources are newer (bundle-vn-patches.sh).
+# Run it from the Actions tab or push to a claude/ branch.
 on:
   workflow_dispatch:
   push:
@@ -39,14 +40,43 @@ jobs:
       - uses: actions/checkout@v4
       - name: Native X server tests (host build)
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libegl1 libgl1 libegl-mesa0 libgl1-mesa-dri
           cmake -S app/src/main/cpp/ludashix11 -B "$RUNNER_TEMP/x11-host" -DCMAKE_BUILD_TYPE=Debug
           cmake --build "$RUNNER_TEMP/x11-host" -j"$(nproc)"
           host="$RUNNER_TEMP/x11-host/ludashix11_host"
-          for t in test_offscreen_present_readback test_gdi_over_present test_pixmap_frame test_alias_child_present test_wire test_compat test_drawable test_shm \
-                   test_present_scene test_hidden_present test_window_visibility test_composition \
-                   test_extensions test_drawable_scene; do
-            echo "::group::$t"; python3 "app/src/main/cpp/ludashix11/tests/$t.py" "$host"; echo "::endgroup::"
+          cd app/src/main/cpp/ludashix11/tests
+          failed=0
+          for t in test_*.py; do
+            # These two compile against the NDK instead of talking to the host server.
+            case "$t" in test_android_backends.py|test_egl_renderer.py) arg="$ANDROID_NDK_ROOT" ;; *) arg="$host" ;; esac
+            if timeout 120 python3 "$t" "$arg" > "$RUNNER_TEMP/$t.log" 2>&1; then echo "ok   $t"
+            else failed=1; echo "::group::FAILED $t"; tail -n 40 "$RUNNER_TEMP/$t.log"; echo "::endgroup::"; fi
           done
+          exit $failed
+
+  # Java/Kotlin unit tests, the .reg import tests and the translation check; next to the APK build.
+  unit-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+      - name: Translations and .reg import
+        run: |
+          python3 app/src/test/scripts/test_locales.py
+          for t in tests/test_*.py; do python3 "$t"; done
+      - name: Unit tests
+        # The runtime archives are only needed inside an APK.
+        run: |
+          bash .github/scripts/prepare-gradle.sh
+          bash gradlew :app:testDebugUnitTest -x downloadBundledWine -x downloadImageFS --no-daemon --max-workers=2 \
+            -Dorg.gradle.jvmargs="-Xmx3072m -XX:MaxMetaspaceSize=1024m -Dfile.encoding=UTF-8" --no-configuration-cache
 
   debug-apk:
     runs-on: ubuntu-24.04
@@ -70,10 +100,9 @@ jobs:
       - name: Prepare native tools without apt
         run: bash .github/scripts/prepare-native-tools.sh
 
-      # Wine patches + VNprobe come prebuilt from the release (their workflows publish them).
-      # Without a published set the APK still works; Settings → Update fetches one later.
-      - name: Bundle the published Wine patches + VNprobe
-        run: bash .github/scripts/fetch-vn-patches.sh app/src/main/assets || echo "::warning::no published Wine patch/VNprobe set; APK built without one"
+      - name: Bundle the Wine patches + VNprobe
+        timeout-minutes: 30
+        run: bash .github/scripts/bundle-vn-patches.sh
 
       # Metric-compatible Japanese fonts for MS Gothic/Mincho (WineFontManager); falls back to Noto CJK without.
       - name: Bundle IPA fonts

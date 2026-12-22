@@ -1,0 +1,223 @@
+amstream: flush deadlock when stopping and Render() crashes (nine upstream commits, incl. 7c48881f4f).
+
+diff --git a/dlls/amstream/audiostream.c b/dlls/amstream/audiostream.c
+index 8e1c96b4b5..29f52d1b6c 100644
+--- a/dlls/amstream/audiostream.c
++++ b/dlls/amstream/audiostream.c
+@@ -1210,8 +1210,7 @@ static HRESULT WINAPI audio_sink_NewSegment(IPin *iface, REFERENCE_TIME start, R
+ {
+     struct audio_stream *stream = impl_from_IPin(iface);
+ 
+-    TRACE("stream %p, start %s, stop %s, rate %0.16e\n",
+-            stream, wine_dbgstr_longlong(start), wine_dbgstr_longlong(stop), rate);
++    TRACE("stream %p, start %I64d, stop %I64d, rate %0.16e.\n", stream, start, stop, rate);
+ 
+     EnterCriticalSection(&stream->cs);
+ 
+diff --git a/dlls/amstream/ddrawstream.c b/dlls/amstream/ddrawstream.c
+index 55ab7ab25d..066ef72b1f 100644
+--- a/dlls/amstream/ddrawstream.c
++++ b/dlls/amstream/ddrawstream.c
+@@ -1426,6 +1426,7 @@ static HRESULT WINAPI ddraw_sink_BeginFlush(IPin *iface)
+     stream->flushing = TRUE;
+     stream->eos = FALSE;
+     WakeConditionVariable(&stream->update_queued_cv);
++    WakeAllConditionVariable(&stream->allocator_cv);
+ 
+     LeaveCriticalSection(&stream->cs);
+ 
+@@ -1456,8 +1457,7 @@ static HRESULT WINAPI ddraw_sink_NewSegment(IPin *iface, REFERENCE_TIME start, R
+ {
+     struct ddraw_stream *stream = impl_from_IPin(iface);
+ 
+-    TRACE("stream %p, start %s, stop %s, rate %0.16e\n",
+-            stream, wine_dbgstr_longlong(start), wine_dbgstr_longlong(stop), rate);
++    TRACE("stream %p, start %I64d, stop %I64d, rate %0.16e.\n", stream, start, stop, rate);
+ 
+     EnterCriticalSection(&stream->cs);
+ 
+@@ -1617,10 +1617,10 @@ static HRESULT WINAPI ddraw_mem_allocator_GetBuffer(IMemAllocator *iface,
+ 
+     EnterCriticalSection(&stream->cs);
+ 
+-    while (stream->committed && !(sample = get_pending_sample(stream)))
++    while (stream->committed && !stream->flushing && !(sample = get_pending_sample(stream)))
+         SleepConditionVariableCS(&stream->allocator_cv, &stream->cs, INFINITE);
+ 
+-    if (!stream->committed)
++    if (!stream->committed || stream->flushing)
+     {
+         LeaveCriticalSection(&stream->cs);
+         return VFW_E_NOT_COMMITTED;
+@@ -1896,7 +1896,6 @@ HRESULT ddraw_stream_create(IUnknown *outer, void **out)
+     object->IMemInputPin_iface.lpVtbl = &ddraw_meminput_vtbl;
+     object->IMemAllocator_iface.lpVtbl = &ddraw_mem_allocator_vtbl;
+     object->IPin_iface.lpVtbl = &ddraw_sink_vtbl;
+-    object->IMemAllocator_iface.lpVtbl = &ddraw_mem_allocator_vtbl;
+     object->ref = 1;
+ 
+     object->format.width = 100;
+diff --git a/dlls/amstream/filter.c b/dlls/amstream/filter.c
+index 8a7e4fc372..ae03cdee76 100644
+--- a/dlls/amstream/filter.c
++++ b/dlls/amstream/filter.c
+@@ -345,7 +345,7 @@ static HRESULT WINAPI filter_Run(IMediaStreamFilter *iface, REFERENCE_TIME start
+ {
+     struct filter *filter = impl_from_IMediaStreamFilter(iface);
+ 
+-    TRACE("iface %p, start %s.\n", iface, wine_dbgstr_longlong(start));
++    TRACE("iface %p, start %I64d.\n", iface, start);
+ 
+     EnterCriticalSection(&filter->cs);
+ 
+@@ -728,7 +728,7 @@ static HRESULT WINAPI filter_WaitUntil(IMediaStreamFilter *iface, REFERENCE_TIME
+     struct list *entry;
+     HRESULT hr;
+ 
+-    TRACE("filter %p, time %s.\n", iface, wine_dbgstr_longlong(time));
++    TRACE("filter %p, time %I64d.\n", iface, time);
+ 
+     EnterCriticalSection(&filter->cs);
+ 
+@@ -993,8 +993,8 @@ static HRESULT WINAPI filter_seeking_GetCurrentPosition(IMediaSeeking *iface, LO
+ static HRESULT WINAPI filter_seeking_ConvertTimeFormat(IMediaSeeking *iface, LONGLONG *target,
+         const GUID *target_format, LONGLONG source, const GUID *source_format)
+ {
+-    FIXME("iface %p, target %p, target_format %s, source 0x%s, source_format %s, stub!\n", iface, target, debugstr_guid(target_format),
+-            wine_dbgstr_longlong(source), debugstr_guid(source_format));
++    FIXME("iface %p, target %p, target_format %s, source %#I64x, source_format %s, stub!\n",
++            iface, target, debugstr_guid(target_format), source, debugstr_guid(source_format));
+ 
+     return E_NOTIMPL;
+ }
+@@ -1006,9 +1006,8 @@ static HRESULT WINAPI filter_seeking_SetPositions(IMediaSeeking *iface, LONGLONG
+     IMediaSeeking *seeking;
+     HRESULT hr;
+ 
+-    TRACE("iface %p, current %s, current_flags %#lx, stop %s, stop_flags %#lx.\n", iface,
+-            current_ptr ? wine_dbgstr_longlong(*current_ptr) : "<null>", current_flags,
+-            stop_ptr ? wine_dbgstr_longlong(*stop_ptr): "<null>", stop_flags);
++    TRACE("iface %p, current %p, current_flags %#lx, stop %p, stop_flags %#lx.\n",
++            iface, current_ptr, current_flags, stop_ptr, stop_flags);
+ 
+     EnterCriticalSection(&filter->cs);
+ 
+diff --git a/dlls/amstream/multimedia.c b/dlls/amstream/multimedia.c
+index dc855901c7..6815728787 100644
+--- a/dlls/amstream/multimedia.c
++++ b/dlls/amstream/multimedia.c
+@@ -38,7 +38,6 @@ struct multimedia_stream
+     IMediaSeeking* media_seeking;
+     IMediaControl* media_control;
+     IMediaStreamFilter *filter;
+-    IPin* ipin;
+     BOOL initialized;
+     STREAM_TYPE type;
+     OAEVENT event;
+@@ -90,8 +89,6 @@ static ULONG WINAPI multimedia_stream_Release(IAMMultiMediaStream *iface)
+ 
+     if (!ref)
+     {
+-        if (This->ipin)
+-            IPin_Release(This->ipin);
+         IMediaStreamFilter_Release(This->filter);
+         IMediaStreamFilter_Release(This->filter);
+         if (This->media_seeking)
+@@ -200,11 +197,11 @@ static HRESULT WINAPI multimedia_stream_GetDuration(IAMMultiMediaStream *iface,
+ 
+ static HRESULT WINAPI multimedia_stream_Seek(IAMMultiMediaStream *iface, STREAM_TIME seek_time)
+ {
+-    struct multimedia_stream *This = impl_from_IAMMultiMediaStream(iface);
++    struct multimedia_stream *mmstream = impl_from_IAMMultiMediaStream(iface);
+ 
+-    TRACE("(%p/%p)->(%s)\n", This, iface, wine_dbgstr_longlong(seek_time));
++    TRACE("mmstream %p, seek_time %I64d.\n", mmstream, seek_time);
+ 
+-    return IMediaSeeking_SetPositions(This->media_seeking, &seek_time, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
++    return IMediaSeeking_SetPositions(mmstream->media_seeking, &seek_time, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
+ }
+ 
+ static HRESULT WINAPI multimedia_stream_GetEndOfStream(IAMMultiMediaStream *iface, HANDLE *eos)
+@@ -459,11 +456,7 @@ static HRESULT WINAPI multimedia_stream_OpenFile(IAMMultiMediaStream *iface,
+         ret = IEnumPins_Next(EnumPins, 1, &ipin, NULL);
+ 
+     if (SUCCEEDED(ret))
+-    {
+         ret = IPin_QueryDirection(ipin, &pin_direction);
+-        if (ret == S_OK && pin_direction == PINDIR_OUTPUT)
+-            This->ipin = ipin;
+-    }
+ 
+     if (SUCCEEDED(ret) && !(flags & AMMSF_NORENDER))
+     {
+@@ -473,7 +466,7 @@ static HRESULT WINAPI multimedia_stream_OpenFile(IAMMultiMediaStream *iface,
+         {
+             DWORD renderflags = (flags & AMMSF_RENDERALLSTREAMS) ? 0 : AM_RENDEREX_RENDERTOEXISTINGRENDERERS;
+ 
+-            ret = IFilterGraph2_RenderEx(graph, This->ipin, renderflags, NULL);
++            ret = IFilterGraph2_RenderEx(graph, ipin, renderflags, NULL);
+             if (ret == VFW_E_CANNOT_RENDER) ret = VFW_E_CANNOT_CONNECT;
+             else if (ret == VFW_S_PARTIAL_RENDER) ret = S_OK;
+ 
+@@ -482,7 +475,7 @@ static HRESULT WINAPI multimedia_stream_OpenFile(IAMMultiMediaStream *iface,
+         else
+         {
+             FIXME("Failed to get IFilterGraph2 interface, hr %#lx.\n", ret);
+-            ret = IGraphBuilder_Render(This->graph, This->ipin);
++            ret = IGraphBuilder_Render(This->graph, ipin);
+         }
+     }
+ 
+@@ -519,16 +512,47 @@ static HRESULT WINAPI multimedia_stream_OpenMoniker(IAMMultiMediaStream *iface,
+     return E_NOTIMPL;
+ }
+ 
+-static HRESULT WINAPI multimedia_stream_Render(IAMMultiMediaStream *iface, DWORD dwFlags)
++static HRESULT WINAPI multimedia_stream_Render(IAMMultiMediaStream *iface, DWORD flags)
+ {
+-    struct multimedia_stream *This = impl_from_IAMMultiMediaStream(iface);
++    struct multimedia_stream *mmstream = impl_from_IAMMultiMediaStream(iface);
++    IMediaStream *stream;
++    STREAM_TYPE type;
++    HRESULT hr;
++    IPin *pin;
++
++    TRACE("mmstream %p, flags %#lx.\n", mmstream, flags);
+ 
+-    FIXME("(%p/%p)->(%lx) partial stub!\n", This, iface, dwFlags);
++    if (!mmstream->initialized || mmstream->type == STREAMTYPE_READ)
++        return VFW_E_CANNOT_CONNECT;
+ 
+-    if(dwFlags != AMMSF_NOCLOCK)
++    if (mmstream->type == STREAMTYPE_WRITE && flags != AMMSF_NOCLOCK)
+         return E_INVALIDARG;
+ 
+-    return IGraphBuilder_Render(This->graph, This->ipin);
++    for (unsigned int i = 0; IMediaStreamFilter_EnumMediaStreams(mmstream->filter, i, &stream) == S_OK; ++i)
++    {
++        IMediaStream_GetInformation(stream, NULL, &type);
++        if (type != STREAMTYPE_WRITE)
++        {
++            IMediaStream_Release(stream);
++            return VFW_E_INVALID_DIRECTION;
++        }
++
++        if (FAILED(hr = IMediaStream_QueryInterface(stream, &IID_IPin, (void **)&pin)))
++        {
++            IMediaStream_Release(stream);
++            return hr;
++        }
++
++        hr = IGraphBuilder_Render(mmstream->graph, pin);
++
++        IPin_Release(pin);
++        IMediaStream_Release(stream);
++
++        if (FAILED(hr))
++            return hr;
++    }
++
++    return S_OK;
+ }
+ 
+ static const IAMMultiMediaStreamVtbl multimedia_stream_vtbl =

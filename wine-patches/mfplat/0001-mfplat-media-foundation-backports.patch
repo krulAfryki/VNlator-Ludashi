@@ -1,0 +1,134 @@
+mfplat: Media Foundation stability fixes backported from upstream after 11.9 (drain, seek and session order, EVR).
+
+diff --git a/dlls/mfplat/buffer.c b/dlls/mfplat/buffer.c
+index 6d59245b40..e709f4459f 100644
+--- a/dlls/mfplat/buffer.c
++++ b/dlls/mfplat/buffer.c
+@@ -406,6 +406,11 @@ static HRESULT WINAPI d3d9_surface_buffer_Lock(IMFMediaBuffer *iface, BYTE **dat
+                         buffer->_2d.width, buffer->_2d.height);
+                 IDirect3DSurface9_UnlockRect(buffer->d3d9_surface.surface);
+             }
++            else
++            {
++                free(buffer->_2d.linear_buffer);
++                buffer->_2d.linear_buffer = NULL;
++            }
+         }
+     }
+ 
+@@ -1038,6 +1043,11 @@ static HRESULT WINAPI dxgi_surface_buffer_Lock(IMFMediaBuffer *iface, BYTE **dat
+                 copy_image(buffer, buffer->_2d.linear_buffer, buffer->_2d.width, buffer->dxgi_surface.map_desc.pData,
+                         buffer->dxgi_surface.map_desc.RowPitch, buffer->_2d.width, buffer->_2d.height);
+             }
++            else
++            {
++                free(buffer->_2d.linear_buffer);
++                buffer->_2d.linear_buffer = NULL;
++            }
+         }
+     }
+ 
+diff --git a/dlls/mfplat/main.c b/dlls/mfplat/main.c
+index 6763ee8688..ebc39c359d 100644
+--- a/dlls/mfplat/main.c
++++ b/dlls/mfplat/main.c
+@@ -5815,7 +5815,7 @@ static HRESULT WINAPI MFPluginControl_GetDisabledByIndex(IMFPluginControl *iface
+ static HRESULT WINAPI MFPluginControl_SetDisabled(IMFPluginControl *iface, DWORD plugin_type, REFCLSID clsid, BOOL disabled)
+ {
+     FIXME("(%ld %s %x)\n", plugin_type, debugstr_guid(clsid), disabled);
+-    return E_NOTIMPL;
++    return S_OK;
+ }
+ 
+ static const IMFPluginControlVtbl MFPluginControlVtbl = {
+@@ -6351,7 +6351,7 @@ static HRESULT resolver_get_bytestream_handler(IMFByteStream *stream, const WCHA
+     if (SUCCEEDED(hr))
+         return hr;
+ 
+-    if (!(flags & MF_RESOLUTION_CONTENT_DOES_NOT_HAVE_TO_MATCH_EXTENSION_OR_MIME_TYPE))
++    if (url_ext && !(flags & MF_RESOLUTION_CONTENT_DOES_NOT_HAVE_TO_MATCH_EXTENSION_OR_MIME_TYPE))
+         return MF_E_UNSUPPORTED_BYTESTREAM_TYPE;
+ 
+     if (FAILED(hr = resolver_get_bytestream_url_hint(stream, &url_ext)))
+@@ -7835,12 +7835,12 @@ static HRESULT WINAPI collection_RemoveElement(IMFCollection *iface, DWORD idx,
+ static HRESULT WINAPI collection_InsertElementAt(IMFCollection *iface, DWORD idx, IUnknown *element)
+ {
+     struct collection *collection = impl_from_IMFCollection(iface);
+-    size_t i;
++    size_t i, count;
+ 
+     TRACE("%p, %lu, %p.\n", iface, idx, element);
+ 
+-    if (!mf_array_reserve((void **)&collection->elements, &collection->capacity, idx + 1,
+-            sizeof(*collection->elements)))
++    count = max(idx + 1, collection->count + 1);
++    if (!mf_array_reserve((void **)&collection->elements, &collection->capacity, count, sizeof(*collection->elements)))
+         return E_OUTOFMEMORY;
+ 
+     if (idx < collection->count)
+@@ -8695,6 +8695,8 @@ HRESULT WINAPI MFRegisterLocalByteStreamHandler(const WCHAR *extension, const WC
+         goto failed;
+     if (mime && !(handler->u.bytestream.mime = wcsdup(mime)))
+         goto failed;
++    handler->activate = activate;
++    IMFActivate_AddRef(handler->activate);
+ 
+     EnterCriticalSection(&local_handlers_section);
+     list_add_head(&local_bytestream_handlers, &handler->entry);
+diff --git a/dlls/mfplat/mediatype.c b/dlls/mfplat/mediatype.c
+index 228a57e75c..1b8c2bc7c1 100644
+--- a/dlls/mfplat/mediatype.c
++++ b/dlls/mfplat/mediatype.c
+@@ -2564,13 +2564,18 @@ static HRESULT WINAPI presentation_descriptor_Clone(IMFPresentationDescriptor *i
+     struct presentation_desc *presentation_desc = impl_from_IMFPresentationDescriptor(iface);
+     struct presentation_desc *object;
+     unsigned int i;
++    HRESULT hr;
+ 
+     TRACE("%p, %p.\n", iface, descriptor);
+ 
+     if (!(object = calloc(1, sizeof(*object))))
+         return E_OUTOFMEMORY;
+ 
+-    presentation_descriptor_init(object, presentation_desc->count);
++    if (FAILED(hr = presentation_descriptor_init(object, presentation_desc->count)))
++    {
++        free(object);
++        return hr;
++    }
+ 
+     EnterCriticalSection(&presentation_desc->attributes.cs);
+ 
+@@ -2816,6 +2821,9 @@ HRESULT WINAPI MFCalculateImageSize(REFGUID subtype, UINT32 width, UINT32 height
+ 
+     TRACE("%s, %u, %u, %p.\n", debugstr_mf_guid(subtype), width, height, size);
+ 
++    if (!height)
++        return E_INVALIDARG;
++
+     if (!(format = mf_get_video_format(subtype)))
+     {
+         *size = 0;
+diff --git a/dlls/mfplat/sample.c b/dlls/mfplat/sample.c
+index 4d75924b93..a03e91e613 100644
+--- a/dlls/mfplat/sample.c
++++ b/dlls/mfplat/sample.c
+@@ -1518,6 +1518,8 @@ static HRESULT WINAPI sample_allocator_InitializeSampleAllocator(IMFVideoSampleA
+ 
+     if (!sample_count)
+         return E_INVALIDARG;
++    if (!media_type)
++        return E_POINTER;
+ 
+     EnterCriticalSection(&allocator->cs);
+ 
+@@ -1613,6 +1615,9 @@ static HRESULT WINAPI sample_allocator_InitializeSampleAllocatorEx(IMFVideoSampl
+ 
+     TRACE("%p, %lu, %lu, %p, %p.\n", iface, initial_sample_count, max_sample_count, attributes, media_type);
+ 
++    if (!media_type)
++        return E_POINTER;
++
+     EnterCriticalSection(&allocator->cs);
+ 
+     hr = sample_allocator_initialize(allocator, initial_sample_count, max_sample_count, attributes, media_type);

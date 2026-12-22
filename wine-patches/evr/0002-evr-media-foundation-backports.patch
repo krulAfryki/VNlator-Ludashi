@@ -1,0 +1,98 @@
+evr: Media Foundation stability fixes backported from upstream after 11.9 (drain, seek and session order, EVR).
+
+diff --git a/dlls/evr/evr.c b/dlls/evr/evr.c
+index 108f13cdc8..11dd639b14 100644
+--- a/dlls/evr/evr.c
++++ b/dlls/evr/evr.c
+@@ -796,7 +796,9 @@ static HRESULT WINAPI filter_service_lookup_LookupService(IMFTopologyServiceLook
+     EnterCriticalSection(&filter->renderer.filter.filter_cs);
+ 
+     if (!(filter->flags & EVR_INIT_SERVICES))
++    {
+         hr = MF_E_NOTACCEPTING;
++    }
+     else if (IsEqualGUID(service, &MR_VIDEO_RENDER_SERVICE))
+     {
+         if (IsEqualIID(riid, &IID_IMediaEventSink))
+@@ -804,6 +806,11 @@ static HRESULT WINAPI filter_service_lookup_LookupService(IMFTopologyServiceLook
+             *objects = &filter->IMediaEventSink_iface;
+             IUnknown_AddRef((IUnknown *)*objects);
+         }
++        else
++        {
++            WARN("Unsupported interface %s for MR_VIDEO_RENDER_SERVICE.\n", debugstr_guid(riid));
++            hr = E_NOINTERFACE;
++        }
+     }
+     else if (IsEqualGUID(service, &MR_VIDEO_MIXER_SERVICE))
+     {
+diff --git a/dlls/evr/mixer.c b/dlls/evr/mixer.c
+index deedf03147..65f5501c5c 100644
+--- a/dlls/evr/mixer.c
++++ b/dlls/evr/mixer.c
+@@ -778,7 +778,7 @@ static HRESULT video_mixer_collect_output_types(struct video_mixer *mixer, const
+                 sizeof(aperture), NULL)))
+         {
+             width = aperture.OffsetX.value + aperture.Area.cx;
+-            height = aperture.OffsetX.value + aperture.Area.cy;
++            height = aperture.OffsetY.value + aperture.Area.cy;
+         }
+         else
+         {
+diff --git a/dlls/evr/presenter.c b/dlls/evr/presenter.c
+index 7ad59ccc95..1b579229f5 100644
+--- a/dlls/evr/presenter.c
++++ b/dlls/evr/presenter.c
+@@ -1446,6 +1446,7 @@ static HRESULT WINAPI video_presenter_control_SetVideoWindow(IMFVideoDisplayCont
+     {
+         if (presenter->swapchain)
+             IDirect3DSwapChain9_Release(presenter->swapchain);
++        presenter->swapchain = NULL;
+         presenter->video_window = window;
+         hr = video_presenter_create_swapchain(presenter);
+     }
+@@ -1591,9 +1592,18 @@ static HRESULT WINAPI video_presenter_control_GetBorderColor(IMFVideoDisplayCont
+ 
+ static HRESULT WINAPI video_presenter_control_SetRenderingPrefs(IMFVideoDisplayControl *iface, DWORD flags)
+ {
++    struct video_presenter *presenter = impl_from_IMFVideoDisplayControl(iface);
++
+     FIXME("%p, %#lx.\n", iface, flags);
+ 
+-    return E_NOTIMPL;
++    if (flags & ~MFVideoRenderPrefs_Mask)
++        return E_INVALIDARG;
++
++    EnterCriticalSection(&presenter->cs);
++    presenter->rendering_prefs = flags;
++    LeaveCriticalSection(&presenter->cs);
++
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI video_presenter_control_GetRenderingPrefs(IMFVideoDisplayControl *iface, DWORD *flags)
+diff --git a/include/evr.idl b/include/evr.idl
+index 413f5af1d4..1812364c05 100644
+--- a/include/evr.idl
++++ b/include/evr.idl
+@@ -237,6 +237,20 @@ typedef enum MFVideoAspectRatioMode
+     MFVideoARMode_Mask             = 0x00000007,
+ } MFVideoAspectRatioMode;
+ 
++typedef enum MFVideoRenderPrefs
++{
++    MFVideoRenderPrefs_DoNotRenderBorder     = 0x00000001,
++    MFVideoRenderPrefs_DoNotClipToDevice     = 0x00000002,
++    MFVideoRenderPrefs_AllowOutputThrottling = 0x00000004,
++    MFVideoRenderPrefs_ForceOutputThrottling = 0x00000008,
++    MFVideoRenderPrefs_ForceBatching         = 0x00000010,
++    MFVideoRenderPrefs_AllowBatching         = 0x00000020,
++    MFVideoRenderPrefs_ForceScaling          = 0x00000040,
++    MFVideoRenderPrefs_AllowScaling          = 0x00000080,
++    MFVideoRenderPrefs_DoNotRepaintOnStop    = 0x00000100,
++    MFVideoRenderPrefs_Mask                  = 0x000001ff
++} MFVideoRenderPrefs;
++
+ [
+     object,
+     uuid(a490b1e4-ab84-4d31-a1b2-181e03b1077a),

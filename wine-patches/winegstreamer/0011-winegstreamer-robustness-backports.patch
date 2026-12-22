@@ -1,0 +1,225 @@
+winegstreamer: crash and leak fixes backported from upstream (90e98d3d94..73cc740a01, 33fba6fc26).
+
+diff --git a/dlls/winegstreamer/aac_decoder.c b/dlls/winegstreamer/aac_decoder.c
+index b78102bc1b..d56d9329a0 100644
+--- a/dlls/winegstreamer/aac_decoder.c
++++ b/dlls/winegstreamer/aac_decoder.c
+@@ -395,7 +395,7 @@ static HRESULT WINAPI transform_SetOutputType(IMFTransform *iface, DWORD id, IMF
+         if (decoder->output_type)
+         {
+             IMFMediaType_Release(decoder->output_type);
+-            decoder->input_type = NULL;
++            decoder->output_type = NULL;
+         }
+         if (decoder->wg_transform)
+         {
+diff --git a/dlls/winegstreamer/main.c b/dlls/winegstreamer/main.c
+index c7893f7102..ae6ce4e3bd 100644
+--- a/dlls/winegstreamer/main.c
++++ b/dlls/winegstreamer/main.c
+@@ -472,11 +472,11 @@ HRESULT wg_transform_create_quartz(const AM_MEDIA_TYPE *input_format, const AM_M
+ 
+     /* through IMFMediaType to normalize representation to MFVIDEOFORMAT / WAVEFORMATEX */
+     if (FAILED(hr = MFCreateMediaTypeFromRepresentation(AM_MEDIA_TYPE_REPRESENTATION, (void *)input_format, &input_type)))
+-        return 0;
++        return hr;
+     if (FAILED(hr = MFCreateMediaTypeFromRepresentation(AM_MEDIA_TYPE_REPRESENTATION, (void *)output_format, &output_type)))
+     {
+         IMFMediaType_Release(input_type);
+-        return 0;
++        return hr;
+     }
+ 
+     hr = wg_transform_create_mf(input_type, output_type, attrs, transform);
+diff --git a/dlls/winegstreamer/media_sink.c b/dlls/winegstreamer/media_sink.c
+index 4933d6f666..1e0e1d0f1b 100644
+--- a/dlls/winegstreamer/media_sink.c
++++ b/dlls/winegstreamer/media_sink.c
+@@ -673,7 +673,7 @@ static HRESULT media_sink_begin_finalize(struct media_sink *media_sink, IMFAsync
+         IUnknown_Release(&command->IUnknown_iface);
+         return hr;
+     }
+-    IMFAsyncResult_AddRef((command->u.finalize.result = result));
++    command->u.finalize.result = result;
+ 
+     hr = MFPutWorkItem(MFASYNC_CALLBACK_QUEUE_STANDARD,
+             &media_sink->async_callback, &command->IUnknown_iface);
+diff --git a/dlls/winegstreamer/media_source.c b/dlls/winegstreamer/media_source.c
+index 0735e74bdf..f48673b0d6 100644
+--- a/dlls/winegstreamer/media_source.c
++++ b/dlls/winegstreamer/media_source.c
+@@ -607,7 +607,11 @@ static HRESULT media_source_start(struct media_source *source, IMFPresentationDe
+         return E_OUTOFMEMORY;
+ 
+     if (FAILED(hr = IMFPresentationDescriptor_GetStreamDescriptorCount(descriptor, &count)))
++    {
+         WARN("Failed to get presentation descriptor stream count, hr %#lx\n", hr);
++        free(descriptors);
++        return hr;
++    }
+ 
+     for (i = 0; i < count; i++)
+     {
+@@ -1464,6 +1468,9 @@ static HRESULT WINAPI media_source_CreatePresentationDescriptor(IMFMediaSource *
+ 
+         for (i = 0; i < source->stream_count; ++i)
+         {
++            if (!source->streams[i]->active)
++                continue;
++
+             if (FAILED(hr = IMFPresentationDescriptor_SelectStream(*descriptor, i)))
+                 WARN("Failed to select stream %u, hr %#lx\n", i, hr);
+         }
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 6441012b47..95f96b47c0 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1109,7 +1109,7 @@ static bool amt_to_wg_format_video_indeo(const AM_MEDIA_TYPE *mt, struct wg_form
+         return false;
+     }
+ 
+-    format->major_type = WG_MAJOR_TYPE_VIDEO_CINEPAK;
++    format->major_type = WG_MAJOR_TYPE_VIDEO_INDEO;
+     if (IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_IV50))
+         format->u.video.version = 5;
+     format->u.video.width = video_format->bmiHeader.biWidth;
+diff --git a/dlls/winegstreamer/quartz_transform.c b/dlls/winegstreamer/quartz_transform.c
+index 0b77af6734..a676786071 100644
+--- a/dlls/winegstreamer/quartz_transform.c
++++ b/dlls/winegstreamer/quartz_transform.c
+@@ -971,7 +971,7 @@ static HRESULT mpeg_video_codec_source_get_media_type(struct transform *filter,
+         WG_VIDEO_FORMAT_RGB15,
+     };
+ 
+-    const MPEG1VIDEOINFO *input_format = (MPEG1VIDEOINFO*)filter->sink.pin.mt.pbFormat;
++    const MPEG1VIDEOINFO *input_format;
+     struct wg_format wg_format = {};
+     VIDEOINFO *video_format;
+ 
+diff --git a/dlls/winegstreamer/video_decoder.c b/dlls/winegstreamer/video_decoder.c
+index 7e8b7de754..00babc90ab 100644
+--- a/dlls/winegstreamer/video_decoder.c
++++ b/dlls/winegstreamer/video_decoder.c
+@@ -1188,7 +1188,11 @@ static HRESULT WINAPI media_object_GetOutputType(IMediaObject *iface, DWORD inde
+     type->lSampleSize = image_size;
+     type->formattype = FORMAT_VideoInfo;
+     type->cbFormat = sizeof(VIDEOINFOHEADER);
+-    type->pbFormat = CoTaskMemAlloc(type->cbFormat);
++    if (!(type->pbFormat = CoTaskMemAlloc(type->cbFormat)))
++    {
++        IMFMediaType_Release(media_type);
++        return E_OUTOFMEMORY;
++    }
+     memset(type->pbFormat, 0, type->cbFormat);
+ 
+     info = (VIDEOINFOHEADER *)type->pbFormat;
+diff --git a/dlls/winegstreamer/video_encoder.c b/dlls/winegstreamer/video_encoder.c
+index f26bec66c8..15f7dc0fb8 100644
+--- a/dlls/winegstreamer/video_encoder.c
++++ b/dlls/winegstreamer/video_encoder.c
+@@ -503,10 +503,10 @@ static HRESULT WINAPI transform_ProcessMessage(IMFTransform *iface, MFT_MESSAGE_
+     switch (message)
+     {
+         case MFT_MESSAGE_COMMAND_DRAIN:
+-            return wg_transform_drain(encoder->wg_transform);
++            return encoder->wg_transform ? wg_transform_drain(encoder->wg_transform) : MF_E_TRANSFORM_TYPE_NOT_SET;
+ 
+         case MFT_MESSAGE_COMMAND_FLUSH:
+-            return wg_transform_flush(encoder->wg_transform);
++            return encoder->wg_transform ? wg_transform_flush(encoder->wg_transform) : MF_E_TRANSFORM_TYPE_NOT_SET;
+ 
+         default:
+             FIXME("Ignoring message %#x.\n", message);
+diff --git a/dlls/winegstreamer/wm_reader.c b/dlls/winegstreamer/wm_reader.c
+index 24b93a36aa..ab8f33d990 100644
+--- a/dlls/winegstreamer/wm_reader.c
++++ b/dlls/winegstreamer/wm_reader.c
+@@ -127,7 +127,10 @@ static ULONG WINAPI output_props_Release(IWMOutputMediaProps *iface)
+     TRACE("%p decreasing refcount to %lu.\n", props, refcount);
+ 
+     if (!refcount)
++    {
++        CoTaskMemFree(props->mt.pbFormat);
+         free(props);
++    }
+ 
+     return refcount;
+ }
+@@ -2755,7 +2758,6 @@ static HRESULT WINAPI reader_GetAllocateForOutput(IWMSyncReader2 *iface, DWORD o
+         return E_INVALIDARG;
+     }
+ 
+-    stream = reader->streams + output;
+     if ((*allocator = stream->output_allocator))
+         IWMReaderAllocatorEx_AddRef(*allocator);
+ 
+diff --git a/dlls/winegstreamer/wma_decoder.c b/dlls/winegstreamer/wma_decoder.c
+index e5e6cc616d..ed5424b3ca 100644
+--- a/dlls/winegstreamer/wma_decoder.c
++++ b/dlls/winegstreamer/wma_decoder.c
+@@ -398,6 +398,7 @@ static HRESULT WINAPI transform_SetOutputType(IMFTransform *iface, DWORD id, IMF
+     MF_ATTRIBUTE_TYPE item_type;
+     ULONG i, sample_size;
+     GUID major, subtype;
++    WAVEFORMATEX *wfx;
+     HRESULT hr;
+ 
+     TRACE("iface %p, id %lu, type %p, flags %#lx.\n", iface, id, type, flags);
+@@ -448,12 +449,12 @@ static HRESULT WINAPI transform_SetOutputType(IMFTransform *iface, DWORD id, IMF
+     MoFreeMediaType(&decoder->output_type);
+     memset(&decoder->output_type, 0, sizeof(decoder->output_type));
+ 
+-    if (SUCCEEDED(hr = MFInitAMMediaTypeFromMFMediaType(type, GUID_NULL, &decoder->output_type)))
+-    {
+-        WAVEFORMATEX *wfx = (WAVEFORMATEX *)decoder->input_type.pbFormat;
+-        wfx->wBitsPerSample = sample_size;
+-        decoder->output_buf_size = 1024 * block_alignment * channel_count;
+-    }
++    if (FAILED(hr = MFInitAMMediaTypeFromMFMediaType(type, GUID_NULL, &decoder->output_type)))
++        return hr;
++
++    wfx = (WAVEFORMATEX *)decoder->input_type.pbFormat;
++    wfx->wBitsPerSample = sample_size;
++    decoder->output_buf_size = 1024 * block_alignment * channel_count;
+ 
+     if (FAILED(hr = try_create_wg_transform(decoder)))
+         goto failed;
+@@ -468,14 +469,34 @@ failed:
+ 
+ static HRESULT WINAPI transform_GetInputCurrentType(IMFTransform *iface, DWORD id, IMFMediaType **type)
+ {
+-    FIXME("iface %p, id %lu, type %p stub!\n", iface, id, type);
+-    return E_NOTIMPL;
++    struct wma_decoder *decoder = impl_from_IMFTransform(iface);
++
++    TRACE("iface %p, id %lu, type %p.\n", iface, id, type);
++
++    if (!type)
++        return E_POINTER;
++    if (id)
++        return MF_E_INVALIDSTREAMNUMBER;
++    if (IsEqualGUID(&decoder->input_type.majortype, &GUID_NULL))
++        return MF_E_TRANSFORM_TYPE_NOT_SET;
++
++    return MFCreateMediaTypeFromRepresentation(AM_MEDIA_TYPE_REPRESENTATION, &decoder->input_type, type);
+ }
+ 
+ static HRESULT WINAPI transform_GetOutputCurrentType(IMFTransform *iface, DWORD id, IMFMediaType **type)
+ {
+-    FIXME("iface %p, id %lu, type %p stub!\n", iface, id, type);
+-    return E_NOTIMPL;
++    struct wma_decoder *decoder = impl_from_IMFTransform(iface);
++
++    TRACE("iface %p, id %lu, type %p.\n", iface, id, type);
++
++    if (!type)
++        return E_POINTER;
++    if (id)
++        return MF_E_INVALIDSTREAMNUMBER;
++    if (IsEqualGUID(&decoder->output_type.majortype, &GUID_NULL))
++        return MF_E_TRANSFORM_TYPE_NOT_SET;
++
++    return MFCreateMediaTypeFromRepresentation(AM_MEDIA_TYPE_REPRESENTATION, &decoder->output_type, type);
+ }
+ 
+ static HRESULT WINAPI transform_GetInputStatus(IMFTransform *iface, DWORD id, DWORD *flags)

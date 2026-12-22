@@ -112,7 +112,10 @@ public class Shortcut {
         this.iconFile = iconFile;
 
         if (execArgs.contains("wine ")) {
-            this.path = StringUtils.unescape(execArgs.substring(execArgs.lastIndexOf("wine ") + 4));
+            // The first " wine " is the command; the game's path may contain the word again.
+            int command = execArgs.indexOf(" wine ");
+            command = command >= 0 ? command + 1 : execArgs.indexOf("wine ");
+            this.path = StringUtils.unescape(execArgs.substring(command + 4));
         } else {
             this.path = execArgs;
         }
