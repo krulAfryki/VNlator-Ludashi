@@ -42,8 +42,8 @@ public:
     void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
     // plane masks and dashed/tiled rendering still require separate support.
-    // Fills areas with a pixel value, applying the clip and the raster function.
-    void Paint(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
+    // Fills areas (already Visible) with a pixel value through the raster function.
+    void Fill(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
     // The parts of the areas inside the drawable and the clip.
     std::vector<Rect> Visible(const NativeDrawable& image, std::span<const Rect> areas) const;
 

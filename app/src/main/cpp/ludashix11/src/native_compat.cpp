@@ -9,6 +9,7 @@
 #include "core/wire_extensions.h"
 #include "core/pointer_sprite.h"
 #include "native_screen.h"
+#include "core/draw_into.h"
 
 namespace ludashi::x11 {
 void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
@@ -87,38 +88,49 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             return;
         }
         screen.MaterializeAliases(source);
-        if (!plain) {
-            // Raster functions (Wine builds monochrome cursors and inverts with them): combine
-            // from a snapshot of the source, which may be the target itself.
-            std::vector<u32> pixels(size_t(width) * height);
-            auto* bytes = reinterpret_cast<u8*>(pixels.data());
-            if (!srcWindow || !screen.ReadPresentedPixels(*srcWindow, *source, bytes, sx, sy, width, height, width))
-                source->ReadPixels(bytes, sx, sy, width, height, width);
-            const Rect area{dx, dy, dx + width, dy + height};
-            const auto visible = gc->Visible(*target, {&area, 1});
-            screen.MutateDrawable(target, [&] {
-                target->CombineImage(visible, pixels.data(), width, dx, dy, gc->GetFunction(), gc->WriteMask());
-            });
-            noExpose();
-            return;
-        }
-        if (srcWindow) {
-            // Read what was presented to the window (Wine offscreen child/client windows).
-            // Fully overwritten by the read: skip zero-filling the scratch buffer.
+        // IncludeInferiors onto a window with children draws on them too.
+        const bool inferiors = dstWindow && gc->IncludesInferiors() && !dstWindow->GetChildren().empty();
+        if (srcWindow || !plain || inferiors) {
+            // A snapshot of the source (which may be the target itself), including what was
+            // presented to a window (Wine offscreen child/client windows). Fully overwritten
+            // by the read: skip zero-filling the scratch buffer.
             const size_t bytes = size_t(width) * height * 4;
             auto copy = std::make_unique_for_overwrite<u8[]>(bytes);
-            if (server.GetScreen().ReadPresentedPixels(*srcWindow, *source, copy.get(),
+            if (srcWindow && screen.ReadPresentedPixels(*srcWindow, *source, copy.get(),
                     sx, sy, width, height, width)) {
                 screen.metricCpuCopies.fetch_add(1, std::memory_order_relaxed);
                 screen.metricCpuCopyBytes.fetch_add(bytes, std::memory_order_relaxed);
-                server.GetScreen().MutateDrawable(target, [&] {
+            } else if (!plain || inferiors) source->ReadPixels(copy.get(), sx, sy, width, height, width);
+            else copy.reset(); // An ordinary window source: copy directly below.
+            if (copy) {
+                const Rect area{dx, dy, dx + width, dy + height};
+                if (!plain) {
+                    // Raster functions: Wine builds monochrome cursors and inverts with them.
+                    DrawInto(r->dstDrawable, *target, *gc, gc->Visible(*target, {&area, 1}),
+                             [&](NativeDrawable& image, const std::vector<Rect>& parts, s32 x, s32 y) {
+                        image.CombineImage(parts, reinterpret_cast<const u32*>(copy.get()), width,
+                                           dx - x, dy - y, gc->GetFunction(), gc->WriteMask());
+                    });
+                } else if (inferiors) {
+                    // The clip applies here: it keeps excluded child windows' frames.
+                    std::vector<Rect> clip;
+                    if (gc->HasClip()) clip = gc->Visible(*target, {&area, 1});
+                    const auto* region = gc->HasClip() ? &clip : nullptr;
+                    if (!(region && region->empty()) && !screen.PaintThroughChildren(*dstWindow, dx, dy,
+                            width, height, copy.get(), 0, 0, width, region)) {
+                        screen.PrepareCoreWrite(*dstWindow);
+                        screen.MutateDrawable(target, [&] {
+                            target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width, region);
+                        });
+                    }
+                } else screen.MutateDrawable(target, [&] {
                     target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width);
                 });
                 noExpose();
                 return;
             }
         }
-        server.GetScreen().MutateDrawable(target, [&] {
+        screen.MutateDrawable(target, [&] {
             target->CopyAreaFrom(*source, sx, sy, dx, dy, width, height);
         });
         noExpose();

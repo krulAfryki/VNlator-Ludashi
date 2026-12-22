@@ -80,8 +80,7 @@ std::vector<Rect> PaintState::Visible(const NativeDrawable& image, std::span<con
     return visible;
 }
 
-void PaintState::Paint(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const {
-    const auto visible = Visible(image, areas);
+void PaintState::Fill(NativeDrawable& image, std::span<const Rect> visible, u32 pixel) const {
     // Copied pixels are opaque; raster functions keep what their mask excludes.
     if (PlainCopy()) image.FillRects(visible, pixel | 0xff000000);
     else image.CombineRects(visible, pixel, GetFunction(), WriteMask());

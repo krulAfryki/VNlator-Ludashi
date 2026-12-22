@@ -179,6 +179,11 @@ private:
 
     // Drawable and GC of a drawing request (BadDrawable/BadGC/BadMatch as appropriate).
     std::pair<NativeDrawable*, const PaintState*> PaintTarget(u32 drawable, u32 gc, bool sameDepth = true) const;
+    // Runs draw(target, parts, x, y) on a drawable for `visible` areas (its coordinates) and,
+    // for a window with an IncludeInferiors GC, on the overlapped descendants too; x/y is
+    // the target's origin in the drawable's coordinates.
+    template<class Draw> void DrawInto(u32 drawable, NativeDrawable& image, const PaintState& context,
+                                       const std::vector<Rect>& visible, const Draw& draw);
     // Fills areas of a drawable with a pixel value through the GC.
     void Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
                std::span<const Rect> areas, u32 pixel);

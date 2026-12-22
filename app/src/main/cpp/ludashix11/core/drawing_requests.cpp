@@ -13,6 +13,7 @@
 #include <bit>
 #include <vector>
 #include "core/raster.h"
+#include "core/draw_into.h"
 
 namespace ludashi::x11 {
 
@@ -26,10 +27,12 @@ std::pair<NativeDrawable*, const PaintState*> ClientSession::PaintTarget(u32 dra
     return {image, context};
 }
 
-void ClientSession::Paint(u32, NativeDrawable& image, const PaintState& context,
+void ClientSession::Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
                           std::span<const Rect> areas, u32 pixel) {
-    if (areas.empty()) return;
-    server.GetScreen().MutateDrawable(&image, [&] { context.Paint(image, areas, pixel); });
+    DrawInto(drawable, image, context, context.Visible(image, areas),
+             [&](NativeDrawable& target, const std::vector<Rect>& parts, s32, s32) {
+        context.Fill(target, parts, pixel);
+    });
 }
 
 void ClientSession::ApplyRasterCommand(u8 opcode) {
@@ -279,11 +282,13 @@ void ClientSession::DownloadImage(u8) {
     // Match the transport output bound before allocating the readback.
     if (bytes > 16 * 1024 * 1024 - sizeof(xGetImageReply)) throw BadAllocError();
     std::vector<u8> pixels(bytes);
-    server.GetScreen().MaterializeAliases(image);
-    auto* window = GetResourceAs<WindowNode>(request.drawable);
-    if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, pixels.data(),
-            request.x, request.y, request.width, request.height, request.width))
+    if (auto* window = GetResourceAs<WindowNode>(request.drawable)) {
+        server.GetScreen().ReadWindowImage(*window, *image, pixels.data(),
+                                           request.x, request.y, request.width, request.height);
+    } else {
+        server.GetScreen().MaterializeAliases(image);
         image->ReadPixels(pixels.data(), request.x, request.y, request.width, request.height, request.width);
+    }
     server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
     if (image->GetDepth() == 1) {
         std::vector<u8> packed(ImageBytes(1, request.width, request.height));
@@ -400,11 +405,13 @@ void ClientSession::ProcShmRequest() {
             plane.resize(size_t{request.width} * request.height);
             target = reinterpret_cast<u8*>(plane.data());
         }
-        server.GetScreen().MaterializeAliases(image);
-        auto* window = GetResourceAs<WindowNode>(request.drawable);
-        if (!window || !server.GetScreen().ReadPresentedPixels(*window, *image, target,
-                request.x, request.y, request.width, request.height, request.width))
+        if (auto* window = GetResourceAs<WindowNode>(request.drawable)) {
+            server.GetScreen().ReadWindowImage(*window, *image, target,
+                                               request.x, request.y, request.width, request.height);
+        } else {
+            server.GetScreen().MaterializeAliases(image);
             image->ReadPixels(target, request.x, request.y, request.width, request.height, request.width);
+        }
         server.GetScreen().metricImageReads.fetch_add(1, std::memory_order_relaxed);
         if (binary) PackBitmap(plane.data(), request.width, request.height,
                                static_cast<u8*>(region->addr) + request.offset);
