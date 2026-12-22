@@ -66,12 +66,14 @@ public abstract class ProcessHelper {
     }
 
     public static void pauseAllWineProcesses() {
+        GuestScheduler.setPaused(true);
         for (String process : listRunningWineProcesses()) {
             suspendProcess(Integer.parseInt(process));
         }
     }
 
     public static void resumeAllWineProcesses() {
+        GuestScheduler.setPaused(false);
         for (String process : listRunningWineProcesses()) {
             resumeProcess(Integer.parseInt(process));
         }

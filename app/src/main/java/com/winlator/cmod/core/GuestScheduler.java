@@ -25,6 +25,12 @@ public final class GuestScheduler {
             "svchost", "rpcss", "conhost", "start", "tabtip", "winemenubuilder", "wineconsole", "wmplayer"};
 
     private static volatile boolean running;
+    /** The game is stopped (background, pause): no new threads to place, so no need to wake up often. */
+    private static volatile boolean paused;
+
+    public static void setPaused(boolean value) {
+        paused = value;
+    }
     private static Thread affinityThread;
     private static final Map<Integer, Boolean> wow64Cache = new HashMap<>();
     private static final Map<String, Integer> overrides = new java.util.concurrent.ConcurrentHashMap<>();
@@ -59,6 +65,7 @@ public final class GuestScheduler {
     public static synchronized void start(final int mask64, final int mask32) {
         stop();
         running = true;
+        paused = false;
         affinityThread = new Thread(() -> affinityLoop(mask64, mask32), "VnAffinity");
         affinityThread.setDaemon(true);
         affinityThread.start();
@@ -149,6 +156,10 @@ public final class GuestScheduler {
         final Set<Integer> reported = new HashSet<>();
         while (running) {
             try {
+                if (paused) {
+                    Thread.sleep(1500);
+                    continue;
+                }
                 for (Map.Entry<Integer, String> e : guestProcesses().entrySet()) {
                     int pid = e.getKey();
                     boolean wow = isWow64(pid);

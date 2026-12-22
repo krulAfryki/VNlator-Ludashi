@@ -281,6 +281,8 @@ android {
     buildTypes {
         debug {
             minifyEnabled false
+            // This is the build people use: Android runs the code of debuggable apps unoptimised.
+            debuggable false
             signingConfig signingConfigs.debug
         }
         release {

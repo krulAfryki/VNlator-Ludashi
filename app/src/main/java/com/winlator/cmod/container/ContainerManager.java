@@ -231,6 +231,16 @@ public class ContainerManager {
         return true;
     }
 
+    /** Cheap check for the start page: does not read the shortcuts or decode their pictures. */
+    public boolean hasShortcuts() {
+        for (Container container : containers) {
+            String[] names = container.getDesktopDir().list();
+            if (names == null) continue;
+            for (String name : names) if (name.endsWith(".desktop") || name.endsWith(".lnk")) return true;
+        }
+        return false;
+    }
+
     public ArrayList<Shortcut> loadShortcuts() {
         ArrayList<Shortcut> shortcuts = new ArrayList<>();
         for (Container container : containers) {

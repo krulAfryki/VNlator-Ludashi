@@ -250,6 +250,9 @@ public class XServerView extends XServerRendererView implements SurfaceHolder.Ca
     @Override
     public void setFpsLimit(int fps) {
         fpsLimit = Math.max(0, Math.min(1000, fps));
+        // Lets the activity pick the panel refresh rate for this FPS limit (see PanelRefresh).
+        if (getContext() instanceof com.winlator.cmod.XServerDisplayActivity)
+            ((com.winlator.cmod.XServerDisplayActivity) getContext()).onRendererPacingChanged(fpsLimit, false);
     }
 
     @Override
