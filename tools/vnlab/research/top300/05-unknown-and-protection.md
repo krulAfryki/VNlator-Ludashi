@@ -8,7 +8,7 @@ Labels: **[tested]** lab (Wine 11.9 + our patches, x86 Linux, no phone), **[sour
 3. SafeDisc, StarForce and ring-check discs need a kernel driver or a physical disc: cannot work. Most of these titles have a newer edition.
 4. Steam editions of the "unknown engine" console ports are mostly reported good on Proton; they still need a Steam client or a DRM-free copy.
 5. No new Wine defect found in our patches. No patch proposed. Most proposals are app messages.
-6. Few of the unknown-engine titles were run: see "Not done".
+6. Two engines run for the first time, both work: LiveMaker (Shigatsu Youka) and Stuff Script Engine (Kitto trial).
 
 ## One-off engine families: path and risk
 Where nothing is said, the path is not verified. Engine names labelled [source] come from the VNDB release data or the GARbro format list (https://github.com/morkt/GARbro, docs/supported.html).
@@ -19,7 +19,8 @@ Where nothing is said, the path is not verified. Engine names labelled [source] 
 | Nitro+ NPA (Saya, Muramasa, Lamento, Demonbane, Hello world, Dra+Koi, Phenomeno) | Direct3D, DirectShow movies [guess] | ja locale; old builds are said to want XP mode (VNDB patch note on Demonbane) |
 | Eushully AGE (.ALF) | DirectDraw/D3D, own movies [guess] | unknown; only 10-year-old Wine reports [reported] https://forum.winehq.org/viewtopic.php?p=83877 , https://forums.fuwanovel.moe/topic/13565-linux-kamidori-alchemy-meister-help-always-crashing |
 | KID (Ever17, Never7, Remember11) | DirectDraw, MPEG-1 via DirectShow | low: Ever17 works on the phone |
-| LiveMaker | GDI, self-extracting exe [guess] | unknown, never run here |
+| LiveMaker (Shigatsu Youka 2.0.0.4) | window with a menu bar, own drawing | **[tested]** starts, Japanese text, buttons, transitions, autosave written. A click counts only after the pointer moved onto the button (a second tap on the same spot may be ignored) |
+| Stuff Script Engine (Kitto trial) | 800x600 window with menu bar | **[tested]** starts, title, start game, text draws and advances, particle effects; Alt+Return did nothing (full screen is in its menu, not tried) |
 | NScripter, HSP, YU-RIS, KiriKiri, Artemis, BGI | see the other reports and `tools/vnprobe/engines/` | |
 | Comic Maker, SRPG Studio, Sim RPG Maker 95, Light.vn, NekoNovel, Yox, Whale, Stuff, Marble, LC-Script, Kachina, Lucifen, SystemAoi, Deal | not verified | unknown, except where the table says a Steam edition is reported good |
 
@@ -35,7 +36,7 @@ Screen size: only titles noted 1024x768 matter, and all fit in 1280x720 width bu
 | 3/59 | WHITE ALBUM2 | Leaf engine [source] | works | owner runs WA2 on the phone (CLAUDE.md status); Soft-Denchi retail copies: see protection |
 | 4/38 | Full Metal Daemon Muramasa | N2System / Nitroplus System [source] | unknown | trial exists, not run; Soft-Denchi on some editions; 2560x1440 edition: bigger screen |
 | 216/8 | Danganronpa 2: Goodbye Despair | Spike Chunsoft own | likely works | ProtonDB platinum; needs Steam client |
-| 11/- | Shigatsu Youka | LiveMaker [source] | unknown | freeware (freem.ne.jp 19917); not run |
+| 11/- | Shigatsu Youka | LiveMaker [source] | works in the lab | freeware (freem.ne.jp 19917). Full screen switches to 960x540; in the lab the picture stays top left with a white strip below (taskbar); on the phone check that it is enlarged |
 | 14/105 | TSUKIHIME | fan reimplementations only | out of scope | no official Windows release |
 | 15/- | Sakura Taisen 3 ~Paris wa Moeteiru | SEGA own [guess] | cannot (retail disc) | SafeDisc/StarForce driver; 640x480 |
 | 19/211 | The Great Ace Attorney 2: Resolve | Capcom (Steam TGAA Chronicles) | likely works | ProtonDB gold, Deck verified; 1080p D3D11; Steam copy needs the Steam client |
@@ -59,7 +60,7 @@ Screen size: only titles noted 1024x768 matter, and all fit in 1280x720 width bu
 | 77/202 | 428: Shibuya Scramble | Kachina [source] | likely works | ProtonDB platinum |
 | 84/- | Labyrinth of Galleria: The Moon So | Nippon Ichi port | likely works | ProtonDB platinum, Deck verified; Steam client |
 | -/85 | Wanko to Kurasou | Marble [source] | unknown | disc copy has key + online activation |
-| 88/- | Kitto, Sumiwataru Asairo Yori mo, | Stuff Script Engine [source] | unknown | PlayDRM copy; official trial zip listed (willplus-download), not run |
+| 88/- | Kitto, Sumiwataru Asairo Yori mo, | Stuff Script Engine [source] | works in the lab (trial) | full game may carry PlayDRM; trial run 2026-12-22 |
 | 91/- | D.C.5 ~Da Capo 5~ Future Link | KiriKiri [source] | likely works | KiriKiri, see 01 |
 | 94/- | Lamento | Nitro+ (NPA) [source] | unknown | PlayDRM edition; 800x600 |
 | 96/298 | Flowers | Innocent Grey own [guess] | unknown, movie risk | ProtonDB silver; one 2022 report: intro video needed extra codecs |
@@ -185,9 +186,11 @@ No Wine patch and no draft patch from this report.
 2. A Soft-Denchi title, only if owned: confirms the lab result on the real runtime (expected: fails).
 3. Kamidori or another Eushully game (engine never run; rank 52 by votes).
 4. A FLOWERS volume (rank 96-110 by rating, one old movie report): does the opening play?
-5. Shigatsu Youka (rank 11, free on freem.ne.jp, LiveMaker never run).
+5. Shigatsu Youka (rank 11, free on freem.ne.jp): touch input on a LiveMaker game, and whether its 960x540 full screen is enlarged.
 
 ## Not done
-- Only the Soft-Denchi runtime was run in the lab. No trial of LiveMaker, Eushully, Lillian, Comic Maker, Xuse, Stuff, Littlewitch or Light.vn engines was run; several official trial pages still answer (propeller, eternal-will, lillian.jp, freem.ne.jp) and are the next lab work.
+- Run in the lab: the Soft-Denchi runtime, LiveMaker, Stuff Script. Voice, BGM, movies, save/load and quit were not judged in the two games (the lab cannot hear; no movie reached).
+- Not run: Eushully, Lillian, Comic Maker, Xuse, Littlewitch, Light.vn. Official trial pages for eternal-will (Xuse) and lillian.jp still answer and are the next lab work.
+- The Soft-Denchi MSI was installed silently (`/qn`), so its licence dialog was never accepted on screen.
 - Per-title web search was done only for a few top titles; for the rest "unknown" means no report was looked for or none found.
 - Engine names marked [guess] are from memory.

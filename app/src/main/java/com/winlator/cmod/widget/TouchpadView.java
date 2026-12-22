@@ -57,6 +57,13 @@ public class TouchpadView extends View {
         getXServer().injectPointerWarp(lastTouchedPosX, lastTouchedPosY);
         getXServer().injectPointerButtonPress(Pointer.Button.BUTTON_LEFT);
     };
+    /** The pointer arrives before the click, one pixel off, for engines that only click what the mouse has moved onto. */
+    private void beginDirectPress() {
+        int x = lastTouchedPosX > 0 ? lastTouchedPosX - 1 : 1;
+        getXServer().injectPointerWarp(x, lastTouchedPosY);
+        postDelayed(directPress, CLICK_DELAYED_TIME);
+    }
+
     private final Runnable directRelease = () -> {
         if (continueClick) getXServer().injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
     };
@@ -335,7 +342,7 @@ public class TouchpadView extends View {
                             lastTouchedPosX = fingers[0].x;
                             lastTouchedPosY = fingers[0].y;
                         }
-                        postDelayed(directPress, CLICK_DELAYED_TIME);
+                        beginDirectPress();
                     } else if (pointerId == 1) {
                         // When put a finger on InputControl, such as a button.
                         // The pointerId that TouchPadView got won't increase from 1, so map 1 as 0 here.
@@ -345,7 +352,7 @@ public class TouchpadView extends View {
                                 lastTouchedPosX = fingers[1].x;
                                 lastTouchedPosY = fingers[1].y;
                             }
-                            postDelayed(directPress, CLICK_DELAYED_TIME);
+                            beginDirectPress();
                         } else
                             continueClick = System.currentTimeMillis() - fingers[0].touchTime > CLICK_DELAYED_TIME;
                     }
