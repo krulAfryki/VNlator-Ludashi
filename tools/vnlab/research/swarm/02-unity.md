@@ -92,7 +92,7 @@ game was run. Nothing was run on a phone.
 - A free Unity VN was not tried; the official player plus the replay program was used instead.
 
 ## Test program
-Kept only in scratch (may be wiped): `/tmp/claude-0/s/669247409856/scratchpad/swarm/2/t/unityvid.c`. Build:
+Source: `tools/vnlab/repro/unity-video-reader.c`. Build:
 `i686|x86_64-w64-mingw32-gcc unityvid.c -lmfplat -lmfreadwrite -lmfuuid -ld3d11 -ldxguid -lole32 -luuid`; arguments
 `clip [nod3d] [legacy] [noaudio] [res=OFFSET]`. DXVK runs: copy DXVK DLLs into a lab prefix, WINEDLLOVERRIDES
 `d3d11,dxgi,d3d10core=n`; lavapipe came from `apt-get download mesa-vulkan-drivers` + `VK_ICD_FILENAMES`. Key part:
@@ -110,8 +110,6 @@ OpenSharedResource on device 1 -> read centre pixel; read to EOS; SetCurrentPosi
 - ARGB32 output with advanced processing, Float audio, duration, seek in the middle, `Flush` callback.
 - `GetServiceForStream` and the processor's output attributes exist. Both lab D3D11 implementations allow the second device.
 - H.264 + AAC decoding and colour (centre about BGRA 36,70,211 for a 40,60,200 target).
-
-Test program: `tools/vnlab/repro/unity-video-reader.c`.
 
 ## Open questions
 - Does Turnip give 32-bit processes external memory (VK_EXT_map_memory_placed)? Does sharing work on Turnip with DXVK 3.x?

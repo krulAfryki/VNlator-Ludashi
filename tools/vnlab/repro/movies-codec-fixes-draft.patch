@@ -1,0 +1,98 @@
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -1428,7 +1428,7 @@
+         if (offset)
+             start_reftime += scale_uint64(offset, 10000000, bytes_per_second);
+         start_reftime -= pin->seek.llCurrent;
+-        start_reftime *= pin->seek.dRate;
++        start_reftime /= pin->seek.dRate;
+ 
+         if (buffer->has_duration)
+         {
+@@ -1439,7 +1439,7 @@
+             if (offset + size < buffer->size)
+                 end_reftime = end_reftime + scale_uint64(offset + size, 10000000, bytes_per_second);
+             end_reftime -= pin->seek.llCurrent;
+-            end_reftime *= pin->seek.dRate;
++            end_reftime /= pin->seek.dRate;
+ 
+             IMediaSample_SetTime(sample, &start_reftime, &end_reftime);
+             IMediaSample_SetMediaTime(sample, &start_reftime, &end_reftime);
+@@ -1777,8 +1777,8 @@
+ 
+         if (source->pin.pin.peer)
+         {
+-            ret = amt_to_wg_format(&source->pin.pin.mt, &source->current_format);
+-            assert(ret);
++            if (!(ret = amt_to_wg_format(&source->pin.pin.mt, &source->current_format)))
++                wg_parser_stream_get_current_format(source->wg_stream, &source->current_format);
+             wg_parser_stream_enable(source->wg_stream, &source->current_format);
+         }
+         else
+@@ -2784,8 +2784,7 @@
+         src->interpolate_timestamps = TRUE;
+ 
+         wg_parser_stream_get_current_format(src->wg_stream, &format);
+-        src->offer_raw_formats = compressed_video && format.major_type == WG_MAJOR_TYPE_VIDEO
+-                && format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN;
++        src->offer_raw_formats = compressed_video && format.major_type == WG_MAJOR_TYPE_VIDEO;
+     }
+ 
+     return TRUE;
+@@ -2800,10 +2799,15 @@
+     wg_parser_stream_get_current_format(pin->wg_stream, &format);
+     if (wg_video_format_is_rgb(format.u.video.format))
+         format.u.video.height = -format.u.video.height;
+-    if (!amt_from_wg_format(&pad_mt, &format, false))
+-        return E_OUTOFMEMORY;
+-    hr = compare_media_types(mt, &pad_mt) ? S_OK : S_FALSE;
+-    FreeMediaType(&pad_mt);
++    if (pin->offer_raw_formats && format.u.video.format == WG_VIDEO_FORMAT_UNKNOWN)
++        hr = S_FALSE;
++    else
++    {
++        if (!amt_from_wg_format(&pad_mt, &format, false))
++            return E_OUTOFMEMORY;
++        hr = compare_media_types(mt, &pad_mt) ? S_OK : S_FALSE;
++        FreeMediaType(&pad_mt);
++    }
+ 
+     /* For 32 bpp AVI files, also accept ARGB32 format. */
+     if (hr == S_FALSE
+@@ -2864,6 +2868,11 @@
+ 
+     wg_parser_stream_get_current_format(pin->wg_stream, &format);
+ 
++    /* A decoder output with no DirectShow equivalent (YUV 4:1:0, planar RGB...): videoconvert
++     * can still produce the other raw formats, so offer them from the first index. */
++    if (pin->offer_raw_formats && format.u.video.format == WG_VIDEO_FORMAT_UNKNOWN)
++        index++;
++
+     /* VNnlator: after the stream's own format, offer the other raw formats (see
+      * avi_splitter_source_query_accept()). */
+     if (pin->offer_raw_formats && index >= 1)
+--- a/dlls/msvidc32/msvideo1.c
++++ b/dlls/msvidc32/msvideo1.c
+@@ -429,9 +429,9 @@
+             for (x = 0; x < out_hdr->biWidth; x++)
+             {
+                 WORD pixel = *src_row++;
+-                *out_row++ = convert_5to8[(pixel & 0x7c00u) >> 10];
+-                *out_row++ = convert_5to8[(pixel & 0x03e0u) >> 5];
+                 *out_row++ = convert_5to8[(pixel & 0x001fu)];
++                *out_row++ = convert_5to8[(pixel & 0x03e0u) >> 5];
++                *out_row++ = convert_5to8[(pixel & 0x7c00u) >> 10];
+             }
+         }
+     }
+--- a/dlls/mciavi32/mmoutput.c
++++ b/dlls/mciavi32/mmoutput.c
+@@ -173,7 +173,7 @@
+      * Default to cktypeDIBcompressed when this case happens.
+      */
+     twocc = TWOCCFromFOURCC(mmck->ckid);
+-    if (twocc == TWOCCFromFOURCC(wma->inbih->biCompression))
++    if (wma->inbih && twocc == TWOCCFromFOURCC(wma->inbih->biCompression))
+         twocc = cktypeDIBcompressed;
+     /* Also detect some chunks that seem to be used by Indeo videos where the chunk is named
+      * after the codec. */
