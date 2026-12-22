@@ -1,0 +1,19 @@
+mfplat: Lock2DSize() of a D3D9 surface buffer returns the size of all planes.
+
+Cause: the length was pitch * height, which leaves out the chroma plane of NV12.
+Effect: winegstreamer refused to write NV12 frames to a video renderer surface ("Output buffer is
+too small"); the picture never came and the session asked for new samples in a busy loop.
+Test: vnprobe mf.session (with evr/0003).
+
+--- a/dlls/mfplat/buffer.c	2026-12-22 23:36:19.678115698 +0000
++++ b/dlls/mfplat/buffer.c	2026-12-22 23:36:19.700214537 +0000
+@@ -737,7 +737,8 @@ static HRESULT d3d9_surface_buffer_lock(
+         if (buffer_start)
+             *buffer_start = *scanline0;
+         if (buffer_length)
+-            *buffer_length = buffer->d3d9_surface.rect.Pitch * buffer->_2d.height;
++            /* plane_size / width is the number of rows of all planes (NV12: 3 / 2 * height). */
++            *buffer_length = buffer->d3d9_surface.rect.Pitch * (buffer->_2d.plane_size / buffer->_2d.width);
+     }
+ 
+     return hr;

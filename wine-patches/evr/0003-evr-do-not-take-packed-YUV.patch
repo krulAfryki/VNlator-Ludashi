@@ -1,0 +1,28 @@
+evr: do not take packed YUV (YUY2, UYVY) as mixer input.
+
+Cause: for a Media Foundation movie the topology loader settles on YUY2 for the renderer, and the
+mixer leaves the conversion to RGB to IDirect3DDevice9::StretchRect(). DXVK before 3.2 does that
+with integer divided coefficients (298 / 256 = 1): R = Y + V, G = Y, B = Y + 2U.
+Effect: wrong colours in every such movie (a 200,60,40 box is shown as 150,87,27).
+Fix: refuse these formats. The loader goes on to NV12, which DXVK converts correctly (needs
+mfplat/0002), or to 32-bit RGB for sizes where DXVK's NV12 upload would be skewed.
+Test: vnprobe mf.session.
+
+--- a/dlls/evr/mixer.c	2026-12-22 23:31:34.922948187 +0000
++++ b/dlls/evr/mixer.c	2026-12-22 23:36:19.701210066 +0000
+@@ -876,7 +876,14 @@ static HRESULT WINAPI video_mixer_transf
+     {
+         if (SUCCEEDED(hr = video_mixer_get_processor_service(mixer, &service)))
+         {
+-            if (SUCCEEDED(hr = video_mixer_init_dxva_videodesc(media_type, &video_desc)))
++            hr = video_mixer_init_dxva_videodesc(media_type, &video_desc);
++            /* With DXVK, StretchRect() from packed YUV gives wrong colours (before 3.2), and NV12 surfaces
++             * need a width without padding. The next format offered is 32-bit RGB. */
++            if (SUCCEEDED(hr) && (video_desc.Format == D3DFMT_YUY2 || video_desc.Format == D3DFMT_UYVY
++                    || (video_desc.Format == MAKEFOURCC('N','V','1','2')
++                    && ((video_desc.SampleWidth & 3) || (video_desc.SampleHeight & 1)))))
++                hr = MF_E_INVALIDMEDIATYPE;
++            if (SUCCEEDED(hr))
+             {
+                 if (!id)
+                 {
