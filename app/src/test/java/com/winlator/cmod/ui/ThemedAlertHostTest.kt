@@ -67,4 +67,37 @@ class ThemedAlertHostTest {
         assertFalse(exited)
         assertEquals(-1, picked)
     }
+
+    @Test fun allCoresFitWithoutScrolling() {
+        assertEquals(8, cpuColumns(8, 520f))
+        assertEquals(4, cpuColumns(8, 272f))
+        assertEquals(5, cpuColumns(10, 300f))
+        assertEquals(1, cpuColumns(1, 20f))
+    }
+
+    private fun showCores(name: String) {
+        val activity = Robolectric.buildActivity(Host::class.java).setup().get()
+        ThemedAlertHost.cpuPicker(activity, "Doki Doki Literature Club Plus.exe", List(8) { it > 5 }) { }
+        settle()
+        shot(activity, name)
+        assertTrue(ThemedAlertHost.dismissTop())
+        settle()
+    }
+
+    @Test fun coresInLandscape() = showCores("cpu-landscape")
+
+    @Test @Config(qualifiers = "w360dp-h780dp-port-xhdpi") fun coresInPortrait() = showCores("cpu-portrait")
+
+    @Test fun screenOffer() {
+        val activity = Robolectric.buildActivity(Host::class.java).setup().get()
+        ThemedAlertHost.pick(activity, activity.getString(R.string.vn_screen_title),
+            activity.getString(R.string.vn_screen_message_window, "Slow Damage", "1280x720"),
+            listOf(ThemedAlertHost.Choice(activity.getString(R.string.vn_screen_fit), activity.getString(R.string.vn_screen_fit_about)),
+                ThemedAlertHost.Choice(activity.getString(R.string.vn_screen_larger, "1600x900"), activity.getString(R.string.vn_screen_larger_about))), 0,
+            activity.getString(R.string.vn_screen_apply), activity.getString(R.string.vn_screen_keep)) { }
+        settle()
+        shot(activity, "screen")
+        assertTrue(ThemedAlertHost.dismissTop())
+        settle()
+    }
 }

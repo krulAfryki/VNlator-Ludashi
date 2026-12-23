@@ -13,12 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
@@ -51,6 +50,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.CpuBoxes
 import com.winlator.cmod.contents.AdrenotoolsManager
 import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentVersionOrder
@@ -778,26 +778,7 @@ internal fun CpuSelectorRow(
 ) {
     Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 9.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        LazyRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)
-        ) {
-            items(selected.indices.toList(), key = { it }) { index ->
-                Surface(
-                    onClick = { onToggle(index, !selected[index]) },
-                    shape = RoundedCornerShape(9.dp),
-                    color = if (selected[index]) Color.White else Color.Transparent,
-                    contentColor = if (selected[index]) Color.Black else MaterialTheme.colorScheme.onSurface,
-                    border = BorderStroke(1.dp, if (selected[index]) Color.White else MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Text(
-                        uiStr(R.string.ui_cpu_1_s, index),
-                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 8.dp),
-                        color = if (selected[index]) Color.Black else MaterialTheme.colorScheme.onSurface,
-                        fontWeight = if (selected[index]) FontWeight.SemiBold else FontWeight.Normal
-                    )
-                }
-            }
-        }
+        Spacer(Modifier.height(8.dp))
+        CpuBoxes(selected, onToggle)
     }
 }

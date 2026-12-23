@@ -529,8 +529,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             runOnUiThread(() -> showMissingFonts(names));
             return kotlin.Unit.INSTANCE;
         }));
-        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.ScreenAdvisor.Detector((screen, window) -> {
-            handler.postDelayed(() -> suggestScreen(screen, window), 3000);
+        ProcessHelper.addDebugCallback(new com.winlator.cmod.core.ScreenAdvisor.Detector((screen, kind) -> {
+            handler.postDelayed(() -> suggestScreen(screen, kind), 3000);
             return kotlin.Unit.INSTANCE;
         }));
         if (enableLogs || enableWinlatorLogs) {
@@ -1079,18 +1079,35 @@ public class XServerDisplayActivity extends AppCompatActivity {
         return xServer.screenInfo.width + "x" + xServer.screenInfo.height;
     }
 
-    /** One-time offer of a larger screen for a game whose window or full-screen mode does not fit. */
-    private void suggestScreen(String screen, boolean window) {
+    /** One-time offer for a game whose window or full-screen mode does not fit: "Fit game window" (at once) or a larger screen. */
+    private void suggestScreen(String screen, com.winlator.cmod.core.ScreenAdvisor.Kind kind) {
         if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
         if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
+        boolean framed = kind == com.winlator.cmod.core.ScreenAdvisor.Kind.FRAMED;
+        boolean fits = fitWindowMode() == com.winlator.cmod.widget.XServerRendererView.FIT_WINDOW;
+        if (framed && fits && isSidebarFitWindowSupported()) return; // already shown without its frame
         com.winlator.cmod.core.ScreenAdvisor.markAsked(shortcut, screen);
-        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(R.string.vn_screen_title),
-                getString(window ? R.string.vn_screen_message_window : R.string.vn_screen_message, shortcutName, currentScreen(), screen),
-                getString(R.string.vn_screen_use, screen), () -> {
-                    com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen, window);
+        com.winlator.cmod.ui.ThemedAlertHost.Choice larger = new com.winlator.cmod.ui.ThemedAlertHost.Choice(
+                getString(R.string.vn_screen_larger, screen), getString(R.string.vn_screen_larger_about));
+        com.winlator.cmod.ui.ThemedAlertHost.Choice fit = new com.winlator.cmod.ui.ThemedAlertHost.Choice(
+                getString(R.string.vn_screen_fit), getString(framed ? R.string.vn_screen_fit_about : R.string.vn_screen_fit_about_cut));
+        java.util.List<com.winlator.cmod.ui.ThemedAlertHost.Choice> choices = new java.util.ArrayList<>();
+        choices.add(larger);
+        // Scaling is enough when only the title bar is in the way; otherwise the larger screen is the better answer.
+        if (!fits && isSidebarFitWindowSupported()) choices.add(framed ? 0 : 1, fit);
+        com.winlator.cmod.ui.ThemedAlertHost.pick(this, getString(R.string.vn_screen_title),
+                getString(kind == com.winlator.cmod.core.ScreenAdvisor.Kind.MODE ? R.string.vn_screen_message : R.string.vn_screen_message_window,
+                        shortcutName, currentScreen()),
+                choices, 0, getString(R.string.vn_screen_apply), getString(R.string.vn_screen_keep), index -> {
+                    if (choices.get(index) == fit) {
+                        shortcut.putExtra(com.winlator.cmod.core.ScreenAdvisor.FIT_WINDOW, "1");
+                        setSidebarFitWindow(true);
+                        return;
+                    }
+                    com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen, kind);
                     android.widget.Toast.makeText(this, R.string.vn_start_again, android.widget.Toast.LENGTH_LONG).show();
                     exit();
-                }, false, getString(R.string.vn_screen_keep));
+                });
     }
 
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
@@ -1193,7 +1210,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ProcessHelper.emitDebugLine("[start] MAGES. engine: 60 fps");
         }
         String engineScreen = com.winlator.cmod.core.ScreenAdvisor.forEngine(engine == null ? null : engine.getId(), currentScreen());
-        if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen, false), 3000);
+        if (engineScreen != null) handler.postDelayed(() -> suggestScreen(engineScreen, com.winlator.cmod.core.ScreenAdvisor.Kind.MODE), 3000);
         if (startedExe == null) return;
         ProcessHelper.emitDebugLine("[start] " + exe.getName() + " " + startedExe.getKind() + (startedExe.getPacked() ? " packed" : ""));
         if (startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.WIN16 || startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.DOS)

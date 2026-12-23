@@ -216,21 +216,16 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
         }
         java.util.List<String> allowed = java.util.Arrays.asList(cpuList.split(","));
         int cores = Runtime.getRuntime().availableProcessors();
-        java.util.List<String> labels = new java.util.ArrayList<>();
         java.util.List<Boolean> checked = new java.util.ArrayList<>();
-        for (int i = 0; i < cores; i++) {
-            labels.add("CPU" + i);
-            checked.add(allowed.contains(String.valueOf(i)));
-        }
-        ThemedAlertHost.multiChoice(activity, processInfo.name, labels, activity.getString(R.string.ok), picked -> {
-            if (picked.isEmpty()) return; // a program needs at least one core
+        for (int i = 0; i < cores; i++) checked.add(allowed.contains(String.valueOf(i)));
+        ThemedAlertHost.cpuPicker(activity, processInfo.name, checked, picked -> {
             boolean[] cpus = new boolean[cores];
-            for (int index : picked) cpus[index] = true;
+            for (int i = 0; i < cores; i++) cpus[i] = picked.get(i);
             int mask = ProcessHelper.getAffinityMask(cpus);
             com.winlator.cmod.core.GuestScheduler.setManualAffinity(processInfo.name, mask);
             activity.getWinHandler().setProcessAffinity(processInfo.pid, mask);
             updateNow();
-        }, checked);
+        });
     }
 
     private void updateCPUInfoView() {

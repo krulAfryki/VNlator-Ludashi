@@ -18,7 +18,8 @@ object VnEngine {
         CMVS_LOCALE(R.string.vnlib_hint_cmvs),
         CATSYSTEM_FONTS(R.string.vnlib_hint_catsystem),
         ADVHD_STEAM(R.string.vnlib_hint_advhd_steam),
-        BGI_SETUP(R.string.vnlib_hint_bgi_setup)
+        BGI_SETUP(R.string.vnlib_hint_bgi_setup),
+        AGE_PATCH_FOLDER(R.string.vnlib_hint_age_patch)
     }
 
     data class Detection(val id: String, val name: String, val hints: List<Hint> = emptyList())
@@ -77,6 +78,10 @@ object VnEngine {
             has("malie.exe", "malie.ini") -> found("malie", "Malie")
             anyExt(".wolf") -> found("wolfrpg", "Wolf RPG Editor")
             anyExt(".paz") -> found("minori", "minori")
+            has("agerc.dll", "sys4ini.bin", "sys3ini.bin") ->
+                if (has("sys4ini.bin", "sys3ini.bin")) found("eushully", "AGE (Eushully)")
+                else found("eushully", "AGE (Eushully)", Hint.AGE_PATCH_FOLDER)
+            has("mware.dll") -> found("mware", "Mware (Nitro+)")
             anyExt(".xfl") -> found("liarsoft", "Liar-soft")
             else -> null
         }

@@ -453,6 +453,30 @@ object ThemedAlertHost {
         }
     }
 
+    /** The processor cores a program may use, as a row of square switches. At least one has to stay on. */
+    @JvmStatic
+    fun cpuPicker(activity: AppCompatActivity, title: String, initial: List<Boolean>, onConfirm: Consumer<List<Boolean>>) {
+        showOverlay(activity) { dismiss ->
+            val cores = remember { mutableStateListOf(*initial.toTypedArray()) }
+            ThemedDialogTitle(title)
+            Text(stringResource(R.string.processor_affinity), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
+            CpuBoxes(cores) { index, on -> cores[index] = on }
+            Spacer(Modifier.height(16.dp))
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = dismiss,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                    border = BorderStroke(1.dp, hairlineColor())
+                ) { Text(stringResource(R.string.cancel)) }
+                Button(
+                    onClick = { dismiss(); onConfirm.accept(cores.toList()) },
+                    enabled = cores.any { it },
+                    colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
+                ) { Text(stringResource(R.string.ok)) }
+            }
+        }
+    }
+
     // A dialog with its own content. With dismissOnOutsideTap = false a stray tap next to the card
     // does not throw away what was edited in it (Back still closes it).
     fun custom(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {

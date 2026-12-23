@@ -8,6 +8,7 @@
     <string name="vnlib_hint_catsystem">Se os textos da janela de configurações aparecerem cortados, instale fontes japonesas do Windows (Configurações, Fontes).</string>
     <string name="vnlib_hint_advhd_steam">Na versão em inglês da Steam, use o emulador FEXCore e o idioma padrão.</string>
     <string name="vnlib_hint_bgi_setup">Uma versão de teste BGI precisa ser instalada pelo Setup.exe antes de o BGI.exe iniciar.</string>
+    <string name="vnlib_hint_age_patch">Os dados do jogo (SYS4INI.BIN) não estão aqui: parece ser só a pasta do patch. Copie os arquivos dela para o jogo instalado e inicie o programa lá.</string>
     <string name="vnlib_add_all">Adicionar todos os jogos desta pasta</string>
     <string name="vnlib_extract_japanese">Extrair aqui (nomes em japonês)</string>
     <string name="vnlib_extract_here">Extrair aqui</string>

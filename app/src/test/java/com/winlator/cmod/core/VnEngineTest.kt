@@ -35,6 +35,8 @@ class VnEngineTest {
         assertEquals("rpgmaker", id("Game.exe", "Game.rgss3a"))
         assertEquals("malie", id("malie.exe", "data.dat"))
         assertEquals("fvp", id("Memoria.exe", "graph.bin", "Memoria.hcb"))
+        assertEquals("eushully", id("AGE.EXE", "SYS4INI.BIN", "DATA1.ALF"))
+        assertEquals("mware", id("slow_damage_en.exe", "Mware.dll"))
         assertNull(id("game.exe", "readme.txt"))
     }
 
@@ -42,6 +44,8 @@ class VnEngineTest {
         assertEquals(emptyList<VnEngine.Hint>(), VnEngine.detect(listOf("AdvHD.exe"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.ADVHD_STEAM), VnEngine.detect(listOf("AdvHD.exe", "steam_api.dll"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.BGI_SETUP), VnEngine.detect(listOf("BGI.exe", "Setup.exe"))!!.hints)
+        assertEquals(listOf(VnEngine.Hint.AGE_PATCH_FOLDER), VnEngine.detect(listOf("Kamidori English.exe", "agerc.dll"))!!.hints)
+        assertEquals(emptyList<VnEngine.Hint>(), VnEngine.detect(listOf("agerc.dll", "SYS4INI.BIN"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.QLIE_SCREEN_SIZE), VnEngine.detect(listOf("GameData/", "GameData/a.pack"))!!.hints)
     }
 
