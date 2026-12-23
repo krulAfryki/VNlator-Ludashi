@@ -38,6 +38,42 @@
           "to": "a8010034e81740b96801003648011037a0035ff8e10f40f902011e326a0b009400020034e81740b968000837000080120c000014a0035ff8e10f40f9e21740b9610b0094e0000034e21740b9a200103642781d12a0035ff8e10f40f95a0b0094fd7b43a9ff030191c0035fd6"
         }
       ]
+    },
+    {
+      "file": "lib/wine/aarch64-windows/ntdll.dll",
+      "sha256": "d2e6e570f2b020dfd83063298d2ab81e753580b7340d0efd51c97332fe60fe32",
+      "sha256_patched": "a80fd8fb3b5227025604c98f5e288f8a544de9aa0c3d4c02e781616adc404d3a",
+      "reason": "Backport of Wine 6e8bf98436 (ntdll: Synthesize caller context in ARM64EC RtlRaiseException) for 64-bit programs. The exception context named an address inside RtlRaiseException, so when a vectored handler answered 'continue' the same exception was raised again, forever. DXVK's d3d11.dll has such a handler for the thread name exception 0x406d1388: every Unity (Mono) thread that named itself after Direct3D had started hung (Doki Doki Literature Club Plus: black screen when it creates its save). A rebuild is no option: the runtime's ntdll.dll has its own FEX changes. This entry: the stripped file of the APK.",
+      "edits": [
+        {
+          "offset": 819364,
+          "from": "e00b40f9227c40f9020800f9",
+          "to": "e28340a9020800f921800014"
+        },
+        {
+          "offset": 950576,
+          "from": "0000000000000000000000000000000000000000",
+          "to": "23401391234c00f9204000f9227c00f9dc7fff17"
+        }
+      ]
+    },
+    {
+      "file": "lib/wine/aarch64-windows/ntdll.dll",
+      "sha256": "a278b0b5f4d256a95e2aae9f8797da73830e8eb833c3cf859361460b6cc6fb57",
+      "sha256_patched": "203ae2a3f5f28747c59f3c5280bb876bfd4d2cf88d384af974e9b9190e6b9fa9",
+      "reason": "Backport of Wine 6e8bf98436 (ntdll: Synthesize caller context in ARM64EC RtlRaiseException) for 64-bit programs. The exception context named an address inside RtlRaiseException, so when a vectored handler answered 'continue' the same exception was raised again, forever. DXVK's d3d11.dll has such a handler for the thread name exception 0x406d1388: every Unity (Mono) thread that named itself after Direct3D had started hung (Doki Doki Literature Club Plus: black screen when it creates its save). A rebuild is no option: the runtime's ntdll.dll has its own FEX changes. This entry: the unstripped file of the original package.",
+      "edits": [
+        {
+          "offset": 819364,
+          "from": "e00b40f9227c40f9020800f9",
+          "to": "e28340a9020800f921800014"
+        },
+        {
+          "offset": 950576,
+          "from": "0000000000000000000000000000000000000000",
+          "to": "23401391234c00f9204000f9227c00f9dc7fff17"
+        }
+      ]
     }
   ]
 }

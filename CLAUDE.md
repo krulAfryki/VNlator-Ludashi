@@ -455,6 +455,15 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
   `update_controller_list` poll (2000 ms) and `IG_00` winmm's `joyGetPosEx` → `find_joysticks`; read-only. winedevice's ~5% CPU is the
   winebus SDL loop (`SDL_WaitEventTimeout(10)` → `SDL_Delay(1)`, ~1000 wakeups/s); a libSDL2 byte patch could cut it (not done).
 
+- **DDLC Plus black screen = Wine 11.9 ARM64EC bug (2026-12-23 log, build 80).** `RtlRaiseException` stored a context that points into itself. When a vectored
+  handler answers "continue", the exception is raised again forever. DXVK's `d3d11.dll` (winpthreads) has such a handler for the thread name exception
+  `0x406d1388`, so any 64-bit program (Unity Mono above all) whose threads name themselves after Direct3D started hangs; here the thread that creates the save.
+  Fixed by a byte patch on `aarch64-windows/ntdll.dll` (upstream 6e8bf98436). **Never rebuild that ntdll.dll**: the runtime's own has FEX changes
+  (`RtlWow64SuspendThread`, `libarm64ecfex.dll`). `tools/vnlab/repro/ntdll-raise-continue.py` runs the shipped and the patched code; the slim step of the APK
+  build checks with `check-binary-patches.py` that every byte patch still applies.
+- **`FEX_SMCCHECKS=full` in the owner's preset CUSTOM-1** (left from the BGI packer test) was active in the DDLC Plus and Steins;Gate logs: one thread at 100% for
+  most of the loading time. `[vnsummary]` now names it.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -483,6 +492,8 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Ever17 | KID, DirectDraw | Also works without a DirectDraw wrapper now (owner, 2026-12-15: `ddraw/0001`); still works with the sweep build (owner, 2026-12-23) |
 | Full Metal Daemon Muramasa | N2System (Nitro+), DirectDraw + D3D9 | Worked a few builds before the sweep (reported by the owner 2026-12-23, build not known); not re-checked since |
 | Kara no Shoujo | (Innocent Grey) | Works out of the box with the sweep build (owner, 2026-12-23) |
+| Doki Doki Literature Club Plus (64-bit) | Unity (Mono) | Black screen after the loading bar on build 80: Wine bug, fixed by the `ntdll.dll` byte patch, owner to confirm. Its own dialogs follow the container's locale (ja_JP here): set English in the shortcut |
+| Steins;Gate (Steam + Committee of Zero patch) | MAGES., D3D9 | Launcher and menu animation work at 60 fps (owner, build 80). Black for ~75 s at the start: the game compiles its shaders with `d3dcompiler_43` on one thread, slowed by FEX CUSTOM-1 (full SMC checks) |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -495,6 +506,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       movies/GDI+/sound in `research/deep/`, copy protection in `research/drm/`, X++ in `research/xpp-lab.md`, ideas in `research/swarm/README.md`.
       Every never-run engine with a free trial now reaches its story text in the lab. **Waits for the owner:** general Wine fixes that let
       Soft-Denchi's own runtime start (`research/drm/01-soft-denchi.md`; not built, not shipped).
+- [ ] Owner: DDLC Plus on the build after #81 (`[patches]` must not list `ntdll.dll`), FEX preset Intermediate or Performance instead of CUSTOM-1.
 - [ ] **Owner: phone test of the December 2026 sweep** (branch `ccr-abf9c2bb-2ys1tw`, state and decisions in
       `project-management/SWEEP_2026-12.md`). First owner results (2026-12-23): Kara no Shoujo, Ever17, Grisaia and Subahibi work; the rest is untested on a device. The log line `[patches]` shows which patch set is active.
       Title list with what each one proves: end of `project-management/SWEEP_2026-12.md`. Groups:

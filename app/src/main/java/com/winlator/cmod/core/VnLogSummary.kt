@@ -46,6 +46,10 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
     private val guestPids = HashSet<String>()
     private var frames = 0L
     private var frameSeconds = 0.0
+    private var blankSeconds = 0.0
+    private var longestBlank = 0.0
+    private var blankRun = 0.0
+    private var nameExceptions = 0
     private var fpsMin = Double.MAX_VALUE
     private var fpsMax = 0.0
     private var peakThread = ""
@@ -62,6 +66,7 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
         if (line.startsWith("[")) {
             if (line.startsWith("[vnperf]")) perf(line)
             if (line.startsWith("[locale]")) flags.add("japanese-locale-auto")
+            if (line.startsWith("[vndebug] env FEX_SMCCHECKS=full")) flags.add("full-smc")
             return null
         }
         val p = VnLogText.parse(line)
@@ -124,6 +129,7 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
     private fun exception(p: VnLogText.Line, msg: String) {
         if (p.function != "dispatch_exception" || !msg.startsWith("code=")) return
         val code = msg.substring(5).substringBefore(' ')
+        if (code == "406d1388" && ++nameExceptions == ENDLESS_NAMES) flags.add("exception-loop")
         if (code.lowercase(Locale.ROOT) in BENIGN) return
         val name = msg.substringAfter('(', "").substringBefore(')')
         val address = msg.substringAfter("addr=", "")
@@ -219,6 +225,14 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
             val seconds = SECONDS.find(line)?.groupValues?.get(1)?.toDoubleOrNull() ?: return
             val presents = PRESENT.find(line)?.groupValues?.get(1)?.toLongOrNull() ?: return
             if (seconds <= 0) return
+            // Loading without a picture is counted apart: it would pull the average down.
+            if (presents == 0L) {
+                blankSeconds += seconds
+                blankRun += seconds
+                longestBlank = maxOf(longestBlank, blankRun)
+                return
+            }
+            blankRun = 0.0
             frames += presents
             frameSeconds += seconds
             val fps = presents / seconds
@@ -249,6 +263,8 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
         hint(!classes.isEmpty, "A COM class is not registered: a codec or component is missing.")
         hint(messageBoxes.any { it.contains("registry", true) || it.contains("レジストリ") },
             "A message mentions the registry: import the game's .reg file (32-bit game).")
+        hint("exception-loop" in flags, "A thread raises the thread name exception endlessly (Wine ARM64EC RtlRaiseException): check that [patches] lists no ntdll.dll problem.")
+        hint("full-smc" in flags, "The FEX preset checks for changed code before every block (FEX_SMCCHECKS=full): very slow, only for packed programs. Use Intermediate or Performance.")
         hint("no-window" in flags, "No game window appeared: read the [vnproc] thread states (spinning = emulator/protection, waiting = missing file or deadlock).")
         hint(exceptions.any { it.startsWith("code=c0000005") } && "packed-exe" !in flags,
             "Access violations: try the other emulator (FEXCore/WoWBox64) or a safer preset.")
@@ -282,6 +298,7 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
         section("media warnings", mediaProblems.top(10))
         if (frameSeconds > 0) add(String.format(Locale.US, "fps (X server presents): avg=%.1f min=%.1f max=%.1f over %.0fs",
             frames / frameSeconds, if (fpsMin == Double.MAX_VALUE) 0.0 else fpsMin, fpsMax, frameSeconds))
+        if (blankSeconds >= 5) add(String.format(Locale.US, "no new picture: %.0fs in all, longest %.0fs", blankSeconds, longestBlank))
         if (peakThreadCpu > 0) add("busiest thread: $peakThread $peakThreadCpu% of one core")
         if (filter != null) {
             add("log lines written=${filter.written} suppressed=${filter.suppressed}")
@@ -293,6 +310,8 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
     private companion object {
         val NOTES = listOf("[start] ", "[patchdll] ", "[fonts] ")
         const val MAX_WINDOW_EVENTS = 200
+        /** A program names a few hundred threads at most. */
+        const val ENDLESS_NAMES = 5000
         val MEDIA = setOf("quartz", "wmvcore", "mfplat", "mf", "mfreadwrite", "mfmediaengine", "mci", "avifile", "msvideo", "amstream", "qasf")
         /** Debug strings, thread names, C++ exceptions, RPC notices: normal in working games. */
         val BENIGN = setOf("40010006", "4001000a", "406d1388", "e06d7363", "6ba", "80000003", "80000004")

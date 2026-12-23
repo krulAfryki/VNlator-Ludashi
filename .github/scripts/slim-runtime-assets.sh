@@ -50,6 +50,8 @@ while IFS= read -r -d '' f; do
 done < <(find "$work/wine/lib/wine/aarch64-windows" "$work/wine/lib/wine/i386-windows" -type f -print0)
 python3 -I "$root/.github/scripts/pe-compare.py" "${pairs[@]}"
 rm -rf "$work/wine-orig"
+# The app's byte patches only apply to files they know: a new strip tool must not disable them.
+python3 -I "$root/.github/scripts/check-binary-patches.py" "$assets/wine_binary_patches/wine-11.9-arm64ec.json" "$work/wine"
 du -sh "$work/wine"
 (cd "$work/wine" && tar -cf - $(ls -A)) | xz -9 -T0 > "$assets/wine-11.9-arm64ec.tar.xz"
 sha256sum "$assets/wine-11.9-arm64ec.tar.xz" | cut -d' ' -f1 > "$assets/wine-11.9-arm64ec.tar.xz.slim"

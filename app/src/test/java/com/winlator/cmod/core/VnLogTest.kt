@@ -101,6 +101,23 @@ class VnLogTest {
         assertFalse(text.contains("wininit"))
     }
 
+    @Test fun summaryTellsLoopsSlowPresetsAndBlankTime() {
+        val s = VnLogSummary { 0L }
+        s.observe("[vndebug] env FEX_SMCCHECKS=full")
+        val name = wine("trace:seh:dispatch_exception code=406d1388 (EXCEPTION_WINE_NAME_THREAD) flags=0 addr=0000007FFFF180A0")
+        repeat(100) { s.observe(name) }
+        fun metrics(seconds: String, presents: Int) = s.observe("[vnperf] x11 X11Metrics seconds=$seconds present=$presents submit=1")
+        metrics("30.0", 0); metrics("12.0", 0); metrics("1.0", 60); metrics("6.0", 0); metrics("1.0", 30)
+        var text = s.render("test", null).joinToString("\n")
+        assertTrue(text, text.contains("FEX_SMCCHECKS=full"))
+        assertFalse(text, text.contains("endlessly"))
+        assertTrue(text, text.contains("avg=45.0 min=30.0 max=60.0 over 2s"))
+        assertTrue(text, text.contains("no new picture: 48s in all, longest 42s"))
+        repeat(5000) { s.observe(name) }
+        text = s.render("test", null).joinToString("\n")
+        assertTrue(text, text.contains("endlessly"))
+    }
+
     @Test fun windowTimelineReportsChangesOnce() {
         val s = VnLogSummary { 0 }
         s.observe(wine("trace:loaddll:build_module Loaded L\"D:\\\\g\\\\game.exe\" at 00400000: native"))
