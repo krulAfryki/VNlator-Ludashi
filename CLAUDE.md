@@ -78,7 +78,7 @@ not by switching Wine versions per game.
 | Patch DLLs next to the game | `core/PatchDlls.kt` | Proxy DLLs of translation patches (dinput8, xinput, version, winmm, d3d9…) load even when they carry Microsoft's version info, which makes Wine prefer its own. Real Microsoft DLLs are recognised by their debug file name and left to Wine. |
 | Framed windows | `wine-patches/user32/0002`, `ScreenAdvisor` | A windowed 1280x720 game on the 1280x720 screen loses its bottom line under the caption: once per game a 1600x900 screen plus "Fit game window" for that game (extra `fitGameWindow`) is offered. |
 | Fonts for DirectWrite | `core/FontRegistry.kt` | Wine's GDI reads `windows/Fonts`, DirectWrite only the registry list. Every font in the folder is added to `system.reg` before the start. Without it NW.js/Electron games and Direct2D engines do not see our Japanese fonts, and Chromium 86 ends at the first character without a font (lab). |
-| Movies on DXVK | `wine-patches/evr/0003`, `mfplat/0002`, `winegstreamer/0016-0018` | The EVR takes NV12 or RGB32 instead of YUY2 (DXVK before 3.2 draws YUY2 with wrong colours) and every frame is uploaded once instead of about four times. |
+| Movies on DXVK | `wine-patches/evr/0003-0005`, `quartz/0022-0023`, `mfplat/0002`, `winegstreamer/0016-0018` | EVR and VMR9 take RGB32 (NV12 only above 576 lines) instead of YUY2 (DXVK before 3.2 draws YUY2 with wrong colours and converts all planar YUV with the HD matrix) and every frame is uploaded once instead of about four times. |
 | ALSA plugin patch | `ALSAComponent.patchPlugin` | 16-byte, hash-guarded fix of `libasound_module_pcm_android_alsa.so`: a failed re-open (app switch, headphones) left a null stream and the next prepare crashed the game. |
 | Save folders | `core/GameSaveManager.java` | Folders a game wrote to during a session are remembered for the save backup; NScripter's read-text files count as saves. Not covered: saves in the registry. |
 | Lab with the phone's DXVK | `tools/vnlab/dxvk.sh`, `tools/vnlab/xpp.sh` | Runs a lab game on our DXVK 2.3.1 over software Vulkan, or on the app's own X server (X++). Pictures and errors can be judged, speed cannot. |
@@ -90,7 +90,8 @@ Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/<dll>/`, add the DLL to `MODULES` in the build script, add a row to
 `wine-patches/README.md`. Test the build locally if possible:
 `apt-get install gcc-mingw-w64-i686 flex bison` then run the script with `RUNNER_TEMP` set.
-VNs are almost all 32-bit, so i386 DLLs cover them; arm64ec DLLs are not built yet.
+VNs are almost all 32-bit; since 2026-12-23 the same patches are also built as 64-bit ARM64X DLLs (`build-wine-patches-arm64ec.sh`, ~5-8 min in CI, not yet run
+on a phone). After adding a DLL to `MODULES` run that script once with `--update-reference` and commit `wine-arm64ec-reference.json`, or CI fails. `.exe` modules are 32-bit only.
 
 ## Key findings (evidence from logs)
 
@@ -543,7 +544,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] Grisaia settings dialog overflow: likely font metrics; the features branch maps JP UI fonts
       to Noto CJK (larger metrics), check together after its merge.
 - [ ] DLL/runtime audit (`tools/vnlab/research/05-dll-audit.md`, 2026-12-20): MissingRuntime's `_dll` components lack the MFC/vcomp DLLs it maps to (2005-2013), `mfc42.dll` (ANSI) is not in the `mfc42` archive, atl120/atl140 unmapped, vbrun6 is pending-manual (offline install refused), no codec-missing detection. Proposed Kotlin diff in the doc, not applied.
-- [ ] Possible: build arm64ec variants of patched DLLs for 64-bit games.
+- [ ] Owner: 64-bit DLLs (first time in an APK): containers and desktop start, `[patches]` without failures, a 64-bit game with a movie and Fate/hollow ataraxia still run. Undo: publish a set without them.
 - [ ] Possible: upstream the Wine patches.
 - Ever17 Himmel "fit font was not found" popup: **owner decision (2026-12-08): leave it, click OK.** The game then uses its own text renderer, which looks right. The Consolas replacement and `gdi32/0003`/`0005` were reverted (per-font metric fixes do not scale across VNs).
 - [ ] Owner: virtual CD drives (sidebar → Disc drive): School Days: disc 1 in E:, run the installer, at "Please insert Disk 2" tap "Put in E:" on disc 2, then OK (link-only swap, no mountmgr redefine). If an installer checks the volume label, it needs a mountmgr label refresh (64-bit `mountmgr.sys`, arm64ec build not set up).

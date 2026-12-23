@@ -200,15 +200,12 @@ static Result mfSession(const Clip& c) {
     double el = started ? nowMs() - tStart : 0;
     CP<IQualProp> stats;
     std::string frames;
-    if (dc && SUCCEEDED(dc->QueryInterface(kQualProp, PPV(stats)))) {
+    if (SUCCEEDED(hr) && !ended && dc && SUCCEEDED(dc->QueryInterface(kQualProp, PPV(stats)))) {
         int drawn = 0, later = 0;
         stats->get_FramesDrawn(&drawn);
-        frames = fmt("frames=%d ", drawn);
-        if (SUCCEEDED(hr) && !ended) { // stuck, or only slow?
-            pump(1500);
-            stats->get_FramesDrawn(&later);
-            frames += later > drawn ? fmt("(still drawing, +%d in 1.5s) ", later - drawn) : std::string("(no more frames) ");
-        }
+        pump(1500); // stuck, or only slow?
+        stats->get_FramesDrawn(&later);
+        frames = later > drawn ? fmt("frames=%d, still drawing (+%d in 1.5s) ", drawn, later - drawn) : fmt("frames=%d, no more coming ", drawn);
         stats.reset();
     }
     if (s) {

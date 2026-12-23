@@ -1,10 +1,12 @@
 evr: 32-bit RGB instead of NV12 for movies up to 576 lines.
 
 DXVK converts NV12 with the BT.709 matrix whatever the size; these movies use BT.601. A 200,60,40
-box was shown as 213,73,37.
+box was shown as 213,73,37. The mixer now refuses such formats only in a test-only call, which is
+what the topology loader makes: a program that sets the type directly is always served.
+Test: vnprobe mf.session under tools/vnlab/dxvk.sh; evr winetest (its presenter test sets NV12).
 
---- a/dlls/evr/evr_private.h	2026-12-23 03:29:02.767682042 +0000
-+++ b/dlls/evr/evr_private.h	2026-12-23 03:29:02.784686135 +0000
+--- a/dlls/evr/evr_private.h	2026-12-23 03:46:22.186522723 +0000
++++ b/dlls/evr/evr_private.h	2026-12-23 03:46:22.184494520 +0000
 @@ -38,12 +38,14 @@
  HRESULT create_video_sample_allocator(BOOL lock_notify_release, REFIID riid, void **obj);
  
@@ -22,3 +24,16 @@ box was shown as 213,73,37.
  }
  
  /* Set on types that come from a DirectShow pin, where evr.c makes that choice. */
+--- a/dlls/evr/mixer.c	2026-12-23 03:46:22.188469776 +0000
++++ b/dlls/evr/mixer.c	2026-12-23 03:46:22.206901606 +0000
+@@ -877,7 +877,9 @@
+         if (SUCCEEDED(hr = video_mixer_get_processor_service(mixer, &service)))
+         {
+             hr = video_mixer_init_dxva_videodesc(media_type, &video_desc);
+-            if (SUCCEEDED(hr) && FAILED(IMFMediaType_GetItem(media_type, &EVR_ACCEPT_ANY_YUV, NULL))
++            /* Only when asked: a program that sets the type directly gets it. */
++            if (SUCCEEDED(hr) && (flags & MFT_SET_TYPE_TEST_ONLY)
++                    && FAILED(IMFMediaType_GetItem(media_type, &EVR_ACCEPT_ANY_YUV, NULL))
+                     && evr_avoid_format(video_desc.Format, video_desc.SampleWidth, video_desc.SampleHeight))
+                 hr = MF_E_INVALIDMEDIATYPE;
+             if (SUCCEEDED(hr))
