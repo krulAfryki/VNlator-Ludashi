@@ -70,4 +70,4 @@ Order by likely reach: 1, 2, 3, then SetRate (finding 7: root cause of the known
 - UtVideo and zlib AVI: still no video with fix 1.
 - Fix 1, 2, 3, 7a were built as PE DLLs out of tree and run with the probe only. Before shipping: put them in `wine-patches/`, run `winetest.sh quartz` and `qasf`, and VNprobe `ds.` / `engine.`. Not tested: x86_64/arm64ec builds (64-bit games use unpatched DLLs).
 - WMP control was not tested separately (it plays through the same graph).
-- The tested source diff (on top of the current patched tree; covers fixes 1, 2, 3, 4-attempt, 7a): `tools/vnlab/repro/movies-codec-fixes-draft.patch`.
+- The tested source diff (on top of the current patched tree; covers fixes 1, 2, 3, 4-attempt, 7a): now `wine-patches/winegstreamer/0013-0015`, `msvidc32/0001`, `quartz/0018`.

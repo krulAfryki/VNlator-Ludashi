@@ -75,7 +75,7 @@ patched DLL placed as native `mcicda.dll`.
   read at `open`, so a disc swap needs a re-open; `play ... wait` cannot be interrupted by another command.
 
 **Essential code** (changes to `dlls/mcicda/mcicda.c`; full 418-line diff:
-`tools/vnlab/repro/mcicda-cdda-prototype.patch`, not built by CI):
+now `wine-patches/mcicda/0001`):
 ```c
 /* struct: */ BOOL virtual; WCHAR drive; DWORD pos, endframe; CDROM_TOC vtoc; DWORD vlba[100]; WCHAR vfile[100][40];
 /* device_io(HANDLE,..) becomes device_io(wmcda,..) at its 16 call sites: */

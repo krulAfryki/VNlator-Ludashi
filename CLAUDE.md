@@ -487,19 +487,20 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] **Compatibility research swarm (2026-12-22, branch `ccr-abf9c2bb-2ys1tw`)**: results and a ranked to-do list in
-      `tools/vnlab/research/swarm/README.md`, test programs and draft patches in `tools/vnlab/repro/`. Two bugs of our own patch set fixed
-      there and not yet in an APK (`mfreadwrite/0003`: 32-bit async readers never ended; `winegstreamer/0012`: WM reader hang after a seek).
-      Next in the ranking: `dinput8`/`xinput` patch DLLs blocked by `WineUtils.applySystemTweaks`, MIDI off by default, Ume fonts, AVI codecs.
+- Compatibility research (2026-12-22/23, branch `ccr-abf9c2bb-2ys1tw`): engine map and state of the VNDB top 300 in `tools/vnlab/research/top300/README.md`,
+      movies/GDI+/sound in `research/deep/`, copy protection in `research/drm/`, X++ in `research/xpp-lab.md`, ideas in `research/swarm/README.md`.
+      Every never-run engine with a free trial now reaches its story text in the lab. **Waits for the owner:** general Wine fixes that let
+      Soft-Denchi's own runtime start (`research/drm/01-soft-denchi.md`; not built, not shipped).
 - [ ] **Owner: phone test of the December 2026 sweep** (branch `ccr-abf9c2bb-2ys1tw`, state and decisions in
       `project-management/SWEEP_2026-12.md`). Nothing in it ran on a device. The log line `[patches]` shows which patch set is active.
-      1. Movies with the backported Wine patches: WA2, Majikoi, Ever17, Senren＊Banka, Sabbat, one looping-movie game (IMHHW).
-      2. A game with MIDI/DirectMusic music; Akatsuki no Goei Trinity without a DirectDraw wrapper.
-      3. X++ drawing: Grisaia static CGs and settings page, window borders and mouse cursors, Fit game window.
-      4. Type text into the game (Latin and Japanese), screenshot, game clipboard → Android, share logs.
-      5. Session: Back/Exit question, app switch and picture-in-picture, picture sharpness and smoothness (60 Hz panel request).
-      6. Library: add all games of a folder, Japanese .zip/.7z, same exe twice, engine line, save backup and restore.
-      7. Disc mounted while the game runs, font .zip, missing-components card, .lnk shortcuts.
+      Title list with what each one proves: end of `project-management/SWEEP_2026-12.md`. Groups:
+      1. Start: containers and desktop open (64-bit patch DLLs are new), `[patches]` line without FAILED, first start of old containers.
+      2. Movies: WA2, Majikoi, Ever17, Senren＊Banka, Sabbat, IMHHW (loops); colours of a Yuzusoft movie; a Unity VN with a movie.
+      3. Sound: MIDI or DirectMusic game, music of a mixed-mode CD, sound after switching apps or unplugging headphones.
+      4. X++ drawing: Grisaia CGs and settings page, windowed 1280x720 game (larger screen offered), Fit game window, brushes and borders.
+      5. Tools: type Japanese text, screenshot, game clipboard, share logs, Back/Exit question, picture-in-picture, 60 Hz request.
+      6. Library: add all games of a folder, Japanese .zip/.7z, engine line, save backup and restore, disc mounted while a game runs.
+      7. WoWBox64 0.4.4-vn on a packed or crashing game (start help offers it): becomes the default if nothing gets worse.
 - [ ] Owner (library batch, `core/{VnEngine,GameScanner,ShortcutCreator,GameArchiveImport}.kt`, `ui/filemanager/GameAdd*.kt`): in the File
       Manager try the add-all button on a folder of games, "Extract here (Japanese names)" on a Japanese zip (names readable, game starts),
       adding the same exe twice (settings kept), the "Engine:" line on a game page, and Settings in the VNDB tab "Look up new games"
@@ -568,7 +569,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       (toplevel style 0x96080000), right after `move_window_bits`; the wined3d CS thread's last line is a client-surface geometry update
       of the toplevel. Lab (krkr.exe 2.32 `-drawer=dd`, windowed and `fullScreen=true`) does not reproduce. Next: `+ddraw,+d3d,+win,+seh`
       log of the hang, or reproduce the windowEx-style menu removal + child resize in the lab; check whether `ddraw/0001` (present per
-      primary write) is involved. Until then: use dd7to9/cnc-ddraw for this game. **Lab 2026-12-20 (agent aka-, branch worktree-agent-ac461e2b5118131ca): NOT reproduced.** Reproducer `tools/vnlab/repro/aka-ddraw-switch.c` (mingw i686; args: `top` swapchain on toplevel, `xthread`, `pump` owner message loop, `offset` toplevel at 100,60, `gdi` GDI StretchBlt from presenter) runs 1296x839 windowed → SetMenu(NULL) + style 0x96080000 + toplevel 1280x720 + child 1280x720, presenter Blt every 8 ms, 7 variants x 1 run each, all exit 0 with ~1100-1350 presented frames, no stall (builtin ddraw, patched ddraw/0001 present path active: `ddraw_surface_present_primary` traced). KiriKiri probe `tools/vnlab/repro/aka-krkr-borderless.tjs` (borderStyle=bsNone + setPos(0,0)+setInnerSize(1280,720) on `-drawer=dd`) finished cleanly; the border change is only inferred from a 1292x732 resize, not confirmed. Lead, unverified: `win32u` `update_client_surfaces` (under win32u `surfaces_lock`) calls winex11 `client_surface_update_geometry`, which takes the global `win_data_mutex` (`get_win_data`); `client_surface_update` (CS-thread present/swap) takes the same two locks in the same order, so the cycle needs a third lock holder. Real phone run: X++ (native X server), not Xvfb, is the likely missing ingredient. Next: a `+ddraw,+d3d,+win,+seh` log of the phone hang, or X++ in the lab.
+      primary write) is involved. Until then: use dd7to9/cnc-ddraw for this game. **Lab 2026-12-20 (agent aka-, branch worktree-agent-ac461e2b5118131ca): NOT reproduced.** Reproducer `tools/vnlab/repro/aka-ddraw-switch.c` (mingw i686; args: `top` swapchain on toplevel, `xthread`, `pump` owner message loop, `offset` toplevel at 100,60, `gdi` GDI StretchBlt from presenter) runs 1296x839 windowed → SetMenu(NULL) + style 0x96080000 + toplevel 1280x720 + child 1280x720, presenter Blt every 8 ms, 7 variants x 1 run each, all exit 0 with ~1100-1350 presented frames, no stall (builtin ddraw, patched ddraw/0001 present path active: `ddraw_surface_present_primary` traced). KiriKiri probe `tools/vnlab/repro/aka-krkr-borderless.tjs` (borderStyle=bsNone + setPos(0,0)+setInnerSize(1280,720) on `-drawer=dd`) finished cleanly; the border change is only inferred from a 1292x732 resize, not confirmed. Lead, unverified: `win32u` `update_client_surfaces` (under win32u `surfaces_lock`) calls winex11 `client_surface_update_geometry`, which takes the global `win_data_mutex` (`get_win_data`); `client_surface_update` (CS-thread present/swap) takes the same two locks in the same order, so the cycle needs a third lock holder. 2026-12-23: also not reproduced on X++ in the lab (`xpp.sh`, 12 variants, GLX and EGL, all exit 0). Next: a `+ddraw,+d3d,+win,+seh` log of the phone hang.
 - [ ] Daitoshokan no Hitsujikai (BGI, Japanese release from an abandonware site + `kDays.dll` next to `BGI.exe`; 2026-12-15, 10 logs):
       never shows a window. Right after `BGI.exe`/`kDays.dll` load (before any Win32 call): WoWBox64 spins at 100% forever (all presets,
       Box64 log adds nothing), FEXCore dies with `virtual_setup_exception stack overflow` in host code. Wine flags `BGI.exe` with
