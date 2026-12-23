@@ -1,0 +1,87 @@
+From: VNnlator
+Subject: [PATCH] quartz: Leave no sample in the DirectSound renderer's queue after a stop or flush.
+
+Stopping the renderer empties its queue. Upstream still runs at that moment
+(filters are stopped from the renderers up), gets the buffer that was just
+released and delivers one more sample, which was queued because the filter
+only becomes State_Stopped after the cleanup. When the graph ran again, the
+new render thread took that old sample and held it, waiting for the graph to
+leave the paused state, while the graph waited for the renderer's first new
+sample and upstream for a free buffer. A movie that is skipped and played
+again in the same graph (movie or title replays) then never started: no
+sound, a still picture and no EC_COMPLETE. With one second WMA buffers this
+happened in most runs in the lab.
+
+Decide under the lock that also guards the queue, drop queued samples when a
+flush begins, and report the paused state only for a sample that was queued.
+---
+diff --git a/dlls/quartz/dsoundrender.c b/dlls/quartz/dsoundrender.c
+index a45e7ae..26704b3 100644
+--- a/dlls/quartz/dsoundrender.c
++++ b/dlls/quartz/dsoundrender.c
+@@ -377,6 +377,13 @@ static void complete_eos(struct dsound_render *filter)
+     SetEvent(filter->state_event);
+ }
+ 
++static void release_queued_samples(struct dsound_render *filter)
++{
++    for (unsigned int i = 0; i < filter->queued_sample_count; ++i)
++        IMediaSample_Release(filter->queued_samples[i]);
++    filter->queued_sample_count = 0;
++}
++
+ static DWORD WINAPI render_thread_run(void *arg)
+ {
+     struct dsound_render *filter = arg;
+@@ -444,11 +451,16 @@ static HRESULT WINAPI dsound_render_sink_Receive(struct strmbase_sink *iface, IM
+     if (FAILED(hr = configure_buffer(filter, sample)))
+         return hr;
+ 
+-    if (filter->filter.state == State_Paused)
+-        SetEvent(filter->state_event);
+-
+     EnterCriticalSection(&filter->render_cs);
+ 
++    /* The filter may be stopping or flushing: the queue has then been or is
++     * being emptied, and a sample added now would be left in it. */
++    if (filter->render_thread_shutdown || filter->sink.flushing)
++    {
++        LeaveCriticalSection(&filter->render_cs);
++        return S_FALSE;
++    }
++
+     if (!array_reserve((void **)&filter->queued_samples, &filter->queued_samples_capacity,
+             filter->queued_sample_count + 1, sizeof(*filter->queued_samples)))
+     {
+@@ -459,6 +471,9 @@ static HRESULT WINAPI dsound_render_sink_Receive(struct strmbase_sink *iface, IM
+     filter->queued_samples[filter->queued_sample_count++] = sample;
+     IMediaSample_AddRef(sample);
+ 
++    if (filter->filter.state == State_Paused)
++        SetEvent(filter->state_event);
++
+     LeaveCriticalSection(&filter->render_cs);
+     WakeConditionVariable(&filter->render_cv);
+     return S_OK;
+@@ -560,6 +575,10 @@ static HRESULT dsound_render_sink_begin_flush(struct strmbase_sink *iface)
+     struct dsound_render *filter = impl_from_strmbase_pin(&iface->pin);
+ 
+     SetEvent(filter->flush_event);
++
++    EnterCriticalSection(&filter->render_cs);
++    release_queued_samples(filter);
++    LeaveCriticalSection(&filter->render_cs);
+     return S_OK;
+ }
+ 
+@@ -769,9 +788,7 @@ static HRESULT dsound_render_cleanup_stream(struct strmbase_filter *iface)
+         CloseHandle(filter->render_thread);
+         filter->render_thread = NULL;
+ 
+-        for (unsigned int i = 0; i < filter->queued_sample_count; ++i)
+-            IMediaSample_Release(filter->queued_samples[i]);
+-        filter->queued_sample_count = 0;
++        release_queued_samples(filter);
+     }
+ 
+     return S_OK;

@@ -1,0 +1,33 @@
+From: VNnlator
+Subject: [PATCH] winegstreamer: Accept the connected RGB format upside down in the AVI splitter.
+
+The splitter offers bottom-up RGB for AVI video that GStreamer decodes
+(XviD, DivX, MJPEG; 0006). A DirectDraw stream (amstream) asks during the
+connection whether the pin can also deliver the picture top-down, and the
+pin refused, so games using IMultiMediaStream showed no picture for these
+files. The streaming thread already handles that format change.
+---
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+index 6c3b631..80d8657 100644
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2834,8 +2834,19 @@ static HRESULT avi_splitter_source_query_accept(struct parser_source *pin, const
+ 
+         if (pin->pin.pin.peer)
+         {
++            struct wg_format connected;
++
+             if (compare_media_types(mt, &pin->pin.pin.mt))
+                 hr = S_OK;
++            /* The same RGB picture the other way up: DirectDraw streams
++             * (amstream) insist on it before they connect. */
++            else if (amt_to_wg_format(mt, &mt_format) && amt_to_wg_format(&pin->pin.pin.mt, &connected)
++                    && mt_format.major_type == WG_MAJOR_TYPE_VIDEO
++                    && wg_video_format_is_rgb(mt_format.u.video.format)
++                    && mt_format.u.video.format == connected.u.video.format
++                    && mt_format.u.video.width == connected.u.video.width
++                    && mt_format.u.video.height == -connected.u.video.height)
++                hr = S_OK;
+         }
+         else if (amt_to_wg_format(mt, &mt_format) && mt_format.major_type == WG_MAJOR_TYPE_VIDEO
+                 && mt_format.u.video.format != WG_VIDEO_FORMAT_UNKNOWN
