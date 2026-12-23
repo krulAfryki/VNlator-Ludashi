@@ -463,7 +463,7 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Sabbat of the Witch | KiriKiri, krmovie → VMR9 renderless (own D3D9 device on a child window); feathers overlay via buffer renderer | Works; movies smoother at ~1.5 W (owner, build 14) |
 | White Album 2 | DirectShow `RenderFile`, WM ASF Reader → VMR7 → DirectDraw/wined3d GL (child video window) | Smooth on every display server incl. X++, ~1.4 W during movies (owner, build 21) |
 | Senren＊Banka | KiriKiri Z (Yuzusoft), krmovie → Media Foundation (MP4) → EVR | Works incl. opening movie (owner, build 16, evr patch) |
-| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
+| Grisaia no Kajitsu | CatSystem2 (D3D9 + GDI on one window) | Works perfectly incl. 1080p static CGs and movies with DXVK 2.7.1 (owner, build 26: copy-on-write fixes). Still works with the sweep build (owner, 2026-12-23). Java X server: GDI frames still hidden. Settings property sheet page overflows (font metrics suspected, needs a `+font,+dialog` log) |
 | Cyanotype Daydream | CatSystem2 (`cs2.exe`) | Works (owner, build 17) |
 | Making Lovers | (smee) | Works out of the box incl. movies (owner, 2026-12-02) |
 | Majikoi | DirectShow `RenderFile` MPEG-1 → VMR7, window resized after Run | Works incl. opening movie (owner, build 29: `quartz/0002` + X++ alias fix) |
@@ -478,8 +478,9 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Tsukihime (ONScripter build) | ONScripter | Plays correctly; the apparent freeze was ONScripter screen scaling (owner, 2026-12-07) |
 | Hoshizora no Memoria (FVP), Nekopara (KiriKiri Z + E-mote), ReLord 1-3, Amizone Revenger, Baldr Sky (NeXAS), Dies irae (malie) | various | Work incl. movies (owner, 2026-12-15, patch set from ff1c0b4) |
 | Akatsuki no Goei Trinity CE | KiriKiri 2 (DirectDraw drawer) | Works perfectly incl. movies with DirectDraw wrapper cnc-ddraw or dd7to9; builtin ddraw hangs at the full-screen switch (see Open work) |
-| Subahibi FVHD (BGI engine, legit copy) | BGI | Works incl. movies (owner, 2026-12-16). BGI itself is fine; only the cracked Daitoshokan copy fails |
-| Ever17 | KID, DirectDraw | Also works without a DirectDraw wrapper now (owner, 2026-12-15: `ddraw/0001`) |
+| Subahibi FVHD (BGI engine, legit copy) | BGI | Works incl. movies (owner, 2026-12-16); still works with the sweep build (owner, 2026-12-23). BGI itself is fine; only the cracked Daitoshokan copy fails |
+| Ever17 | KID, DirectDraw | Also works without a DirectDraw wrapper now (owner, 2026-12-15: `ddraw/0001`); still works with the sweep build (owner, 2026-12-23) |
+| Kara no Shoujo | (Innocent Grey) | Works out of the box with the sweep build (owner, 2026-12-23) |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -493,7 +494,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       Every never-run engine with a free trial now reaches its story text in the lab. **Waits for the owner:** general Wine fixes that let
       Soft-Denchi's own runtime start (`research/drm/01-soft-denchi.md`; not built, not shipped).
 - [ ] **Owner: phone test of the December 2026 sweep** (branch `ccr-abf9c2bb-2ys1tw`, state and decisions in
-      `project-management/SWEEP_2026-12.md`). Nothing in it ran on a device. The log line `[patches]` shows which patch set is active.
+      `project-management/SWEEP_2026-12.md`). First owner results (2026-12-23): Kara no Shoujo, Ever17, Grisaia and Subahibi work; the rest is untested on a device. The log line `[patches]` shows which patch set is active.
       Title list with what each one proves: end of `project-management/SWEEP_2026-12.md`. Groups:
       1. Start: containers and desktop open (64-bit patch DLLs are new), `[patches]` line without FAILED, first start of old containers.
       2. Movies: WA2, Majikoi, Ever17, Senren＊Banka, Sabbat, IMHHW (loops); colours of a Yuzusoft movie; a Unity VN with a movie.
