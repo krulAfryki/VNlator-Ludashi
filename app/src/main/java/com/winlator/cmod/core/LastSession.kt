@@ -74,21 +74,23 @@ object LastSession {
 
     /** False when every setup was tried: then the plain message with the debug log follows and the old settings return. */
     private fun offerNextSetup(activity: Activity, shortcut: Shortcut, game: String, seconds: Long): Boolean {
-        val exe = ExeFile.read(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+        val file = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)
+        val exe = ExeFile.read(file)
         if (exe?.kind == ExeFile.Kind.WIN16 || exe?.kind == ExeFile.Kind.DOS) return false
         val next = StartHelp.suggest(shortcut, exe)
-        val protection = Protection.of(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+        val protection = Protection.of(file)
         if (next == null) {
             StartHelp.giveUp(shortcut)
-            if (protection == null) return false
+            val reasons = StartHelp.otherReasons(activity, file, protection).trim()
+            if (reasons.isEmpty()) return false
             android.app.AlertDialog.Builder(activity).setTitle(R.string.vn_session_ended_title)
-                .setMessage(activity.getString(protection.text, protection.label)).setPositiveButton(android.R.string.ok, null).show()
+                .setMessage(reasons).setPositiveButton(android.R.string.ok, null).show()
             return true
         }
         android.app.AlertDialog.Builder(activity)
             .setTitle(R.string.vn_session_ended_title)
             .setMessage(activity.getString(R.string.vn_start_quick_exit, game, seconds, StartHelp.describe(activity, next, exe)) +
-                (protection?.let { "\n\n" + activity.getString(it.text, it.label) } ?: ""))
+                StartHelp.otherReasons(activity, file, protection))
             .setPositiveButton(R.string.vn_start_try) { _, _ ->
                 StartHelp.apply(shortcut, next, exe)
                 Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()

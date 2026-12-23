@@ -71,6 +71,22 @@ object StartHelp {
         return (if (fex) FEX else "WoWBox64 ${setup.boxVersion}") + ", " + (preset ?: if (fex) setup.fexPreset else setup.boxPreset) + if (setup.d3d12) ", Direct3D 12" else ""
     }
 
+    private val INSTALLERS = listOf("setup.exe", "install.exe", "setupex.exe", "inst.exe")
+
+    /** The installer or set-up tool in the folder of [exe], or null: some engines (BGI) close at once until it has run. */
+    fun installerBeside(exe: java.io.File?): String? {
+        val names = exe?.parentFile?.list() ?: return null
+        if (exe.name.lowercase(java.util.Locale.ROOT) in INSTALLERS) return null
+        return INSTALLERS.firstNotNullOfOrNull { wanted -> names.firstOrNull { it.equals(wanted, true) } }
+    }
+
+    /** What else can be the reason that [exe] does not start, as paragraphs to append to a message; empty when nothing is known. */
+    @JvmStatic
+    fun otherReasons(context: android.content.Context, exe: java.io.File?, protection: Protection?): String = buildString {
+        protection?.let { append("\n\n").append(context.getString(it.text, it.label)) }
+        installerBeside(exe)?.let { append("\n\n").append(context.getString(com.winlator.cmod.R.string.vn_start_installer, it)) }
+    }
+
     /** Stores [setup] for the next start and remembers that the present one failed. */
     @JvmStatic
     fun apply(shortcut: Shortcut, setup: Setup, exe: ExeFile?) {

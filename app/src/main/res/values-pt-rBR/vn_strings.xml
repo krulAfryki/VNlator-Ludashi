@@ -68,6 +68,7 @@
     <string name="vn_protect_softdenchi">Esta cópia parece usar %1$s. O componente dela ainda não funciona no Wine, então o jogo provavelmente não vai abrir. Uma edição sem essa proteção pode funcionar.</string>
     <string name="vn_protect_disc">Esta cópia parece usar a proteção de disco %1$s. Ela precisa de um driver do Windows ou do disco original, então não pode funcionar aqui. Uma versão digital, uma edição mais nova ou uma correção oficial do fabricante pode funcionar.</string>
     <string name="vn_protect_playdrm">Esta cópia parece usar %1$s. Na primeira vez ele pede a chave de licença da sua página de compras do DLsite e precisa de internet. Pode funcionar aqui. Se nenhuma janela aparecer, mude o idioma (locale) deste jogo para inglês na primeira vez.</string>
+    <string name="vn_start_installer">Esta pasta também tem “%1$s”. Se o jogo ainda não foi instalado ou configurado com ele, execute-o uma vez: alguns jogos fecham logo sem isso.</string>
     <string name="vn_start_16bit_title">Programa de 16 bits</string>
     <string name="vn_start_16bit">Este arquivo é um programa de 16 bits (Windows 3.1 ou DOS), que não roda aqui. CDs antigos muitas vezes têm um instalador de 16 bits para um jogo de 32 bits: procure outro .exe no disco, ou copie a pasta do jogo do disco e adicione o .exe dele diretamente.</string>
     <string name="vn_session_enable_log">Ligar log de depuração</string>

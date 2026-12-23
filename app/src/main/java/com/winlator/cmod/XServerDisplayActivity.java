@@ -1117,11 +1117,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final com.winlator.cmod.core.StartHelp.Setup next = com.winlator.cmod.core.StartHelp.suggest(shortcut, startedExe);
         com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] no game window after " + NO_WINDOW_MS / 1000 + " s, next suggestion: " + next);
         if (next == null) return;
-        com.winlator.cmod.core.Protection protection = startedProtection;
         new android.app.AlertDialog.Builder(this)
                 .setTitle(R.string.vn_start_no_window_title)
                 .setMessage(getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
-                        + (protection == null ? "" : "\n\n" + getString(protection.getText(), protection.getLabel())))
+                        + com.winlator.cmod.core.StartHelp.otherReasons(this,
+                                com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut), startedProtection))
                 .setPositiveButton(R.string.vn_start_try_close, (d, w) -> {
                     com.winlator.cmod.core.StartHelp.apply(shortcut, next, startedExe);
                     exit();

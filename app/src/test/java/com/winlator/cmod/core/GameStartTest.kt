@@ -155,4 +155,13 @@ class GameStartTest {
         assertTrue(now.d3d12)
         assertEquals("COMPATIBILITY", now.fexPreset)
     }
+
+    @Test fun installerNextToTheGame() {
+        val game = file("BGI.exe", ByteArray(4))
+        assertNull(StartHelp.installerBeside(game))
+        val setup = file("Setup.exe", ByteArray(4))
+        assertEquals("Setup.exe", StartHelp.installerBeside(game))
+        assertNull(StartHelp.installerBeside(setup))
+        assertNull(StartHelp.installerBeside(null))
+    }
 }
