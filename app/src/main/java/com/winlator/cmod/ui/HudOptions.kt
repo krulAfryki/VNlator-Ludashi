@@ -3,8 +3,12 @@ package com.winlator.cmod.ui
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.ExpandLess
+import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -38,9 +42,13 @@ private val groups = listOf(
         R.string.hud_battery to WinlatorHUD.SHOW_BATTERY_LEVEL, R.string.hud_battery_temp to WinlatorHUD.SHOW_BATTERY_TEMP,
         R.string.hud_clock to WinlatorHUD.SHOW_CLOCK))
 
-/** What the modern HUD shows and how: works on the HUD's preferences, the HUD listens to them. */
+/** Which tab of the HUD panel and which groups are open; kept until the game is closed. */
+internal var hudTab by mutableIntStateOf(0)
+private val open = mutableStateMapOf<Int, Boolean>()
+
+/** Calls [content] again whenever one of the HUD's preferences changed; the HUD listens to them as well. */
 @Composable
-internal fun HudOptions() {
+private fun WithHudPreferences(content: @Composable (Context, SharedPreferences) -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences(WinlatorHUD.PREFS, Context.MODE_PRIVATE) }
     var revision by remember { mutableIntStateOf(0) }
@@ -49,39 +57,72 @@ internal fun HudOptions() {
         prefs.registerOnSharedPreferenceChangeListener(listener)
         onDispose { prefs.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    key(revision) {
-        Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-            Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                val active = WinlatorHUD.currentPreset(context)
-                Heading(R.string.hud_preset)
-                Chips(presets, active) { WinlatorHUD.applyPreset(context, it) }
-                Heading(R.string.hud_layout)
-                Chips(listOf(R.string.hud_layout_line, R.string.hud_layout_panel), if (prefs.getBoolean(WinlatorHUD.KEY_VERT, false)) 1 else 0) {
-                    prefs.edit().putBoolean(WinlatorHUD.KEY_VERT, it == 1).apply()
-                }
-                for ((title, options) in groups) {
-                    Heading(title)
-                    for (pair in options.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        for ((label, bit) in pair) Option(uiStr(label), WinlatorHUD.isOptionEnabled(context, bit), Modifier.weight(1f)) {
-                            WinlatorHUD.setOptionPreference(context, bit, it)
-                        }
-                        if (pair.size == 1) Spacer(Modifier.weight(1f))
+    key(revision) { content(context, prefs) }
+}
+
+@Composable
+internal fun HudTabs() = TabRow(hudTab, containerColor = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+    divider = { HorizontalDivider(color = dividerColor()) }) {
+    for ((i, title) in listOf(R.string.hud_tab_general, R.string.hud_tab_values).withIndex())
+        Tab(hudTab == i, { hudTab = i }, Modifier.height(40.dp), unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            text = { Text(uiStr(title), maxLines = 1, style = MaterialTheme.typography.labelLarge) })
+}
+
+/** First tab: a ready-made selection, line or panel, lock. */
+@Composable
+internal fun HudOptions() = WithHudPreferences { context, prefs ->
+    Column(Modifier.fillMaxWidth()) {
+        Heading(R.string.hud_preset)
+        Chips(presets, WinlatorHUD.currentPreset(context)) { WinlatorHUD.applyPreset(context, it) }
+        Heading(R.string.hud_layout)
+        Chips(listOf(R.string.hud_layout_line, R.string.hud_layout_panel), if (prefs.getBoolean(WinlatorHUD.KEY_VERT, false)) 1 else 0) {
+            prefs.edit().putBoolean(WinlatorHUD.KEY_VERT, it == 1).apply()
+        }
+        Toggle(prefs, R.string.hud_lock, WinlatorHUD.KEY_LOCK)
+    }
+}
+
+/** Second tab: every value of the HUD, in groups that fold. */
+@Composable
+internal fun HudValues() = WithHudPreferences { context, prefs ->
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        for ((title, options) in groups) {
+            val unfolded = open[title] == true
+            Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                Column(Modifier.fillMaxWidth()) {
+                    Row(Modifier.fillMaxWidth().heightIn(min = 46.dp)
+                        .clickable(role = Role.Button, onClickLabel = uiStr(if (unfolded) R.string.hud_fold else R.string.hud_unfold)) { open[title] = !unfolded }
+                        .padding(horizontal = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(uiStr(title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text("${options.count { (_, bit) -> WinlatorHUD.isOptionEnabled(context, bit) }}/${options.size}",
+                            style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Icon(if (unfolded) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore, null, Modifier.padding(start = 6.dp).size(20.dp))
                     }
-                }
-                HorizontalDivider(Modifier.padding(top = 6.dp, bottom = 2.dp), color = dividerColor())
-                for ((label, name) in listOf(R.string.hud_lock to WinlatorHUD.KEY_LOCK, R.string.hud_dual_cell to WinlatorHUD.KEY_DUAL_CELL)) {
-                    val on = prefs.getBoolean(name, false)
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                        .toggleable(on, role = Role.Switch, onValueChange = { prefs.edit().putBoolean(name, it).apply() }),
-                        verticalAlignment = Alignment.CenterVertically) {
-                        Label(uiStr(label), Modifier.weight(1f))
-                        // Only the track is smaller; the whole row takes the tap.
-                        Switch(on, null, Modifier.graphicsLayer { scaleX = .75f; scaleY = .75f })
+                    if (unfolded) Column(Modifier.padding(start = 12.dp, end = 12.dp, bottom = 6.dp)) {
+                        for (pair in options.chunked(2)) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            for ((label, bit) in pair) Option(uiStr(label), WinlatorHUD.isOptionEnabled(context, bit), Modifier.weight(1f)) {
+                                WinlatorHUD.setOptionPreference(context, bit, it)
+                            }
+                            if (pair.size == 1) Spacer(Modifier.weight(1f))
+                        }
+                        if (title == R.string.hud_group_phone) Toggle(prefs, R.string.hud_dual_cell, WinlatorHUD.KEY_DUAL_CELL)
                     }
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Toggle(prefs: SharedPreferences, label: Int, name: String) {
+    val on = prefs.getBoolean(name, false)
+    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
+        .toggleable(on, role = Role.Switch, onValueChange = { prefs.edit().putBoolean(name, it).apply() }),
+        verticalAlignment = Alignment.CenterVertically) {
+        Label(uiStr(label), Modifier.weight(1f))
+        // Only the track is smaller; the whole row takes the tap.
+        Switch(on, null, Modifier.graphicsLayer { scaleX = .75f; scaleY = .75f })
     }
 }
 

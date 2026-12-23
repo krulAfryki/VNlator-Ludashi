@@ -5,12 +5,17 @@ import android.graphics.Canvas
 import android.os.Looper
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.HudOptions
+import com.winlator.cmod.ui.HudTabs
+import com.winlator.cmod.ui.HudValues
+import com.winlator.cmod.ui.hudTab
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.widget.WinlatorHUD
 import org.junit.Assert.*
@@ -155,15 +160,32 @@ class HudTest {
         override fun onCreate(savedInstanceState: android.os.Bundle?) {
             setTheme(R.style.AppTheme)
             super.onCreate(savedInstanceState)
-            setContent { WinZOverlayTheme { Surface(Modifier.width(300.dp)) { HudOptions() } } }
+            setContent { WinZOverlayTheme { Surface(Modifier.width(300.dp)) { Column(Modifier.padding(10.dp)) { HudTabs(); if (hudTab == 1) HudValues() else HudOptions() } } } }
         }
     }
 
     @Test @Config(qualifiers = "w300dp-h900dp-port-xhdpi") fun optionsFollowThePreferences() {
         val activity = Robolectric.buildActivity(Host::class.java).setup().get()
-        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
-        val view = activity.window.decorView
-        save(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }, "hud-options")
+        fun shot(name: String) {
+            shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+            val view = activity.window.decorView
+            save(Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888).also { view.draw(Canvas(it)) }, name)
+        }
+        fun tap(x: Float, y: Float) = longArrayOf(0, 60).forEachIndexed { i, t ->
+            val event = android.view.MotionEvent.obtain(1000, 1000 + t, i, x * 2, y * 2, 0)
+            activity.window.decorView.dispatchTouchEvent(event)
+        }
+        shot("hud-tab-general")
+        tap(220f, 30f)
+        shot("hud-tab-values")
+        assertEquals("the second tab opens by a tap", 1, hudTab)
+        tap(100f, 80f)
+        shot("hud-tab-values-open")
+        // First option of the unfolded group: FPS.
+        assertTrue(WinlatorHUD.isOptionEnabled(activity, WinlatorHUD.SHOW_FPS))
+        tap(60f, 125f)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertFalse(WinlatorHUD.isOptionEnabled(activity, WinlatorHUD.SHOW_FPS))
         for (i in WinlatorHUD.PRESETS.indices) {
             WinlatorHUD.applyPreset(activity, i)
             assertEquals(i, WinlatorHUD.currentPreset(activity))

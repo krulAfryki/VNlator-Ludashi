@@ -37,4 +37,8 @@
     <string name="hud_setup">Emulador e wrappers</string>
     <string name="hud_lock">Travar posição (toques vão para o jogo)</string>
     <string name="hud_dual_cell">Correção de bateria dupla</string>
+    <string name="hud_tab_general">Geral</string>
+    <string name="hud_tab_values">Valores</string>
+    <string name="hud_unfold">Mostrar</string>
+    <string name="hud_fold">Ocultar</string>
 </resources>

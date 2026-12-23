@@ -17,7 +17,6 @@
   <string name="sidebar_show_keyboard">"Mostrar teclado"</string>
   <string name="sidebar_enable_hud">"Ativar HUD"</string>
   <string name="sidebar_style">"Estilo"</string>
-  <string name="sidebar_hud_metrics">"Métricas do HUD"</string>
   <string name="sidebar_batt_temp">"Bateria/Temperatura"</string>
   <string name="sidebar_hud_size">"Tamanho do HUD"</string>
   <string name="sidebar_hud_opacity">"Opacidade do HUD"</string>

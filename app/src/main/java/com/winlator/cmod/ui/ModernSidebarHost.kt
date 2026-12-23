@@ -186,7 +186,13 @@ private fun Sidebar(state: ModernSidebarController) {
                                 Text(uiStr(R.string.vn_type_text))
                             }
                         }
-                        if (source is ViewGroup)
+                        // What the HUD shows has its own tab; only the modern HUD has a choice.
+                        val hudValues = panel == R.id.LLSubFPS && remember(revision) {
+                            state.activity.findViewById<View>(R.id.LLModernHudOptions)?.visibility == View.VISIBLE
+                        }
+                        if (hudValues) HudTabs()
+                        if (hudValues && hudTab == 1) HudValues()
+                        else if (source is ViewGroup)
                             LegacyFields(source, revision, true, state::refresh,
                                 stringResource(section.label),
                                 if (panel == R.id.LLSubInput) state else null)

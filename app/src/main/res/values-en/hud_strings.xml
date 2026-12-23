@@ -37,4 +37,8 @@
     <string name="hud_setup">Emulator and wrappers</string>
     <string name="hud_lock">Lock position (touches go to the game)</string>
     <string name="hud_dual_cell">Dual-cell battery correction</string>
+    <string name="hud_tab_general">General</string>
+    <string name="hud_tab_values">Values</string>
+    <string name="hud_unfold">Show</string>
+    <string name="hud_fold">Hide</string>
 </resources>

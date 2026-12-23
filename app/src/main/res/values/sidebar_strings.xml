@@ -17,7 +17,6 @@
   <string name="sidebar_show_keyboard">"Show Keyboard"</string>
   <string name="sidebar_enable_hud">"Enable HUD"</string>
   <string name="sidebar_style">"Style"</string>
-  <string name="sidebar_hud_metrics">"HUD Metrics"</string>
   <string name="sidebar_batt_temp">"Batt/Temp"</string>
   <string name="sidebar_hud_size">"HUD Size"</string>
   <string name="sidebar_hud_opacity">"HUD Opacity"</string>
