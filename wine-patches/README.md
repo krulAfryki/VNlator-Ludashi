@@ -67,6 +67,8 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `quartz/0019-quartz-update-position-in-stop.patch` | Upstream 57221ccd, ported next to `0010`: `Stop` on a running graph keeps the reached position, and `Run` continues from there as on Windows. |
 | `quartz/0020-quartz-implement-graph-playback-rate.patch` | `IMediaSeeking::SetRate` on the filter graph was a stub. It now changes the movie and audio speed (pitch changes too). |
 | `quartz/0021-quartz-answer-sent-messages-while-waiting-for-the-window-thread.patch` | Releasing a DirectShow graph could freeze the game after a movie (2-3 in 100 lab runs, default renderer): the graph waited for its window thread while that thread sent `WM_ACTIVATEAPP` to the waiting thread. Both waits for the window thread now handle sent messages. |
+| `quartz/0022-…`, `evr/0004-…` | VMR9 windowless `RepaintVideo` stretched the movie over the whole window; the EVR ignored the destination rectangle and had no `RepaintVideo`. |
+| `quartz/0023-…`, `evr/0005-…` | Movies up to 576 lines had slightly wrong colours on DXVK (it converts NV12/YV12 with the HD matrix), YUY2 clearly wrong ones, and YV12 with width mod 8 = 1 or 2 was skewed. VMR9 and EVR now take 32-bit RGB for those when it is offered. |
 | `mf/0002-…`, `mf/0003-…`, `mfreadwrite/0004-…` | Upstream 04fc97d0, 37fd158b, 524d234d: audio type attributes that depend on the format are no longer copied to the next type (Wine bug 60481); crash on flush without an audio device. |
 | `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
 | `mciavi32/0002-mciavi32-fail-open-without-video-stream.patch` | MCI `open` of an AVI without video crashed; it now returns an error. |

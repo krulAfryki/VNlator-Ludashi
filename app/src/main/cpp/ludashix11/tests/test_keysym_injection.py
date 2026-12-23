@@ -55,6 +55,20 @@ def run(binary):
             assert len(set(used)) == 4 and not set(used) & {38, 133, 134}, used
             assert mapping(38) == (ord('a'), ord('A'))
 
+            # Only a few spare keycodes are ever bound at once (Wine runs out of virtual keys
+            # otherwise and types wrong characters); the newest ones keep their meaning.
+            codes = []
+            for value in range(0x01004e00, 0x01004e00 + 40):
+                keysym(value, 1); keysym(value, 0)
+                codes.append(events(c)[1][1]); events(other)
+            table = c.reply(c.send(101, payload=struct.pack("<BBH", 8, 248, 0)))
+            syms = struct.unpack_from("<496I", table, 32)
+            assert sum(1 for k in range(248) if syms[2 * k] >= 0x01000000) == 10
+            assert len(set(codes)) == 10
+            for back in range(10):
+                assert syms[2 * (codes[-1 - back] - 8)] == 0x01004e00 + 39 - back, back
+            keysym(0x01003042, 1); keysym(0x01003042, 0); used[0] = events(c)[1][1]; events(other)
+
             # A bound keysym is reused without another MappingNotify.
             keysym(0x01003042, 1); keysym(0x01003042, 0)
             assert events(c) == [(2, used[0]), (3, used[0])]

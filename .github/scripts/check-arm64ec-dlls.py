@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Guards the 64-bit (ARM64X) Wine DLLs built by build-wine-patches-arm64ec.sh.
+"""Guards the 64-bit Wine DLLs (ARM64X) and programs (ARM64) built by build-wine-patches-arm64ec.sh.
 
 A wrong DLL in lib/wine/aarch64-windows breaks every 64-bit program and the container's own
 explorer/services, so each one is compared with a committed description of the DLL the bundled
@@ -78,7 +78,7 @@ def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ('reference', 'check-vanilla', 'check-patched'):
         sys.exit(__doc__)
     mode, directory = sys.argv[1], sys.argv[2]
-    names = sorted(n for n in os.listdir(directory) if n.endswith('.dll'))
+    names = sorted(n for n in os.listdir(directory) if n.endswith(('.dll', '.exe')))
     if not names:
         sys.exit('no DLLs in ' + directory)
 
@@ -98,9 +98,12 @@ def main():
             failures.append('%s: not in the reference (run build-wine-patches-arm64ec.sh --update-reference)' % name)
             continue
         got = describe(os.path.join(directory, name))
-        if got['formats'] != ['COFF-ARM64X', 'COFF-ARM64EC'] or not got['codemap'] or not got['builtin']:
-            failures.append('%s: not a Wine builtin ARM64X DLL (%s, codemap %s, builtin %s)'
-                            % (name, got['formats'], got['codemap'], got['builtin']))
+        # DLLs serve ARM64 and x86-64 programs at once; the runtime's programs are plain ARM64.
+        hybrid = name.endswith('.dll')
+        formats = ['COFF-ARM64X', 'COFF-ARM64EC'] if hybrid else ['COFF-ARM64']
+        if got['formats'] != formats or got['codemap'] != hybrid or not got['builtin']:
+            failures.append('%s: not a Wine builtin %s file (%s, codemap %s, builtin %s)'
+                            % (name, formats[0], got['formats'], got['codemap'], got['builtin']))
         keys = ['formats', 'exports', 'exports_sha256']
         if mode == 'check-vanilla':
             keys += ['imports', 'imports_sha256', 'sections']

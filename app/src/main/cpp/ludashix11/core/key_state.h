@@ -33,6 +33,7 @@ private:
     DisplayRuntime& display;
     std::array<uint32_t, 496> keysyms;
     std::vector<std::pair<uint32_t, uint8_t>> injected; // Held: keysym, keycode.
+    static constexpr uint32_t kSpareKeys = 10; // Spare keycodes bound for text input.
     uint32_t nextSpare{};
     std::array<uint64_t, 4> physicalPressed{};
     std::array<uint64_t, 4> pressed{};

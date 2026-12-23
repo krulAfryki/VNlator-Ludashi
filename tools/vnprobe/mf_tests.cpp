@@ -7,9 +7,11 @@
 #include <mferror.h>
 #include <mfplay.h>
 #include <evr.h>
+#include <amvideo.h>
 #include <cstring>
 
 extern "C" HRESULT WINAPI MFCreateVideoRendererActivate(HWND, IMFActivate**);
+static const GUID kQualProp = {0x1bd0ecb0, 0xf8e2, 0x11ce, {0xaa, 0xc6, 0x00, 0x20, 0xaf, 0x0b, 0x99, 0xa3}}; // IQualProp
 
 struct MFScope {
     HRESULT hr;
@@ -196,6 +198,19 @@ static Result mfSession(const Clip& c) {
         else if (events.size() < 120 && t != MESessionCapabilitiesChanged && t != MESessionNotifyPresentationTime && t != MEEndOfPresentation) events += fmt("%lu ", t);
     }
     double el = started ? nowMs() - tStart : 0;
+    CP<IQualProp> stats;
+    std::string frames;
+    if (dc && SUCCEEDED(dc->QueryInterface(kQualProp, PPV(stats)))) {
+        int drawn = 0, later = 0;
+        stats->get_FramesDrawn(&drawn);
+        frames = fmt("frames=%d ", drawn);
+        if (SUCCEEDED(hr) && !ended) { // stuck, or only slow?
+            pump(1500);
+            stats->get_FramesDrawn(&later);
+            frames += later > drawn ? fmt("(still drawing, +%d in 1.5s) ", later - drawn) : std::string("(no more frames) ");
+        }
+        stats.reset();
+    }
     if (s) {
         s->Close();
         double tc = nowMs();
@@ -208,7 +223,7 @@ static Result mfSession(const Clip& c) {
     Status soft = c.mfNative ? ST_FAIL : ST_INFO;
     std::string img = c.video ? (SUCCEEDED(ihr) ? fmt("image=%s(%s) ", rgbStr(ir, ig, ib).c_str(), judgeColor(ir, ig, ib)) : fmt("image=n/a(%s) ", hrs(ihr).c_str())) : "";
     if (!colorOk(ir, ig, ib)) img += imgInfo;
-    std::string msg = fmt("streams: %splayed %.1fs of %.1fs %s%s%s", streams.c_str(), el / 1000, c.seconds, img.c_str(), scr.c_str(),
+    std::string msg = fmt("streams: %splayed %.1fs of %.1fs %s%s%s%s", streams.c_str(), el / 1000, c.seconds, frames.c_str(), img.c_str(), scr.c_str(),
                           events.empty() ? "" : (" events: " + events).c_str());
     if (FAILED(hr)) return res(soft, "%s failed %s; %s", where.c_str(), hrs(hr).c_str(), msg.c_str());
     if (!ended) return res(soft, "never ended (stuck / white screen); %s", msg.c_str());

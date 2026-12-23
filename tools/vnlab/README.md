@@ -245,3 +245,12 @@ Many trials are zip/7z/rar or self-extracting exes; unpacking avoids installer G
 
 So: media-pipeline (DirectShow/MF/GStreamer), locale/font, registry/file and Win32 logic bugs
 reproduce well; GPU, X server and emulator problems do not.
+
+## X++ instead of Xvfb (`xpp.sh`)
+
+`tools/vnlab/xpp.sh [run.sh options] game.exe` runs a game on the app's own X server
+(`app/src/main/cpp/ludashix11`, host build) with the same input script; `--probe` runs VNprobe
+on it. Screenshots show what the app's renderer would compose (scene order, cursor, fit window).
+`XPP_HOST=<ludashix11_host>` uses a binary you built; else it is built into `$XPP_BUILD`.
+Options: `--egl`, `--no-shm`, `--all-ext`, `--fit 0|1|2`. No GPU: this tests window handling,
+core drawing and input, not the Vulkan/DRI3 paths. Findings: `research/xpp-lab.md`.

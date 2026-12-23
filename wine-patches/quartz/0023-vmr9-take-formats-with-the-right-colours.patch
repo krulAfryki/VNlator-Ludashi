@@ -1,0 +1,94 @@
+quartz: VMR9 takes the formats that are shown with the right picture and colours.
+
+Cause: YUV frames are converted to RGB by IDirect3DDevice9::StretchRect(). DXVK converts NV12 and
+YV12 with the BT.709 matrix whatever the size, and YUY2 with integer divided coefficients (before
+3.2). YV12 with padded chroma rows (width mod 8 = 1 or 2) was skewed on wined3d as well.
+Effect: green 160 for 191 and red 208 for 192 in every SD movie; a skewed picture for 426, 642, ...
+Fix: refuse them when upstream offers 32-bit RGB (or usable NV12 above 576 lines), as the EVR does.
+Test: vnprobe ds.play.vmr9*, repro/gm-render.cpp, also under tools/vnlab/dxvk.sh; quartz vmr9 test.
+
+--- a/dlls/quartz/vmr9.c	2026-12-23 03:29:02.765806169 +0000
++++ b/dlls/quartz/vmr9.c	2026-12-23 03:29:02.784464872 +0000
+@@ -641,6 +641,69 @@
+     return S_OK;
+ }
+ 
++/* VNnlator: formats that DXVK's StretchRect() shows wrongly. Packed YUV gets wrong colours (before 3.2), YV12
++ * is skewed when its chroma rows are padded (the frame is copied with half of the luma pitch; wined3d too), and
++ * planar YUV is always converted with the BT.709 matrix, while movies up to 576 lines use BT.601. */
++static BOOL vmr9_avoid_type(const AM_MEDIA_TYPE *mt)
++{
++    const BITMAPINFOHEADER *header;
++    BOOL nv12, yv12;
++
++    if (IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_YUY2) || IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_UYVY))
++        return TRUE;
++    nv12 = IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_NV12);
++    yv12 = IsEqualGUID(&mt->subtype, &MEDIASUBTYPE_YV12);
++    if ((!nv12 && !yv12) || !mt->pbFormat)
++        return FALSE;
++    if (IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo) && mt->cbFormat >= sizeof(VIDEOINFOHEADER))
++        header = &((const VIDEOINFOHEADER *)mt->pbFormat)->bmiHeader;
++    else if (IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2) && mt->cbFormat >= sizeof(VIDEOINFOHEADER2))
++        header = &((const VIDEOINFOHEADER2 *)mt->pbFormat)->bmiHeader;
++    else
++        return FALSE;
++    return abs(header->biHeight) <= 576 || (header->biWidth & (yv12 ? 7 : 3)) || (header->biHeight & 1);
++}
++
++static struct strmbase_sink_ops vmr9_sink_ops;
++static HRESULT (*renderer_sink_connect)(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt);
++
++/* Refuses such a format if the upstream pin has a better one; it tries that next. A custom presenter
++ * (renderless mode) gets what upstream prefers, as on native. */
++static HRESULT vmr9_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt)
++{
++    struct quartz_vmr *filter = CONTAINING_RECORD(pin, struct quartz_vmr, renderer.sink);
++    IEnumMediaTypes *enummt;
++    AM_MEDIA_TYPE *peer_mt;
++    BOOL refuse = FALSE;
++
++    if (filter->mode != VMR9Mode_Renderless && vmr9_avoid_type(mt)
++            && SUCCEEDED(IPin_EnumMediaTypes(peer, &enummt)))
++    {
++        while (!refuse && IEnumMediaTypes_Next(enummt, 1, &peer_mt, NULL) == S_OK)
++        {
++            refuse = IsEqualGUID(&peer_mt->majortype, &MEDIATYPE_Video)
++                    && (IsEqualGUID(&peer_mt->subtype, &MEDIASUBTYPE_RGB32)
++                    || (IsEqualGUID(&peer_mt->subtype, &MEDIASUBTYPE_NV12) && !vmr9_avoid_type(peer_mt)))
++                    && IPin_QueryAccept(peer, peer_mt) == S_OK;
++            DeleteMediaType(peer_mt);
++        }
++        IEnumMediaTypes_Release(enummt);
++    }
++    if (refuse)
++        return VFW_E_TYPE_NOT_ACCEPTED;
++    return renderer_sink_connect ? renderer_sink_connect(pin, peer, mt) : S_OK;
++}
++
++static BOOL WINAPI init_vmr9_sink_ops(INIT_ONCE *once, void *param, void **context)
++{
++    const struct strmbase_sink_ops *ops = param;
++
++    vmr9_sink_ops = *ops;
++    renderer_sink_connect = ops->sink_connect;
++    vmr9_sink_ops.sink_connect = vmr9_sink_connect;
++    return TRUE;
++}
++
+ static const struct strmbase_renderer_ops renderer_ops =
+ {
+     .renderer_query_accept = vmr_query_accept,
+@@ -2391,6 +2454,12 @@
+     }
+ 
+     strmbase_renderer_init(&object->renderer, outer, &CLSID_VideoMixingRenderer9, L"VMR Input0", &renderer_ops);
++    {
++        static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
++
++        InitOnceExecuteOnce(&once, init_vmr9_sink_ops, (void *)object->renderer.sink.pFuncsTable, NULL);
++        object->renderer.sink.pFuncsTable = &vmr9_sink_ops;
++    }
+     object->IAMCertifiedOutputProtection_iface.lpVtbl = &IAMCertifiedOutputProtection_Vtbl;
+     object->IAMFilterMiscFlags_iface.lpVtbl = &IAMFilterMiscFlags_Vtbl;
+     object->IVMRAspectRatioControl9_iface.lpVtbl = &aspect_ratio_control9_vtbl;

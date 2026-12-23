@@ -1,0 +1,24 @@
+evr: 32-bit RGB instead of NV12 for movies up to 576 lines.
+
+DXVK converts NV12 with the BT.709 matrix whatever the size; these movies use BT.601. A 200,60,40
+box was shown as 213,73,37.
+
+--- a/dlls/evr/evr_private.h	2026-12-23 03:29:02.767682042 +0000
++++ b/dlls/evr/evr_private.h	2026-12-23 03:29:02.784686135 +0000
+@@ -38,12 +38,14 @@
+ HRESULT create_video_sample_allocator(BOOL lock_notify_release, REFIID riid, void **obj);
+ 
+ /* VNnlator: formats that DXVK's StretchRect() does not show correctly: packed YUV gets wrong colours
+- * (before 3.2), NV12 needs a width without padding. The loader or the upstream pin then offers
++ * (before 3.2), planar YUV needs a width without padding and is always converted with the BT.709 matrix,
++ * while movies up to 576 lines use BT.601. The loader or the upstream pin then offers
+  * another one, NV12 or 32-bit RGB. */
+ static inline BOOL evr_avoid_format(DWORD format, UINT width, UINT height)
+ {
+     return format == D3DFMT_YUY2 || format == D3DFMT_UYVY
+-            || (format == MAKEFOURCC('N','V','1','2') && ((width & 3) || (height & 1)));
++            || (format == MAKEFOURCC('N','V','1','2') && ((width & 3) || (height & 1) || height <= 576))
++            || (format == MAKEFOURCC('Y','V','1','2') && ((width & 7) || (height & 1) || height <= 576));
+ }
+ 
+ /* Set on types that come from a DirectShow pin, where evr.c makes that choice. */

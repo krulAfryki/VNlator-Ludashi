@@ -21,10 +21,20 @@ scripts="$(cd "$(dirname "$0")" && pwd)"
 repo_root="$(cd "$scripts/../.." && pwd)"
 work="${RUNNER_TEMP:-/tmp}/wine-patches-build-arm64ec"
 out="$repo_root/app/src/main/assets/wine_patches/$RUNTIME_ID/lib/wine/aarch64-windows"
-# The module list lives in the i386 script: both architectures always get the same DLLs.
+# The module list lives in the i386 script: both architectures always get the same files.
 read -r -a MODULES <<< "$(sed -n 's/^MODULES=(\(.*\))$/\1/p' "$scripts/build-wine-patches.sh")"
 for i in "${!MODULES[@]}"; do case "${MODULES[i]}" in *.exe) unset "MODULES[i]" ;; esac; done # programs: 32-bit only
 [ "${#MODULES[@]}" -gt 0 ] || { echo "::error::MODULES not found in build-wine-patches.sh"; exit 1; }
+
+# file MODULE: programs carry their extension in MODULES. path MODULE: where the build tree has it
+# (and, without the leading directory, the runtime).
+file() { case "$1" in *.exe) echo "$1" ;; *) echo "$1.dll" ;; esac; }
+path() {
+    case "$1" in
+        *.exe) echo "programs/${1%.exe}/aarch64-windows/$1" ;;
+        *) echo "dlls/$1/aarch64-windows/$1.dll" ;;
+    esac
+}
 
 rm -rf "$work" && mkdir -p "$work/shipped" "$work/vanilla" "$work/patched"
 
@@ -45,11 +55,11 @@ if [ "${1:-}" = --update-reference ]; then
     curl -fsSL --retry 3 --max-time 900 -o "$work/runtime.wcp" "$url"
     echo "$sha  $work/runtime.wcp" | sha256sum -c -
     mkdir "$work/runtime"
-    wanted=(); for module in "${MODULES[@]}"; do wanted+=("*lib/wine/aarch64-windows/$module.dll"); done
+    wanted=(); for module in "${MODULES[@]}"; do wanted+=("*lib/wine/aarch64-windows/$(file "$module")"); done
     tar -xJf "$work/runtime.wcp" -C "$work/runtime" --wildcards "${wanted[@]}"
     for module in "${MODULES[@]}"; do
-        dll=$(find "$work/runtime" -path "*/lib/wine/aarch64-windows/$module.dll")
-        llvm-strip --strip-all -o "$work/shipped/$module.dll" "$dll"
+        name=$(file "$module")
+        llvm-strip --strip-all -o "$work/shipped/$name" "$(find "$work/runtime" -path "*/lib/wine/aarch64-windows/$name")"
     done
     python3 -I "$scripts/check-arm64ec-dlls.py" reference "$work/shipped"
     exit 0
@@ -72,13 +82,13 @@ configure() {
         --without-sane --without-krb5 --without-usb --without-pcap --without-netapi \
         --without-unwind --without-wayland --without-ffmpeg > configure.log
 }
-# build DIR: makes every module and puts the stripped DLLs into DIR.
+# build DIR: makes every module and puts the stripped files into DIR.
 build() {
     local targets=() module
-    for module in "${MODULES[@]}"; do targets+=("dlls/$module/aarch64-windows/$module.dll"); done
+    for module in "${MODULES[@]}"; do targets+=("$(path "$module")"); done
     make -j"$(nproc)" "${targets[@]}" > make.log 2>&1 || { tail -40 make.log; return 1; }
     for module in "${MODULES[@]}"; do
-        llvm-strip --strip-all -o "$1/$module.dll" "dlls/$module/aarch64-windows/$module.dll"
+        llvm-strip --strip-all -o "$1/$(file "$module")" "$(path "$module")"
     done
 }
 
@@ -101,6 +111,7 @@ python3 -I "$scripts/check-arm64ec-dlls.py" check-patched "$work/patched"
 
 mkdir -p "$out"
 for module in "${MODULES[@]}"; do
-    cp "$work/patched/$module.dll" "$out/$module.dll"
-    echo "Staged 64-bit $module.dll ($(stat -c %s "$out/$module.dll") bytes)"
+    name=$(file "$module")
+    cp "$work/patched/$name" "$out/$name"
+    echo "Staged 64-bit $name ($(stat -c %s "$out/$name") bytes)"
 done

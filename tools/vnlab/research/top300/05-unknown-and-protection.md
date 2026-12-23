@@ -190,7 +190,7 @@ No Wine patch and no draft patch from this report.
 
 ## Not done
 - Run in the lab: the Soft-Denchi runtime, LiveMaker, Stuff Script. Voice, BGM, movies, save/load and quit were not judged in the two games (the lab cannot hear; no movie reached).
-- Not run: Eushully, Lillian, Comic Maker, Xuse, Littlewitch, Light.vn. Official trial pages for eternal-will (Xuse) and lillian.jp still answer and are the next lab work.
+- Not run: Eushully (another agent), Comic Maker, Xuse, Littlewitch (see round 2: no download found). Lillian and Light.vn were run in round 2.
 - The Soft-Denchi MSI was installed silently (`/qn`), so its licence dialog was never accepted on screen.
 - Per-title web search was done only for a few top titles; for the rest "unknown" means no report was looked for or none found.
 - Engine names marked [guess] are from memory.
@@ -205,8 +205,13 @@ x86 lab, llvmpipe, no sound output to hear: "audio" means no error was logged. S
 | Circus adv32 (D.S. -Dal Segno-) | official trial, circus-co.jp | ok / ok (title garbled) | ok, right-click menu SAVE/LOAD/CONFIG/SIZE | save screen opens, DST01.dat written; loading it back **not proven** (lab timing) | not reached (Alt+Return try landed on the title) | MPEG opening plays (picture seen) |
 | Silky's / AI6WIN family (inumani digest trial, silkyssakura.jp) | official trial zip | ok / ok (title `????`) | ok | save/load **not proven** (SAVE/Q.SAVE clicks left no new save in the lab) | Alt+Return full screen works | none in trial |
 | Yox ADV+++ (La luna blanca, D3D9) | freeware, freem.ne.jp 3801 | ok / not run | ok (title, New Game, CG transitions) | **not tried** | not proven | WMV logo movie plays with wined3d **and with the phone's DXVK 2.3.1** (no difference seen) |
+| Rejet (Ken ga Kimi trial, otome) | official self-extractor, rejetweb.jp | ok / ok (title garbled) | ok, name entry, vertical text, ruby | slot screen opens; a save was **not proven** | not tried | MPEG-1 logo movie plays (wined3d and DXVK) |
 
 Circus: the game window is 1280x720 plus a title bar, and its title menu (START/LOAD/CONFIG) is at the very
 bottom: on the default 1280x720 screen the menu is off screen. A 1600x900 screen shows it. ScreenAdvisor
 should cover this; owner to check that it offers the larger screen. Log noise `RtlLeaveCriticalSection ... is not
 acquired` is harmless.
+
+No runnable download found (dead mirrors or 404, 2026-12-23): Xuse/Yumina, Littlewitch (Rondo Leaflet), Marble/SystemC trials,
+Pajamas (Nirvana, Nanatsuiro), Otomate (Lyla trial zips 404), SystemAoi (BunnyBlack 3). Still unknown in the lab.
+DXVK note: Light.vn (D3D11), Yox and Rejet (D3D9) with the phone's DXVK 2.3.1 on software Vulkan looked the same as with wined3d.

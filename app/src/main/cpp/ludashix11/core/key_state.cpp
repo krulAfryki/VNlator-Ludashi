@@ -141,14 +141,21 @@ void KeyState::InjectKeysym(uint32_t keysym, bool down) {
         if (keysyms[2 * index] == keysym) code = GetKeycodeMin() + index;
     if (!code) {
         // Spare: unmapped in the built-in layout and not a modifier (133/134 are Super).
-        // Taken in turn, so a key event still queued at a client keeps its meaning.
-        for (uint32_t tried = 0; tried < GetKeycodesCount(); ++tried) {
-            const uint32_t index = GetKeycodesCount() - 1 - nextSpare;
-            nextSpare = (nextSpare + 1) % GetKeycodesCount();
+        // Taken in turn, so a key event still queued at a client keeps its meaning, but only
+        // kSpareKeys of them: Wine gives every bound keycode a virtual key from a small pool,
+        // and once that runs out typed characters are lost or come out as other ones.
+        std::array<uint32_t, kSpareKeys> spares{};
+        for (uint32_t index = GetKeycodesCount(), found = 0; index-- && found < kSpareKeys;) {
             const uint32_t candidate = GetKeycodeMin() + index;
-            if (keymap[2 * index] || keymap[2 * index + 1] || candidate == 133 || candidate == 134 ||
-                    Pressed(physicalPressed, candidate)) continue;
+            if (!keymap[2 * index] && !keymap[2 * index + 1] && candidate != 133 && candidate != 134)
+                spares[found++] = candidate;
+        }
+        for (uint32_t tried = 0; tried < kSpareKeys; ++tried) {
+            const uint32_t candidate = spares[nextSpare];
+            nextSpare = (nextSpare + 1) % kSpareKeys;
+            if (!candidate || Pressed(physicalPressed, candidate)) continue;
             code = candidate;
+            const uint32_t index = code - GetKeycodeMin();
             keysyms[2 * index] = keysyms[2 * index + 1] = keysym;
             break;
         }
