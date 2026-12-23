@@ -274,6 +274,18 @@ extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(nativeStartupContent)(JNIEnv*, jc
     auto server = session(handle); if (!server) return JNI_FALSE;
     return server->GetScreen().HasStartupContent() ? JNI_TRUE : JNI_FALSE;
 }
+static jobjectArray stringArray(JNIEnv* env, const std::vector<std::string>& lines) {
+    auto stringClass = env->FindClass("java/lang/String");
+    if (!stringClass) return nullptr;
+    auto result = env->NewObjectArray(jsize(lines.size()), stringClass, nullptr); env->DeleteLocalRef(stringClass);
+    if (!result) return nullptr;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        auto value = env->NewStringUTF(lines[i].c_str()); if (!value) return nullptr;
+        env->SetObjectArrayElement(result, jsize(i), value); env->DeleteLocalRef(value);
+        if (env->ExceptionCheck()) return nullptr;
+    }
+    return result;
+}
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeHudEnabled)(JNIEnv*, jclass, jlong handle, jboolean enabled) {
     auto server = session(handle); if (!server) return;
     auto lock = server->Lock();
@@ -313,6 +325,17 @@ extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeHudSnapshot)(JNIEnv* en
     return result;
 }
 
+// NativeScreen::DescribeFrames, preceded by the number of pictures the compositor has shown so far.
+extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeFrameSources)(JNIEnv* env, jclass, jlong handle) {
+    auto server = session(handle); if (!server) return nullptr;
+    std::vector<std::string> lines;
+    {
+        auto lock = server->Lock();
+        lines = server->GetScreen().DescribeFrames();
+    }
+    lines.insert(lines.begin(), std::to_string(server->GetScreen().presentedCount.load()));
+    return stringArray(env, lines);
+}
 
 // Performance log: window-copy counters (monotonic) and captured diagnostics lines.
 extern "C" JNIEXPORT jlongArray JNICALL JNI_NAME(nativeCopyMetrics)(JNIEnv* env, jclass, jlong handle) {
@@ -331,15 +354,5 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeCaptureDiagnostics)(JNIEnv*, jc
     ludashi::diagnostics::SetCapture(enabled);
 }
 extern "C" JNIEXPORT jobjectArray JNICALL JNI_NAME(nativeTakeDiagnostics)(JNIEnv* env, jclass) {
-    const auto lines = ludashi::diagnostics::TakeCaptured();
-    auto stringClass = env->FindClass("java/lang/String");
-    if (!stringClass) return nullptr;
-    auto result = env->NewObjectArray(jsize(lines.size()), stringClass, nullptr); env->DeleteLocalRef(stringClass);
-    if (!result) return nullptr;
-    for (size_t i = 0; i < lines.size(); ++i) {
-        auto value = env->NewStringUTF(lines[i].c_str()); if (!value) return nullptr;
-        env->SetObjectArrayElement(result, jsize(i), value); env->DeleteLocalRef(value);
-        if (env->ExceptionCheck()) return nullptr;
-    }
-    return result;
+    return stringArray(env, ludashi::diagnostics::TakeCaptured());
 }

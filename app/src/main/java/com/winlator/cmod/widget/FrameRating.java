@@ -28,7 +28,7 @@ public class FrameRating extends FrameLayout implements Runnable {
     private long lastTime = 0;
     private int frameCount = 0;
     private float lastFPS = 0;
-    private long nativeFrameCount, nativeElapsedMs;
+    private long nativeTime;
     private String totalRAM = null;
     private final TextView tvFPS;
     private final TextView tvRenderer;
@@ -112,7 +112,7 @@ public class FrameRating extends FrameLayout implements Runnable {
     }
 
     public void reset() {
-        nativeFrameCount = nativeElapsedMs = 0;
+        nativeTime = 0;
         generatedCounterPrimed = false;
         lastGeneratedFrames = 0;
         frameGenerationActive = false;
@@ -181,15 +181,14 @@ public class FrameRating extends FrameLayout implements Runnable {
         tvRAM.setText(getAvailableRAM() + " GB Used / " + totalRAM + " Total");
     }
 
-    public void updateNativeFrames(long frames, long elapsedMs) {
-        if (!userEnabled || elapsedMs <= 0) return;
-        nativeFrameCount += frames;
-        nativeElapsedMs += elapsedMs;
-        if (nativeElapsedMs < 500) return;
+    /** The rate the native X server counted, about twice a second. */
+    public void setNativeFps(double fps) {
+        if (!userEnabled) return;
+        long now = SystemClock.elapsedRealtime();
         long generated = sampleGeneratedFrames();
-        lastFPS = nativeFrameCount * 1000f / nativeElapsedMs;
-        outputFPS = (nativeFrameCount + generated) * 1000f / nativeElapsedMs;
-        nativeFrameCount = nativeElapsedMs = 0;
+        lastFPS = (float) fps;
+        outputFPS = lastFPS + (nativeTime > 0 && now > nativeTime ? generated * 1000f / (now - nativeTime) : 0);
+        nativeTime = now;
         run();
     }
 

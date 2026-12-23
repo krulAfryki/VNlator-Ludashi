@@ -27,7 +27,8 @@ public abstract class CPUStatus {
         return (short) (maxFreq / 1000);
     }
 
-    public static synchronized int getCpuUsagePercent() {
+    /** Load of all cores since the last call, or -1: Android normally hides /proc/stat from apps. */
+    public static synchronized int getSystemUsagePercent() {
         try (BufferedReader reader = new BufferedReader(new FileReader("/proc/stat"))) {
             String line = reader.readLine();
             if (line != null) {
@@ -57,22 +58,7 @@ public abstract class CPUStatus {
             }
         } catch (Exception ignored) {
         }
-        return getClockFreqLoadPercent();
-    }
-
-    public static int getClockFreqLoadPercent() {
-        short[] clocks = getCurrentClockSpeeds();
-        if (clocks == null || clocks.length == 0) return -1;
-        long current = 0L;
-        long maximum = 0L;
-        for (int i = 0; i < clocks.length; i++) {
-            int max = getMaxClockSpeed(i);
-            if (clocks[i] > 0 && max > 0) {
-                current += clocks[i];
-                maximum += max;
-            }
-        }
-        return maximum > 0L ? clampPercent((int) ((current * 100L) / maximum)) : -1;
+        return -1;
     }
 
     public static int getCpuTempC() {

@@ -735,6 +735,7 @@ int main(int argc, char** argv) {
     if (ludashi::x11::hostScreen()) {
         // The renderer only draws once a surface exists; fit window as the app has it by default.
         if (const char* value = std::getenv("LUDASHI_HOST_FIT")) server.GetScreen().SetFitWindow(std::atoi(value));
+        server.GetScreen().SetHudEnabled(true);
         server.UpdateSurface(new ANativeWindow);
     }
     std::cout << "ready" << std::endl;
@@ -757,6 +758,13 @@ int main(int argc, char** argv) {
             else if (command == "button") mouse.SetButton(a, b != 0);
             else if (command == "raw") mouse.SetRawInputEnabled(a != 0);
             else if (command == "cursor") server.GetScreen().SetOptions(false, a != 0, 0, 60.f);
+            else if (command == "frames") {   // what the app's HUD reads; to a file for tools/vnlab/xpp.sh
+                const char* path = std::getenv("LUDASHI_HOST_FRAMES");
+                std::ofstream file; if (path) file.open(path);
+                auto& out = path ? static_cast<std::ostream&>(file) : std::cout;
+                out << server.GetScreen().presentedCount.load() << ' ' << server.GetScreen().HudFrames() << '\n';
+                for (const auto& text : server.GetScreen().DescribeFrames()) out << text << '\n';
+            }
             else if (command == "screen" && ludashi::x11::hostScreen())
                 ludashi::x11::hostScreen()->Write(std::getenv("LUDASHI_HOST_SCREEN"));
         }

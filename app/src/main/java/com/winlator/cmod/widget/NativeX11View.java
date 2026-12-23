@@ -85,7 +85,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private FrameRating classicHud;
     private WinlatorHUD modernHud;
     private int hudMode;
-    private long hudWindow, hudFrames, hudTime;
+    private long hudWindow;
     private String hudRenderer = "", hudGpu = "";
     private final Runnable hudCheck = new Runnable() {
         @Override public void run() {
@@ -94,8 +94,6 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                 String[] sample = nativeHudSnapshot(handle);
                 if (sample != null && sample.length == 4) {
                     long window = Long.parseLong(sample[0]);
-                    long frames = Long.parseLong(sample[1]);
-                    long now = android.os.SystemClock.elapsedRealtime();
                     boolean changed = window != hudWindow;
                     if (window != 0) {
                         if (changed || !hudRenderer.equals(sample[2]) || !hudGpu.equals(sample[3])) {
@@ -109,20 +107,19 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                                 if (!sample[3].isEmpty()) classicHud.setGpuName(sample[3]);
                             }
                         }
-                        if (!changed && hudTime != 0 && frames >= hudFrames) {
-                            long delta = frames - hudFrames;
-                            if (hudMode == 2 && modernHud != null) modernHud.onNativeFrames(delta);
-                            if (hudMode == 1 && classicHud != null) classicHud.updateNativeFrames(delta, now - hudTime);
-                        }
                     } else if (hudWindow != 0) {
                         if (modernHud != null) modernHud.onRendererGone();
                         if (classicHud != null) { classicHud.setVisibility(GONE); classicHud.reset(); }
                     }
-                    hudWindow = window; hudFrames = frames; hudTime = now;
+                    hudWindow = window;
                     hudRenderer = sample[2]; hudGpu = sample[3];
                 }
+                String[] frames = nativeFrameSources(handle);
+                if (hudMode == 2 && modernHud != null) modernHud.onFrameSources(frames);
+                if (hudMode == 1 && classicHud != null)
+                    classicHud.setNativeFps(com.winlator.cmod.widget.hud.FrameSource.fps(com.winlator.cmod.widget.hud.FrameSource.parse(frames)));
             }
-            postDelayed(this, 100L);
+            postDelayed(this, 500L);
         }
     };
     private final Runnable startupCheck = new Runnable() {
@@ -412,7 +409,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     }
     public synchronized void setHudMode(int mode) {
         removeCallbacks(hudCheck);
-        hudMode = mode; hudWindow = 0; hudFrames = 0; hudTime = 0;
+        hudMode = mode; hudWindow = 0;
         hudRenderer = ""; hudGpu = "";
         if (classicHud != null) classicHud.reset();
         if (handle == 0 || destroyed) return;
@@ -567,6 +564,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native boolean nativeStartupContent(long handle);
     private static native void nativeHudEnabled(long handle, boolean enabled);
     private static native String[] nativeHudSnapshot(long handle);
+    private static native String[] nativeFrameSources(long handle);
     private static native long nativeCreate(int width, int height, boolean validationEnabled,
             String driverPath, String libraryName, String nativeLibDir, int presentMode, boolean swapRB, int backend, int displayXFlags);
     private static native void nativeStart(long handle, String socket, String shm);
@@ -588,6 +586,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native long[] nativeCopyMetrics(long handle);
     private static native void nativeCaptureDiagnostics(boolean enabled);
     private static native String[] nativeTakeDiagnostics();
+
+    /** Pictures shown on the panel so far, then a line per window that draws; see {@link com.winlator.cmod.widget.hud.FrameSource}. */
+    public synchronized String[] getFrameSources() {
+        return destroyed || handle == 0 ? null : nativeFrameSources(handle);
+    }
 
     /** Window-copy counters for the performance log: alias, cpu copies, cpu bytes, materialized, image reads. */
     public synchronized long[] getCopyMetrics() {

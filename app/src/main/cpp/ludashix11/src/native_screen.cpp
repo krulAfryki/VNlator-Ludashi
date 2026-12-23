@@ -194,6 +194,7 @@ void NativeScreen::UpdateExternal(u32 id, u64 generation, sp<NativeExternalFrame
             resource->As<WindowNode>()->generation != generation) return;
     externalFrames.insert_or_assign(id, External{generation, frame});
     HudFrame(id);
+    MeterFrame(id, FrameMeter::Kind::External);
     {
         std::lock_guard lock(state);
         if (sceneCurrent) {
@@ -269,6 +270,7 @@ bool NativeScreen::ShowPixmapFrame(WindowNode& target, const sp<NativeDrawable>&
     const bool same = frame.drawable == pixmap && frame.generation == target.generation;
     frame = {target.generation, pixmap};
     metricPixmapFrames.fetch_add(1, std::memory_order_relaxed);
+    MeterFrame(target.id, FrameMeter::Kind::Copy);
     if (same) {
         // Same GPU buffer with new contents: the scene is unchanged, just draw again.
         std::lock_guard lock(state);
@@ -910,6 +912,57 @@ void NativeScreen::HudFrame(u32 id) {
     if (hudWindow != anchor->id) { hudWindow = anchor->id; hudFrames = 0; }
     ++hudFrames;
 }
+namespace {
+std::int64_t MeterNow() {
+    return std::chrono::duration_cast<std::chrono::nanoseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+}
+bool NativeScreen::MeterCounts(u32 id) {
+    auto* resource = server.GetResource(id);
+    if (!resource || resource->GetType() != ObjectKind::WindowNode) return false;
+    auto* window = resource->As<WindowNode>();
+    if (window->IsRoot() || window->IsInputOnly() || window->GetWidth() <= 1 || window->GetHeight() <= 1 ||
+        IsWindowFiltered(window)) return false;
+    return window->IsAllAncestorsMapped();
+}
+void NativeScreen::MeterFrame(u32 window, FrameMeter::Kind kind) {
+    if (MeterCounts(window)) frameMeter.Frame(window, kind, MeterNow());
+}
+void NativeScreen::MeterPaint(u32 window, FrameMeter::Kind kind, const Rect& area) {
+    if (MeterCounts(window)) frameMeter.Paint(window, kind, area, MeterNow());
+}
+std::vector<std::string> NativeScreen::DescribeFrames() {
+    static constexpr const char* kinds[] = {"present", "copy", "external", "software"};
+    std::vector<std::string> lines;
+    const auto now = MeterNow();
+    const auto pidAtom = server.Atoms().Find("_NET_WM_PID"), engineAtom = server.Atoms().Find("_MESA_DRV_ENGINE_NAME");
+    for (const auto& source : frameMeter.Sources()) {
+        if (now - source.Last() > 5'000'000'000) continue;
+        auto* resource = server.GetResource(source.window);
+        if (!resource || resource->GetType() != ObjectKind::WindowNode) continue;
+        auto* window = resource->As<WindowNode>();
+        u32 pid = 0;
+        std::string engine;
+        // Wine's client windows carry the engine, the program's own window the process id.
+        for (auto* w = window; w; w = w->GetParent()) {
+            if (auto* p = pidAtom >= 0 && !pid ? w->GetProperty(pidAtom) : nullptr; p && p->GetData().size() >= 4)
+                std::memcpy(&pid, p->GetData().data(), 4);
+            if (auto* p = engineAtom >= 0 && engine.empty() ? w->GetProperty(engineAtom) : nullptr)
+                for (u8 c : p->GetData()) {
+                    if (!c || engine.size() == 64) break;
+                    engine += c >= 32 && c < 127 && c != '|' ? char(c) : '?';
+                }
+        }
+        std::string line = fmt::format("{} {} {} {} {} {} {}|{}|", source.window, pid, kinds[size_t(source.kind)],
+                window->GetWidth(), window->GetHeight(), IsComposited(window) ? 1 : 0, source.frames, engine);
+        std::vector<std::int64_t> ages;
+        source.EachTime([&](std::int64_t time) { if (now - time < 5'000'000'000) ages.push_back((now - time) / 1000); });
+        for (auto i = ages.rbegin(); i != ages.rend(); ++i) line += fmt::format("{}{}", i == ages.rbegin() ? "" : " ", *i);
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
 void NativeScreen::Present(sp<PresentTicket> ticket) {
     if (!FenceTriggered(ticket->waitFence)) { waiting.push_back(std::move(ticket)); return; }
     if (frameGenRequested.load(std::memory_order_relaxed))
@@ -919,6 +972,7 @@ void NativeScreen::Present(sp<PresentTicket> ticket) {
         ticket->diagnosticQueued = std::chrono::steady_clock::now();
     }
     HudFrame(ticket->window);
+    MeterFrame(ticket->window, FrameMeter::Kind::Present);
     // Limit producer buffer reuse, not the Vulkan compositor. A compositor-only
     // sleep made the game report unbounded FPS while rendering fewer frames.
     const int limit = producerLimit.load(std::memory_order_relaxed);
@@ -1022,6 +1076,7 @@ void NativeScreen::WindowDestroyed(WindowNode& window) {
     const u32 id = window.id;
     WindowGeometryChanged(&window, 1); // Java PIXMAP_FLAG_WINDOW_DESTROYED.
     if (hudWindow == id) { hudWindow = 0; hudFrames = 0; }
+    frameMeter.Remove(id);
     { std::lock_guard lock(state); sceneCurrent = false; }
     direct.erase(id);
     pixmapFrames.erase(id);

@@ -1,4 +1,5 @@
 #pragma once
+#include "frame_meter.h"
 #include "native_renderer_config.h"
 #include <span>
 #include <array>
@@ -271,6 +272,12 @@ public:
     // Accessed only under DisplayRuntime::Lock; disabled HUD adds one branch per update.
     void SetHudEnabled(bool enabled) { hudEnabled = enabled; hudWindow = 0; hudFrames = 0; }
     void HudFrame(u32 drawable);
+    // Frames per window (frame_meter.h). Under DisplayRuntime::Lock.
+    void MeterFrame(u32 window, FrameMeter::Kind kind);
+    void MeterPaint(u32 window, FrameMeter::Kind kind, const Rect& area);
+    // One line per window that drew in the last seconds, for the HUD and the performance log:
+    // "window pid kind width height visible frames|engine|age of each frame in us, newest first".
+    std::vector<std::string> DescribeFrames();
     void StartupWindowUpdated(u32 window);
     void StartupDrawableUpdated(NativeDrawable* drawable);
     u32 HudWindow() const { return hudWindow; }
@@ -286,6 +293,8 @@ private:
     std::vector<Rect> inferiorParts; // Scratch, server thread under DisplayRuntime::Lock.
     void MutateDrawable(NativeDrawable*, const void*, void (*)(const void*));
     std::atomic<int64_t> displayXFrameTimeline{-1};
+    FrameMeter frameMeter;
+    bool MeterCounts(u32 window);
     bool hudEnabled{};
     u32 hudWindow{};
     u64 hudFrames{};

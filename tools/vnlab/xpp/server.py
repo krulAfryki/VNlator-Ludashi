@@ -5,6 +5,7 @@
   server.py send CMD ...                      send one command to the server of $XPP_CTRL
   server.py xdotool ARGS...                   the subset of xdotool that run.sh uses
   server.py import ... FILE.png               screenshot of what the app's renderer would show
+  server.py send frames FILE                  what the app's HUD reads: frames of every window
 """
 import array, os, shutil, signal, socket, struct, subprocess, sys, threading, time
 
@@ -48,7 +49,8 @@ def serve(args):
     channel, child = socket.socketpair()
     shm_channel, shm_child = socket.socketpair()
     screen = os.path.join(rundir, 'screen.ppm')
-    env = dict(os.environ, LUDASHI_HOST_INPUT='1', LUDASHI_HOST_SCREEN=screen, WINLATOR_X11='1')
+    frames = os.path.join(rundir, 'frames.txt')
+    env = dict(os.environ, LUDASHI_HOST_INPUT='1', LUDASHI_HOST_SCREEN=screen, LUDASHI_HOST_FRAMES=frames, WINLATOR_X11='1')
     env.pop('LD_PRELOAD', None)
     server = subprocess.Popen([host, str(child.fileno()), str(shm_child.fileno())],
                               pass_fds=[child.fileno(), shm_child.fileno()], env=env,
@@ -107,6 +109,9 @@ def serve(args):
                 command('screen 0 0')
                 from PIL import Image
                 Image.open(screen).save(line[7:])
+            elif line.startswith('frames '):
+                command('frames 0 0')
+                shutil.copyfile(frames, line[7:])
             elif line:
                 command(line)
             conn.sendall(b'ok\n')

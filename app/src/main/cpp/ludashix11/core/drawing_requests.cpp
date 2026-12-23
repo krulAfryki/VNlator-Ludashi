@@ -256,6 +256,8 @@ void ClientSession::UploadImage(u8) {
         });
     }
     screen.HudFrame(request.drawable);
+    if (window) screen.MeterPaint(request.drawable, FrameMeter::Kind::Software, Rect{request.dstX, request.dstY,
+            request.dstX + s32{request.width}, request.dstY + s32{request.height}});
 }
 
 namespace {
@@ -375,6 +377,8 @@ void ClientSession::ProcShmRequest() {
             });
         }
         screen.HudFrame(request.drawable);
+        if (window && !(area && area->empty())) screen.MeterPaint(request.drawable, FrameMeter::Kind::Software,
+                Rect{request.dstX, request.dstY, request.dstX + s32{request.srcWidth}, request.dstY + s32{request.srcHeight}});
         if (request.sendEvent) {
             xShmCompletionEvent event{};
             event.type = WireExtensions::At(ExtensionOpcode::SharedMemory).event_base;

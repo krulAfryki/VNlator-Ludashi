@@ -1901,6 +1901,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             } else if (hudMode == 2) {
 
                 modernHud = new WinlatorHUD(this);
+                modernHud.setSetup(hudSetup());
                 modernHud.setVisibility(View.GONE);
                 rootView.addView(modernHud);
                 modernHud.enableByUser();
@@ -2603,6 +2604,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (style == 2) {
             if (modernHud == null) {
                 modernHud = new WinlatorHUD(this);
+                modernHud.setSetup(hudSetup());
                 modernHud.setVisibility(View.GONE);
                 rootView.addView(modernHud);
                 if (rendererAlreadyActive) {
@@ -4313,6 +4315,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (mode.isEmpty()) return container.isShowFPS() ? 2 : 0;
         int parsed = safeParseInt(mode);
         return parsed == 1 || parsed == 2 ? parsed : 0;
+    }
+
+    /** Minutes since the game was launched. */
+    public int getSessionMinutes() {
+        return (int) ((System.currentTimeMillis() - sessionStartMillis) / 60000);
+    }
+
+    /** Emulator, Direct3D and DirectDraw translation of this session, for the HUD. */
+    private String hudSetup() {
+        return com.winlator.cmod.widget.hud.HudContent.setup(emulator, dxwrapper,
+                dxwrapperConfig.get("version"), com.winlator.cmod.core.DDrawAdvisor.normalize(dxwrapperConfig.get("ddrawrapper")));
     }
 
     public boolean isShowFPS() {

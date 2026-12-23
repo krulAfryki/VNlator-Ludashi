@@ -254,7 +254,7 @@ private fun LegacyFields(group: ViewGroup, revision: Int, active: Boolean, refre
         if (view.id == R.id.BTItemToggleFullscreen || view.id == R.id.BTItemSoftStretch) continue
         // Both fullscreen actions are represented by the display-mode selector.
         when {
-            view.tag == "winz-hud-options-v2" && view is ViewGroup -> HudCheckboxGrid(view, revision, refresh)
+            view.tag == "winz-hud-options-v2" -> HudOptions()
             view.tag is FpsLimiterControl -> NativeBlock(view.tag as View, active)
             view is FpsLimiterControl -> NativeBlock(view, active)
             view is CompoundButton -> {
@@ -399,63 +399,5 @@ private fun RuntimeStatusCard(rows: Array<out Array<out String>>) {
                 }
             }
         }
-    }
-}
-
-/** Compact metric grid: the full cell is the tap target, not an oversized checkbox. */
-@Composable
-private fun HudCheckboxGrid(group: ViewGroup, revision: Int, refresh: () -> Unit) {
-    @Suppress("UNUSED_VARIABLE") val snapshot = revision
-    Surface(shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
-        color = MaterialTheme.colorScheme.surface,
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp)) {
-            for (i in 0 until group.childCount) {
-                val row = group.getChildAt(i)
-                if (row is android.widget.Switch) {
-                    HorizontalDivider(Modifier.padding(top = 4.dp, bottom = 6.dp), color = dividerColor())
-                    Row(Modifier.fillMaxWidth().heightIn(min = 44.dp)
-                        .toggleable(row.isChecked, role = Role.Switch, onValueChange = {
-                            row.isChecked = it; refresh()
-                        }), verticalAlignment = Alignment.CenterVertically) {
-                        Text(row.text.toString(), Modifier.weight(1f),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-                            maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        // Scale only the track; the enclosing row remains an easy tap target.
-                        Box(Modifier.width(42.dp), contentAlignment = Alignment.Center) {
-                            Switch(row.isChecked, null, Modifier.graphicsLayer { scaleX = .75f; scaleY = .75f })
-                        }
-                    }
-                } else {
-                    val fields = if (row is ViewGroup)
-                        (0 until row.childCount).map { row.getChildAt(it) }
-                    else listOf(row)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fields.filterIsInstance<android.widget.CheckBox>().forEach { field ->
-                            HudMetricCell(field, field.isChecked, Modifier.weight(1f), refresh)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HudMetricCell(field: android.widget.CheckBox, checked: Boolean, modifier: Modifier, refresh: () -> Unit) {
-    Row(modifier.heightIn(min = 44.dp)
-        .toggleable(checked, enabled = field.isEnabled, role = Role.Checkbox,
-            onValueChange = { field.isChecked = it; refresh() }),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-        Checkbox(checked, null, Modifier.size(20.dp), enabled = field.isEnabled,
-            colors = CheckboxDefaults.colors(
-                checkedColor = MaterialTheme.colorScheme.onSurface,
-                checkmarkColor = MaterialTheme.colorScheme.surface,
-                uncheckedColor = MaterialTheme.colorScheme.onSurfaceVariant))
-        Text(field.text.toString(), Modifier.weight(1f),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp, lineHeight = 17.sp),
-            softWrap = field.text.contains(' '), maxLines = 2, overflow = TextOverflow.Ellipsis)
     }
 }

@@ -86,7 +86,7 @@ public final class VnPerfLog {
         }
         final int cores = Runtime.getRuntime().availableProcessors();
         log("started: CPU % below = share of ONE core (" + cores + " cores = " + (cores * 100)
-                + "%). The HUD CPU % is average clock speed / max clock, not usage.");
+                + "%).");
 
         Map<String, Sample> previous = sampleThreads();
         long previousTime = System.nanoTime();
@@ -163,6 +163,11 @@ public final class VnPerfLog {
                             (copies[3] - previousCopies[3]) / seconds, (copies[4] - previousCopies[4]) / seconds));
                 }
                 if (copies != null) previousCopies = copies;
+                StringBuilder frames = new StringBuilder("frames:");
+                for (com.winlator.cmod.widget.hud.FrameSource source : com.winlator.cmod.widget.hud.FrameSource.parse(view.getFrameSources()))
+                    frames.append(String.format(Locale.US, " %s %dx%d pid=%d%s%s %.1f fps;", source.getKind(), source.getWidth(), source.getHeight(),
+                            source.getPid(), source.getVisible() ? "" : " hidden", source.getEngine().isEmpty() ? "" : " " + source.getEngine(), source.getFps()));
+                log(frames.toString());
                 String[] diagnostics = NativeX11View.takeDiagnostics();
                 if (diagnostics != null) {
                     // X11Metrics is once per second; keep the newest of each kind to bound the log.
@@ -270,6 +275,18 @@ public final class VnPerfLog {
         if (max == null) max = readSmall(new File(KGSL + "devfreq/max_freq"));
         line.append(" clock MHz=").append(mhz(clock)).append('/').append(mhz(max));
         return line.toString();
+    }
+
+    /** Current GPU clock, or -1. */
+    public static int gpuClockMhz() {
+        String clock = readSmall(new File(KGSL + "gpuclk"));
+        if (clock == null) clock = readSmall(new File(KGSL + "devfreq/cur_freq"));
+        try {
+            return clock == null ? -1 : (int) (Long.parseLong(clock.trim()) / 1000000);
+        }
+        catch (NumberFormatException e) {
+            return -1;
+        }
     }
 
     private static String mhz(String hz) {

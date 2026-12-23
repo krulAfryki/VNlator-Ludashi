@@ -80,6 +80,10 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
                 return;
             }
         }
+        // A frame that arrives in a pixmap; window to window only moves one that was counted already.
+        if (!srcWindow && dstWindow)
+            screen.MeterPaint(dstWindow->id, source->HardwareBuffer() ? FrameMeter::Kind::Copy : FrameMeter::Kind::Software,
+                              Rect{dx, dy, dx + width, dy + height});
         // The alias only needs the whole frame inside the requested rectangle: pass it unclipped.
         if (plain && srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
