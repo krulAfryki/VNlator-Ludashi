@@ -204,6 +204,7 @@ x86 lab, llvmpipe, no sound output to hear: "audio" means no error was logged. S
 | Lillian PJADV (Twinkle Crusaders) | official battle trial (MSI installer), lillian.jp/kurukuru | ok / **error box at start when the folder has a Japanese name** (ok from an ASCII path, only the title is garbled); app's auto Japanese locale covers it (exe resources are 0x411) | ok | quick load works after its yes/no box (which state came back was not proven) | Alt+Return to full screen and back works; close asks and waits | none met |
 | Circus adv32 (D.S. -Dal Segno-) | official trial, circus-co.jp | ok / ok (title garbled) | ok, right-click menu SAVE/LOAD/CONFIG/SIZE | save screen opens, DST01.dat written; loading it back **not proven** (lab timing) | not reached (Alt+Return try landed on the title) | MPEG opening plays (picture seen) |
 | Silky's / AI6WIN family (inumani digest trial, silkyssakura.jp) | official trial zip | ok / ok (title `????`) | ok | save/load **not proven** (SAVE/Q.SAVE clicks left no new save in the lab) | Alt+Return full screen works | none in trial |
+| Yox ADV+++ (La luna blanca, D3D9) | freeware, freem.ne.jp 3801 | ok / not run | ok (title, New Game, CG transitions) | **not tried** | not proven | WMV logo movie plays with wined3d **and with the phone's DXVK 2.3.1** (no difference seen) |
 
 Circus: the game window is 1280x720 plus a title bar, and its title menu (START/LOAD/CONFIG) is at the very
 bottom: on the default 1280x720 screen the menu is off screen. A 1600x900 screen shows it. ScreenAdvisor

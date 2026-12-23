@@ -1,0 +1,46 @@
+winegstreamer: the colour converter does not read when it has no input either.
+
+The topology loader puts it between a decoder and the video renderer (after evr/0003 more often).
+Same reason and fix as in the video processor (0016).
+---
+--- a/dlls/winegstreamer/color_convert.c
++++ b/dlls/winegstreamer/color_convert.c
+@@ -88,6 +88,7 @@
+ 
+     wg_transform_t wg_transform;
+     struct wg_sample_queue *wg_sample_queue;
++    BOOL needs_input; /* all input has been read, nothing comes out before the next one */
+ };
+ 
+ static inline struct color_convert *impl_from_IUnknown(IUnknown *iface)
+@@ -157,6 +158,7 @@
+ 
+     if (FAILED(hr = normalize_media_types(&input_type, &output_type)))
+         return hr;
++    impl->needs_input = FALSE;
+     hr = wg_transform_create_mf(input_type, output_type, &attrs, &impl->wg_transform);
+     IMFMediaType_Release(output_type);
+     IMFMediaType_Release(input_type);
+@@ -644,6 +646,7 @@
+     if (!impl->wg_transform)
+         return MF_E_TRANSFORM_TYPE_NOT_SET;
+ 
++    impl->needs_input = FALSE;
+     return wg_transform_push_mf(impl->wg_transform, sample, impl->wg_sample_queue);
+ }
+ 
+@@ -665,9 +668,14 @@
+     if (!samples->pSample)
+         return E_INVALIDARG;
+ 
++    /* VNnlator: see video_processor.c. */
++    if (impl->needs_input)
++        return MF_E_TRANSFORM_NEED_MORE_INPUT;
++
+     if (SUCCEEDED(hr = wg_transform_read_mf(impl->wg_transform, samples->pSample,
+             impl->output_info.cbSize, &samples->dwStatus, NULL)))
+         wg_sample_queue_flush(impl->wg_sample_queue, false);
++    impl->needs_input = hr == MF_E_TRANSFORM_NEED_MORE_INPUT;
+ 
+     return hr;
+ }

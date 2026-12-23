@@ -1,6 +1,8 @@
-mfreadwrite: a synchronous reader with a converter keeps the request that met the end of the
-stream pending, so SetCurrentPosition() fails with MF_E_INVALIDREQUEST and movies cannot loop.
+mfreadwrite: a finished synchronous read does not stay pending at the end of the stream.
 
+A reader with a converter kept the request that met the end of the stream pending, so
+SetCurrentPosition() failed with MF_E_INVALIDREQUEST and movies could not loop.
+---
 diff --git a/dlls/mfreadwrite/reader.c b/dlls/mfreadwrite/reader.c
 index 9b3a897..d9994f9 100644
 --- a/dlls/mfreadwrite/reader.c

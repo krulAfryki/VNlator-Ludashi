@@ -1,3 +1,7 @@
+winegstreamer: give sample times as stream time (applies the MP4 edit list; B-frame files showed
+the picture late). Unix side (winegstreamer.so): not buildable by the patch CI. Tested only as the
+x86_64 library in the lab, see research/deep/02-audio-saves.md section 4.
+
 --- a/dlls/winegstreamer/wg_parser.c	2026-12-23 02:56:49.706715159 +0000
 +++ b/dlls/winegstreamer/wg_parser.c	2026-12-23 02:56:49.746261075 +0000
 @@ -367,7 +367,21 @@
