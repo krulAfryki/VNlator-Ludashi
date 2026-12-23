@@ -77,6 +77,20 @@ jobs:
         run: |
           python3 app/src/test/scripts/test_locales.py
           for t in tests/test_*.py; do python3 "$t"; done
+      - name: Restore the Android images for the tests
+        id: robolectric
+        uses: actions/cache/restore@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-images-${{ hashFiles('.github/scripts/prepare-robolectric.sh') }}
+      - name: Fetch the Android images for the tests
+        run: bash .github/scripts/prepare-robolectric.sh
+      - name: Keep the Android images for later builds
+        if: steps.robolectric.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-images-${{ hashFiles('.github/scripts/prepare-robolectric.sh') }}
       - name: Unit tests
         # The runtime archives are only needed inside an APK.
         run: |
