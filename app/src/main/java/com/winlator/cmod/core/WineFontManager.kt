@@ -318,6 +318,9 @@ object WineFontManager {
                 if (shipped.isNotEmpty()) ProcessHelper.emitDebugLine("[fonts] installed from the game folder: ${shipped.joinToString()}")
             }
 
+            val registered = FontRegistry.register(File(prefix, "system.reg"), fontsDir)
+            if (registered > 0) ProcessHelper.emitDebugLine("[fonts] registered for DirectWrite: $registered")
+
             WineRegistryEditor(File(prefix, "user.reg")).use { registry ->
                 registry.setCreateKeyIfNotExist(true)
                 applySmoothing(registry, smoothingMode(context))

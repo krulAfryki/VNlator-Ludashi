@@ -6,7 +6,7 @@
 # fit-window crop); the server's log is results/run/xpp.log. Extra options:
 #   --egl        keep Wine's EGL (default: GLX, the app sets WINE_X11FORCEGLX)
 #   --no-shm     no shared memory: window surfaces go through PutImage
-#   --all-ext    let Wine use XRandR/XComposite/XRender (the phone's winex11 is built without)
+#   --all-ext    let Wine use XRandR/XComposite (hidden by default; XRender is off by registry)
 #   --fit MODE   fit game window: 0 off, 1 on, 2 small full-screen modes (the app's default)
 set -uo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -47,7 +47,7 @@ if [ -z "${XPP_HOST:-}" ]; then
     XPP_HOST="$build/ludashix11_host"
 fi
 gcc -shared -fPIC -O1 -o "$work/xpp_shm.so" "$here/xpp/shm.c" -lpthread || exit 1
-# The phone's winex11 is built without these: empty libraries make the lab's one turn them off.
+# Not used on the phone: empty libraries make the lab's winex11 turn these off.
 if [ "$hide" = 1 ]; then
     for lib in libXcomposite.so.1 libXrandr.so.2; do
         gcc -shared -fPIC -o "$work/stubs/$lib" -x c /dev/null || exit 1
@@ -67,7 +67,7 @@ VNLAB_REPO="$VNLAB_REPO"
 vnlab_start_x() {
     local dir="\$1" i
     rm -f "\$dir/display" "\$dir/ctrl" "\$dir/shm"
-    LUDASHI_HOST_FIT=$fit python3 "$here/xpp/server.py" serve --host "$XPP_HOST" --dir "\$dir" 2>"\$dir/xpp-server.log" &
+    LUDASHI_HOST_FIT=$fit LUDASHI_HOST_SIZE=$desktop python3 "$here/xpp/server.py" serve --host "$XPP_HOST" --dir "\$dir" 2>"\$dir/xpp-server.log" &
     VNLAB_XVFB_PID=\$!
     for i in \$(seq 200); do [ -s "\$dir/display" ] && break; sleep 0.1; done
     [ -s "\$dir/display" ] || { echo "X++ did not start (see \$dir/xpp-server.log)" >&2; return 1; }

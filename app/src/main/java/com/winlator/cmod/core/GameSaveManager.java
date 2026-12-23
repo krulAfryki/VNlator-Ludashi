@@ -270,7 +270,9 @@ public final class GameSaveManager {
                 if (GAME_SAVE_DIRS.contains(name)) found.add(child.getName());
                 else if (name.equals("game") && new File(child, "saves").isDirectory()) found.add(child.getName() + "/saves");
             }
-            else if (name.endsWith(".sav") || name.matches("save\\d+\\.dat") || name.equals("envdata")) found.add(child.getName());
+            else if (name.endsWith(".sav") || name.matches("save\\d+\\.dat") || name.equals("envdata")
+                    // NScripter: read text and unlocked scenes.
+                    || name.equals("kidoku.dat") || name.matches("nscr[fl]log\\.dat")) found.add(child.getName());
         }
         return found;
     }

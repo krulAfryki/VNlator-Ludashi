@@ -23,9 +23,14 @@ namespace ludashi::x11 {
 // LUDASHI_HOST_SCREEN=<file.ppm> composes each drawn frame (windows opaque in scene
 // order, then the cursor, then the fit-window crop); the "screen" command writes it.
 struct HostScreen {
-    static constexpr int width = 1280, height = 720;
+    // The screen size: LUDASHI_HOST_SIZE=WxH (default 1280x720, what the tests expect).
+    int width{1280}, height{720};
     std::mutex mutex;
-    std::vector<u32> image = std::vector<u32>(size_t(width) * height);
+    std::vector<u32> image;
+    HostScreen() {
+        if (const char* size = std::getenv("LUDASHI_HOST_SIZE")) std::sscanf(size, "%dx%d", &width, &height);
+        image.resize(size_t(width) * height);
+    }
     int crop[4]{};
     bool cursorVisible{true};
     void Compose(const NativeFrame& frame) {
@@ -236,7 +241,9 @@ int main(int argc, char** argv) {
     signal(SIGTERM, [](int) { quit = 1; }); signal(SIGINT, [](int) { quit = 1; });
     ludashi::x11::NativeRendererConfig config;
     if (std::getenv("LUDASHI_HOST_DISPLAYX") || std::string(argv[1]) == "--displayx-timeline") config.backend = ludashi::x11::NativeRendererConfig::Backend::DisplayX;
-    ludashi::x11::DisplayRuntime server(ludashi::x11::DisplayDimensions(1280, 720), false, config);
+    int screenWidth = 1280, screenHeight = 720;
+    if (const char* size = std::getenv("LUDASHI_HOST_SIZE")) std::sscanf(size, "%dx%d", &screenWidth, &screenHeight);
+    ludashi::x11::DisplayRuntime server(ludashi::x11::DisplayDimensions(screenWidth, screenHeight), false, config);
     std::unique_ptr<ludashi::x11::NativeDisplayXBridge> displayX;
     if (std::getenv("LUDASHI_HOST_DISPLAYX")) displayX = std::make_unique<ludashi::x11::NativeDisplayXBridge>(server);
     if (std::string(argv[1]) == "--startup-content") {
