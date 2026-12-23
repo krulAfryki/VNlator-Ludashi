@@ -2,8 +2,8 @@
 <!-- Themed (monochrome) launcher icon. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
-    <path android:strokeColor="#000000" android:strokeWidth="3.6" android:pathData="M35.5,26.5h37a9,9 0 0 1 9,9v37a9,9 0 0 1 -9,9h-37a9,9 0 0 1 -9,-9v-37a9,9 0 0 1 9,-9z"/>
-    <path android:fillColor="#000000" android:pathData="M34,42h5.2l2.8,10.5L44.8,42H50l-5.3,22h-5.4z"/>
-    <path android:fillColor="#000000" android:pathData="M58,64V42h5.4l5.9,12.2V42h5.2v22h-5.4l-5.9,-12.2V64z"/>
-    <path android:fillColor="#000000" android:pathData="M52.5,31.2h3v45.6h-3z"/>
+    <group android:pivotX="54" android:pivotY="54" android:scaleX="0.9" android:scaleY="0.9">
+    <path android:strokeColor="#000000" android:strokeWidth="3.8" android:pathData="M36.4,27.8h35.2a8.6,8.6 0 0 1 8.6,8.6v35.2a8.6,8.6 0 0 1 -8.6,8.6h-35.2a8.6,8.6 0 0 1 -8.6,-8.6v-35.2a8.6,8.6 0 0 1 8.6,-8.6z"/>
+    <path android:fillColor="#000000" android:pathData="M48.19 64.00H44.11Q43.46 64.00 43.33 63.35L38.51 44.72Q38.29 44.00 39.13 44.00H42.06Q42.68 44.00 42.81 44.65L46.07 59.96H46.20L49.46 44.65Q49.59 44.00 50.21 44.00H53.13Q53.91 44.00 53.75 44.72L48.93 63.35Q48.78 64.00 48.19 64.00ZM58.61 64.00H56.03Q55.38 64.00 55.38 63.35V44.65Q55.38 44.00 56.03 44.00H58.37Q59.02 44.00 59.24 44.44L65.52 56.22H65.64V44.65Q65.64 44.00 66.30 44.00H68.88Q69.53 44.00 69.53 44.65V63.35Q69.53 64.00 68.88 64.00H66.61Q65.92 64.00 65.61 63.38L59.39 51.81H59.27V63.35Q59.27 64.00 58.61 64.00Z"/>
+    </group>
 </vector>

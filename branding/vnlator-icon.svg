@@ -1,17 +1,18 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="512" height="512">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="18 18 72 72" width="512" height="512">
   <title>VNlator</title>
+  <!-- "VN": outlines of Rajdhani Bold (SIL Open Font License 1.1) -->
   <defs>
-    <linearGradient id="frame" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#F1F2F4"/><stop offset="0.5" stop-color="#A9ACB2"/><stop offset="1" stop-color="#6E7178"/>
-    </linearGradient>
-    <linearGradient id="pane" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#D3D5D9"/><stop offset="1" stop-color="#9B9EA4"/>
-    </linearGradient>
+    <linearGradient id="bg" gradientUnits="userSpaceOnUse" x1="0" y1="18" x2="0" y2="90"><stop offset="0" stop-color="#262930"/><stop offset="1" stop-color="#0F1115"/></linearGradient>
+    <linearGradient id="frame" gradientUnits="userSpaceOnUse" x1="28" y1="26" x2="80" y2="82"><stop offset="0" stop-color="#F4F5F7"/><stop offset="0.45" stop-color="#B4B7BD"/><stop offset="1" stop-color="#70747B"/></linearGradient>
+    <linearGradient id="pane" gradientUnits="userSpaceOnUse" x1="0" y1="32" x2="0" y2="76"><stop offset="0" stop-color="#4A4E57"/><stop offset="1" stop-color="#2C2F36"/></linearGradient>
+    <linearGradient id="text" gradientUnits="userSpaceOnUse" x1="0" y1="36" x2="0" y2="72"><stop offset="0" stop-color="#FFFFFF"/><stop offset="1" stop-color="#B9BCC2"/></linearGradient>
   </defs>
-  <rect width="108" height="108" fill="#15171C"/>
-  <rect x="26.5" y="26.5" width="55" height="55" rx="9" fill="none" stroke="url(#frame)" stroke-width="3.6"/>
-  <rect x="31.2" y="31.2" width="21.3" height="45.6" rx="3.2" fill="url(#pane)"/>
-  <rect x="55.5" y="31.2" width="21.3" height="45.6" rx="3.2" fill="url(#pane)"/>
-  <path fill="#15171C" d="M34 42h5.2l2.8 10.5L44.8 42H50l-5.3 22h-5.4z"/>
-  <path fill="#15171C" d="M58 64V42h5.4l5.9 12.2V42h5.2v22h-5.4l-5.9-12.2V64z"/>
+  <rect x="18" y="18" width="72" height="72" rx="16.5" fill="url(#bg)"/>
+  <g transform="translate(54 54) scale(.9) translate(-54 -54)">
+    <path fill="none" stroke="url(#frame)" stroke-width="3.8" d="M36.4,27.8h35.2a8.6,8.6 0 0 1 8.6,8.6v35.2a8.6,8.6 0 0 1 -8.6,8.6h-35.2a8.6,8.6 0 0 1 -8.6,-8.6v-35.2a8.6,8.6 0 0 1 8.6,-8.6z"/>
+    <path fill="url(#pane)" d="M35.8,34.2h15.4a1.6,1.6 0 0 1 1.6,1.6v15.4a1.6,1.6 0 0 1 -1.6,1.6h-15.4a1.6,1.6 0 0 1 -1.6,-1.6v-15.4a1.6,1.6 0 0 1 1.6,-1.6zM56.8,34.2h15.4a1.6,1.6 0 0 1 1.6,1.6v15.4a1.6,1.6 0 0 1 -1.6,1.6h-15.4a1.6,1.6 0 0 1 -1.6,-1.6v-15.4a1.6,1.6 0 0 1 1.6,-1.6zM35.8,55.2h15.4a1.6,1.6 0 0 1 1.6,1.6v15.4a1.6,1.6 0 0 1 -1.6,1.6h-15.4a1.6,1.6 0 0 1 -1.6,-1.6v-15.4a1.6,1.6 0 0 1 1.6,-1.6zM56.8,55.2h15.4a1.6,1.6 0 0 1 1.6,1.6v15.4a1.6,1.6 0 0 1 -1.6,1.6h-15.4a1.6,1.6 0 0 1 -1.6,-1.6v-15.4a1.6,1.6 0 0 1 1.6,-1.6z"/>
+    <path fill="#000" stroke="#000" stroke-width="1.8" stroke-linejoin="round" opacity=".13" transform="translate(0 .8)" d="M48.19 64.00H44.11Q43.46 64.00 43.33 63.35L38.51 44.72Q38.29 44.00 39.13 44.00H42.06Q42.68 44.00 42.81 44.65L46.07 59.96H46.20L49.46 44.65Q49.59 44.00 50.21 44.00H53.13Q53.91 44.00 53.75 44.72L48.93 63.35Q48.78 64.00 48.19 64.00ZM58.61 64.00H56.03Q55.38 64.00 55.38 63.35V44.65Q55.38 44.00 56.03 44.00H58.37Q59.02 44.00 59.24 44.44L65.52 56.22H65.64V44.65Q65.64 44.00 66.30 44.00H68.88Q69.53 44.00 69.53 44.65V63.35Q69.53 64.00 68.88 64.00H66.61Q65.92 64.00 65.61 63.38L59.39 51.81H59.27V63.35Q59.27 64.00 58.61 64.00Z"/>
+    <path fill="#000" stroke="#000" stroke-width=".8" stroke-linejoin="round" opacity=".2" transform="translate(0 .7)" d="M48.19 64.00H44.11Q43.46 64.00 43.33 63.35L38.51 44.72Q38.29 44.00 39.13 44.00H42.06Q42.68 44.00 42.81 44.65L46.07 59.96H46.20L49.46 44.65Q49.59 44.00 50.21 44.00H53.13Q53.91 44.00 53.75 44.72L48.93 63.35Q48.78 64.00 48.19 64.00ZM58.61 64.00H56.03Q55.38 64.00 55.38 63.35V44.65Q55.38 44.00 56.03 44.00H58.37Q59.02 44.00 59.24 44.44L65.52 56.22H65.64V44.65Q65.64 44.00 66.30 44.00H68.88Q69.53 44.00 69.53 44.65V63.35Q69.53 64.00 68.88 64.00H66.61Q65.92 64.00 65.61 63.38L59.39 51.81H59.27V63.35Q59.27 64.00 58.61 64.00Z"/>
+    <path fill="url(#text)" d="M48.19 64.00H44.11Q43.46 64.00 43.33 63.35L38.51 44.72Q38.29 44.00 39.13 44.00H42.06Q42.68 44.00 42.81 44.65L46.07 59.96H46.20L49.46 44.65Q49.59 44.00 50.21 44.00H53.13Q53.91 44.00 53.75 44.72L48.93 63.35Q48.78 64.00 48.19 64.00ZM58.61 64.00H56.03Q55.38 64.00 55.38 63.35V44.65Q55.38 44.00 56.03 44.00H58.37Q59.02 44.00 59.24 44.44L65.52 56.22H65.64V44.65Q65.64 44.00 66.30 44.00H68.88Q69.53 44.00 69.53 44.65V63.35Q69.53 64.00 68.88 64.00H66.61Q65.92 64.00 65.61 63.38L59.39 51.81H59.27V63.35Q59.27 64.00 58.61 64.00Z"/>
+  </g>
 </svg>
