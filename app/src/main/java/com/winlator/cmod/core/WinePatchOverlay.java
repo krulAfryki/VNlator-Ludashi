@@ -265,6 +265,12 @@ public final class WinePatchOverlay {
         java.util.Collections.sort(files);
         for (String relative : files) {
             digest.update(relative.getBytes(StandardCharsets.UTF_8));
+            // The manifest already has the hash; reading about 50 MB of DLLs at every start is not needed.
+            String known = source.sha256(base + "/" + relative);
+            if (known != null) {
+                digest.update(known.getBytes(StandardCharsets.UTF_8));
+                continue;
+            }
             try (InputStream in = source.open(base + "/" + relative)) {
                 byte[] buffer = new byte[64 * 1024];
                 int read;

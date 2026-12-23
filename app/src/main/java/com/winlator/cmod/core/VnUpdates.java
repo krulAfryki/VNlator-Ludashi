@@ -52,11 +52,29 @@ public final class VnUpdates {
         InputStream open(String path) throws IOException;
         long build();
         String label();
+        /** SHA-256 of {@code path} according to the set's manifest, or null. */
+        String sha256(String path);
+    }
+
+    /** The "files" table of a manifest; empty when it cannot be read. */
+    private static JSONObject fileHashes(String manifest) {
+        try {
+            JSONObject files = new JSONObject(manifest).optJSONObject("files");
+            if (files != null) return files;
+        }
+        catch (Exception ignored) {}
+        return new JSONObject();
+    }
+
+    private static String hashOf(JSONObject files, String path) {
+        String sha = files.optString(path, "");
+        return sha.length() == 64 ? sha : null;
     }
 
     private static final class AssetSource implements Source {
-        final AssetManager assets; final long build;
-        AssetSource(AssetManager assets, long build) { this.assets = assets; this.build = build; }
+        final AssetManager assets; final long build; final JSONObject files;
+        AssetSource(AssetManager assets, long build, String manifest) { this.assets = assets; this.build = build; this.files = fileHashes(manifest); }
+        public String sha256(String path) { return hashOf(files, path); }
         public List<String> list(String base) throws IOException { List<String> out = new ArrayList<>(); listAssets(assets, base, "", out); return out; }
         public InputStream open(String path) throws IOException { return assets.open(path); }
         public long build() { return build; }
@@ -64,8 +82,9 @@ public final class VnUpdates {
     }
 
     private static final class DirSource implements Source {
-        final File root; final long build;
-        DirSource(File root, long build) { this.root = root; this.build = build; }
+        final File root; final long build; final JSONObject files;
+        DirSource(File root, long build, String manifest) { this.root = root; this.build = build; this.files = fileHashes(manifest); }
+        public String sha256(String path) { return hashOf(files, path); }
         public List<String> list(String base) { List<String> out = new ArrayList<>(); listDir(new File(root, base), "", out); return out; }
         public InputStream open(String path) throws IOException { return new FileInputStream(new File(root, path)); }
         public long build() { return build; }
@@ -76,18 +95,23 @@ public final class VnUpdates {
     public static Source source(Context context) {
         AssetManager assets = context.getAssets();
         long bundled = -1;
-        try (InputStream in = assets.open(MANIFEST)) { bundled = new JSONObject(readAll(in)).optLong("run", -1); }
+        String bundledManifest = "";
+        try (InputStream in = assets.open(MANIFEST)) {
+            bundledManifest = readAll(in);
+            bundled = new JSONObject(bundledManifest).optLong("run", -1);
+        }
         catch (Exception ignored) {}
         File dir = new File(context.getFilesDir(), DIR);
         File manifest = new File(dir, MANIFEST);
         if (manifest.isFile()) {
             try {
-                long downloaded = new JSONObject(FileUtils.readString(manifest)).optLong("run", -1);
-                if (downloaded > bundled) return new DirSource(dir, downloaded);
+                String text = FileUtils.readString(manifest);
+                long downloaded = new JSONObject(text).optLong("run", -1);
+                if (downloaded > bundled) return new DirSource(dir, downloaded, text);
             }
             catch (Exception e) { Log.w(TAG, "bad downloaded manifest", e); }
         }
-        return new AssetSource(assets, bundled);
+        return new AssetSource(assets, bundled, bundledManifest);
     }
 
     /** Downloads the latest published set. Returns a user-readable result. Run off the UI thread. */

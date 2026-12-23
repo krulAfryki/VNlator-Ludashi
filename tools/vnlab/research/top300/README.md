@@ -41,11 +41,19 @@ Capcom's D3D12 collections, Eushully, Flowers. Most have good Proton reports.
 | FVP exits with an error box without the Japanese locale [tested] | 5 | locale chosen by engine (also CMVS) |
 | Engines that need a mouse move before the click (LiveMaker) [tested] | Shigatsu Youka and others | direct touch moves the pointer 50 ms before the click |
 
+| Movies on the phone's DXVK: wrong colours, slow 1080p (3 s clip took 12 s), VMR9/EVR ignored the movie rectangle [tested with DXVK 2.3.1] | every VMR9 and Media Foundation movie (Yuzusoft, KiriKiri Z) | `evr/0003-0005`, `quartz/0022-0023`, `mfplat/0002`, `winegstreamer/0016-0018` |
+| GDI+ flow charts and gradients drawn wrong or not at all [tested] | engines that draw their UI with GDI+ | `gdiplus/0001-0002` |
+| NW.js, Electron and Direct2D programs did not see the Japanese fonts; Chromium ended at the first unknown character [tested] | browser based VNs, some launchers | `core/FontRegistry.kt` |
+| Translation patches that work as a proxy DLL (dinput8, version, winmm, d3d9...) were not loaded [tested] | CoZ patches, many fan translations | `core/PatchDlls.kt` |
+| D3D12 off by default | Capcom collections, newer ports | `core/Direct3D12.kt`: on for RE Engine, offered for others |
+| electron-builder installers and the DMM player ask PowerShell first and stopped [tested] | downloads with such an installer | `powershell/0001` |
+| Sound plugin crashed the game after switching apps or unplugging headphones [source] | every game | `ALSAComponent.patchPlugin` |
+
 ## Cannot run (the app says so when the game does not start, `core/Protection.kt`)
 
-- Soft-Denchi (106 releases): its runtime installs, its main DLL refuses to start [tested]. Finding out why means analysing the
-  protection; not done.
+- Soft-Denchi (106 releases): stops on stock Wine. Its own tool starts once three general Wine bugs are fixed (patches by fitudao3788);
+  not tested further here and not shipped, the owner decides. See `../drm/01-soft-denchi.md`.
 - SafeDisc, StarForce, Alpha-ROM, Ring Protect discs: need a Windows driver or the original disc.
 - Steam copies with SteamStub: need the Steam client.
-- PlayDRM (58) and the DMM client: unknown, one report each way.
+- PlayDRM (58): may work; not run with a bought title. DMM client: its player installs in the lab, games not tried. See `../drm/02-other-protections.md`.
 A DRM-free, GOG, JAST, MangaGamer or DLsite edition is the way out in most cases.
