@@ -1,4 +1,5 @@
-// Shows one paused movie frame at 0,0 through a chosen renderer, for a screenshot.
+// Shows one paused movie frame through a chosen renderer, for a screenshot (windowless: at 200,100
+// after a RepaintVideo; windowed: at 0,0).
 //   i686-w64-mingw32-g++ -O1 -static gm-render.cpp -o gm-render.exe -lole32 -loleaut32 -lstrmiids -lmfuuid -luuid -lgdi32
 //   gm-render.exe vmr9|vmr9wl|evr|def file
 #include <initguid.h>
@@ -29,7 +30,7 @@ int main(int argc, char **argv)
     hr = g->RenderFile(file, NULL); printf("render=%#lx ", hr);
     long w = 0, h = 0; IVideoWindow *vw = NULL; IBasicVideo *bv; g->QueryInterface(IID_IBasicVideo, (void **)&bv);
     if (wl) wl->GetNativeVideoSize(&w, &h, NULL, NULL); else if (dc) { SIZE s = {}, a; dc->GetNativeVideoSize(&s, &a); w = s.cx; h = s.cy; } else bv->GetVideoSize(&w, &h);
-    RECT r = {0, 0, w, h};
+    RECT r = {200, 100, 200 + w, 100 + h};
     if (wl) wl->SetVideoPosition(NULL, &r); else if (dc) dc->SetVideoPosition(NULL, &r);
     else { g->QueryInterface(IID_IVideoWindow, (void **)&vw); vw->put_WindowStyle(WS_POPUP | WS_VISIBLE); vw->SetWindowPosition(0, 0, w, h); vw->put_AutoShow(OATRUE); }
     IMediaControl *mc; g->QueryInterface(IID_IMediaControl, (void **)&mc); mc->Run(); pump(1200); mc->Pause(); pump(300);

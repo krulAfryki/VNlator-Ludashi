@@ -1,0 +1,19 @@
+quartz: VMR9 windowless RepaintVideo() presented without rectangles, stretching the video over the
+whole window at every repaint.
+
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index 9a8b2ef..5bb27f9 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -1396,8 +1396,9 @@ static HRESULT WINAPI VMR9WindowlessControl_RepaintVideo(IVMRWindowlessControl9
+         return VFW_E_WRONG_STATE;
+     }
+ 
+-    /* Windowless extension */
+-    hr = IDirect3DDevice9_Present(This->allocator_d3d9_dev, NULL, NULL, NULL, NULL);
++    /* Windowless extension. Use the rectangles of the presenter, so that a repaint does not stretch
++     * the video over the whole window. */
++    hr = IDirect3DDevice9_Present(This->allocator_d3d9_dev, &This->window.src, &This->window.dst, NULL, NULL);
+     LeaveCriticalSection(&This->renderer.filter.filter_cs);
+ 
+     return hr;

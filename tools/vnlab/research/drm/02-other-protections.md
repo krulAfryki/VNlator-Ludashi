@@ -155,7 +155,7 @@ Strings (English; also needed in `values-en` and `values-pt-rBR`):
 - No purchased title, no PlayDRM launcher, no `Phdid.exe`, no Johren launcher, no DMM login or DMM game.
 - SafeDisc, StarForce, SecuROM, ProtectDisc, Alpha-ROM, Ring, Buddy: no sample run. "Cannot" is from how they work [source/reported], not from a test.
 - Maker key + web activation: none tried. Buddy: no source found.
-- The NW.js font crash has no cause and no fix.
+- NW.js font crash: solved 2026-12-23. DirectWrite only knew the fonts named in the registry; `core/FontRegistry.kt` adds the prefix's fonts. The same page then runs in ja, also on the phone's DXVK 2.3.1 (WebGL and a WebM movie play; MP4 needs an `ffmpeg.dll` with H.264, which games with MP4 movies bring along) **[tested]**.
 
 ## Files
 `repro/pd-cdcheck.c` (disc checks), `wine-patches/powershell/0001`; the data-CD fix is now `wine-patches/mcicda/0002`.

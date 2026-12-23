@@ -42,9 +42,12 @@ public class ALSAComponentTest {
         Files.write(marker.toPath(), "c89affae".getBytes(StandardCharsets.UTF_8));
         Files.write(module.toPath(), new byte[]{1});
         ALSAComponent.install(context, root);
-        assertEquals("99dfef7", new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8));
+        assertEquals("99dfef7+1", new String(Files.readAllBytes(marker.toPath()), StandardCharsets.UTF_8));
         assertTrue(new String(Files.readAllBytes(module.toPath()), StandardCharsets.ISO_8859_1)
                 .contains("ALSA_BUFFER_SIZE"));
+        // Our fix in android_alsa_prepare: "cbz w8, done" where the original compares and closes a null stream.
+        assertArrayEquals(new byte[]{0x68, 0x02, 0x00, 0x34},
+                java.util.Arrays.copyOfRange(Files.readAllBytes(module.toPath()), 0x2a560, 0x2a564));
         assertTrue(platformNamespace.delete());
         ALSAComponent.install(context, root);
         assertTrue(platformNamespace.length() > 0);

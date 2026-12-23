@@ -1,0 +1,52 @@
+evr: the presenter ignored the destination rectangle and filled the whole window; RepaintVideo()
+was E_NOTIMPL.
+
+diff --git a/dlls/evr/presenter.c b/dlls/evr/presenter.c
+index 1b57922..b8f250a 100644
+--- a/dlls/evr/presenter.c
++++ b/dlls/evr/presenter.c
+@@ -504,6 +504,15 @@ static HRESULT video_presenter_get_sample_surface(IMFSample *sample, IDirect3DSu
+     return hr;
+ }
+ 
++static HRESULT video_presenter_present_swapchain(struct video_presenter *presenter)
++{
++    RECT rect = presenter->dst_rect;
++
++    /* The destination is a rectangle of the window, not necessarily all of it. */
++    return IDirect3DSwapChain9_Present(presenter->swapchain, NULL, IsRectEmpty(&rect) ? NULL : &rect,
++            NULL, NULL, 0);
++}
++
+ static void video_presenter_sample_present(struct video_presenter *presenter, IMFSample *sample)
+ {
+     IDirect3DSurface9 *surface, *backbuffer;
+@@ -524,7 +533,7 @@ static void video_presenter_sample_present(struct video_presenter *presenter, IM
+             IDirect3DSwapChain9_GetDevice(presenter->swapchain, &device);
+             IDirect3DDevice9_StretchRect(device, surface, NULL, backbuffer, NULL, D3DTEXF_POINT);
+ 
+-            IDirect3DSwapChain9_Present(presenter->swapchain, NULL, NULL, NULL, NULL, 0);
++            video_presenter_present_swapchain(presenter);
+             presenter->frame_stats.presented++;
+ 
+             IDirect3DDevice9_Release(device);
+@@ -1476,14 +1485,17 @@ static HRESULT WINAPI video_presenter_control_RepaintVideo(IMFVideoDisplayContro
+     struct video_presenter *presenter = impl_from_IMFVideoDisplayControl(iface);
+     HRESULT hr;
+ 
+-    FIXME("%p.\n", iface);
++    TRACE("%p.\n", iface);
+ 
+     EnterCriticalSection(&presenter->cs);
+ 
+     if (presenter->state == PRESENTER_STATE_SHUT_DOWN)
+         hr = MF_E_SHUTDOWN;
++    else if (presenter->swapchain)
++        /* The back buffer keeps the last frame, D3DSWAPEFFECT_COPY. */
++        hr = video_presenter_present_swapchain(presenter);
+     else
+-        hr = E_NOTIMPL;
++        hr = S_OK;
+ 
+     LeaveCriticalSection(&presenter->cs);
+ 
