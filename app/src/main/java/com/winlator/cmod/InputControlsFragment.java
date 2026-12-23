@@ -1,7 +1,6 @@
 package com.winlator.cmod;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.Context;
 import android.content.Intent;
@@ -305,14 +304,10 @@ public class InputControlsFragment extends Fragment {
     }
 
     private void showImportOptions() {
-        String[] options = {"Open local profile", "Download profiles"};
-        new AlertDialog.Builder(requireContext())
-                .setTitle(R.string.import_profile)
-                .setItems(options, (dialog, which) -> {
-                    if (which == 0) openProfileFile();
-                    else downloadProfileList();
-                })
-                .show();
+        com.winlator.cmod.ui.ThemedAlertHost.actions((androidx.appcompat.app.AppCompatActivity) requireActivity(), getString(R.string.import_profile),
+                java.util.Arrays.asList(
+                        new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(getString(R.string.vn_open_local_profile), this::openProfileFile),
+                        new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(getString(R.string.vn_download_profiles), this::downloadProfileList)));
     }
 
     private void openProfileFile() {

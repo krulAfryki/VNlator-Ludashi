@@ -1,7 +1,6 @@
 package com.winlator.cmod;
 
 import android.Manifest;
-import android.app.AlertDialog;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.ActivityInfo;
@@ -245,16 +244,14 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
     }
 
     private void showAllFilesAccessDialog() {
-        new AlertDialog.Builder(this)
-                .setTitle(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_all_files_access_required))
-                .setMessage(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_in_order_to_grant_access_to_additional_storage_devices_such_as_us))
-                .setPositiveButton(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_okay), (dialog, which) -> {
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this,
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_all_files_access_required),
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_in_order_to_grant_access_to_additional_storage_devices_such_as_us),
+                com.winlator.cmod.ui.UiStrings.get(R.string.ui_okay), () -> {
                     Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION);
                     intent.setData(Uri.parse("package:" + getPackageName()));
                     startActivity(intent);
-                })
-                .setNegativeButton(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.cancel), null)
-                .show();
+                });
     }
 
     @Override

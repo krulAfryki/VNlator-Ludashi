@@ -2,7 +2,6 @@ package com.winlator.cmod;
 
 import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -727,20 +726,9 @@ public class BigPictureActivity extends AppCompatActivity {
 
 
     private void showCoverArtOptionsDialog() {
-        new androidx.appcompat.app.AlertDialog.Builder(this)
-                .setTitle("Cover Art Options")
-                .setItems(new CharSequence[]{"Remove Custom Cover Art", "Upload New Cover Art"}, (dialog, which) -> {
-                    switch (which) {
-                        case 0: // Remove Custom Cover Art
-                            removeCustomCoverArt();
-                            break;
-                        case 1: // Upload New Cover Art
-                            promptForCustomCoverArtUpload();
-                            break;
-                    }
-                })
-                .setNegativeButton("Cancel", null)
-                .show();
+        com.winlator.cmod.ui.ThemedAlertHost.actions(this, getString(R.string.vn_cover_art), java.util.Arrays.asList(
+                new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(getString(R.string.vn_cover_art_remove), this::removeCustomCoverArt),
+                new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(getString(R.string.vn_cover_art_choose), this::promptForCustomCoverArtUpload)));
     }
 
     private void removeCustomCoverArt() {
@@ -1088,20 +1076,22 @@ public class BigPictureActivity extends AppCompatActivity {
                     editor.putString(WALLPAPER_PREF_KEY, wallpaperFile.getAbsolutePath());
                     editor.apply();
 
-                    String[] displayOptions = {"Center", "Stretch", "Tile"};
-                    new AlertDialog.Builder(this)
-                            .setTitle("Select Display Mode")
-                            .setItems(displayOptions, (dialog, which) -> {
-                                editor.putString(WALLPAPER_DISPLAY_PREF_KEY, displayOptions[which].toLowerCase());
-                                editor.apply();
-
-                                try {
-                                    applyWallpaper(Uri.fromFile(wallpaperFile), displayOptions[which].toLowerCase());
-                                } catch (FileNotFoundException e) {
-                                    throw new RuntimeException(e);
-                                }
-                            })
-                            .show();
+                    String[] modes = {"center", "stretch", "tile"};
+                    int[] labels = {R.string.vn_wallpaper_center, R.string.vn_wallpaper_stretch, R.string.vn_wallpaper_tile};
+                    java.util.ArrayList<com.winlator.cmod.ui.ThemedAlertHost.ActionItem> items = new java.util.ArrayList<>();
+                    for (int i = 0; i < modes.length; i++) {
+                        String mode = modes[i];
+                        items.add(new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(getString(labels[i]), () -> {
+                            editor.putString(WALLPAPER_DISPLAY_PREF_KEY, mode);
+                            editor.apply();
+                            try {
+                                applyWallpaper(Uri.fromFile(wallpaperFile), mode);
+                            } catch (FileNotFoundException e) {
+                                throw new RuntimeException(e);
+                            }
+                        }));
+                    }
+                    com.winlator.cmod.ui.ThemedAlertHost.actions(this, getString(R.string.vn_wallpaper_mode), items);
                 }
             } catch (IOException e) {
                 e.printStackTrace();

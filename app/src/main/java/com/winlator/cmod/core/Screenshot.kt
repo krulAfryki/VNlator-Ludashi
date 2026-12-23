@@ -26,13 +26,15 @@ object Screenshot {
         return if (w > 0 && h > 0 && area.intersect(0, 0, width, height)) area else Rect(0, 0, width, height)
     }
 
+    fun gameArea(view: XServerRendererView, letterboxed: Boolean): Rect = view.viewTransformation.let {
+        if (letterboxed) gameArea(view.width, view.height, it.viewOffsetX, it.viewOffsetY, it.viewWidth, it.viewHeight)
+        else Rect(0, 0, view.width, view.height)
+    }
+
     @JvmStatic
     fun take(activity: Activity, view: XServerRendererView?, game: String?, letterboxed: Boolean) {
         if (view == null || view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) return
-        val area = view.viewTransformation.let {
-            if (letterboxed) gameArea(view.width, view.height, it.viewOffsetX, it.viewOffsetY, it.viewWidth, it.viewHeight)
-            else Rect(0, 0, view.width, view.height)
-        }
+        val area = gameArea(view, letterboxed)
         val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
         val thread = HandlerThread("VnScreenshot").apply { start() }
         fun done(message: String) = activity.runOnUiThread { WinToast.show(activity, message, Toast.LENGTH_LONG) }

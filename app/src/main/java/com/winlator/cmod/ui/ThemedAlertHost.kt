@@ -37,6 +37,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -46,6 +47,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,10 +60,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.ui.theme.ThemedDialogSurface
@@ -68,6 +73,7 @@ import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.controlAccentColor
 import com.winlator.cmod.ui.theme.destructiveColor
 import java.util.function.Consumer
+import java.util.function.IntConsumer
 import com.winlator.cmod.ui.theme.WinZShapes
 import com.winlator.cmod.ui.theme.hairlineColor
 import com.winlator.cmod.ui.theme.dividerColor
@@ -84,10 +90,22 @@ object ThemedAlertHost {
     // Number of overlays currently attached. Overlays live in the Activity's own view tree, so
     // an Activity that swallows touches in dispatchTouchEvent (e.g. XServerDisplayActivity while
     // the game is paused) must let them through while this is true. Main thread only.
-    private var activeOverlays = 0
+    @Volatile private var activeOverlays = 0
 
     @JvmStatic
     fun isShowing(): Boolean = activeOverlays > 0
+
+    // How to close each open overlay, the topmost one last. For activities that handle Back
+    // themselves before Compose's BackHandler sees it. Main thread only.
+    private val closers = ArrayList<() -> Unit>()
+
+    /** Closes the topmost overlay like Back does; false when none is open. */
+    @JvmStatic
+    fun dismissTop(): Boolean {
+        val close = closers.removeLastOrNull() ?: return false
+        close()
+        return true
+    }
 
     @JvmStatic
     @JvmOverloads
@@ -97,7 +115,8 @@ object ThemedAlertHost {
         message: String,
         confirmLabel: String,
         onConfirm: Runnable,
-        destructive: Boolean = false
+        destructive: Boolean = false,
+        cancelLabel: String = activity.getString(R.string.cancel)
     ) {
         showOverlay(activity) { dismiss ->
             DialogBody(title, message) {
@@ -105,7 +124,7 @@ object ThemedAlertHost {
                     onClick = dismiss,
                     colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
                     border = BorderStroke(1.dp, hairlineColor())
-                ) { Text(stringResource(R.string.cancel)) }
+                ) { Text(cancelLabel) }
                 Button(
                     onClick = { dismiss(); onConfirm.run() },
                     colors = ButtonDefaults.buttonColors(
@@ -255,6 +274,65 @@ object ThemedAlertHost {
         }
     }
 
+    /** One entry of [pick]: what it is called and one line about when to take it (may be empty). */
+    class Choice @JvmOverloads constructor(val label: String, val description: String = "")
+
+    // One of several with a radio button each; nothing happens before the confirm button is tapped
+    // (unlike choice(), whose rows act at once). For choices that need a word of explanation.
+    @JvmStatic
+    fun pick(
+        activity: AppCompatActivity,
+        title: String,
+        message: String,
+        choices: List<Choice>,
+        selected: Int,
+        confirmLabel: String,
+        cancelLabel: String,
+        onPick: IntConsumer
+    ) {
+        showOverlay(activity) { dismiss ->
+            var current by remember { mutableStateOf(selected.coerceIn(choices.indices)) }
+            ThemedDialogTitle(title)
+            ThemedDialogScrollBody {
+                Text(message, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 10.dp))
+                choices.forEachIndexed { index, choice ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(WinZShapes.Small)
+                            .selectable(selected = index == current, role = Role.RadioButton) { current = index }
+                            .padding(vertical = 8.dp, horizontal = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        RadioButton(
+                            selected = index == current,
+                            onClick = null,
+                            colors = RadioButtonDefaults.colors(selectedColor = controlAccentColor())
+                        )
+                        Spacer(Modifier.width(12.dp))
+                        Column {
+                            Text(choice.label, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            if (choice.description.isNotEmpty())
+                                Text(choice.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedButton(
+                    onClick = dismiss,
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surfaceVariant, contentColor = MaterialTheme.colorScheme.onSurface),
+                    border = BorderStroke(1.dp, hairlineColor())
+                ) { Text(cancelLabel) }
+                Button(
+                    onClick = { dismiss(); onPick.accept(current) },
+                    colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
+                ) { Text(confirmLabel) }
+            }
+        }
+    }
+
     // One row in an actions() menu — the themed replacement for a native PopupMenu item.
     // iconRes is a drawable resource id (0 for none), same convention as the rest of this app's
     // Java call sites (R.drawable.icon_open, android.R.drawable.ic_menu_agenda, etc). The two
@@ -387,6 +465,7 @@ object ThemedAlertHost {
     private fun showOverlay(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
         val root = activity.findViewById<ViewGroup>(android.R.id.content)
         lateinit var composeView: ComposeView
+        var closer: (() -> Unit)? = null
         composeView = ComposeView(activity).apply {
             setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
             setContent {
@@ -402,7 +481,11 @@ object ThemedAlertHost {
                             (composeView.parent as? ViewGroup)?.removeView(composeView)
                         }
                     }
-                    val dismiss: () -> Unit = { visibleState.targetState = false }
+                    val dismiss: () -> Unit = {
+                        visibleState.targetState = false
+                        closer?.let { closers.remove(it) }
+                    }
+                    LaunchedEffect(Unit) { closer = dismiss; closers.add(dismiss) }
                     // System back closes this overlay instead of reaching the screen behind it
                     // (it lives in the activity's own view tree, not a Dialog window).
                     BackHandler(enabled = visibleState.targetState) { dismiss() }
@@ -444,6 +527,7 @@ object ThemedAlertHost {
 
             override fun onViewDetachedFromWindow(v: android.view.View) {
                 v.removeOnAttachStateChangeListener(this)
+                closer?.let { closers.remove(it) }
                 if (activeOverlays > 0) activeOverlays--
             }
         })
@@ -451,6 +535,10 @@ object ThemedAlertHost {
             composeView,
             ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
         )
+        // A captured mouse has no pointer to click the buttons with.
+        activity.window.decorView.releasePointerCapture()
+        // Keys (gamepad, keyboard) go to the dialog, not to the view that had the focus below it.
+        composeView.requestFocus()
     }
 }
 

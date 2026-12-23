@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ArrowBack
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
@@ -123,6 +122,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.util.Locale
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 private val containerComponentRowsV2 = listOf(
     "direct3d" to "Direct3D",
@@ -1160,14 +1162,14 @@ private fun ContainerVulkanExtensionsV2(
         val selected = remember(blacklisted, open, extensions) {
             mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false
                 }) { Text(uiStr(R.string.ui_done)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
+            dismissButton = { DialogCancelButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
             title = { Text(uiStr(R.string.ui_vulkan_extensions)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp)) {

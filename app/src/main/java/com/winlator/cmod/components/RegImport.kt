@@ -10,6 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
@@ -21,6 +22,9 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 /** Folder on disk of a drive letter in this container, null when it has no such drive. */
 private fun driveRoot(container: Container, letter: String): File? {
@@ -111,7 +115,7 @@ private fun regGame(shortcut: Shortcut): RegPathFix.Game? {
     }
 
     if (picked != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { picked = null },
             title = { Text("Import $name") },
             text = { Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -129,21 +133,21 @@ private fun regGame(shortcut: Shortcut): RegPathFix.Game? {
                 "64-bit game: keys are written as they are.\n\n" +
                 "The previous registry files are kept as system.reg.vnreg.bak / user.reg.vnreg.bak.")
             } },
-            confirmButton = { TextButton(onClick = { import(true) }) { Text("32-bit game") } },
+            confirmButton = { DialogConfirmButton(onClick = { import(true) }) { Text("32-bit game") } },
             dismissButton = {
-                Row {
-                    TextButton(onClick = { import(false) }) { Text("64-bit game") }
-                    TextButton(onClick = { picked = null }) { Text("Cancel") }
+                Row(horizontalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(10.dp)) {
+                    DialogCancelButton(onClick = { import(false) }) { Text("64-bit game") }
+                    DialogCancelButton(onClick = { picked = null }) { Text("Cancel") }
                 }
             }
         )
     }
     message?.let { m ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { message = null },
             title = { Text(".reg import") },
             text = { Text(m) },
-            confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }
+            confirmButton = { DialogConfirmButton(onClick = { message = null }) { Text("OK") } }
         )
     }
 }

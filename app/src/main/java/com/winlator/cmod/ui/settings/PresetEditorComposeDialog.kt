@@ -29,7 +29,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Check
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.HelpOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -57,6 +56,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 data class PresetEditorVariable(
     val name: String,
@@ -254,10 +255,10 @@ private fun PresetEditorScreen(
     }
 
     helpText?.let { message ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { helpText = null },
             confirmButton = {
-                TextButton(onClick = { helpText = null }) { Text(uiStr(R.string.ok)) }
+                DialogConfirmButton(onClick = { helpText = null }) { Text(uiStr(R.string.ok)) }
             },
             text = { Text(message) }
         )

@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
@@ -47,6 +46,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.ui.theme.WinZTheme
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 data class ExternalControllerBindingItem(
     val keyCode: Int,
@@ -195,7 +196,7 @@ private fun ExternalControllerBindingsScreen(
     }
 
     if (editingItem != null) {
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { editingKey = null },
             title = { Text(stringResource(R.string.binding) + ": " + editingItem.title) },
             text = {
@@ -218,7 +219,7 @@ private fun ExternalControllerBindingsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { editingKey = null }) {
+                DialogConfirmButton(onClick = { editingKey = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             }

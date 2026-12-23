@@ -1,20 +1,24 @@
 package com.winlator.cmod.core
 
-import com.winlator.cmod.container.Container
+import android.content.Context
+import androidx.appcompat.app.AppCompatActivity
+import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.contents.D7VKManager
+import com.winlator.cmod.ui.ThemedAlertHost
 import java.io.File
 import java.io.RandomAccessFile
 
 /**
- * Suggests a DirectDraw wrapper (cnc-ddraw) for games that use DirectDraw. Nothing changes silently: wrapper DLLs replace
- * ddraw.dll for the whole container session (Wine's own quartz video renderer uses ddraw too, and several games play
- * best with the builtin one), so the user decides, once per shortcut.
- *
- * Triggers: the game exe imports / names ddraw (static scan, no debug logging needed), or Wine prints an
- * `err:ddraw` line (the default WINEDEBUG keeps `err+ddraw`).
+ * Offers a DirectDraw wrapper for a DirectDraw game that does not work ([DDrawWatch] notices that). Nothing changes
+ * silently: a wrapper replaces ddraw.dll for the whole container session (Wine's own quartz video renderer uses ddraw
+ * too, and several games play best with the builtin one), so the user picks one, or none.
  */
 object DDrawAdvisor {
-    const val WRAPPER = "cnc-ddraw"
+    const val NONE = "none"
+    /** The bundled wrappers, the best guess first. */
+    val WRAPPERS = listOf("cnc-ddraw", "dd7to9", "d7vk")
+    /** Wrappers (or "none") this shortcut was already asked about, i.e. that did not work. */
     private const val ASKED = "ddrawAsked"
     private val NEEDLES = listOf("directdrawcreate", "ddraw.dll")
 
@@ -60,37 +64,64 @@ object DDrawAdvisor {
         return -1
     }
 
+    /** "none" for everything that means Wine's own DirectDraw. */
     @JvmStatic
-    fun currentWrapper(container: Container, shortcut: Shortcut?): String {
-        val config = shortcut?.getExtra("dxwrapperConfig", container.getDXWrapperConfig()) ?: container.getDXWrapperConfig()
-        return config.split(',').firstOrNull { it.trim().startsWith("ddrawrapper=") }?.substringAfter('=')?.trim() ?: "none"
+    fun normalize(wrapper: String?): String =
+        wrapper?.trim()?.takeIf { it.isNotEmpty() && it.lowercase() !in setOf(NONE, "wined3d", "null") } ?: NONE
+
+    internal fun wrapperIn(config: String): String =
+        normalize(config.split(',').firstOrNull { it.trim().startsWith("ddrawrapper=") }?.substringAfter('='))
+
+    /** [config] (a "key=value,…" wrapper configuration) with another DirectDraw wrapper. */
+    internal fun withWrapper(config: String, wrapper: String): String =
+        (config.split(',').map { it.trim() }.filter { it.isNotEmpty() && !it.startsWith("ddrawrapper=") } + "ddrawrapper=$wrapper")
+            .joinToString(",")
+
+    private fun config(shortcut: Shortcut) = shortcut.getExtra("dxwrapperConfig", shortcut.container.dxWrapperConfig)
+
+    @JvmStatic
+    fun currentWrapper(shortcut: Shortcut): String = wrapperIn(config(shortcut))
+
+    // Before 2026-12-23 this was "1": asked about cnc-ddraw without knowing whether anything was wrong.
+    private fun asked(shortcut: Shortcut): Set<String> = shortcut.getExtra(ASKED).split(' ').filter { it.isNotEmpty() && it != "1" }.toSet()
+
+    /** Whether to offer (another) wrapper: once for every wrapper the game was run with. */
+    @JvmStatic
+    fun shouldAsk(shortcut: Shortcut?): Boolean = shortcut != null && currentWrapper(shortcut) !in asked(shortcut)
+
+    /** What to offer in place of [current], and which of it to select: the first one not known to fail. */
+    internal fun choices(current: String, asked: Set<String>): Pair<List<String>, Int> {
+        val list = (WRAPPERS + NONE).filter { it != current }
+        return list to maxOf(0, list.indexOfFirst { it !in asked })
     }
 
-    /** Whether the user should be offered a wrapper now: no wrapper chosen and not asked before for this shortcut. */
+    /** The popup. [reason] is one sentence about what is wrong; [onPicked] runs after a wrapper was stored. */
     @JvmStatic
-    fun shouldAsk(container: Container, shortcut: Shortcut?): Boolean {
-        if (shortcut == null || shortcut.getExtra(ASKED) == "1") return false
-        return currentWrapper(container, shortcut).lowercase() in setOf("none", "wined3d", "")
-    }
-
-    @JvmStatic
-    fun markAsked(shortcut: Shortcut) {
-        shortcut.putExtra(ASKED, "1")
+    fun offer(activity: AppCompatActivity, shortcut: Shortcut, reason: String, confirmLabel: String, onPicked: Runnable) {
+        val current = currentWrapper(shortcut)
+        val (wrappers, selected) = choices(current, asked(shortcut) + current)
+        shortcut.putExtra(ASKED, (asked(shortcut) + current).joinToString(" "))
         shortcut.saveData()
-    }
-
-    /** Stores cnc-ddraw in the shortcut's own wrapper config (takes effect at the next start). */
-    @JvmStatic
-    fun apply(container: Container, shortcut: Shortcut) {
-        val config = shortcut.getExtra("dxwrapperConfig", container.getDXWrapperConfig())
-        val out = ArrayList<String>()
-        var found = false
-        for (token in config.split(',').filter { it.isNotBlank() }) {
-            if (token.trim().startsWith("ddrawrapper=")) { out += "ddrawrapper=$WRAPPER"; found = true } else out += token.trim()
+        val advice = if (current == NONE) activity.getString(R.string.vn_ddraw_advice)
+        else activity.getString(R.string.vn_ddraw_advice_other, label(activity, current))
+        ThemedAlertHost.pick(activity, activity.getString(R.string.vn_ddraw_title), "$reason $advice",
+            wrappers.map { ThemedAlertHost.Choice(label(activity, it), describe(activity, it)) }, selected,
+            confirmLabel, activity.getString(R.string.vn_ddraw_keep)) { index ->
+            shortcut.putExtra("dxwrapperConfig", withWrapper(config(shortcut), wrappers[index]))
+            shortcut.saveData()
+            ProcessHelper.emitDebugLine("[ddraw] chosen: ${wrappers[index]}")
+            onPicked.run()
         }
-        if (!found) out += "ddrawrapper=$WRAPPER"
-        shortcut.putExtra("dxwrapperConfig", out.joinToString(","))
-        shortcut.putExtra(ASKED, "1")
-        shortcut.saveData()
+    }
+
+    private fun label(context: Context, wrapper: String): String =
+        if (wrapper == NONE) context.getString(R.string.vn_ddraw_none) else D7VKManager.getWrapperLabel(wrapper)
+
+    private fun describe(context: Context, wrapper: String): String = when (wrapper) {
+        "cnc-ddraw" -> context.getString(R.string.vn_ddraw_cnc)
+        "dd7to9" -> context.getString(R.string.vn_ddraw_dd7to9)
+        "d7vk" -> context.getString(R.string.vn_ddraw_d7vk)
+        NONE -> context.getString(R.string.vn_ddraw_none_note)
+        else -> ""
     }
 }

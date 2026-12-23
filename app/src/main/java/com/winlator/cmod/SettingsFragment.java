@@ -1,7 +1,6 @@
 package com.winlator.cmod;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -598,11 +597,8 @@ public class SettingsFragment extends Fragment {
                     if (activity == null) return;
                     activity.runOnUiThread(() -> {
                         if (!isAdded()) return;
-                        new AlertDialog.Builder(requireContext())
-                                .setTitle(R.string.update_vn_patches)
-                                .setMessage(result)
-                                .setPositiveButton(android.R.string.ok, null)
-                                .show();
+                        com.winlator.cmod.ui.ThemedAlertHost.info((androidx.appcompat.app.AppCompatActivity) requireActivity(),
+                                getString(R.string.update_vn_patches), result);
                     });
                 }, "VnPatchUpdate").start();
             }

@@ -5,7 +5,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -24,6 +23,9 @@ import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GameSaveManager
 import com.winlator.cmod.ui.uiStr
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 @Composable
 internal fun GameSaveLocationsButton(
@@ -51,7 +53,7 @@ internal fun GameSaveLocationsButton(
                 }
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { open = false },
             title = { Text(uiStr(R.string.game_save_edit_locations)) },
             text = {
@@ -77,13 +79,13 @@ internal fun GameSaveLocationsButton(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     runCatching { GameSaveManager.setLocations(shortcut, source, destination) }
                         .onSuccess { open = false; onSaved() }
                         .onFailure { error = it.message ?: uiStr(R.string.steam_folder_unavailable) }
                 }) { Text(uiStr(R.string.ok)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } }
+            dismissButton = { DialogCancelButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } }
         )
     }
 }

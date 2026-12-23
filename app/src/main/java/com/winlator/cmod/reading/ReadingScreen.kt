@@ -27,15 +27,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -72,6 +69,9 @@ import java.io.File
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 /** The "Reading" tab: daily goal ring, totals, streaks, a 7 day chart and a ranking of the most read games. */
 @OptIn(ExperimentalLayoutApi::class)
@@ -337,7 +337,7 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 private fun GoalDialog(currentMinutes: Int, onDismiss: () -> Unit, onSave: (Int) -> Unit) {
     var text by remember { mutableStateOf(currentMinutes.toString()) }
     val minutes = text.toIntOrNull()
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Daily reading goal") },
         text = {
@@ -353,7 +353,7 @@ private fun GoalDialog(currentMinutes: Int, onDismiss: () -> Unit, onSave: (Int)
                 }
             }
         },
-        confirmButton = { Button(enabled = minutes != null && minutes > 0, onClick = { onSave(minutes ?: ReadingStats.DEFAULT_GOAL_MINUTES) }) { Text("Save") } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } }
+        confirmButton = { DialogConfirmButton(enabled = minutes != null && minutes > 0, onClick = { onSave(minutes ?: ReadingStats.DEFAULT_GOAL_MINUTES) }) { Text("Save") } },
+        dismissButton = { DialogCancelButton(onClick = onDismiss) { Text("Cancel") } }
     )
 }

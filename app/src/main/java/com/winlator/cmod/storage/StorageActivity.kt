@@ -33,6 +33,9 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.uiStr
 import kotlinx.coroutines.*
 import java.util.Locale
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -177,7 +180,7 @@ class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
                 }
             }
         }
-        if (chooseBackup) AlertDialog(onDismissRequest = { chooseBackup = false }, title = { Text(uiStr(R.string.storage_backup)) },
+        if (chooseBackup) ThemedAlertDialog(onDismissRequest = { chooseBackup = false }, title = { Text(uiStr(R.string.storage_backup)) },
             text = { Column {
                 BackupPart.entries.forEach { part ->
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -190,26 +193,26 @@ class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
                         }))
                     }
                 }
-            } }, confirmButton = { Button(enabled = backupParts.isNotEmpty(), onClick = {
+            } }, confirmButton = { DialogConfirmButton(enabled = backupParts.isNotEmpty(), onClick = {
                 chooseBackup = false; backup.launch("VNlator-backup-${java.time.LocalDate.now()}.tar")
             }) { Text(uiStr(R.string.storage_backup)) } },
-            dismissButton = { TextButton(onClick = { chooseBackup = false }) { Text(uiStr(R.string.cancel)) } })
+            dismissButton = { DialogCancelButton(onClick = { chooseBackup = false }) { Text(uiStr(R.string.cancel)) } })
         restoreUri?.let { uri ->
-            AlertDialog(onDismissRequest = { restoreUri = null }, title = { Text(uiStr(R.string.storage_restore)) },
+            ThemedAlertDialog(onDismissRequest = { restoreUri = null }, title = { Text(uiStr(R.string.storage_restore)) },
                 text = { Text(uiStr(R.string.storage_restore_confirm)) },
-                confirmButton = { Button(enabled = !working && !scanning, onClick = { restoreUri = null; archive(uri, true) }) { Text(uiStr(R.string.storage_restore)) } },
-                dismissButton = { TextButton(onClick = { restoreUri = null }) { Text(uiStr(R.string.cancel)) } })
+                confirmButton = { DialogConfirmButton(enabled = !working && !scanning, onClick = { restoreUri = null; archive(uri, true) }) { Text(uiStr(R.string.storage_restore)) } },
+                dismissButton = { DialogCancelButton(onClick = { restoreUri = null }) { Text(uiStr(R.string.cancel)) } })
         }
         confirmation?.let { entries ->
             val game = entries.any { it.target.category == StorageCategory.GAMES }
             val cache = entries.all { it.target.category == StorageCategory.CACHE }
-            AlertDialog(onDismissRequest = { if (!working) confirmation = null }, title = { Text(uiStr(if (game) R.string.steam_ui_uninstall else R.string.storage_remove_title)) },
+            ThemedAlertDialog(onDismissRequest = { if (!working) confirmation = null }, title = { Text(uiStr(if (game) R.string.steam_ui_uninstall else R.string.storage_remove_title)) },
                 text = { Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(if (cache) uiStr(R.string.storage_cache_help) else entries.joinToString("\n") { it.target.title })
                     if (entries.any { it.target.category == StorageCategory.CONTAINERS }) Text(uiStr(R.string.storage_remove_container))
                     Text(bytes(entries.sumOf { it.bytes }), fontWeight = FontWeight.Bold)
                     if (working) LinearProgressIndicator(Modifier.fillMaxWidth())
-                } }, confirmButton = { Button(enabled = !working, onClick = {
+                } }, confirmButton = { DialogConfirmButton(enabled = !working, destructive = true, onClick = {
                     working = true; error = ""
                     scope.launch {
                         val result = withContext(Dispatchers.IO) { runCatching { entries.forEach { StorageRepository.remove(applicationContext, it) } } }
@@ -217,7 +220,7 @@ class StorageActivity : com.winlator.cmod.ui.ImmersiveActivity() {
                         result.onSuccess { refresh++ }.onFailure { error = it.message.orEmpty(); refresh++ }
                     }
                 }) { Text(uiStr(if (game) R.string.steam_ui_uninstall else R.string.remove)) } },
-                dismissButton = { TextButton(enabled = !working, onClick = { confirmation = null }) { Text(uiStr(R.string.cancel)) } })
+                dismissButton = { DialogCancelButton(enabled = !working, onClick = { confirmation = null }) { Text(uiStr(R.string.cancel)) } })
         }
     }
 }

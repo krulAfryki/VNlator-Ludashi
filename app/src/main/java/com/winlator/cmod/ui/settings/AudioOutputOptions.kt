@@ -7,12 +7,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Settings
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -30,6 +28,9 @@ import com.winlator.cmod.core.AudioOutputSettings
 import com.winlator.cmod.core.StringUtils
 import com.winlator.cmod.ui.uiStr
 import kotlin.math.roundToInt
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 internal val audioOutputKeys = listOf(AudioOutputSettings.API, AudioOutputSettings.BUFFER, AudioOutputSettings.LATENCY)
 
@@ -98,7 +99,7 @@ private fun AudioOutputDialog(
     }
     val amountLabel = uiStr(if (alsa) R.string.audio_buffer_size else R.string.audio_pulse_latency)
     val amountText = uiStr(if (alsa) R.string.audio_buffer_bytes else R.string.audio_latency_ms, amount)
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
@@ -121,7 +122,7 @@ private fun AudioOutputDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirmButton(onClick = {
                 onConfirm(buildMap {
                     put(AudioOutputSettings.API, api)
                     put(amountKey, amount.toString())
@@ -129,6 +130,6 @@ private fun AudioOutputDialog(
                 onDismiss()
             }) { Text(uiStr(R.string.ok)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
+        dismissButton = { DialogCancelButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
     )
 }

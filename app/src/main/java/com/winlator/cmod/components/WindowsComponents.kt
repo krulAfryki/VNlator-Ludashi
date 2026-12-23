@@ -18,6 +18,9 @@ import com.winlator.cmod.ui.theme.WinZTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 /** All entry points operate on the same container prefix, including entry from a game's editor. */
 object WindowsComponents {
@@ -159,16 +162,16 @@ object WindowsComponents {
             }
         }
     }
-    message?.let { text -> AlertDialog(onDismissRequest = { message = null }, title = { Text("Windows Components") },
-        text = { Text(text) }, confirmButton = { TextButton(onClick = { message = null }) { Text("OK") } }) }
-    removing?.let { component -> AlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove ${component.name}?") },
+    message?.let { text -> ThemedAlertDialog(onDismissRequest = { message = null }, title = { Text("Windows Components") },
+        text = { Text(text) }, confirmButton = { DialogConfirmButton(onClick = { message = null }) { Text("OK") } }) }
+    removing?.let { component -> ThemedAlertDialog(onDismissRequest = { removing = null }, title = { Text("Remove ${component.name}?") },
         text = { Text("Restore the files and registry recorded for this component in ${container.name}. Every game in this container is affected.") },
-        confirmButton = { TextButton(onClick = { removing = null; operate(component, true) }) { Text("Remove") } },
-        dismissButton = { TextButton(onClick = { removing = null }) { Text("Cancel") } }) }
-    if (removingAll) AlertDialog(onDismissRequest = { removingAll = false }, title = { Text("Remove all?") },
+        confirmButton = { DialogConfirmButton(onClick = { removing = null; operate(component, true) }, destructive = true) { Text("Remove") } },
+        dismissButton = { DialogCancelButton(onClick = { removing = null }) { Text("Cancel") } }) }
+    if (removingAll) ThemedAlertDialog(onDismissRequest = { removingAll = false }, title = { Text("Remove all?") },
         text = { Text("Remove the components installed by this manager in ${container.name} and restore their recorded files and registry. All games in this container are affected.") },
-        confirmButton = { TextButton(onClick = { removingAll = false; removeAll() }) { Text("Remove all") } },
-        dismissButton = { TextButton(onClick = { removingAll = false }) { Text("Cancel") } })
+        confirmButton = { DialogConfirmButton(onClick = { removingAll = false; removeAll() }, destructive = true) { Text("Remove all") } },
+        dismissButton = { DialogCancelButton(onClick = { removingAll = false }) { Text("Cancel") } })
 }
 
 /**
@@ -201,12 +204,12 @@ object WindowsComponents {
         }
     }
     confirm?.let { s ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { confirm = null },
             title = { Text("Install ${s.label}?") },
             text = { Text("${s.neededBy} needs ${s.dll}. This installs the \"${s.component}\" component into this container (needs a connection for the catalog).") },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     confirm = null
                     installing = s.component
                     com.winlator.cmod.core.MissingRuntime.installAfterExit(context, container, s.component, s.label) {
@@ -215,7 +218,7 @@ object WindowsComponents {
                     }
                 }) { Text("Install") }
             },
-            dismissButton = { TextButton(onClick = { confirm = null }) { Text("Cancel") } },
+            dismissButton = { DialogCancelButton(onClick = { confirm = null }) { Text("Cancel") } },
         )
     }
 }

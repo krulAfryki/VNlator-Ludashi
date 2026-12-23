@@ -47,7 +47,6 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.Storage
 import androidx.compose.material3.Button
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -94,6 +93,9 @@ import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
 import kotlin.math.roundToInt
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 @Immutable
 data class SettingChoice(val id: String, val name: String)
@@ -201,7 +203,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
         }
     }
     updateNotice?.let { available ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { updateNotice = null },
             icon = { Icon(Icons.Outlined.Download, contentDescription = null) },
             title = { Text("Update available") },
@@ -213,13 +215,13 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 }
             },
             confirmButton = {
-                Button(onClick = {
+                DialogConfirmButton(onClick = {
                     updateNotice = null
                     openedUpdater = true
                     activity?.let { UpstreamUpdates.show(it, onDismiss = {}, initial = available) }
                 }) { Text("View update") }
             },
-            dismissButton = { TextButton(onClick = { updateNotice = null }) { Text("Later") } }
+            dismissButton = { DialogCancelButton(onClick = { updateNotice = null }) { Text("Later") } }
         )
     }
     val storage = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -671,7 +673,7 @@ private fun WineDebugChannelsDialog(
         if (query.isBlank()) allOptions else allOptions.filter { it.contains(query.trim(), ignoreCase = true) }
     }
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(R.string.ui_wine_debug_channels)) },
         text = {
@@ -711,11 +713,11 @@ private fun WineDebugChannelsDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(allOptions.filter { it in selected }.joinToString(",")) }) {
+            DialogConfirmButton(onClick = { onApply(allOptions.filter { it in selected }.joinToString(",")) }) {
                 Text(uiStr(R.string.ui_apply))
             }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
+        dismissButton = { DialogCancelButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } }
     )
 }
 

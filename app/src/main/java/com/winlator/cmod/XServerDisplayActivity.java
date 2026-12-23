@@ -519,9 +519,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
-        ProcessHelper.addDebugCallback(line -> {
-            if (line.contains("err:ddraw:")) runOnUiThread(() -> suggestDDrawWrapper("Wine reported a DirectDraw error"));
-        });
+        startDDrawWatch();
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
@@ -1020,27 +1018,61 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 android.widget.Toast.LENGTH_LONG).show();
     }
 
-    private boolean ddrawSuggested = false;
+    private volatile com.winlator.cmod.core.DDrawWatch ddrawWatch;
+    /** The game's exe mentions DirectDraw (it may still draw with something else). */
+    private volatile boolean ddrawNamed;
+    private boolean ddrawFailed;
 
-    /** One-time (per shortcut) offer of the cnc-ddraw wrapper; nothing is changed without the user's OK. */
-    private void suggestDDrawWrapper(String reason) {
-        if (ddrawSuggested || shortcut == null || container == null || isFinishing() || isDestroyed() || exiting.get()) return;
-        if (!com.winlator.cmod.core.DDrawAdvisor.shouldAsk(container, shortcut)) return;
-        ddrawSuggested = true;
-        com.winlator.cmod.core.DDrawAdvisor.markAsked(shortcut);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("DirectDraw game")
-                .setMessage(reason + ". If this game shows a black or broken window, or its movies/menus misbehave, a DirectDraw wrapper "
-                        + "(cnc-ddraw) often fixes it. If it runs fine, keep the current setting. You can pick another wrapper "
-                        + "(dd7to9, d7vk) any time in the shortcut settings under the DirectX wrapper section. This is only asked once.")
-                .setPositiveButton("Use cnc-ddraw (close game)", (d, w) -> {
-                    com.winlator.cmod.core.DDrawAdvisor.apply(container, shortcut);
-                    android.widget.Toast.makeText(this, "cnc-ddraw set for this shortcut. Start the game again.",
-                            android.widget.Toast.LENGTH_LONG).show();
-                    exit();
-                })
-                .setNegativeButton("Keep as is", null)
-                .show();
+    /** Watches a DirectDraw game for an empty picture, a hang or an error; works without any log switched on. */
+    private void startDDrawWatch() {
+        if (shortcut == null) return;
+        final java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+        new Thread(() -> ddrawNamed = com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(exe), "DDrawScan").start();
+        ddrawWatch = new com.winlator.cmod.core.DDrawWatch(new com.winlator.cmod.core.DDrawWatch.Host() {
+            @Override public boolean isWatchable() {
+                return gameWindowSeen && !isPaused && !guestSuspended && !exiting.get() && !isInPictureInPictureMode()
+                        && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
+                        && (drawerLayout == null || !drawerLayout.isDrawerVisible(GravityCompat.START));
+            }
+            @Override public com.winlator.cmod.widget.XServerRendererView rendererView() { return xServerView; }
+            @Override public boolean isLetterboxed() { return isGameLetterboxed(); }
+            @Override public void onFailure(com.winlator.cmod.core.DDrawWatch.Reason reason) {
+                runOnUiThread(() -> {
+                    ddrawFailed = true;
+                    suggestDDrawWrapper(getString(ddrawReason(reason), gameName()));
+                });
+            }
+        }, !com.winlator.cmod.core.DDrawAdvisor.NONE.equals(com.winlator.cmod.core.DDrawAdvisor.currentWrapper(shortcut)));
+        ProcessHelper.addDebugCallback(ddrawWatch::onLine);
+        ddrawWatch.start();
+    }
+
+    private static int ddrawReason(com.winlator.cmod.core.DDrawWatch.Reason reason) {
+        switch (reason) {
+            case BLACK: return R.string.vn_ddraw_black;
+            case WHITE: return R.string.vn_ddraw_white;
+            case ERRORS: return R.string.vn_ddraw_errors;
+            case MESSAGE: return R.string.vn_ddraw_message;
+            default: return R.string.vn_ddraw_hang;
+        }
+    }
+
+    private String gameName() {
+        return shortcutName != null && !shortcutName.isEmpty() ? shortcutName : getString(R.string.vn_the_game);
+    }
+
+    /** Lets the user pick a DirectDraw wrapper, once per wrapper the game was run with. False when there is nothing to ask. */
+    private boolean suggestDDrawWrapper(String reason) {
+        if (isFinishing() || isDestroyed() || exiting.get() || !com.winlator.cmod.core.DDrawAdvisor.shouldAsk(shortcut)) return false;
+        if (com.winlator.cmod.ui.ThemedAlertHost.isShowing()) {
+            handler.postDelayed(() -> suggestDDrawWrapper(reason), 3000);
+            return true;
+        }
+        com.winlator.cmod.core.DDrawAdvisor.offer(this, shortcut, reason, getString(R.string.vn_ddraw_use_close), () -> {
+            android.widget.Toast.makeText(this, R.string.vn_start_again, android.widget.Toast.LENGTH_LONG).show();
+            exit();
+        });
+        return true;
     }
 
     private String currentScreen() {
@@ -1052,17 +1084,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
         if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
         com.winlator.cmod.core.ScreenAdvisor.markAsked(shortcut, screen);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.vn_screen_title)
-                .setMessage(getString(window ? R.string.vn_screen_message_window : R.string.vn_screen_message,
-                        shortcutName, currentScreen(), screen))
-                .setPositiveButton(getString(R.string.vn_screen_use, screen), (d, w) -> {
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(R.string.vn_screen_title),
+                getString(window ? R.string.vn_screen_message_window : R.string.vn_screen_message, shortcutName, currentScreen(), screen),
+                getString(R.string.vn_screen_use, screen), () -> {
                     com.winlator.cmod.core.ScreenAdvisor.apply(shortcut, screen, window);
                     android.widget.Toast.makeText(this, R.string.vn_start_again, android.widget.Toast.LENGTH_LONG).show();
                     exit();
-                })
-                .setNegativeButton(R.string.vn_screen_keep, null)
-                .show();
+                }, false, getString(R.string.vn_screen_keep));
     }
 
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
@@ -1075,11 +1103,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         com.winlator.cmod.core.MissingRuntime.record(this, container, s);
         missingRuntimeLabel = s.getLabel() + " (" + s.getDll() + ")";
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.missing_runtime_title)
-                .setMessage(getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel()))
-                .setPositiveButton(android.R.string.ok, null)
-                .show();
+        com.winlator.cmod.ui.ThemedAlertHost.info(this, getString(R.string.missing_runtime_title),
+                getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel()));
     }
 
     private long guestStartedAt;
@@ -1089,7 +1114,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void onGuestExited() {
         if (!exiting.get() && shortcut != null) {
             com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
-                    android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel);
+                    android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
+                    ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
+                            : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "");
         }
         exit();
     }
@@ -1114,20 +1141,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
         }
+        if (ddrawWatch != null && ddrawWatch.getLoaded() && suggestDDrawWrapper(getString(R.string.vn_ddraw_no_window, gameName()))) {
+            handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
+            return;
+        }
         final com.winlator.cmod.core.StartHelp.Setup next = com.winlator.cmod.core.StartHelp.suggest(shortcut, startedExe);
         com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] no game window after " + NO_WINDOW_MS / 1000 + " s, next suggestion: " + next);
         if (next == null) return;
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(R.string.vn_start_no_window_title)
-                .setMessage(getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(R.string.vn_start_no_window_title),
+                getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
                         + com.winlator.cmod.core.StartHelp.otherReasons(this,
-                                com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut), startedProtection))
-                .setPositiveButton(R.string.vn_start_try_close, (d, w) -> {
+                                com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut), startedProtection),
+                getString(R.string.vn_start_try_close), () -> {
                     com.winlator.cmod.core.StartHelp.apply(shortcut, next, startedExe);
                     exit();
-                })
-                .setNegativeButton(R.string.vn_start_keep_waiting, null)
-                .show();
+                }, false, getString(R.string.vn_start_keep_waiting));
     }
 
     private com.winlator.cmod.core.ExeFile startedExe;
@@ -1171,8 +1199,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.WIN16 || startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.DOS)
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed()) return;
-                new android.app.AlertDialog.Builder(this).setTitle(R.string.vn_start_16bit_title)
-                        .setMessage(R.string.vn_start_16bit).setPositiveButton(android.R.string.ok, null).show();
+                com.winlator.cmod.ui.ThemedAlertHost.info(this, getString(R.string.vn_start_16bit_title), getString(R.string.vn_start_16bit));
             });
     }
 
@@ -1292,6 +1319,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         com.winlator.cmod.core.VnPerfLog.stop();
         com.winlator.cmod.core.GuestScheduler.stop();
+        if (ddrawWatch != null) ddrawWatch.stop();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
             winlatorLogcatLogger.stop();
@@ -1317,6 +1345,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onBackPressed() {
+        // The app's popups are part of this screen: Back closes the popup first.
+        if (com.winlator.cmod.ui.ThemedAlertHost.dismissTop()) return;
         if (environment != null) {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -1332,21 +1362,17 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         Context context = this;
         int maxControllers = winHandler.getMaxControllers();
-        boolean[] checkedItems = new boolean[maxControllers];
-        String[] items = new String[maxControllers];
+        java.util.List<Boolean> checkedItems = new ArrayList<>();
+        java.util.List<String> items = new ArrayList<>();
 
         for (int i = 0; i < maxControllers; i++) {
-            items[i] = getString(R.string.vibration_slot, i + 1);
-            checkedItems[i] = winHandler.isVibrationEnabledForSlot(i);
+            items.add(getString(R.string.vibration_slot, i + 1));
+            checkedItems.add(winHandler.isVibrationEnabledForSlot(i));
         }
 
-        new androidx.appcompat.app.AlertDialog.Builder(context)
-                .setTitle(R.string.vibration)
-                .setMultiChoiceItems(items, checkedItems, (dialog, which, isChecked) -> {
-                    winHandler.setVibrationEnabledForSlot(which, isChecked);
-                })
-                .setPositiveButton(R.string.ok, null)
-                .show();
+        com.winlator.cmod.ui.ThemedAlertHost.multiChoice(this, getString(R.string.vibration), items, getString(R.string.ok), checked -> {
+            for (int i = 0; i < maxControllers; i++) winHandler.setVibrationEnabledForSlot(i, checked.contains(i));
+        }, checkedItems);
     }
 
     @Override
@@ -1360,6 +1386,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void captureMouse() {
         if (!cursorLock || touchpadView == null || !hasWindowFocus() || touchpadView.hasPointerCapture()
+                || com.winlator.cmod.ui.ThemedAlertHost.isShowing()
                 || drawerLayout != null && drawerLayout.isDrawerVisible(GravityCompat.START)) return;
         touchpadView.requestFocus();
         touchpadView.requestPointerCapture();
@@ -1376,6 +1403,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         String dxwrapper = this.dxwrapper;
+        String ddrawrapper = com.winlator.cmod.core.DDrawAdvisor.normalize(dxwrapperConfig.get("ddrawrapper"));
 
         if (dxwrapper.contains("dxvk")) {
             // These optional DXVK variants are no longer bundled with the APK.
@@ -1398,9 +1426,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             String dxvkWrapper = "dxvk-" + dxwrapperConfig.get("version");
             String vkd3dWrapper = "vkd3d-" + dxwrapperConfig.get("vkd3dVersion");
-            String ddrawrapper = dxwrapperConfig.get("ddrawrapper");
             dxwrapper = dxvkWrapper + ";" + vkd3dWrapper + ";" + ddrawrapper;
+        } else if (dxwrapper.contains("wined3d") && !ddrawrapper.equals(com.winlator.cmod.core.DDrawAdvisor.NONE)) {
+            dxwrapper += ";" + ddrawrapper;
         }
+        if (ddrawrapper.equals("cnc-ddraw")) envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
 
         if (!dxwrapper.equals(container.getExtra("dxwrapper"))) {
             extractDXWrapperFiles(dxwrapper);
@@ -1466,13 +1496,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
                     + " (code page 932). Set a locale in the shortcut settings to override.");
-        }
-        if (shortcut != null && com.winlator.cmod.core.DDrawAdvisor.shouldAsk(container, shortcut)) {
-            final java.io.File ddrawExe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
-            new Thread(() -> {
-                if (com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(ddrawExe))
-                    handler.postDelayed(() -> suggestDDrawWrapper("This game uses DirectDraw"), 12000);
-            }, "DDrawScan").start();
         }
         envVars.put("LC_ALL", lc_all);
         envVars.put("WINEPREFIX", imageFs.wineprefix);
@@ -2153,13 +2176,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** Asks before closing the game; messageId 0 is the plain "unsaved progress is lost" text. */
     private void confirmExit(int messageId) {
         if (exiting.get() || isFinishing()) return;
-        String game = shortcutName != null && !shortcutName.isEmpty() ? shortcutName : getString(R.string.vn_the_game);
-        new android.app.AlertDialog.Builder(this)
-                .setTitle(getString(R.string.vn_exit_title, game))
-                .setMessage(messageId != 0 ? messageId : R.string.vn_exit_message)
-                .setPositiveButton(R.string.ui_exit, (dialog, which) -> exit())
-                .setNegativeButton(R.string.cancel, null)
-                .show();
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(R.string.vn_exit_title, gameName()),
+                getString(messageId != 0 ? messageId : R.string.vn_exit_message), getString(R.string.ui_exit), this::exit, true);
     }
 
     @Override
@@ -2305,8 +2323,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void takeScreenshot() {
-        boolean letterboxed = getSidebarDisplayMode() == 0 && xServerView != null && xServerView.getFitRect() == null;
-        com.winlator.cmod.core.Screenshot.take(this, xServerView, shortcut != null ? shortcut.name : null, letterboxed);
+        com.winlator.cmod.core.Screenshot.take(this, xServerView, shortcut != null ? shortcut.name : null, isGameLetterboxed());
+    }
+
+    /** The game covers only a part of the screen (bars around it), and viewTransformation says which. */
+    private boolean isGameLetterboxed() {
+        return getSidebarDisplayMode() == 0 && xServerView != null && xServerView.getFitRect() == null;
     }
 
     /** "Direct touch": the game is clicked where the finger lands instead of moving a cursor. */
@@ -3886,20 +3908,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if ("none".equalsIgnoreCase(ddrawrapper)) {
                 Log.d(TAG, "No DDRaw wrapper has been selected, restoring original ddraw files");
                 restoreOriginalDllFiles(new String[] { "ddraw.dll", "d3dimm.dll" });
-            } else {
-                if (ddrawrapper.equals("cnc-ddraw"))
-                    envVars.put("CNC_DDRAW_CONFIG_FILE", "C:\\windows\\syswow64\\ddraw.ini");
-
-                Log.d(TAG, "Extracting ddrawrapper " + ddrawrapper);
-                TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "ddrawrapper/" + ddrawrapper + ".tzst",
-                        windowsDir, onExtractFileListener);
-            }
+            } else extractDDrawWrapper(ddrawrapper, windowsDir);
 
             Log.d(TAG, "Finished extraction of DXVK wrapper files, version: " + dxwrapper);
         } else if (dxwrapper.contains("wined3d")) {
             Log.d(TAG, "Restoring original DLL files for wined3d.");
             restoreOriginalDllFiles(dlls);
+            String[] parts = dxwrapper.split(";");
+            if (parts.length > 1) extractDDrawWrapper(parts[1], windowsDir);
         }
+    }
+
+    private void extractDDrawWrapper(String wrapper, File windowsDir) {
+        Log.d(TAG, "Extracting ddrawrapper " + wrapper);
+        TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "ddrawrapper/" + wrapper + ".tzst", windowsDir, onExtractFileListener);
     }
 
     private static int compareVersion(String varA, String varB) {

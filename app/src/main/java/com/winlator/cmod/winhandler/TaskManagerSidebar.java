@@ -3,13 +3,11 @@ package com.winlator.cmod.winhandler;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.graphics.Bitmap;
-import android.os.Build;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
 import androidx.core.content.ContextCompat;
@@ -17,9 +15,9 @@ import androidx.core.content.ContextCompat;
 import com.winlator.cmod.R;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.contentdialog.ContentDialog;
+import com.winlator.cmod.ui.ThemedAlertHost;
 import com.winlator.cmod.core.CPUStatus;
 import com.winlator.cmod.core.ProcessHelper;
-import com.winlator.cmod.widget.CPUListView;
 import com.winlator.cmod.xserver.Window;
 import com.winlator.cmod.xserver.XLock;
 import com.winlator.cmod.xserver.XServer;
@@ -172,7 +170,7 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
                         processInfo.getFormattedMemoryUsage());
 
                 itemView.findViewById(R.id.BTMenu)
-                        .setOnClickListener(v -> showListItemMenu(v, processInfo));
+                        .setOnClickListener(v -> showListItemMenu(processInfo));
 
                 XServer xServer = activity.getXServer();
                 Window window;
@@ -196,32 +194,19 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
         });
     }
 
-    private void showListItemMenu(View anchorView, ProcessInfo processInfo) {
-        PopupMenu listItemMenu = new PopupMenu(activity, anchorView);
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) listItemMenu.setForceShowIcon(true);
-
-        listItemMenu.inflate(R.menu.process_popup_menu);
-        listItemMenu.setOnMenuItemClickListener(menuItem -> {
-            int itemId = menuItem.getItemId();
-            final WinHandler winHandler = activity.getWinHandler();
-            if (itemId == R.id.process_affinity) {
-                showProcessorAffinityDialog(processInfo);
-            } else if (itemId == R.id.bring_to_front) {
-                winHandler.bringToFront(processInfo.name);
-            } else if (itemId == R.id.process_end) {
-                ContentDialog.confirm(activity, R.string.do_you_want_to_end_this_process,
-                        () -> winHandler.killProcess(processInfo.name));
-            }
-            return true;
-        });
-        listItemMenu.show();
+    private void showListItemMenu(ProcessInfo processInfo) {
+        final WinHandler winHandler = activity.getWinHandler();
+        ThemedAlertHost.actions(activity, processInfo.name, java.util.Arrays.asList(
+                new ThemedAlertHost.ActionItem(activity.getString(R.string.processor_affinity),
+                        () -> showProcessorAffinityDialog(processInfo), R.drawable.icon_popup_menu_cpu),
+                new ThemedAlertHost.ActionItem(activity.getString(R.string.bring_to_front),
+                        () -> winHandler.bringToFront(processInfo.name), R.drawable.icon_popup_menu_bring_to_front),
+                new ThemedAlertHost.ActionItem(activity.getString(R.string.end_process),
+                        () -> ContentDialog.confirm(activity, R.string.do_you_want_to_end_this_process,
+                                () -> winHandler.killProcess(processInfo.name)), R.drawable.icon_popup_menu_remove, true)));
     }
 
     private void showProcessorAffinityDialog(final ProcessInfo processInfo) {
-        ContentDialog dialog = new ContentDialog(activity, R.layout.cpu_list_dialog);
-        dialog.setTitle(processInfo.name);
-        dialog.setIcon(R.drawable.icon_cpu);
-        final CPUListView cpuListView = dialog.findViewById(R.id.CPUListView);
         // Read affinity from Linux /proc — Wine's reported mask is unreliable after SetProcessAffinityMask
         String cpuList = processInfo.getCPUList();
         int linuxPid = com.winlator.cmod.core.GuestScheduler.findPid(processInfo.name);
@@ -229,15 +214,23 @@ public class TaskManagerSidebar implements OnGetProcessInfoListener {
         if (linuxMask != 0) {
             cpuList = new ProcessInfo(processInfo.pid, "", 0, linuxMask, false).getCPUList();
         }
-        cpuListView.setCheckedCPUList(cpuList);
-        dialog.setOnConfirmCallback(() -> {
-            WinHandler winHandler = activity.getWinHandler();
-            int mask = ProcessHelper.getAffinityMask(cpuListView.getCheckedCPUList());
+        java.util.List<String> allowed = java.util.Arrays.asList(cpuList.split(","));
+        int cores = Runtime.getRuntime().availableProcessors();
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Boolean> checked = new java.util.ArrayList<>();
+        for (int i = 0; i < cores; i++) {
+            labels.add("CPU" + i);
+            checked.add(allowed.contains(String.valueOf(i)));
+        }
+        ThemedAlertHost.multiChoice(activity, processInfo.name, labels, activity.getString(R.string.ok), picked -> {
+            if (picked.isEmpty()) return; // a program needs at least one core
+            boolean[] cpus = new boolean[cores];
+            for (int index : picked) cpus[index] = true;
+            int mask = ProcessHelper.getAffinityMask(cpus);
             com.winlator.cmod.core.GuestScheduler.setManualAffinity(processInfo.name, mask);
-            winHandler.setProcessAffinity(processInfo.pid, mask);
+            activity.getWinHandler().setProcessAffinity(processInfo.pid, mask);
             updateNow();
-        });
-        dialog.show();
+        }, checked);
     }
 
     private void updateCPUInfoView() {

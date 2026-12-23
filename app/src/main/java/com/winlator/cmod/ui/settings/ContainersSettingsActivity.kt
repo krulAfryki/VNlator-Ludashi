@@ -7,7 +7,6 @@ import android.os.Bundle
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.Toast
-import androidx.appcompat.app.AlertDialog as AppCompatAlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -37,7 +36,6 @@ import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Storage
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -49,7 +47,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +79,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.ArrayDeque
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 class ContainersSettingsActivity : AppCompatActivity() {
     private lateinit var root: FrameLayout
@@ -162,17 +162,13 @@ class ContainersSettingsActivity : AppCompatActivity() {
     private fun removeContainer(id: Int) {
         val manager = ContainerManager(this)
         val container = manager.getContainerById(id) ?: return
-        AppCompatAlertDialog.Builder(this)
-            .setTitle(uiStr(R.string.ui_remove_container))
-            .setMessage(uiStr(R.string.ui_1_s_and_its_container_files_will_be_deleted, container.name))
-            .setNegativeButton(android.R.string.cancel, null)
-            .setPositiveButton("Remove") { _, _ ->
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, uiStr(R.string.ui_remove_container),
+            uiStr(R.string.ui_1_s_and_its_container_files_will_be_deleted, container.name), uiStr(R.string.remove), {
                 manager.removeContainerAsync(container) { done ->
                     refresh()
                     Toast.makeText(this, uiStr(if (done) R.string.ui_container_removed else R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show()
                 }
-            }
-            .show()
+            }, true)
     }
 
     private fun runContainer(id: Int) {
@@ -385,7 +381,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
         .toInt()
         .coerceIn(0, 100)
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.Storage, null) },
         title = { Text(uiStr(R.string.ui_container_properties)) },
@@ -434,7 +430,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
             }
         },
         dismissButton = {
-            TextButton(
+            DialogCancelButton(
                 enabled = !clearing,
                 onClick = {
                     if (!clearing) {
@@ -461,7 +457,7 @@ private fun ContainerPropertiesDialog(container: Container, onDismiss: () -> Uni
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text(uiStr(R.string.ui_close)) }
+            DialogConfirmButton(onClick = onDismiss) { Text(uiStr(R.string.ui_close)) }
         }
     )
 }

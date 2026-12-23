@@ -42,7 +42,6 @@ import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material.icons.outlined.Tune
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
@@ -142,6 +141,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 private val shortcutComponentRowsV2 = listOf(
     "direct3d" to "Direct3D",
@@ -677,7 +679,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
     if (copyDialog) {
         val otherGames = remember { manager.loadShortcuts().filter { it.file.absolutePath != shortcut.file.absolutePath } }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { copyDialog = false },
             title = { Text(uiStr(R.string.ui_preset_copy_settings_from_game)) },
             text = {
@@ -692,11 +694,11 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                     if (otherGames.isEmpty()) item { Text(uiStr(R.string.ui_preset_no_other_games)) }
                 }
             },
-            confirmButton = { TextButton(onClick = { copyDialog = false }) { Text(uiStr(R.string.ui_preset_cancel)) } }
+            confirmButton = { DialogConfirmButton(onClick = { copyDialog = false }) { Text(uiStr(R.string.ui_preset_cancel)) } }
         )
     }
     importDialog?.let { values ->
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { importDialog = null },
             title = { Text(uiStr(R.string.ui_preset_apply_game_settings)) },
             text = {
@@ -721,7 +723,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     runCatching { ShortcutPresetManager.apply(shortcut, values, presetGroups.toBooleanArray()) }
                         .onSuccess {
                             Toast.makeText(context, uiStr(R.string.ui_preset_settings_applied), Toast.LENGTH_SHORT).show()
@@ -731,7 +733,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
                         .onFailure { Toast.makeText(context, uiStr(R.string.ui_preset_apply_failed, it.message ?: ""), Toast.LENGTH_LONG).show() }
                 }) { Text(uiStr(R.string.ui_apply)) }
             },
-            dismissButton = { TextButton(onClick = { importDialog = null }) { Text(uiStr(R.string.ui_preset_cancel)) } }
+            dismissButton = { DialogCancelButton(onClick = { importDialog = null }) { Text(uiStr(R.string.ui_preset_cancel)) } }
         )
     }
 }
@@ -1515,12 +1517,12 @@ private fun ShortcutVulkanExtensionsV2(context: Context, driver: String, blackli
     }
     if (open) {
         val selected = remember(blacklisted, open, extensions) { mutableStateListOf<String>().apply { addAll(extensions.filter { it !in disabled }) } }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.ui_done)) }
+                DialogConfirmButton(onClick = { onChanged(extensions.filterNot { it in selected }.joinToString(",")); open = false }) { Text(uiStr(R.string.ui_done)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
+            dismissButton = { DialogCancelButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
             title = { Text(uiStr(R.string.ui_vulkan_extensions)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 460.dp)) {

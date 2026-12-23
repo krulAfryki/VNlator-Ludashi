@@ -3,7 +3,6 @@ package com.winlator.cmod;
 import static androidx.core.content.ContextCompat.getSystemService;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
@@ -789,19 +788,12 @@ public class ShortcutsFragment extends Fragment {
         else if (LibraryComposeHost.ACTION_CLONE.equals(action)) {
             ContainerManager containerManager = new ContainerManager(context);
             ArrayList<Container> containers = containerManager.getContainers();
-            AlertDialog.Builder builder = new AlertDialog.Builder(context);
-            builder.setTitle(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_select_a_container));
-            String[] containerNames = new String[containers.size()];
-            for (int i = 0; i < containers.size(); i++) {
-                containerNames[i] = containers.get(i).getName();
-            }
-            builder.setItems(containerNames, (dialog, which) -> {
-                if (shortcut.cloneToContainer(containers.get(which))) {
-                    Toast.makeText(context, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_cloned_successfully), Toast.LENGTH_SHORT).show();
+            pickContainer(com.winlator.cmod.ui.UiStrings.get(R.string.ui_select_a_container), containers, target -> {
+                if (shortcut.cloneToContainer(target)) {
+                    Toast.makeText(context, com.winlator.cmod.ui.UiStrings.get(R.string.ui_cloned_successfully), Toast.LENGTH_SHORT).show();
                     loadShortcutsList();
                 }
             });
-            builder.show();
         }
         else if (LibraryComposeHost.ACTION_HOME.equals(action)) {
             if (shortcut.getExtra("uuid").equals("")) shortcut.genUUID();
@@ -827,13 +819,15 @@ public class ShortcutsFragment extends Fragment {
             Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(R.string.ui_preset_create_container_first), Toast.LENGTH_LONG).show();
             return;
         }
-        String[] names = new String[containers.size()];
-        for (int i = 0; i < containers.size(); i++) names[i] = containers.get(i).getName();
-        new AlertDialog.Builder(requireContext())
-                .setTitle(com.winlator.cmod.ui.UiStrings.get(R.string.ui_preset_choose_container))
-                .setItems(names, (dialog, which) -> importDesktopShortcut(uri, containers.get(which)))
-                .setNegativeButton(com.winlator.cmod.ui.UiStrings.get(R.string.ui_preset_cancel), null)
-                .show();
+        pickContainer(com.winlator.cmod.ui.UiStrings.get(R.string.ui_preset_choose_container), containers,
+                container -> importDesktopShortcut(uri, container));
+    }
+
+    private void pickContainer(String title, List<Container> containers, java.util.function.Consumer<Container> onPicked) {
+        ArrayList<com.winlator.cmod.ui.ThemedAlertHost.ActionItem> items = new ArrayList<>();
+        for (Container container : containers)
+            items.add(new com.winlator.cmod.ui.ThemedAlertHost.ActionItem(container.getName(), () -> onPicked.accept(container)));
+        com.winlator.cmod.ui.ThemedAlertHost.actions((androidx.appcompat.app.AppCompatActivity) requireActivity(), title, items);
     }
 
     private void importDesktopShortcut(Uri uri, Container container) {

@@ -68,7 +68,7 @@ class VnLogTest {
     @Test fun missingMonoAndGeckoStayReported() {
         for (debug in listOf(VnMediaDebug.wineDebug(false, null, false), VnMediaDebug.wineDebug(true, "-all", false),
             VnMediaDebug.wineDebug(false, null, true), VnMediaDebug.wineDebug(false, null, true, true)))
-            assertTrue(debug, debug.endsWith(",err+module,err+ddraw,err+mscoree,err+mshtml"))
+            assertTrue(debug, debug.endsWith(",err+module,err+ddraw,err+mscoree,err+mshtml,trace+msgbox"))
     }
 
     @Test fun summaryNamesTheProblem() {

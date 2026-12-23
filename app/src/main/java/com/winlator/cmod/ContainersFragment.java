@@ -9,7 +9,6 @@ import android.widget.Toast;
 
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
-import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.fragment.app.Fragment;
 
@@ -93,17 +92,15 @@ public class ContainersFragment extends Fragment {
                 ContainerManager manager = new ContainerManager(requireContext());
                 Container container = manager.getContainerById(containerId);
                 if (container == null) return;
-                new AlertDialog.Builder(requireContext())
-                        .setTitle(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_remove_container))
-                        .setMessage(container.getName() + com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_and_its_files_will_be_deleted))
-                        .setNegativeButton(android.R.string.cancel, null)
-                        .setPositiveButton(com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.remove), (dialog, which) ->
+                com.winlator.cmod.ui.ThemedAlertHost.confirm((AppCompatActivity) requireActivity(),
+                        com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_remove_container),
+                        container.getName() + com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_and_its_files_will_be_deleted),
+                        com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.remove), () ->
                                 manager.removeContainerAsync(container, done -> {
                                     if (!isAdded()) return;
                                     refreshContainers();
                                     Toast.makeText(requireContext(), com.winlator.cmod.ui.UiStrings.get(done ? com.winlator.cmod.R.string.ui_container_removed : com.winlator.cmod.R.string.vn_container_action_failed), Toast.LENGTH_SHORT).show();
-                                }))
-                        .show();
+                                }), true);
             }
 
             @Override

@@ -58,10 +58,10 @@ public final class VnMediaDebug {
 
     /**
      * Errors the app reads to tell the user why a game does not start: missing DLLs ("import_dll ...
-     * not found"), DirectDraw errors, "Wine Mono is not installed" and "Could not find Wine Gecko".
-     * Cheap: only printed on failures.
+     * not found"), DirectDraw errors, "Wine Mono is not installed", "Could not find Wine Gecko" and the text of
+     * message boxes. Cheap: only printed on failures and once per message box.
      */
-    private static final String ALWAYS_CHANNELS = "err+module,err+ddraw,err+mscoree,err+mshtml";
+    private static final String ALWAYS_CHANNELS = "err+module,err+ddraw,err+mscoree,err+mshtml,trace+msgbox";
 
     private VnMediaDebug() {}
 

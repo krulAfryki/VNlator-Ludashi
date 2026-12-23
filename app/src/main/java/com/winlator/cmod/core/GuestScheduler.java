@@ -120,7 +120,7 @@ public final class GuestScheduler {
     }
 
     /** Guest game processes: pid -> lower-case name without ".exe". */
-    private static Map<Integer, String> guestProcesses() {
+    static Map<Integer, String> guestProcesses() {
         Map<Integer, String> result = new HashMap<>();
         File[] list = new File("/proc").listFiles();
         if (list == null) return result;

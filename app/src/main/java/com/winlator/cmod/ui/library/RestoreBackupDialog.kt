@@ -8,11 +8,9 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -25,6 +23,8 @@ import com.winlator.cmod.ui.uiStr
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
 
 /** Lists every backup of the game, newest first; the tapped one is restored. */
 @Composable
@@ -32,7 +32,7 @@ fun RestoreBackupDialog(shortcut: Shortcut, onDismiss: () -> Unit, onRestore: (F
     val context = LocalContext.current
     val backups = remember(shortcut) { GameSaveManager.listBackups(shortcut) }
     val dates = remember { DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT) }
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(uiStr(R.string.vn_restore_choose)) },
         text = {
@@ -59,6 +59,6 @@ fun RestoreBackupDialog(shortcut: Shortcut, onDismiss: () -> Unit, onRestore: (F
             }
         },
         confirmButton = {},
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(android.R.string.cancel)) } }
+        dismissButton = { DialogCancelButton(onClick = onDismiss) { Text(uiStr(android.R.string.cancel)) } }
     )
 }

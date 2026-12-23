@@ -17,7 +17,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,7 +24,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -36,6 +34,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import com.winlator.cmod.ui.theme.DialogCancelButton
+import com.winlator.cmod.ui.theme.DialogConfirmButton
 
 enum class EnvValueKind { CHECKBOX, SELECT, MULTI, TEXT, NUMBER }
 
@@ -209,15 +210,15 @@ private fun MultiEnvironmentChoice(options: List<String>, value: String, onChang
                 addAll(value.split(',').map(String::trim).filter(String::isNotEmpty))
             }
         }
-        AlertDialog(
+        ThemedAlertDialog(
             onDismissRequest = { open = false },
             confirmButton = {
-                TextButton(onClick = {
+                DialogConfirmButton(onClick = {
                     onChanged(selected.joinToString(","))
                     open = false
                 }) { Text(uiStr(R.string.ui_done)) }
             },
-            dismissButton = { TextButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
+            dismissButton = { DialogCancelButton(onClick = { open = false }) { Text(uiStr(R.string.cancel)) } },
             title = { Text(uiStr(R.string.ui_select_values)) },
             text = {
                 LazyColumn(Modifier.heightIn(max = 420.dp)) {
@@ -254,10 +255,10 @@ private fun AddEnvironmentVariableDialog(
     val options = available + "Custom…"
     val selected = if (name in available) name else "Custom…"
 
-    AlertDialog(
+    ThemedAlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = {
+            DialogConfirmButton(onClick = {
                 val finalName = if (selected == "Custom…") customName.trim().replace(" ", "") else name
                 if (finalName.isNotBlank() && finalName !in existing) {
                     val spec = knownEnvironmentVariables.firstOrNull { it.name == finalName }
@@ -270,7 +271,7 @@ private fun AddEnvironmentVariableDialog(
                 }
             }) { Text(uiStr(R.string.add)) }
         },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } },
+        dismissButton = { DialogCancelButton(onClick = onDismiss) { Text(uiStr(R.string.cancel)) } },
         title = { Text(uiStr(R.string.ui_add_environment_variable)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
