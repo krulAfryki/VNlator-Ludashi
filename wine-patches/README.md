@@ -74,6 +74,7 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `user32/0001-report-sizes-larger-than-the-desktop.patch` | Prints one line when a program wants a window or display mode larger than the desktop, so the app can offer a larger screen. |
 | `user32/0002-report-windows-pushed-off-the-desktop-by-their-frame.patch` | The same line (`framed`) for a captioned window whose client fits but whose frame does not: a 1280x720 game on the default 1280x720 screen loses its last text line or menu. |
 | `gdiplus/0001-…`, `gdiplus/0002-…` | GDI+ as the KiriKiri plugin layerExDraw uses it (flow charts, for example): S-shaped connectors were drawn as straight lines, box labels sat too far left, arrow heads were cut off, recorded drawings vanished or shrank when redrawn. Compared with native GDI+; test `tools/vnlab/repro/gm-gdiplus-layerex.cpp`. Not used when the native `gdiplus` component is installed. |
+| `powershell/0001` | Installers made with electron-builder (DMM GAME PLAYER 5.5 and others) loop on "program is running": the stub said "yes" to `Get-Command`. It now says "no" to such probes. 32-bit only |
 
 ## Binary patches
 

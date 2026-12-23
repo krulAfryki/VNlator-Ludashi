@@ -15,7 +15,7 @@ Soft-Denchi: see `01-soft-denchi.md`. Nothing here ran on the phone. No protecti
 | Alpha-ROM (4), Ring (3) | disc features an image does not have: cannot | same |
 | Buddy (6) | nothing known | - |
 
-Best next steps: (1) owner starts one bought PlayDRM title; (2) take `repro/pd-powershell-probe.patch`; (3) marker changes in 6.
+Best next steps: (1) owner starts one bought PlayDRM title; (2) take `wine-patches/powershell/0001`; (3) marker changes in 6.
 
 ## 1. PlayDRM (DLsite)
 ### What the original launcher needs
@@ -62,7 +62,7 @@ needs the internet. If no window appears or it closes at once, try the other emu
 - **[tested]** 5.5.30 **cannot be installed** on stock Wine 11.9: the installer loops on "DMMGamePlayer is running".
   Cause (traced): electron-builder's NSIS check runs `powershell.exe`; Wine's stub returns 0 to every command, which reads
   as "yes, running". OK just repeats.
-- **[tested]** Fix: `repro/pd-powershell-probe.patch` (stub answers 1 to `Get-Command ...` probes; the installer then uses
+- **[tested]** Fix: `wine-patches/powershell/0001` (stub answers 1 to `Get-Command ...` probes; the installer then uses
   `tasklist`). With it 5.5.30 installs, starts and shows its login page (screenshot checked). Also works with
   `WINEDLLOVERRIDES=powershell.exe=d` as a no-build workaround. Affects every current electron-builder installer, not only DMM.
 - To ship it: `build-wine-patches.sh` builds only `dlls/`; it needs one extra step for
@@ -158,4 +158,4 @@ Strings (English; also needed in `values-en` and `values-pt-rBR`):
 - The NW.js font crash has no cause and no fix.
 
 ## Files
-`repro/pd-cdcheck.c` (disc checks), `repro/pd-powershell-probe.patch`; the data-CD fix is now `wine-patches/mcicda/0002`.
+`repro/pd-cdcheck.c` (disc checks), `wine-patches/powershell/0001`; the data-CD fix is now `wine-patches/mcicda/0002`.

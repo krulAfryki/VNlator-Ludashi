@@ -49,7 +49,7 @@ dlldir="$wine/lib/wine/i386-windows"
 [ -d "$dlldir" ] || { echo "no Wine install at $wine (run setup.sh)" >&2; exit 1; }
 
 if [ "$mode" = status ]; then
-    for f in "$orig"/*.dll; do
+    for f in "$orig"/*.dll "$orig"/*.exe; do
         [ -e "$f" ] || continue
         m=$(basename "$f")
         if cmp -s "$f" "$dlldir/$m"; then echo "$m: original"; else echo "$m: PATCHED ($(stat -c %y "$dlldir/$m" | cut -d. -f1))"; fi
@@ -58,11 +58,12 @@ if [ "$mode" = status ]; then
 fi
 
 if [ "$mode" = restore ]; then
-    [ ${#mods[@]} -gt 0 ] || for f in "$orig"/*.dll; do [ -e "$f" ] && mods+=("$(basename "$f" .dll)"); done
+    [ ${#mods[@]} -gt 0 ] || for f in "$orig"/*.dll "$orig"/*.exe; do [ -e "$f" ] && mods+=("$(basename "$f" .dll)"); done
     for m in "${mods[@]}"; do
-        [ -f "$orig/$m.dll" ] || { echo "$m: no backup, skipped"; continue; }
-        cp --remove-destination "$orig/$m.dll" "$dlldir/$m.dll"
-        echo "$m.dll restored"
+        f="$m.dll"; [[ "$m" != *.exe ]] || f="$m"
+        [ -f "$orig/$f" ] || { echo "$m: no backup, skipped"; continue; }
+        cp --remove-destination "$orig/$f" "$dlldir/$f"
+        echo "$f restored"
     done
     exit 0
 fi
@@ -79,20 +80,24 @@ vnlab_configure "$bld" --disable-tests
 
 mkdir -p "$out" "$orig"
 for m in "${mods[@]}"; do
-    make -C "$bld" -j"$VNLAB_JOBS" "dlls/$m/i386-windows/$m.dll" > "$bld/make-$m.log" 2>&1 \
+    case "$m" in # programs carry their extension
+        *.exe) f="$m" target="programs/${m%.exe}/i386-windows/$m" ;;
+        *) f="$m.dll" target="dlls/$m/i386-windows/$m.dll" ;;
+    esac
+    make -C "$bld" -j"$VNLAB_JOBS" "$target" > "$bld/make-$m.log" 2>&1 \
         || { tail -30 "$bld/make-$m.log"; echo "build of $m failed (log $bld/make-$m.log)" >&2; exit 1; }
-    i686-w64-mingw32-strip -o "$out/$m.dll" "$bld/dlls/$m/i386-windows/$m.dll"
-    grep -q "Wine builtin DLL" "$out/$m.dll"
+    i686-w64-mingw32-strip -o "$out/$f" "$bld/$target"
+    grep -q "Wine builtin DLL" "$out/$f"
     if [ "$overlay" = 1 ]; then
-        [ -f "$orig/$m.dll" ] || cp "$VNLAB/wine/lib/wine/i386-windows/$m.dll" "$orig/$m.dll"
-        if cmp -s "$out/$m.dll" "$dlldir/$m.dll"; then
-            echo "$m.dll built, unchanged in $dlldir"
+        [ -f "$orig/$f" ] || cp "$VNLAB/wine/lib/wine/i386-windows/$f" "$orig/$f"
+        if cmp -s "$out/$f" "$dlldir/$f"; then
+            echo "$f built, unchanged in $dlldir"
         else
-            cp --remove-destination "$out/$m.dll" "$dlldir/$m.dll"
-            echo "$m.dll built and overlaid onto $dlldir"
+            cp --remove-destination "$out/$f" "$dlldir/$f"
+            echo "$f built and overlaid onto $dlldir"
         fi
     else
-        echo "$m.dll built: $out/$m.dll"
+        echo "$f built: $out/$f"
     fi
 done
 echo "Done in $(( $(date +%s) - t0 )) s. Running wineservers keep old DLLs loaded: restart the game."

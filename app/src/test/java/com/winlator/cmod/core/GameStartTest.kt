@@ -51,6 +51,8 @@ class GameStartTest {
         assertEquals(Protection.SOFT_DENCHI, Protection.of(file("paltio.exe", pe(listOf(".text")) + "xxUCOpgDlg.dll".toByteArray())))
         assertEquals(Protection.ALPHA_ROM, Protection.of(file("alpha.exe", pe(listOf(".text")) + "SETTEC0000".toByteArray())))
         val plain = file("plain.exe", pe(listOf(".text")))
+        assertEquals(Protection.SECUROM, Protection.of(file("sr.exe", pe(listOf(".text", ".cms_t")))))
+        assertEquals(Protection.PLAY_DRM, Protection.of(file("launcher.exe", pe(listOf(".text")) + "data/Phdid.exe".toByteArray())))
         assertNull(Protection.of(plain))
         assertNull(Protection.of(file("notes.txt", ByteArray(10))))
         file("PROTECT.PRO", ByteArray(1))

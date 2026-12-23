@@ -33,7 +33,8 @@
     <string name="vn_start_keep_waiting">Keep waiting</string>
     <string name="vn_protect_steam">This copy is protected with %1$s and probably needs the Steam client, which does not run here. An edition without Steam protection (for example from GOG, JAST or DLsite) can work.</string>
     <string name="vn_protect_softdenchi">This copy seems to use %1$s. Its runtime does not work under Wine yet, so the game will probably not start. An edition without it can work.</string>
-    <string name="vn_protect_disc">This copy seems to use the disc protection %1$s, which needs a Windows driver or the original disc and cannot work here. A download version or a newer edition can work.</string>
+    <string name="vn_protect_disc">This copy seems to use the disc protection %1$s. It needs a Windows driver or the original disc, so it cannot work here. A download version, a newer edition or an official patch from the maker can work.</string>
+    <string name="vn_protect_playdrm">This copy seems to use %1$s. It asks for the license key from your DLsite purchase page at the first start and needs the internet. It may work here. If no window appears, set the locale of this game to English for the first start.</string>
     <string name="vn_start_16bit_title">16-bit program</string>
     <string name="vn_start_16bit">This file is a 16-bit (Windows 3.1 or DOS) program, which cannot run here. Old CDs often have a 16-bit installer for a 32-bit game: look for another .exe on the disc, or copy the game\'s folder from the disc and add its .exe directly.</string>
     <string name="vn_session_enable_log">Turn on debug log</string>

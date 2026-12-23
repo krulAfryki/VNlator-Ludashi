@@ -339,6 +339,52 @@
    ".text": 618893
   }
  },
+ "gdiplus.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 1260,
+  "exports_sha256": "3983ff94aab766561fd410645cbdb059ed44d493ce5b00f9978e2a57a77844f1",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "gdi32.dll",
+    "kernel32.dll",
+    "mlang.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "shlwapi.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "windowscodecs.dll"
+   ],
+   "ec": [
+    "gdi32.dll",
+    "kernel32.dll",
+    "mlang.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "shlwapi.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "windowscodecs.dll"
+   ]
+  },
+  "imports_sha256": "b52ebd5348cc3c14c3edb6caa0955512a9501f43f4e094948690e5dbff893170",
+  "sections": {
+   ".a64xrm": 5056,
+   ".data": 2148,
+   ".hexpthk": 10096,
+   ".pdata": 21200,
+   ".rdata": 180304,
+   ".rsrc": 1786,
+   ".text": 776968
+  }
+ },
  "mciavi32.dll": {
   "builtin": true,
   "codemap": true,
