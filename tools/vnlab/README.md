@@ -157,7 +157,7 @@ phone failures are DXVK/freedreno, not Wine), no MIDI device. With the branch's 
 (mfreadwrite/0001, winegstreamer/0006, run with `apply-patches.sh --clone branch --patches <dir>`):
 all `mf.decode.*` pass. 2026-12-15 (regression fixes, full set incl. quartz/0007-0009, mciqtz32, msvfw32,
 msrle32): 159 pass, 11 warn, 4 fail in a loaded full run; `ds.decode.*` and `engine.ds.texrenderer*` all pass,
-`ds.amstream.ddraw.xvid_mp3.avi` fails on vanilla 11.9 too, and the 2 `ds.play.default` AVI HANGs pass when run alone.
+`ds.amstream.ddraw.xvid_mp3.avi` failed on vanilla 11.9 too (fixed 2026-12-23 by `winegstreamer/0019`), and the 2 `ds.play.default` AVI HANGs pass when run alone.
 
 ## Wine conformance tests (`winetest.sh`)
 
