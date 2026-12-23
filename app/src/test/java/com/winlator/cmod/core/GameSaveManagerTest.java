@@ -25,6 +25,22 @@ import static org.junit.Assert.*;
 public class GameSaveManagerTest {
     @Rule public TemporaryFolder temporary = new TemporaryFolder();
 
+    @Test public void savesWrittenDuringTheSessionAreFoundWithoutANameMatch() throws Exception {
+        File profile = temporary.newFolder();
+        File save = new File(profile, "Documents/\u3071\u308c\u3063\u3068/\u307e\u3057\u308d/save/s01.dat");
+        assertTrue(save.getParentFile().mkdirs());
+        assertTrue(save.createNewFile());
+        File old = new File(profile, "AppData/Roaming/Other/old.dat");
+        assertTrue(old.getParentFile().mkdirs());
+        assertTrue(old.createNewFile());
+        assertTrue(old.setLastModified(1000));
+        File temp = new File(profile, "AppData/Local/Temp/x.tmp");
+        assertTrue(temp.getParentFile().mkdirs());
+        assertTrue(temp.createNewFile());
+        assertEquals(java.util.Collections.singletonList("Documents/\u3071\u308c\u3063\u3068/\u307e\u3057\u308d"),
+                GameSaveManager.writtenSaveRoots(profile, 100000));
+    }
+
     @Test public void customFoldersSurviveReloadAndRestoreProgramDataSaves() throws Exception {
         Shortcut shortcut = shortcut();
         File drive = new File(shortcut.container.getRootDir(), ".wine/drive_c");

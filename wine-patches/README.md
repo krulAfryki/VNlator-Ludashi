@@ -60,6 +60,7 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `winegstreamer/0013-winegstreamer-avi-splitter-video-with-unnamed-decoded-format.patch` | `RenderFile` on an MS Video 1 or Indeo 3/4 AVI gave sound only: the decoded format (YUV 4:1:0 and similar) has no name in winegstreamer, so the AVI splitter pin had no media type. The pin now offers the other raw formats. |
 | `winegstreamer/0014-winegstreamer-do-not-abort-on-unnamed-connected-type.patch` | PNG and MS RLE AVI ended the whole game (assertion in `quartz_parser.c`) on `Run`. |
 | `winegstreamer/0015-winegstreamer-divide-sample-times-by-rate.patch` | Sample times were multiplied by the playback rate instead of divided. Needed by `quartz/0020`. |
+| `winegstreamer/0016-video-processor-do-not-lock-the-output-without-input.patch` | During Media Foundation movies the video converter locked the output surface about four times per frame without having a picture; each unlock uploaded the whole frame to the GPU again. Now it answers "need more input" at once. Lab on DXVK: a 3 s movie took 15 s before, 3.2 s after. |
 | `msvidc32/0001-msvidc32-rgb555-to-rgb24-channel-order.patch` | 16-bit MS Video 1 decoded to 24 bits had red and blue swapped. |
 | `quartz/0018-quartz-avi-decompressor-bi-rgb-media-type.patch` | Upstream e4b6e739: the AVI Decompressor returned an unknown subtype when the VfW driver answered BI_RGB. |
 | `quartz/0019-quartz-update-position-in-stop.patch` | Upstream 57221ccd, ported next to `0010`: `Stop` on a running graph keeps the reached position, and `Run` continues from there as on Windows. |
@@ -69,8 +70,10 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
 | `mciavi32/0002-mciavi32-fail-open-without-video-stream.patch` | MCI `open` of an AVI without video crashed; it now returns an error. |
 | `mcicda/0001-mcicda-play-cd-audio-from-track-files.patch` | CD audio music from a folder drive: `<drive>:\.vncdda\toc.txt` plus one raw file per track. Other drives are unchanged. |
+| `mcicda/0002-mcicda-data-disc-in-a-folder-drive.patch` | A data CD in the virtual drive answers MCI's "number of tracks", "mode" and "length" like Windows does with a data disc (one track) instead of failing. |
 | `user32/0001-report-sizes-larger-than-the-desktop.patch` | Prints one line when a program wants a window or display mode larger than the desktop, so the app can offer a larger screen. |
 | `user32/0002-report-windows-pushed-off-the-desktop-by-their-frame.patch` | The same line (`framed`) for a captioned window whose client fits but whose frame does not: a 1280x720 game on the default 1280x720 screen loses its last text line or menu. |
+| `gdiplus/0001-…`, `gdiplus/0002-…` | GDI+ as the KiriKiri plugin layerExDraw uses it (flow charts, for example): S-shaped connectors were drawn as straight lines, box labels sat too far left, arrow heads were cut off, recorded drawings vanished or shrank when redrawn. Compared with native GDI+; test `tools/vnlab/repro/gm-gdiplus-layerex.cpp`. Not used when the native `gdiplus` component is installed. |
 
 ## Binary patches
 

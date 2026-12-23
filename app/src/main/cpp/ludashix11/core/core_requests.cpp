@@ -37,6 +37,19 @@ void ClientSession::ProcBigRequest() {
     WriteImmediately(&reply, sizeof(reply));
 }
 
+void ClientSession::BindPatterns(PaintState& context, u32 mask, const u32* values) const {
+    for (const u32 bit : {u32(GCTile), u32(GCStipple)}) {
+        if (!(mask & bit)) continue;
+        const u32 id = values[std::popcount(mask & (bit - 1))];
+        auto* pixmap = GetResourceAs<OffscreenImage>(id);
+        if (!pixmap) throw BadPixmapError(id);
+        const auto& image = pixmap->Image();
+        if (image->GetDepth() != (bit == GCTile ? context.GetDepth() : 1)) throw BadMatchError();
+        if (bit == GCTile) context.SetTile(image);
+        else context.SetStipple(image);
+    }
+}
+
 void ClientSession::ApplyPaintCommand(u8 opcode) {
     switch (opcode) {
     case X_CreateGC: {
@@ -46,6 +59,7 @@ void ClientSession::ApplyPaintCommand(u8 opcode) {
         if (!image) throw BadDrawableError(request.drawable);
         auto context = std::make_shared<PaintState>(request.gc, image->GetDepth());
         context->UpdateValues(request.mask, reinterpret_cast<const u32*>(&request + 1));
+        BindPatterns(*context, request.mask, reinterpret_cast<const u32*>(&request + 1));
         AddResource(context);
         return;
     }
@@ -54,6 +68,7 @@ void ClientSession::ApplyPaintCommand(u8 opcode) {
         CheckValues(request_size, sizeof(request), request.mask, (1u << (GCLastBit + 1)) - 1);
         auto* context = GetResourceAs<PaintState>(request.gc);
         if (!context) throw BadGCError(request.gc);
+        BindPatterns(*context, request.mask, reinterpret_cast<const u32*>(&request + 1));
         context->UpdateValues(request.mask, reinterpret_cast<const u32*>(&request + 1));
         return;
     }

@@ -28,10 +28,11 @@ std::pair<NativeDrawable*, const PaintState*> ClientSession::PaintTarget(u32 dra
 }
 
 void ClientSession::Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
-                          std::span<const Rect> areas, u32 pixel) {
+                          std::span<const Rect> areas, u32 pixel, bool styled) {
     DrawInto(drawable, image, context, context.Visible(image, areas),
-             [&](NativeDrawable& target, const std::vector<Rect>& parts, s32, s32) {
-        context.Fill(target, parts, pixel);
+             [&](NativeDrawable& target, const std::vector<Rect>& parts, s32 x, s32 y) {
+        // x/y: the offset of a child drawn through, for the tile origin.
+        context.Fill(target, parts, pixel, styled, -x, -y);
     });
 }
 
@@ -145,8 +146,8 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
                     x = end;
                 }
             }
-            Paint(request.dstDrawable, *image, *context, set, context->GetForeground());
-            Paint(request.dstDrawable, *image, *context, clear, context->GetBackground());
+            Paint(request.dstDrawable, *image, *context, set, context->GetForeground(), false);
+            Paint(request.dstDrawable, *image, *context, clear, context->GetBackground(), false);
         }
         if (context->ReportsExposures()) {
             xEvent event{}; event.u.u.type = NoExpose; event.u.noExposure.drawable = request.dstDrawable;

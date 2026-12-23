@@ -1,0 +1,55 @@
+winegstreamer: Do not lock the output sample when the video processor has no input.
+
+During Media Foundation playback the session calls ProcessOutput() about four times per
+frame. Without input the call still locked and unlocked the output sample. With the EVR
+that is a Direct3D 9 surface, and DXVK uploads the whole picture at every unlock: 43 ms
+each on a software Vulkan driver, movies ran four times too slowly there; on a phone it
+is wasted GPU and memory work on the thread that feeds the movie.
+
+Test: tools/vnlab/dxvk.sh with vnprobe mf.session; mf winetest (transform).
+--- a/dlls/winegstreamer/video_processor.c	2026-12-23 00:01:55.003706830 +0000
++++ b/dlls/winegstreamer/video_processor.c	2026-12-23 00:01:55.021193543 +0000
+@@ -88,6 +88,7 @@ struct video_processor
+ 
+     wg_transform_t wg_transform;
+     struct wg_sample_queue *wg_sample_queue;
++    BOOL needs_input; /* all input has been read, nothing comes out before the next one */
+ 
+     IUnknown *device_manager;
+     IMFVideoSampleAllocatorEx *allocator;
+@@ -167,6 +168,7 @@ static HRESULT try_create_wg_transform(s
+ 
+     if (FAILED(hr = normalize_media_types(bottom_up, &input_type, &output_type)))
+         return hr;
++    impl->needs_input = FALSE;
+     hr = wg_transform_create_mf(input_type, output_type, &attrs, &impl->wg_transform);
+     IMFMediaType_Release(output_type);
+     IMFMediaType_Release(input_type);
+@@ -689,6 +691,7 @@ static HRESULT WINAPI video_processor_Pr
+     if (!impl->wg_transform)
+         return MF_E_TRANSFORM_TYPE_NOT_SET;
+ 
++    impl->needs_input = FALSE;
+     return wg_transform_push_mf(impl->wg_transform, sample, impl->wg_sample_queue);
+ }
+ 
+@@ -729,8 +732,19 @@ static HRESULT WINAPI video_processor_Pr
+         IMFSample_AddRef(output_sample);
+     }
+ 
++    /* VNnlator: the media session asks several times for each frame. Reading locks the sample's
++     * buffer; for a Direct3D surface every unlock uploads the whole picture again. */
++    if (impl->needs_input)
++    {
++        hr = MF_E_TRANSFORM_NEED_MORE_INPUT;
++        goto done;
++    }
++
+     if (FAILED(hr = wg_transform_read_mf(impl->wg_transform, output_sample, impl->output_info.cbSize, &samples->dwStatus, NULL)))
++    {
++        impl->needs_input = hr == MF_E_TRANSFORM_NEED_MORE_INPUT;
+         goto done;
++    }
+     wg_sample_queue_flush(impl->wg_sample_queue, false);
+ 
+     if (provide_samples)

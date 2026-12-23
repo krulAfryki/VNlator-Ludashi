@@ -232,6 +232,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private SensorManager sensorManager;
 
     private long startTime;
+    /** When the game was launched (startTime restarts on every resume). */
+    private final long sessionStartMillis = System.currentTimeMillis();
     private SharedPreferences playtimePrefs;
     private String shortcutName;
     private Handler handler;
@@ -1251,6 +1253,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         Executors.newSingleThreadExecutor().execute(() -> {
 
             stopWineProcesses();
+            if (shortcut != null) GameSaveManager.rememberSessionSaves(shortcut, sessionStartMillis);
             if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {

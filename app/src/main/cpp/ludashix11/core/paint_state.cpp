@@ -29,6 +29,8 @@ void PaintState::CopyValues(const PaintState& source, u32 mask) {
     if (mask & ~allowed) throw BadValueError(mask);
     if (depth != source.depth) throw BadMatchError();
     if (mask & GCClipMask) rectangleClip = source.rectangleClip;
+    if (mask & GCTile) tile = source.tile;
+    if (mask & GCStipple) stipple = source.stipple;
     if (mask == allowed) {
         attributes = source.attributes;
         return;
@@ -80,9 +82,66 @@ std::vector<Rect> PaintState::Visible(const NativeDrawable& image, std::span<con
     return visible;
 }
 
-void PaintState::Fill(NativeDrawable& image, std::span<const Rect> visible, u32 pixel) const {
+void PaintState::Solid(NativeDrawable& image, std::span<const Rect> visible, u32 pixel) const {
     // Copied pixels are opaque; raster functions keep what their mask excludes.
     if (PlainCopy()) image.FillRects(visible, pixel | 0xff000000);
     else image.CombineRects(visible, pixel, GetFunction(), WriteMask());
+}
+
+void PaintState::Fill(NativeDrawable& image, std::span<const Rect> visible, u32 pixel, bool styled,
+                      s32 originX, s32 originY) const {
+    const u32 style = attributes[std::countr_zero(u32(GCFillStyle))];
+    // Without a tile (the default one is the foreground) or stipple the fill is solid.
+    const auto& pattern = style == FillTiled ? tile : stipple;
+    if (!styled || style == FillSolid || !pattern || !pattern->GetWidth() || !pattern->GetHeight()) {
+        Solid(image, visible, pixel);
+        return;
+    }
+    const s32 width = pattern->GetWidth(), height = pattern->GetHeight();
+    std::vector<u32> cells(size_t(width) * height);
+    pattern->ReadPixels(reinterpret_cast<u8*>(cells.data()), 0, 0, width, height, width);
+    const s32 left = originX + static_cast<s16>(attributes[std::countr_zero(u32(GCTileStipXOrigin))]);
+    const s32 top = originY + static_cast<s16>(attributes[std::countr_zero(u32(GCTileStipYOrigin))]);
+    const auto wrap = [](s32 value, s32 size) { const s32 r = value % size; return r < 0 ? r + size : r; };
+    if (style == FillStippled) {
+        // Only the set bits are drawn: fill their runs.
+        std::vector<Rect> runs;
+        for (const auto& area : visible)
+            for (s32 y = area.top; y < area.bottom; ++y) {
+                const u32* row = cells.data() + size_t(wrap(y - top, height)) * width;
+                for (s32 x = area.left; x < area.right; ++x) {
+                    if (!(row[wrap(x - left, width)] & 1)) continue;
+                    s32 end = x + 1;
+                    while (end < area.right && (row[wrap(end - left, width)] & 1)) ++end;
+                    runs.push_back({x, y, end, y + 1});
+                    x = end;
+                }
+            }
+        if (!runs.empty()) Solid(image, runs, pixel);
+        return;
+    }
+    if (style == FillOpaqueStippled)
+        for (auto& cell : cells) cell = (cell & 1) ? pixel : GetBackground();
+    if (PlainCopy()) for (auto& cell : cells) cell |= 0xff000000;
+    std::vector<u32> source;
+    for (const auto& area : visible) {
+        const s32 columns = area.right - area.left, rows = area.bottom - area.top;
+        if (columns <= 0 || rows <= 0) continue;
+        source.resize(size_t(columns) * rows);
+        for (s32 y = 0; y < rows; ++y) {
+            const u32* from = cells.data() + size_t(wrap(area.top + y - top, height)) * width;
+            u32* to = source.data() + size_t(y) * columns;
+            s32 column = wrap(area.left - left, width);
+            for (s32 x = 0; x < columns; ++x) {
+                to[x] = from[column];
+                if (++column == width) column = 0;
+            }
+        }
+        const Rect one[]{area};
+        if (PlainCopy())
+            image.WritePixels(reinterpret_cast<const u8*>(source.data()), 0, 0, area.left, area.top,
+                              columns, rows, columns);
+        else image.CombineImage(one, source.data(), columns, area.left, area.top, GetFunction(), WriteMask());
+    }
 }
 } // namespace ludashi::x11

@@ -9,6 +9,7 @@
 #include <X11/Xprotostr.h>
 #include "base/rectangle.h"
 #include "core/protocol_object.h"
+#include "core/offscreen_image.h"
 
 namespace ludashi::x11 {
 class NativeDrawable;
@@ -37,21 +38,27 @@ public:
         return attributes[std::countr_zero(u32(GCSubwindowMode))] == IncludeInferiors;
     }
     bool HasClip() const { return rectangleClip != nullptr; }
+    // GCTile / GCStipple: the GC keeps the pixmap's pixels alive after FreePixmap.
+    void SetTile(sp<NativeDrawable> image) { tile = std::move(image); }
+    void SetStipple(sp<NativeDrawable> image) { stipple = std::move(image); }
     // The parts of `area` (drawable coordinates) inside the clip rectangles; all of it
     // without a clip. An empty result means nothing may be drawn.
     void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
-    // Solid color rectangle path. Pixmap clip masks, non-copy raster operations,
-    // plane masks and dashed/tiled rendering still require separate support.
     // Fills areas (already Visible) with a pixel value through the raster function.
-    void Fill(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
+    // With `styled` the fill style applies (tiled or stippled; its origin is the GC's
+    // tile origin moved by originX/originY). Pixmap clip masks and dashes are not done.
+    void Fill(NativeDrawable& image, std::span<const Rect> areas, u32 pixel, bool styled,
+              s32 originX, s32 originY) const;
     // The parts of the areas inside the drawable and the clip.
     std::vector<Rect> Visible(const NativeDrawable& image, std::span<const Rect> areas) const;
 
 private:
+    void Solid(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
     const u8 depth;
     std::array<u32, 23> attributes;
     // Null means no rectangular clip; an empty region clips every pixel.
     // Immutable regions allow CopyGC to share storage without aliasing later edits.
     std::shared_ptr<const std::vector<Rect>> rectangleClip;
+    sp<NativeDrawable> tile, stipple;
 };
 } // namespace ludashi::x11

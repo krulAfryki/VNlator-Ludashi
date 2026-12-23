@@ -187,7 +187,9 @@ private:
                                        const std::vector<Rect>& visible, const Draw& draw);
     // Fills areas of a drawable with a pixel value through the GC.
     void Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
-               std::span<const Rect> areas, u32 pixel);
+               std::span<const Rect> areas, u32 pixel, bool styled = true);
+    // Gives a GC the pixels of the pixmaps named by GCTile / GCStipple.
+    void BindPatterns(PaintState& context, u32 mask, const u32* values) const;
 
     void UploadImage(u8);
     void DownloadImage(u8);

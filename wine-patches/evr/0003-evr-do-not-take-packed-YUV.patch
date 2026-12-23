@@ -6,21 +6,134 @@ with integer divided coefficients (298 / 256 = 1): R = Y + V, G = Y, B = Y + 2U.
 Effect: wrong colours in every such movie (a 200,60,40 box is shown as 150,87,27).
 Fix: refuse these formats. The loader goes on to NV12, which DXVK converts correctly (needs
 mfplat/0002), or to 32-bit RGB for sizes where DXVK's NV12 upload would be skewed.
-Test: vnprobe mf.session.
+A DirectShow pin that has nothing better is still accepted, as on Windows.
+Test: vnprobe mf.session and ds.play.evr, also under tools/vnlab/dxvk.sh; evr winetest.
 
+--- a/dlls/evr/evr.c	2026-12-22 23:50:15.107474250 +0000
++++ b/dlls/evr/evr.c	2026-12-22 23:52:29.121225382 +0000
+@@ -24,6 +24,7 @@
+ 
+ #include "evr_private.h"
+ #include "d3d9.h"
++#include "dvdmedia.h"
+ #include "mferror.h"
+ #include "mfapi.h"
+ 
+@@ -268,6 +269,7 @@ static HRESULT evr_test_input_type(struc
+     {
+         if (SUCCEEDED(hr = MFInitMediaTypeFromAMMediaType(media_type, mt)))
+         {
++            IMFMediaType_SetUINT32(media_type, &EVR_ACCEPT_ANY_YUV, 1);
+             /* TODO: some pin -> mixer input mapping is necessary to test the substreams. */
+             if (SUCCEEDED(hr = IMFTransform_SetInputType(filter->mixer, 0, media_type, MFT_SET_TYPE_TEST_ONLY)))
+             {
+@@ -509,6 +511,56 @@ static void evr_stop_stream(struct strmb
+     }
+ }
+ 
++static BOOL is_avoided_type(const AM_MEDIA_TYPE *mt)
++{
++    const BITMAPINFOHEADER *header;
++
++    if (IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo) && mt->cbFormat >= sizeof(VIDEOINFOHEADER))
++        header = &((const VIDEOINFOHEADER *)mt->pbFormat)->bmiHeader;
++    else if (IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo2) && mt->cbFormat >= sizeof(VIDEOINFOHEADER2))
++        header = &((const VIDEOINFOHEADER2 *)mt->pbFormat)->bmiHeader;
++    else
++        return FALSE;
++    return evr_avoid_format(mt->subtype.Data1, header->biWidth, abs(header->biHeight));
++}
++
++static struct strmbase_sink_ops evr_sink_ops;
++static HRESULT (*renderer_sink_connect)(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt);
++
++/* Refuses a format from evr_avoid_format() if the upstream pin has a better one; it tries that next. */
++static HRESULT evr_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt)
++{
++    IEnumMediaTypes *enummt;
++    AM_MEDIA_TYPE *peer_mt;
++    BOOL refuse = FALSE;
++
++    if (is_avoided_type(mt) && SUCCEEDED(IPin_EnumMediaTypes(peer, &enummt)))
++    {
++        while (!refuse && IEnumMediaTypes_Next(enummt, 1, &peer_mt, NULL) == S_OK)
++        {
++            refuse = IsEqualGUID(&peer_mt->majortype, &MEDIATYPE_Video)
++                    && (IsEqualGUID(&peer_mt->subtype, &MEDIASUBTYPE_RGB32)
++                    || (IsEqualGUID(&peer_mt->subtype, &MEDIASUBTYPE_NV12) && !is_avoided_type(peer_mt)))
++                    && IPin_QueryAccept(peer, peer_mt) == S_OK;
++            DeleteMediaType(peer_mt);
++        }
++        IEnumMediaTypes_Release(enummt);
++    }
++    if (refuse)
++        return VFW_E_TYPE_NOT_ACCEPTED;
++    return renderer_sink_connect ? renderer_sink_connect(pin, peer, mt) : S_OK;
++}
++
++static BOOL WINAPI init_evr_sink_ops(INIT_ONCE *once, void *param, void **context)
++{
++    const struct strmbase_sink_ops *ops = param;
++
++    evr_sink_ops = *ops;
++    renderer_sink_connect = ops->sink_connect;
++    evr_sink_ops.sink_connect = evr_sink_connect;
++    return TRUE;
++}
++
+ static const struct strmbase_renderer_ops renderer_ops =
+ {
+     .renderer_query_accept = evr_query_accept,
+@@ -844,6 +896,12 @@ HRESULT evr_filter_create(IUnknown *oute
+ 
+     strmbase_renderer_init(&object->renderer, outer,
+             &CLSID_EnhancedVideoRenderer, L"EVR Input0", &renderer_ops);
++    {
++        static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
++
++        InitOnceExecuteOnce(&once, init_evr_sink_ops, (void *)object->renderer.sink.pFuncsTable, NULL);
++        object->renderer.sink.pFuncsTable = &evr_sink_ops;
++    }
+     object->IEVRFilterConfig_iface.lpVtbl = &filter_config_vtbl;
+     object->IAMFilterMiscFlags_iface.lpVtbl = &filter_misc_flags_vtbl;
+     object->IMFGetService_iface.lpVtbl = &filter_get_service_vtbl;
+--- a/dlls/evr/evr_private.h	2026-12-22 23:50:15.113089079 +0000
++++ b/dlls/evr/evr_private.h	2026-12-22 23:50:34.763989987 +0000
+@@ -19,6 +19,7 @@
+ #ifndef __EVR_PRIVATE_INCLUDED__
+ #define __EVR_PRIVATE_INCLUDED__
+ 
++#include "d3d9.h"
+ #include "dshow.h"
+ #include "evr.h"
+ #include "wine/strmbase.h"
+@@ -36,4 +37,16 @@ HRESULT evr_presenter_create(IUnknown *o
+ 
+ HRESULT create_video_sample_allocator(BOOL lock_notify_release, REFIID riid, void **obj);
+ 
++/* VNnlator: formats that DXVK's StretchRect() does not show correctly: packed YUV gets wrong colours
++ * (before 3.2), NV12 needs a width without padding. The loader or the upstream pin then offers
++ * another one, NV12 or 32-bit RGB. */
++static inline BOOL evr_avoid_format(DWORD format, UINT width, UINT height)
++{
++    return format == D3DFMT_YUY2 || format == D3DFMT_UYVY
++            || (format == MAKEFOURCC('N','V','1','2') && ((width & 3) || (height & 1)));
++}
++
++/* Set on types that come from a DirectShow pin, where evr.c makes that choice. */
++static const GUID EVR_ACCEPT_ANY_YUV = {0x3b1d0a52, 0x7c44, 0x4b0e, {0x9a, 0x51, 0x2f, 0x6d, 0x0c, 0x8e, 0x41, 0x97}};
++
+ #endif /* __EVR_PRIVATE_INCLUDED__ */
 --- a/dlls/evr/mixer.c	2026-12-22 23:31:34.922948187 +0000
-+++ b/dlls/evr/mixer.c	2026-12-22 23:36:19.701210066 +0000
-@@ -876,7 +876,14 @@ static HRESULT WINAPI video_mixer_transf
++++ b/dlls/evr/mixer.c	2026-12-22 23:50:34.763752088 +0000
+@@ -876,7 +876,11 @@ static HRESULT WINAPI video_mixer_transf
      {
          if (SUCCEEDED(hr = video_mixer_get_processor_service(mixer, &service)))
          {
 -            if (SUCCEEDED(hr = video_mixer_init_dxva_videodesc(media_type, &video_desc)))
 +            hr = video_mixer_init_dxva_videodesc(media_type, &video_desc);
-+            /* With DXVK, StretchRect() from packed YUV gives wrong colours (before 3.2), and NV12 surfaces
-+             * need a width without padding. The next format offered is 32-bit RGB. */
-+            if (SUCCEEDED(hr) && (video_desc.Format == D3DFMT_YUY2 || video_desc.Format == D3DFMT_UYVY
-+                    || (video_desc.Format == MAKEFOURCC('N','V','1','2')
-+                    && ((video_desc.SampleWidth & 3) || (video_desc.SampleHeight & 1)))))
++            if (SUCCEEDED(hr) && FAILED(IMFMediaType_GetItem(media_type, &EVR_ACCEPT_ANY_YUV, NULL))
++                    && evr_avoid_format(video_desc.Format, video_desc.SampleWidth, video_desc.SampleHeight))
 +                hr = MF_E_INVALIDMEDIATYPE;
 +            if (SUCCEEDED(hr))
              {

@@ -1,0 +1,18 @@
+mfreadwrite: a synchronous reader with a converter keeps the request that met the end of the
+stream pending, so SetCurrentPosition() fails with MF_E_INVALIDREQUEST and movies cannot loop.
+
+diff --git a/dlls/mfreadwrite/reader.c b/dlls/mfreadwrite/reader.c
+index 9b3a897..d9994f9 100644
+--- a/dlls/mfreadwrite/reader.c
++++ b/dlls/mfreadwrite/reader.c
+@@ -2576,6 +2576,10 @@ static HRESULT source_reader_read_sample(struct source_reader *reader, DWORD ind
+                     }
+                     SleepConditionVariableCS(&reader->sample_event, &reader->cs, INFINITE);
+                 }
++                /* The request which met the end of the stream may get no sample, when the transforms
++                 * have nothing left to drain. Do not keep it pending, SetCurrentPosition() would fail. */
++                if (stream->state == STREAM_STATE_EOS)
++                    stream->requests = 0;
+                 if (SUCCEEDED(hr))
+                     source_reader_get_read_result(reader, stream, flags, &hr, actual_index, stream_flags,
+                        timestamp, sample);

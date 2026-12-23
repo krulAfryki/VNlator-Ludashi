@@ -581,6 +581,56 @@ public final class GameSaveManager {
         return count;
     }
 
+    /**
+     * Engines that keep saves under a brand or Japanese title folder are not found by name. The
+     * folders the game wrote to during this session are remembered for it instead.
+     */
+    public static void rememberSessionSaves(Shortcut shortcut, long sessionStartMillis) {
+        if (!getSaveFolder(shortcut).isEmpty()) return;
+        List<String> written = writtenSaveRoots(profileDir(shortcut), sessionStartMillis - 2000);
+        if (written.isEmpty()) return;
+        List<String> roots = new ArrayList<>(getSaveRoots(shortcut));
+        for (String rel : written) if (!roots.contains(rel)) roots.add(rel);
+        Collections.sort(roots);
+        List<String> kept = new ArrayList<>();
+        for (String rel : roots) {
+            boolean nested = false;
+            for (String parent : kept) if (rel.startsWith(parent + "/")) nested = true;
+            if (!nested) kept.add(rel);
+        }
+        saveMap(shortcut, kept);
+    }
+
+    /** Folders (two levels below a save root: brand/title) with files changed since the given time. */
+    static List<String> writtenSaveRoots(File profile, long since) {
+        List<String> found = new ArrayList<>();
+        ArrayDeque<File> stack = new ArrayDeque<>();
+        for (String root : new String[]{"Documents", "Saved Games", "AppData/Roaming", "AppData/Local",
+                "AppData/LocalLow"}) stack.add(new File(profile, root));
+        while (!stack.isEmpty()) {
+            File file = stack.removeLast();
+            if (Files.isSymbolicLink(file.toPath())) continue;
+            String rel = relative(profile, file);
+            if (file.isDirectory()) {
+                String name = file.getName().toLowerCase(Locale.ROOT);
+                // Windows' and Wine's own folders, temporary files, shader caches.
+                if (name.equals("microsoft") || name.equals("temp") || name.equals("crashdumps")
+                        || name.equals("dxvk") || name.equals("cache")) continue;
+                File[] children = file.listFiles();
+                if (children != null) Collections.addAll(stack, children);
+                continue;
+            }
+            if (file.lastModified() < since || file.getName().endsWith(".log")) continue;
+            String[] parts = rel.split("/");
+            int base = rel.startsWith("AppData/") || rel.startsWith("Documents/My Games/") ? 2 : 1;
+            int keep = Math.min(parts.length - 1, base + 2);
+            if (keep <= base) keep = parts.length; // a file directly in the save root
+            String folder = String.join("/", java.util.Arrays.copyOf(parts, keep));
+            if (!found.contains(folder)) found.add(folder);
+        }
+        return found;
+    }
+
     private static List<String> loadMap(Shortcut shortcut) {
         File mapFile = new File(defaultGameDir(shortcut), MAP_FILE);
         if (!mapFile.isFile()) return Collections.emptyList();

@@ -27,7 +27,7 @@ Rows 4-7 matter only if a script sets `record`; which games do is unknown **[gue
 - gdiplus winetest, all 12 units, before and after: 0 failures; todo counts unchanged.
 
 ### Files and shipping
-- `repro/gm-gdiplus-0001-paths-text-and-pen-bounds.patch`, `repro/gm-gdiplus-0002-metafile-record-replay.patch` (apply in this order).
+- `wine-patches/gdiplus/0001`, `0002`.
 - **gdiplus is a new module**: add `gdiplus` to `MODULES` in `.github/scripts/build-wine-patches.sh` (not edited). i386 only.
 - With the native `gdiplus` component installed (override `native,builtin`) the patched DLL is not used.
 - `repro/gm-gdiplus-nest.cpp`: metafile replay check.
