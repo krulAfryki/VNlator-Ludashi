@@ -6,7 +6,7 @@ set -euo pipefail
 
 WINE_TAG="wine-11.9"
 RUNTIME_ID="wine-11.9-arm64ec"
-MODULES=(quartz qasf winegstreamer evr wmp winmm gdi32 mfreadwrite mciqtz32 msvfw32 msrle32 ddraw amstream mf mfplat dmime dmusic dmband dmloader dswave msvidc32 mciavi32 mcicda user32 gdiplus wined3d powershell.exe cmd.exe)
+MODULES=(quartz qasf winegstreamer evr wmp winmm gdi32 mfreadwrite mciqtz32 msvfw32 msrle32 ddraw amstream mf mfplat dmime dmusic dmband dmloader dswave msvidc32 mciavi32 mcicda user32 gdiplus wined3d powershell.exe cmd.exe wshom.ocx)
 
 repo_root="$(cd "$(dirname "$0")/../.." && pwd)"
 work="${RUNNER_TEMP:-/tmp}/wine-patches-build"
@@ -39,6 +39,7 @@ mkdir -p "$out"
 for module in "${MODULES[@]}"; do
     case "$module" in # programs carry their extension
         *.exe) file="$module" target="programs/${module%.exe}/i386-windows/$module" ;;
+        *.ocx) file="$module" target="dlls/$module/i386-windows/$module" ;;
         *) file="$module.dll" target="dlls/$module/i386-windows/$module.dll" ;;
     esac
     make -j"$(nproc)" "$target"

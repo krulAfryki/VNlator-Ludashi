@@ -297,4 +297,10 @@
     <string name="vn_wallpaper_center">Centralizar</string>
     <string name="vn_wallpaper_stretch">Esticar</string>
     <string name="vn_wallpaper_tile">Lado a lado</string>
+    <string name="guest_open_title">Abrir arquivo</string>
+    <string name="guest_open_file_message">O jogo quer abrir “%1$s” em outro app.</string>
+    <string name="guest_open_web_message">O jogo quer abrir uma página da web:\n%1$s</string>
+    <string name="guest_open">Abrir</string>
+    <string name="guest_close">Fechar</string>
+    <string name="guest_open_failed">Não foi possível abrir. Talvez nenhum app para este tipo de arquivo esteja instalado.</string>
 </resources>

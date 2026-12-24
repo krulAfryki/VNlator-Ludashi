@@ -422,7 +422,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         winHandler = new WinHandler(this);
-        wineRequestHandler = new WineRequestHandler(this);
+        wineRequestHandler = new WineRequestHandler(this, new WineRequestHandler.Opener() {
+            @Override
+            public boolean openFile(String windowsPath) {
+                return container != null && com.winlator.cmod.core.GuestFileViewer.INSTANCE.open(
+                        XServerDisplayActivity.this, new File(container.getRootDir(), ".wine"), windowsPath);
+            }
+
+            @Override
+            public void openWeb(String url) {
+                com.winlator.cmod.core.GuestFileViewer.INSTANCE.openWeb(XServerDisplayActivity.this, url);
+            }
+        });
         winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
 
         String screenSize = Container.DEFAULT_SCREEN_SIZE;
@@ -515,6 +526,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         imageFs.setWinePath(wineInfo.path);
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
+        com.winlator.cmod.core.GuestFiles.INSTANCE.register(new File(container.getRootDir(), ".wine"));
 
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.

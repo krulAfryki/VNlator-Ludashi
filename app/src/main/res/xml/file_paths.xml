@@ -2,5 +2,6 @@
     <cache-path name="upstream_internal_updates" path="upstream-update/" />
     <external-cache-path name="upstream_updates" path="upstream-update/" />
     <cache-path name="shared_logs" path="shared-logs/" />
+    <cache-path name="guest_files" path="guest-files/" />
     <external-path name="external_files" path="." />
 </paths>
