@@ -51,4 +51,5 @@ one when a screen comes back), until a movie of the story was judged, or the tim
 | night/review | finishes and merges the open night branches, so that one APK holds everything |
 
 ## State
-- 13:40 UTC: contracts written, packages handed out.
+- 13:40 UTC: contracts written, five agents work on the packages (tl-player, tl-ocr, tl-data, tl-run, integrator in /opt/wt/review). Next: merge lab/* into
+  `ccr-abf9c2bb-2ys1tw`, review, push the branch `compat-data`, one CI build, tell the owner how to use it.
