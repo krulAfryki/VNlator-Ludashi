@@ -231,8 +231,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private SensorManager sensorManager;
 
-    private long startTime;
-    /** When the game was launched (startTime restarts on every resume). */
+    private final com.winlator.cmod.core.PlayClock playClock = new com.winlator.cmod.core.PlayClock();
+    /** When the game was launched (the play clock restarts on every resume). */
     private final long sessionStartMillis = System.currentTimeMillis();
     private SharedPreferences playtimePrefs;
     private String shortcutName;
@@ -351,7 +351,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean xinputDisabledFromShortcut = false;
 
-        startTime = System.currentTimeMillis();
+        playClock.start(System.currentTimeMillis());
 
         handler = new Handler(Looper.getMainLooper());
         savePlaytimeRunnable = new Runnable() {
@@ -938,7 +938,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         // Picture-in-picture comes back from a screen lock without onResume.
-        if (isInPictureInPictureMode()) resumeGuest();
+        if (isInPictureInPictureMode()) {
+            resumeGuest();
+            playClock.start(System.currentTimeMillis());
+        }
     }
 
     @Override
@@ -947,7 +950,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         resumeGuest();
         if (!isInPictureInPictureMode() && xServerView != null) xServerView.onResume();
-        startTime = System.currentTimeMillis();
+        playClock.start(System.currentTimeMillis());
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
     }
@@ -962,7 +965,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             suspendGuest();
         }
 
-        savePlaytimeData();
+        // In picture-in-picture the game goes on and so does its play time.
+        savePlaytimeData(isInPictureInPictureMode());
         handler.removeCallbacks(savePlaytimeRunnable);
     }
 
@@ -999,12 +1003,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void savePlaytimeData() {
-        long endTime = System.currentTimeMillis();
-        long playtime = endTime - startTime;
+        savePlaytimeData(true);
+    }
 
-        if (playtime < 0) {
-            playtime = 0;
-        }
+    private void savePlaytimeData(boolean keepCounting) {
+        long playtime = playClock.take(System.currentTimeMillis(), keepCounting);
+        if (playtime == 0) return;
 
         SharedPreferences.Editor editor = playtimePrefs.edit();
         String playtimeKey = shortcutName + "_playtime";
@@ -1013,8 +1017,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         editor.putLong(playtimeKey, totalPlaytime);
         editor.apply();
         com.winlator.cmod.reading.ReadingStats.addTime(getApplicationContext(), shortcutName, playtime);
-
-        startTime = System.currentTimeMillis();
     }
 
     private void incrementPlayCount() {
@@ -1376,7 +1378,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         super.onStop();
         // Picture-in-picture closed or the screen went off: onPause left the game running.
         if (!exiting.get()) suspendGuest();
-        savePlaytimeData();
+        savePlaytimeData(false);
         handler.removeCallbacks(savePlaytimeRunnable);
     }
 

@@ -16,7 +16,7 @@
     <string name="installing_system_files">Installing System Files…</string>
     <string name="starting_up">Starting up…</string>
     <string name="remove_loading_bar_when_booting_games">Remove loading bar when booting games</string>
-    <string name="unable_to_install_system_files">Unable to install system files</string>
+    <string name="unable_to_install_system_files">Unable to install system files. Free some storage space, then start the app again.</string>
     <string name="toggle_fullscreen">Toggle Fullscreen</string>
     <string name="scale">Scale</string>
     <string name="shape">Shape</string>

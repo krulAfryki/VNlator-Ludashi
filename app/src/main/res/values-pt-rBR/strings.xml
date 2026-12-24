@@ -12,7 +12,7 @@
   <string name="installing_system_files">"Instalando arquivos do sistema…"</string>
   <string name="starting_up">"Iniciando…"</string>
   <string name="remove_loading_bar_when_booting_games">"Ocultar a barra de carregamento ao iniciar jogos"</string>
-  <string name="unable_to_install_system_files">"Não foi possível instalar os arquivos do sistema"</string>
+  <string name="unable_to_install_system_files">"Não foi possível instalar os arquivos do sistema. Libere espaço e abra o app novamente."</string>
   <string name="toggle_fullscreen">"Alternar Tela Cheia"</string>
   <string name="scale">"Escala"</string>
   <string name="shape">"Forma"</string>

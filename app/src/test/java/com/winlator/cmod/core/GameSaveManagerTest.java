@@ -110,6 +110,36 @@ public class GameSaveManagerTest {
         assertArrayEquals(new byte[]{9, 9, 9}, Files.readAllBytes(save.toPath()));
     }
 
+    @Test public void theCopyMadeBeforeARestoreDoesNotRotateTheAutomaticBackups() throws Exception {
+        File game = temporary.newFolder("Rotate");
+        Files.write(new File(game, "Game.exe").toPath(), new byte[]{1});
+        File save = new File(game, "SaveData/slot1.bin");
+        assertTrue(save.getParentFile().mkdirs());
+        Shortcut shortcut = shortcutFor(1, new File(game, "Game.exe"), temporary.newFolder().getPath());
+        for (byte generation = 1; generation <= 3; generation++) {
+            Files.write(save.toPath(), new byte[generation]);
+            assertTrue(GameSaveManager.backup(shortcut, true).ok);
+        }
+        File folder = GameSaveManager.getGameDir(shortcut);
+        File middle = new File(folder, "auto-2.zip");
+        // The first restore creates before-restore.zip, the second one replaces it.
+        assertTrue(GameSaveManager.restore(shortcut, middle).ok);
+        Files.write(save.toPath(), new byte[9]);
+        GameSaveManager.RestoreResult result = GameSaveManager.restore(shortcut, middle);
+        assertTrue(result.error, result.ok);
+        assertEquals("the chosen generation, not its neighbour", 2, Files.readAllBytes(save.toPath()).length);
+        assertTrue(new File(folder, "auto-latest.zip").isFile());
+        assertFalse(new File(folder, "auto-4.zip").exists());
+    }
+
+    @Test public void savingSettingsOfADeletedShortcutDoesNotBringItBack() throws Exception {
+        Shortcut shortcut = shortcut();
+        shortcut.putExtra("screenSize", "800x600");
+        assertTrue(shortcut.file.delete());
+        shortcut.saveData();
+        assertFalse(shortcut.file.exists());
+    }
+
     @Test public void sameTitleInTwoContainersUsesSeparateFolders() throws Exception {
         String destination = temporary.newFolder().getPath();
         File game = temporary.newFolder("Same");
