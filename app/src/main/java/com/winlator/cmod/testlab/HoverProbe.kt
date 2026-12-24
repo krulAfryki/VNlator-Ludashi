@@ -21,6 +21,9 @@ class HoverProbe(val choicesOnly: Boolean) {
     private var moving: BooleanArray? = null
     private var previousX = PARK_X
     private var previousY = PARK_Y
+    /** A button that lit up and waits to be confirmed. */
+    private var candidate: Area? = null
+    private var lit: Thumb? = null
     var base: Thumb? = null
         private set
     var aborted = false
@@ -51,6 +54,17 @@ class HoverProbe(val choicesOnly: Boolean) {
             }
         }
         val (x, y) = points[index]
+        val pending = candidate
+        if (pending != null) {
+            // The pointer is away again: a button goes dark again, a falling petal does not.
+            candidate = null
+            val on = ScreenAnalysis.changed(base!!, lit!!, 12, pending)
+            val off = ScreenAnalysis.changed(base!!, t, 12, pending)
+            if (off < on * 0.55) add(pending)
+            previousX = PARK_X
+            previousY = PARK_Y
+            return move()
+        }
         val still = moving!!.count { it }
         if (ScreenAnalysis.changed(base!!, t, 30) > 0.5 && still < t.rgb.size / 5) {
             aborted = true
@@ -59,17 +73,22 @@ class HoverProbe(val choicesOnly: Boolean) {
         // Compared with the last picture in which the pointer lit nothing: slow changes of the screen do not add up.
         val area = ScreenAnalysis.hoverArea(base!!, t, x, y, moving, previousX, previousY)
         sinceFound++
-        if (area != null) add(area) else if (found.none { it.contains(previousX, previousY) }) base = t
         previousX = x
         previousY = y
+        if (area != null && found.none { overlap(it, area) }) {
+            candidate = area
+            lit = t
+            return listOf(Act.Move(PARK_X, PARK_Y))
+        }
+        if (area == null && found.none { it.contains(x, y) }) base = t
         return move()
     }
 
+    private fun overlap(a: Area, b: Area) =
+        a.left < b.right + 0.01f && a.right > b.left - 0.01f && a.top < b.bottom + 0.01f && a.bottom > b.top - 0.01f
+
     private fun add(area: Area) {
-        val same = found.indexOfFirst {
-            area.left < it.right + 0.01f && area.right > it.left - 0.01f && area.top < it.bottom + 0.01f && area.bottom > it.top - 0.01f
-        }
-        if (same < 0) {
+        if (found.none { overlap(it, area) }) {
             found.add(area)
             sinceFound = 0
         }

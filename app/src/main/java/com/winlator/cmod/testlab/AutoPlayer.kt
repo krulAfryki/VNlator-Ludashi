@@ -71,6 +71,11 @@ class AutoPlayer(
     private var titleThumb: Thumb? = null
     private var titleAt = -1L
     private var titleEntry = 0
+    /** Entries of the menu that led nowhere (as points), and the last menu seen. */
+    private val failedEntries = ArrayList<Pair<Float, Float>>()
+    private var chosenEntry: Pair<Float, Float>? = null
+    private var menuKey: Thumb? = null
+    private var menu: List<Area> = emptyList()
     private var titleChecking = false
     private var titleReturns = 0
     private var storyScreensAtStart = 0
@@ -436,6 +441,8 @@ class AutoPlayer(
         }
         // A menu stands still or moves only a little.
         if (calmFor < 1200 && now - quietUntil < 6000) return Step(stage, emptyList(), 250, takeNote())
+        val known = menuKey
+        if (known != null && ScreenAnalysis.similar(known, t, 0.15)) chooseEntry(t)?.let { return it }
         val done = probeDone
         if (engine.hover && (done == null || !ScreenAnalysis.similar(done, t, 0.15))) return startProbe(t, choicesOnly = false)
         return advanceIntro()
@@ -485,6 +492,7 @@ class AutoPlayer(
         // The entry did nothing (or opened something small): try the next.
         titleChecking = false
         titleEntry++
+        chosenEntry?.let { failedEntries.add(it) }
         note("menu entry did nothing")
         stage = Stage.INTRO
         probeDone = null
@@ -496,6 +504,7 @@ class AutoPlayer(
         if (textScreens - storyScreensAtStart < 4) {
             // We did not leave the title for real: the entry was not a new game.
             titleEntry++
+            chosenEntry?.let { failedEntries.add(it) }
             stage = Stage.INTRO
             probeDone = null
             return null
@@ -633,6 +642,19 @@ class AutoPlayer(
 
     // ---- hover probe ----
 
+    /** The first entry of the known menu that has not failed yet. */
+    private fun chooseEntry(t: Thumb): Step? {
+        // The last entry of a menu is nearly always "exit": not chosen without knowing what it says.
+        val allowed = if (menu.size >= 3) menu.dropLast(1) else menu
+        val index = allowed.indexOfFirst { a -> failedEntries.none { a.contains(it.first, it.second) } }
+        if (index < 0) return null
+        val entry = allowed[index]
+        chosenEntry = entry.centerX to entry.centerY
+        stage = Stage.TITLE
+        val where = menu.joinToString(" ") { "%.2f,%.2f".format(java.util.Locale.ROOT, it.centerX, it.centerY) }
+        return startGame(t, entry.centerX, entry.centerY, "menu with ${menu.size} entries ($where), chose ${index + 1}")
+    }
+
     private fun startProbe(t: Thumb, choicesOnly: Boolean): Step {
         val p = HoverProbe(choicesOnly)
         probe = p
@@ -660,8 +682,8 @@ class AutoPlayer(
             return Step(stage, emptyList(), 100, takeNote())
         }
         if (entries.isEmpty()) return advanceIntro()
-        val entry = entries[titleEntry % entries.size]
-        stage = Stage.TITLE
-        return startGame(t, entry.centerX, entry.centerY, "menu with ${entries.size} entries, chose ${titleEntry % entries.size + 1}")
+        menu = entries
+        menuKey = t
+        return chooseEntry(t) ?: advanceIntro()
     }
 }
