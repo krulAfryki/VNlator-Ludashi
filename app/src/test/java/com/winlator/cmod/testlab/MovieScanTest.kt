@@ -48,16 +48,20 @@ class MovieScanTest {
         return join(box("ftyp", "isom".toByteArray(), ByteArray(4)), box("mdat", ByteArray(5000)), box("moov", mvhd, trak))
     }
 
-    private fun xp3(vararg names: String): ByteArray {
+    private fun xp3(vararg names: String, version2: Boolean = false): ByteArray {
         val index = ByteArrayOutputStream()
-        for (n in names) index.write(join("info".toByteArray(), le(n.length * 2L, 8), le(n.length.toLong(), 2), n.toByteArray(Charsets.UTF_16LE), ByteArray(2)))
+        for (n in names) index.write(join("info".toByteArray(), le(n.length * 2L + 22, 8), ByteArray(20), le(n.length.toLong(), 2), n.toByteArray(Charsets.UTF_16LE)))
         val raw = index.toByteArray()
         val deflater = Deflater().apply { setInput(raw); finish() }
         val packed = ByteArray(raw.size + 100)
         val n = deflater.deflate(packed)
         val data = ByteArray(600_000)
         val head = join("XP3\r\n \n".toByteArray(), byteArrayOf(0x1a, 0x8b.toByte(), 0x67, 1))
-        return join(head, le(head.size + 8L + data.size, 8), data, byteArrayOf(1), le(n.toLong(), 8), le(raw.size.toLong(), 8), packed.copyOf(n))
+        val entry = join(byteArrayOf(1), le(n.toLong(), 8), le(raw.size.toLong(), 8), packed.copyOf(n))
+        if (!version2) return join(head, le(head.size + 8L + data.size, 8), data, entry)
+        // KiriKiri 2.30 and later: a small block (flag 0x80) that holds the real offset.
+        val real = head.size + 8L + 17 + data.size
+        return join(head, le(head.size + 8L, 8), byteArrayOf(0x80.toByte()), ByteArray(8), le(real, 8), data, entry)
     }
 
     private fun scan(budget: MovieScan.Budget = MovieScan.Budget()) = MovieScan.scan(folder.root, budget)
@@ -103,8 +107,17 @@ class MovieScanTest {
         file("data.xp3", xp3("bgimage/a.png", "video/opening.mpg", "OP2.WMV"))
         val result = scan()
         assertEquals(MoviesInFiles.PROBABLY, result.state)
-        assertEquals(setOf("video/opening.mpg", "OP2.wmv"), result.movies.map { it.path }.toSet())
+        assertEquals(setOf("video/opening.mpg", "OP2.WMV"), result.movies.map { it.path }.toSet())
         assertEquals("data.xp3", result.movies.first().archive)
+        file("data.xp3", xp3("mv_op.mpg", version2 = true))
+        assertEquals("mv_op.mpg", scan().movies.single().path)
+    }
+
+    @Test fun piecesOfScriptsInsideArchivesAreNotNames() {
+        file("data.pfs", join("a = dir + '.mp4' http://host/x/op.mp4 \$file + '.wmv' ".toByteArray(), ByteArray(8)), 600_000)
+        assertEquals(MoviesInFiles.NONE_FOUND, scan().state)
+        file("data.pfs", join(ByteArray(8), "op.mpg".toByteArray(Charsets.UTF_16LE), "segm".toByteArray()), 600_000)
+        assertEquals("op.mpg", scan().movies.single().path)
     }
 
     @Test fun shiftJisAndUtf16NamesInAHead() {
@@ -131,6 +144,7 @@ class MovieScanTest {
     @Test fun archiveNamedMovieOnlyHints() {
         file("movie.int", ByteArray(100), 700_000)
         assertEquals(MoviesInFiles.PROBABLY, scan().state)
+        assertEquals("movie.int", scan().movies.single().archive)
         File(folder.root, "movie.int").delete()
         file("image.int", ByteArray(100), 700_000)
         file("movement.arc", ByteArray(100), 700_000)

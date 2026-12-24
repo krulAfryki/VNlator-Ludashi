@@ -119,6 +119,9 @@ object MovieScan {
             if (loose.isNotEmpty() || inside.size >= MAX_MOVIES || run.exhausted()) continue
             lookInside(run, f, inside)
         }
+        // An archive that only its name speaks for is listed too.
+        if (loose.isEmpty()) for (f in others) if (hint(f.rel) && inside.none { it.archive == f.rel })
+            add(inside, MovieFile("", "", f.length, archive = f.rel))
         val movies = loose + inside
         val state = when {
             loose.isNotEmpty() -> MoviesInFiles.YES
@@ -394,7 +397,11 @@ object MovieScan {
         ext.indices.all { k ->
             val p = o + k * step
             p < b.size && (b[p].toInt() or 0x20) == ext[k].code && (step == 1 || (p + 1 < b.size && b[p + 1] == 0.toByte()))
-        } && (o + ext.length * step).let { end -> end >= b.size || !((b[end].toInt() and 255).toChar().let { it.code < 128 && it.isLetterOrDigit() }) }
+        } && (o + ext.length * step).let { end ->
+            // The extension ends here: no letter or digit follows (in UTF-16 the high byte must be zero for one).
+            end >= b.size || (step == 2 && (end + 1 >= b.size || b[end + 1] != 0.toByte())) ||
+                !((b[end].toInt() and 255).toChar().let { it.code < 128 && it.isLetterOrDigit() })
+        }
     }
 
     private fun narrow(b: ByteArray, dot: Int, out: MutableSet<String>) {
@@ -411,8 +418,7 @@ object MovieScan {
         val charset = if (raw.all { it >= 0 }) Charsets.US_ASCII
         else java.nio.charset.Charset.forName(if (utf8(raw)) "UTF-8" else "windows-31j")
         val name = String(raw, charset).trim()
-        if (name.isEmpty() || name.contains('\uFFFD') || name.contains("://") || name.contains('%') || !name.any { it.isLetterOrDigit() }) return
-        out.add("${name.replace('\\', '/')}.$ext")
+        add(out, name, ext)
     }
 
     private fun utf8(raw: ByteArray) = !String(raw, Charsets.UTF_8).contains('\uFFFD')
@@ -428,8 +434,14 @@ object MovieScan {
             name.append(c)
             from -= 2
         }
-        if (name.isEmpty()) return
-        out.add("${name.reverse()}.$ext")
+        add(out, name.reverse().toString(), ext)
+    }
+
+    /** Keeps what looks like a file name, not a piece of a script or an address. */
+    private fun add(out: MutableSet<String>, raw: String, ext: String) {
+        val name = raw.trim().replace('\\', '/')
+        if (name.startsWith('/') || "//" in name || ".." in name || name.any { it in "$'+%{}\uFFFD" } || !name.any { it.isLetterOrDigit() }) return
+        out.add("$name.$ext")
     }
 
     private fun inflate(run: Run, data: ByteArray, limit: Int = 32 shl 20): ByteArray? {
@@ -456,10 +468,10 @@ object MovieScan {
         fun int64(at: Long): Long = run.bytes(file, at, 8).let { if (it.size == 8) le64(it, 0) else -1L }
         var at = int64(11)
         // Version 2 archives point to a small block that holds the real offset.
-        var flag = run.bytes(file, at, 1).firstOrNull()?.toInt() ?: return false
+        var flag = run.bytes(file, at, 1).firstOrNull()?.let { it.toInt() and 255 } ?: return false
         if (flag == 0x80) {
             at = int64(at + 9)
-            flag = run.bytes(file, at, 1).firstOrNull()?.toInt() ?: return false
+            flag = run.bytes(file, at, 1).firstOrNull()?.let { it.toInt() and 255 } ?: return false
         }
         val index = when (flag and 7) {
             0 -> int64(at + 1).let { size -> if (size in 1..(32L shl 20)) run.bytes(file, at + 9, size.toInt()) else null }
@@ -467,7 +479,16 @@ object MovieScan {
             else -> null
         } ?: return false
         val names = LinkedHashSet<String>()
-        names(index, names)
+        // Entries "File" hold chunks; "info" is flags, two sizes, the name's length and the name in UTF-16.
+        var o = index.indexOf("info".toByteArray())
+        while (o >= 0 && o + 34 <= index.size && names.size < MAX_MOVIES) {
+            val length = le16(index, o + 32)
+            if (o + 34 + length * 2 <= index.size) {
+                val name = String(index, o + 34, length * 2, Charsets.UTF_16LE)
+                if (name.substringAfterLast('.', "").lowercase(Locale.ROOT) in MOVIE_EXT) names.add(name)
+            }
+            o = index.indexOf("info".toByteArray(), o + 4)
+        }
         for (name in names) add(out, MovieFile(name, name.substringAfterLast('.').uppercase(Locale.ROOT), 0, archive = f.rel))
         return index.isNotEmpty()
     }

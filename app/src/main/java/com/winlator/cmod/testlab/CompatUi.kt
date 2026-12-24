@@ -50,6 +50,15 @@ data class CompatView(val status: GameStatus, val movies: MoviesInFiles?)
 
 private val scanner by lazy { Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
 
+/** Cards come and go while scrolling: a folder is walked again only after some minutes. */
+private val recent = ConcurrentHashMap<String, Pair<Long, MoviesInFiles>>()
+
+private fun movies(context: android.content.Context, folder: File): MoviesInFiles {
+    val now = System.currentTimeMillis()
+    recent[folder.path]?.let { if (now - it.first < 10 * 60_000) return it.second }
+    return MovieScan.forGame(folder, CompatDb.dir(context)).state.also { recent[folder.path] = now to it }
+}
+
 /** The shortcuts behind the library's cards, which only know the shortcut's path. */
 object CompatLibrary {
     private val shortcuts = ConcurrentHashMap<String, Shortcut>()
@@ -74,10 +83,10 @@ private fun rememberCompat(key: String, ref: () -> GameRef?, gameDir: () -> File
         value = withContext(Dispatchers.IO) {
             val game = ref() ?: return@withContext null
             dir = gameDir()
-            CompatView(db.statusFor(game), dir?.let { MovieScan.cached(it, CompatDb.dir(context))?.state })
+            CompatView(db.statusFor(game), dir.let { if (it == null) MoviesInFiles.UNKNOWN else MovieScan.cached(it, CompatDb.dir(context))?.state })
         }
         val folder = dir ?: return@produceState
-        val movies = withContext(scanner) { MovieScan.forGame(folder, CompatDb.dir(context)).state }
+        val movies = withContext(scanner) { movies(context, folder) }
         value = value?.copy(movies = movies)
     }
     return view

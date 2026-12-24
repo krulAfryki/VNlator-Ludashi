@@ -72,6 +72,14 @@ class CompatDataTest {
         assertEquals(TestStatus.NOT_TESTED, CompatData.merge(GameRef("Z"), listOf(old)).status)
     }
 
+    @Test fun theBundledListIsReadCompletely() {
+        val text = File("src/main/assets/testlab/tested.json").readText()
+        val entries = CompatData.parseTested(text, "2099-01-01")
+        assertEquals((Json.parse(text) as Map<*, *>).maps("games", 9999).size, entries.size)
+        assertTrue(entries.size > 30)
+        assertEquals(TestStatus.WORKS, CompatData.merge(GameRef("サノバウィッチ"), entries).status)
+    }
+
     @Test fun testedJsonIsReadStrictly() {
         val json = """{"schema":1,"games":[{"title":"A\u202Eevil","status":"works","movies":"none","vndb":"v12","date":"2999-01-01","note":"x\ny"},
             {"title":""},{"title":"B","status":"great","vndb":"javascript:alert(1)","movies":5},7]}"""
