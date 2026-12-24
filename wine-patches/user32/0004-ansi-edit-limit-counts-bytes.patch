@@ -1,0 +1,45 @@
+VNnlator: the text limit of an ANSI edit control counts bytes (EM_LIMITTEXT: "For ANSI text, this is the number of
+bytes"). A name box limited to 10 took ten Japanese characters instead of five; the game then cut the name in the
+middle of a character or wrote past its buffer.
+--- a/dlls/user32/edit.c	2026-12-24 03:32:37.688547971 +0000
++++ b/dlls/user32/edit.c	2026-12-24 03:32:47.117358067 +0000
+@@ -2551,6 +2551,22 @@
+  *	FIXME: handle ES_NUMBER and ES_OEMCONVERT here
+  *
+  */
++/* The text limit of an ANSI edit control counts bytes: how many of the new characters still fit. */
++static UINT EDIT_ansi_limit(EDITSTATE *es, UINT s, UINT e, const WCHAR *str, UINT len)
++{
++	UINT tl = get_text_length(es), bytes;
++	CPINFO info;
++
++	if (es->is_unicode || !GetCPInfo(CP_ACP, &info) || info.MaxCharSize == 1) return len;
++	if (tl - (e - s) + len <= es->buffer_limit / info.MaxCharSize) return len;
++
++	bytes = WideCharToMultiByte(CP_ACP, 0, es->text, s, NULL, 0, NULL, NULL) +
++		WideCharToMultiByte(CP_ACP, 0, es->text + e, tl - e, NULL, 0, NULL, NULL);
++	while (len && bytes + WideCharToMultiByte(CP_ACP, 0, str, len, NULL, 0, NULL, NULL) > es->buffer_limit)
++		len--;
++	return len;
++}
++
+ static void EDIT_EM_ReplaceSel(EDITSTATE *es, BOOL can_undo, const WCHAR *lpsz_replace, UINT strl,
+                                BOOL send_update, BOOL honor_limit)
+ {
+@@ -2583,7 +2599,7 @@
+ 
+ 	/* Issue the EN_MAXTEXT notification and continue with replacing text
+          * so that buffer limit is honored. */
+-	if ((honor_limit) && (size > es->buffer_limit))
++	if (honor_limit && (size > es->buffer_limit || EDIT_ansi_limit(es, s, e, lpsz_replace, strl) < strl))
+ 	{
+ 		if (!notify_parent(es, EN_MAXTEXT)) return;
+ 		/* Buffer limit can be smaller than the actual length of text in combobox */
+@@ -2591,6 +2607,7 @@
+ 			strl = 0;
+ 		else
+ 			strl = min(strl, es->buffer_limit - (tl - (e-s)));
++		strl = EDIT_ansi_limit(es, s, e, lpsz_replace, strl);
+ 	}
+ 
+ 	if (!EDIT_MakeFit(es, tl - (e - s) + strl))
