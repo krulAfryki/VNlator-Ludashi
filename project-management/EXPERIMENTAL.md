@@ -7,7 +7,7 @@ replaces the normal build and the normal build can be installed over it again.
 |---|---|---|
 | Game text | shortcut editor "Capture this game's text", sidebar "Game text" | `tools/vnlab/research/night/exptext.md`; lines are incomplete with engines that keep drawn characters (Siglus) |
 | Reading gestures, quick bar | Settings "Reading controls", shortcut Input tab | `research/night/exptouch.md` |
-| Keep compiled shaders | shortcut editor | `research/night/expdxvk.md`; needs Microsoft's d3dcompiler (direct3d component); test: Steins;Gate, second start |
+| Keep compiled shaders | shortcut editor | `research/night/dxvk-vn.md`; needs Microsoft's d3dcompiler (direct3d component); test: Steins;Gate, second start |
 | DXVK 2.3.1-vn | DXVK version list | our backports on 2.3.1, own Direct3D 8 |
 | Self-built `winegstreamer.so` | shortcut variable `VN_UNIX_LIBS=1` | `research/night/unix.md` |
 
