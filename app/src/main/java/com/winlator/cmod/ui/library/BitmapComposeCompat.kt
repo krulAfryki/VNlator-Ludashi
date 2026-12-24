@@ -37,6 +37,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -444,6 +445,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                 Column(Modifier.weight(1f)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     LibraryStoreLabel(item, false)
+                    com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = false)
                 }
                 PlayCompat(item, cb, false)
                 MenuButtonCompat(item, cb, false)
@@ -471,6 +473,7 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
                 Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 LibraryStoreLabel(item, true)
+                com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = true, column = true)
             }
             Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(item, cb, true) }
             Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
@@ -616,6 +619,12 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                         close()
                         cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_VNDB)
                     }
+                }
+            }
+            if (!item.shortcutPath.contains("://") && com.winlator.cmod.testlab.CompatDb.enabled(LocalContext.current)) {
+                LibraryActionTileCompat(Icons.Outlined.CheckCircle, uiStr(R.string.tlc_mark), Modifier.fillMaxWidth().padding(top = 8.dp), horizontal = landscape) {
+                    close()
+                    cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_COMPAT)
                 }
             }
             LibraryActionTileCompat(

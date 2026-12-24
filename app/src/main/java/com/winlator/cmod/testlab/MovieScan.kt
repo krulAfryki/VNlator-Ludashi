@@ -103,14 +103,14 @@ object MovieScan {
             val name = f.file.name.lowercase(Locale.ROOT)
             val ext = name.substringAfterLast('.', "")
             if (ext in MOVIE_EXT) {
-                if (loose.size < MAX_MOVIES) loose.add(probe(run, f, ext) ?: MovieFile(f.rel, ext.uppercase(Locale.ROOT), f.length))
+                probe(run, f, ext)?.let { add(loose, it) }
             } else if (f.length >= BIG && ext !in SKIP_EXT) archives.add(f)
         }
         // Movies under another extension (.dat, .bin, .pak, .xp3 that is really a WMV...).
         val others = ArrayList<Found>()
         for (f in archives) {
             val movie = if (run.exhausted()) null else probe(run, f, null)
-            if (movie != null) { if (loose.size < MAX_MOVIES) loose.add(movie) } else others.add(f)
+            if (movie != null) add(loose, movie) else others.add(f)
         }
         // Archives: the likely ones first (by name, then the big ones).
         others.sortWith(compareBy<Found>({ !hint(it.rel) }, { -it.length }))

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tlc_status_works">Works</string>
+    <string name="tlc_status_minor">Has problems</string>
+    <string name="tlc_status_broken">Broken</string>
+    <string name="tlc_status_untested">Not tested</string>
+    <string name="tlc_movies_play">Movies play</string>
+    <string name="tlc_movies_fail">Movies fail</string>
+    <string name="tlc_movies_none">No movies</string>
+    <string name="tlc_movies_yes">Has movies</string>
+    <string name="tlc_movies_probably">Movies likely</string>
+    <string name="tlc_movies_not_seen">Movies not checked</string>
+    <string name="tlc_files_yes">Movie files found</string>
+    <string name="tlc_files_probably">Probably movies inside archives</string>
+    <string name="tlc_files_none">No movie files found</string>
+    <string name="tlc_files_unknown">Could not check for movies</string>
+    <string name="tlc_files_scanning">Looking for movies…</string>
+    <string name="tlc_mark">Mark as tested…</string>
+    <string name="tlc_mark_title">How does it run?</string>
+    <string name="tlc_mark_movies">And the movies?</string>
+    <string name="tlc_mark_note">Note (optional)</string>
+    <string name="tlc_next">Next</string>
+    <string name="tlc_save">Save</string>
+    <string name="tlc_refresh">Refresh results</string>
+    <string name="tlc_upload_title">Upload results</string>
+    <string name="tlc_upload_text">Sent: game titles, VNDB ids, results, phone model, GPU and app version. No logs, folders or names of yours. The repository is public: anyone can read it.\n\nYour browser opens GitHub with the file filled in; tap \"Commit changes\" there. GitHub asks you to sign in first if you are not signed in.</string>
+    <string name="tlc_upload_part">File %1$d of %2$d. Come back here after committing it for the next one.</string>
+    <string name="tlc_upload_open">Open GitHub</string>
+    <string name="tlc_upload_nothing">No game was tested, so there is nothing to upload.</string>
+    <string name="tlc_upload_no_browser">No browser was found on this phone.</string>
+</resources>
