@@ -61,6 +61,8 @@ class AutoPlayer(
 
     // What was done
     private var ctrlHeld = false
+    private var useCtrl = true
+    private var movieCutByCtrl = false
     private var notes = ArrayDeque<String>()
     private var quietUntil = 0L
     private var done = false
@@ -136,11 +138,18 @@ class AutoPlayer(
             note("first picture")
         }
 
+        if (signals.movie != null && !judge.running) movieCutByCtrl = ctrlHeld
         val verdict = judge.observe(t, signals, stage)
         if (verdict != null) {
             note(movieNote(verdict))
             // A movie known by the picture only is not proof enough to end the test there.
-            val proof = verdict.source != "picture" || verdict.verdict == MovieVerdict.PLAYED && verdict.seconds >= 15
+            // A movie that was gone at once says nothing: our own skip key may have ended it.
+            val proof = if (verdict.source != "picture") verdict.verdict != MovieVerdict.UNCLEAR
+            else verdict.verdict == MovieVerdict.PLAYED && verdict.seconds >= 15
+            if (verdict.verdict == MovieVerdict.UNCLEAR && verdict.seconds < 3 && movieCutByCtrl) {
+                useCtrl = false
+                note("the skip key ended the movie: clicking through the story from here")
+            }
             if (verdict.stage == Stage.STORY && proof && options.stopAfterStoryMovie) done = true
             // Skip it. A click in a free corner, not where a menu may be.
             movieSkip = 1
@@ -656,7 +665,7 @@ class AutoPlayer(
 
         val stuck = now - progressAt > 2500 || now - sameSince > 45_000
         if (!stuck) {
-            if (clickMode) {
+            if (clickMode || !useCtrl) {
                 clickModeCount++
                 val act = if (clickModeCount % 5 == 0) Act.Tap(Key.ENTER, 60) else Act.Click(0.5f, 0.86f, 60)
                 // Ctrl may work after all, in another scene.
@@ -665,7 +674,7 @@ class AutoPlayer(
                 return Step(stage, listOf(act), 300, takeNote())
             }
             val acts = ArrayList<Act>()
-            if (engine.ctrl && !ctrlHeld && now >= quietUntil) {
+            if (engine.ctrl && useCtrl && !ctrlHeld && now >= quietUntil) {
                 acts.add(Act.Press(Key.CTRL))
                 ctrlHeld = true
                 ctrlSince = now
