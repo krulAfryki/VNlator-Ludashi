@@ -15,3 +15,4 @@ wmv-seek-hang|90|probes\wmv-seek-hang.exe sync vnprobe\media\wmv2_wma.wmv
 font-mapper|120|probes\font-mapper.exe
 writeforf|30|probes\writeforf.exe
 cmd-forf|60|forf.bat
+nls-gdi|120|probes\nls-gdi.exe
