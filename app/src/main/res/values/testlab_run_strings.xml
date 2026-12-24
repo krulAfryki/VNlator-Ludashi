@@ -43,7 +43,7 @@
     <string name="testlab_watch_progress">%1$d of %2$d games tested</string>
     <string name="testlab_watch_tap">The app stopped. Tap to go on with the test.</string>
     <string name="testlab_results">Test results</string>
-    <string name="testlab_count">%1$d games: %2$d work, %3$d with problems, %4$d broken, %5$d not tested</string>
+    <string name="testlab_count">%1$d games · works: %2$d · problems: %3$d · broken: %4$d · not tested: %5$d</string>
     <string name="testlab_status_works">Works</string>
     <string name="testlab_status_minor">Problems</string>
     <string name="testlab_status_broken">Broken</string>

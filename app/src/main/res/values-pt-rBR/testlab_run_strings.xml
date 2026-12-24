@@ -43,7 +43,7 @@
     <string name="testlab_watch_progress">%1$d de %2$d jogos testados</string>
     <string name="testlab_watch_tap">O app parou. Toque para continuar o teste.</string>
     <string name="testlab_results">Resultados do teste</string>
-    <string name="testlab_count">%1$d jogos: %2$d funcionam, %3$d com problemas, %4$d quebrados, %5$d não testados</string>
+    <string name="testlab_count">%1$d jogos · funcionam: %2$d · com problemas: %3$d · quebrados: %4$d · não testados: %5$d</string>
     <string name="testlab_status_works">Funciona</string>
     <string name="testlab_status_minor">Problemas</string>
     <string name="testlab_status_broken">Quebrado</string>
