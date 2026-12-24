@@ -19,12 +19,19 @@ Lab = Wine 11.9 + our patches, llvmpipe. Times are from the lab, not from a phon
   Foundation: pictures, colours, loop, seek all right. Ogg audio inside AVI is silent (video plays); not fixed, rare.
 - 62 runs with random pause/seek/stop/window operations: no hang.
 - 80 movies in one process (DirectShow, source reader): address space, handles, threads stay flat.
+- Odd sizes and codecs (630x354, 642x362, MPEG-1 720p and `.m1v`, WMV1/2, XviD+MP3 VBR, MJPEG+ADPCM mono,
+  MS MPEG4 v3, H.264 with B-frames): all right in the default renderer and VMR9 windowless.
 
 ## The old "default renderer hangs" note
 
 Caught once more: the main thread sat in `DirectDrawCreateEx` → OpenGL (Unix side) during `RenderFile`. [tested]
 With `quartz/0028` there are about 5x fewer GL contexts per movie and 80 movies ran without it. That lowers the
 chance; it is not proof the underlying GL hang is gone (it may be llvmpipe only). [guess]
+
+## Lab tip
+
+Attaching `winedbg` to a 32-bit process here makes its break-in threads crash (truncated 64-bit address).
+Use `gdb -p` on the Linux process for hung tests.
 
 ## Left
 
@@ -36,4 +43,5 @@ chance; it is not proof the underlying GL hang is gone (it may be llvmpipe only)
 
 ## Check on the phone
 
+- A game that plays movies through the Windows Media Player control: looping, skipping, replaying.
 - WA2 / Majikoi / Ever17: movies should start noticeably sooner (the gain depends on how slow Zink makes a GL context).
