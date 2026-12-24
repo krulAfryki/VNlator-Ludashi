@@ -209,6 +209,52 @@ static int judge(const BYTE *dib)
 
 static int failures;
 
+/* Windowless VMR7: the video has to follow SetVideoPosition and the aspect ratio mode. */
+static void check_position(HWND window, IVMRWindowlessControl *wl)
+{
+    RECT dst = {100, 50, 260, 170}, wide = {0, 0, 400, 100};
+    HDC dc;
+
+    auto pixel = [&](int x, int y, COLORREF expect, const char *what)
+    {
+        COLORREF c = GetPixel(dc, x, y);
+        int ok = abs(GetRValue(c) - GetRValue(expect)) < 60 && abs(GetGValue(c) - GetGValue(expect)) < 60
+                && abs(GetBValue(c) - GetBValue(expect)) < 60;
+        printf("  %s (%d,%d) %06lx %s\n", what, x, y, c, ok ? "ok" : "FAIL");
+        failures += !ok;
+    };
+    auto repaint = [&](const RECT *r)
+    {
+        HRESULT hr = wl->SetVideoPosition(NULL, (RECT *)r);
+        dc = GetDC(window);
+        FillRect(dc, &wide, (HBRUSH)GetStockObject(WHITE_BRUSH));
+        RECT all = {0, 0, 400, 300};
+        FillRect(dc, &all, (HBRUSH)GetStockObject(WHITE_BRUSH));
+        HRESULT hr2 = wl->RepaintVideo(window, dc);
+        GdiFlush();
+        printf("  position %#lx repaint %#lx\n", hr, hr2);
+        failures += hr != S_OK || hr2 != S_OK;
+    };
+
+    repaint(&dst);
+    pixel(180, 80, RGB(255, 0, 0), "top");
+    pixel(180, 140, RGB(0, 0, 255), "bottom");
+    pixel(20, 20, RGB(255, 255, 255), "outside");
+    pixel(300, 100, RGB(255, 255, 255), "outside");
+    ReleaseDC(window, dc);
+
+    HRESULT hr = wl->SetAspectRatioMode(VMR_ARMODE_LETTER_BOX);
+    wl->SetBorderColor(RGB(0, 255, 0));
+    printf("  letterbox %#lx\n", hr);
+    failures += hr != S_OK;
+    repaint(&wide);
+    pixel(200, 25, RGB(255, 0, 0), "letterbox video");
+    pixel(30, 50, RGB(0, 255, 0), "letterbox bar");
+    pixel(370, 50, RGB(0, 255, 0), "letterbox bar");
+    pixel(30, 150, RGB(255, 255, 255), "below");
+    ReleaseDC(window, dc);
+}
+
 static void wait_end(IGraphBuilder *g, const char *what)
 {
     IMediaEvent *ev; long code = 0; LONG_PTR a, b; DWORD start = GetTickCount();
@@ -233,6 +279,7 @@ int main(int argc, char **argv)
     WCHAR name[MAX_PATH]; IGraphBuilder *g; IMediaControl *mc; IMediaSeeking *seek; IBasicVideo *bv;
     IBaseFilter *vmr = NULL; IVMRWindowlessControl9 *wl9 = NULL; IVMRWindowlessControl *wl7 = NULL;
     HRESULT hr; OAFilterState st;
+    HWND movie_window = NULL;
 
     setvbuf(stdout, NULL, _IONBF, 0);
     MultiByteToWideChar(CP_ACP, 0, argv[1], -1, name, MAX_PATH);
@@ -241,7 +288,7 @@ int main(int argc, char **argv)
 
     if (strcmp(renderer, "default"))
     {
-        HWND window = CreateWindowA("static", "movie", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 400, 300, 0, 0, 0, 0);
+        HWND window = movie_window = CreateWindowA("static", "movie", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 400, 300, 0, 0, 0, 0);
         RECT r = {0, 0, 320, 240};
         bool nine = !strcmp(renderer, "vmr9wl");
         CoCreateInstance(nine ? CLSID_VideoMixingRenderer9 : CLSID_VideoMixingRenderer, NULL, CLSCTX_INPROC_SERVER,
@@ -352,6 +399,9 @@ int main(int argc, char **argv)
         if (FAILED(hr) || !judge(dib)) { printf("  FAIL"); failures++; }
         printf("\n");
     }
+
+    if (wl7 && getenv("CHECK"))
+        check_position(movie_window, wl7);
 
     mc->Run();
     wait_end(g, "play");

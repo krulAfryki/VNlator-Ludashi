@@ -1,0 +1,418 @@
+quartz: VMR7 windowless position, aspect ratio and repaint.
+
+The default VMR7 presenter always filled the whole client area: SetVideoPosition
+was ignored, and RepaintVideo, aspect ratio mode, border colour and
+DisplayModeChanged failed with E_NOTIMPL.
+
+diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
+index bc3c7de..bbee13f 100644
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -68,6 +68,8 @@ HRESULT seeking_passthrough_create(IUnknown *outer, IUnknown **out);
+ HRESULT video_renderer_create(IUnknown *outer, IUnknown **out);
+ HRESULT video_renderer_default_create(IUnknown *outer, IUnknown **out);
+ HRESULT vmr7_presenter_create(IUnknown *outer, IUnknown **out);
++void vmr7_presenter_set_rects(IVMRImagePresenter *presenter, const RECT *src, const RECT *dst);
++void vmr7_presenter_repaint(IVMRImagePresenter *presenter, IDirectDrawSurface7 *surface, HDC dc);
+ HRESULT vmr7_create(IUnknown *outer, IUnknown **out);
+ HRESULT vmr9_create(IUnknown *outer, IUnknown **out);
+ HRESULT wave_parser_create(IUnknown *outer, IUnknown **out);
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index 3341246..2dee2c3 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -80,6 +80,8 @@ struct vmr7
+     HWND clipping_window;
+ 
+     VMR9AspectRatioMode aspect_mode;
++    COLORREF border_color;
++    IVMRAspectRatioControl IVMRAspectRatioControl_iface;
+ };
+ 
+ static const BITMAPINFOHEADER *get_filter_bitmap_header(const struct vmr7 *filter)
+@@ -163,6 +165,64 @@ static void copy_plane(BYTE **dstp, unsigned int dst_pitch, unsigned int dst_hei
+     *dstp += dst_pitch * dst_height;
+ }
+ 
++/* Where the default presenter has to draw, for the app's video position and
++ * aspect ratio mode. Fills the letterbox bars in "dc" if there is one. */
++static void vmr_update_video_position(struct vmr7 *filter, HDC dc)
++{
++    const BITMAPINFOHEADER *bitmap_header = get_filter_bitmap_header(filter);
++    HWND window = filter->mode == VMRMode_Windowed ? filter->window.hwnd : filter->clipping_window;
++    RECT src = filter->window.src, dst = {0}, box;
++
++    if (filter->mode == VMRMode_Renderless || !filter->presenter)
++        return;
++    if (src.left == 0 && src.top == 0 && src.right == bitmap_header->biWidth
++            && src.bottom == abs(bitmap_header->biHeight))
++        SetRectEmpty(&src);
++    if (!filter->window.default_dst)
++        dst = filter->window.dst;
++
++    if (filter->aspect_mode == VMR9ARMode_LetterBox && window)
++    {
++        LONG width = IsRectEmpty(&src) ? bitmap_header->biWidth : src.right - src.left;
++        LONG height = IsRectEmpty(&src) ? abs(bitmap_header->biHeight) : src.bottom - src.top;
++        LONG box_width, box_height, x, y;
++
++        if (IsRectEmpty(&dst))
++            GetClientRect(window, &dst);
++        box = dst;
++        box_width = box.right - box.left;
++        box_height = box.bottom - box.top;
++        if (width > 0 && height > 0 && box_width > 0 && box_height > 0)
++        {
++            if ((LONGLONG)width * box_height > (LONGLONG)box_width * height)
++                box_height = MulDiv(box_width, height, width);
++            else
++                box_width = MulDiv(box_height, width, height);
++            x = box.left + (dst.right - dst.left - box_width) / 2;
++            y = box.top + (dst.bottom - dst.top - box_height) / 2;
++            SetRect(&box, x, y, x + box_width, y + box_height);
++
++            if (!EqualRect(&box, &dst))
++            {
++                HDC target = dc ? dc : GetDC(window);
++                HBRUSH brush = CreateSolidBrush(filter->border_color);
++                HRGN region = CreateRectRgnIndirect(&dst), inner = CreateRectRgnIndirect(&box);
++
++                CombineRgn(region, region, inner, RGN_DIFF);
++                FillRgn(target, region, brush);
++                DeleteObject(inner);
++                DeleteObject(region);
++                DeleteObject(brush);
++                if (!dc)
++                    ReleaseDC(window, target);
++                dst = box;
++            }
++        }
++    }
++
++    vmr7_presenter_set_rects(filter->presenter, &src, &dst);
++}
++
+ static HRESULT vmr_render(struct strmbase_renderer *iface, IMediaSample *sample)
+ {
+     struct vmr7 *filter = impl_from_IBaseFilter(&iface->filter.IBaseFilter_iface);
+@@ -282,6 +342,8 @@ static HRESULT vmr_render(struct strmbase_renderer *iface, IMediaSample *sample)
+ 
+     IDirectDrawSurface7_Unlock(info.lpSurf, NULL);
+ 
++    vmr_update_video_position(filter, NULL);
++
+     return IVMRImagePresenter_PresentImage(filter->presenter, filter->cookie, &info);
+ }
+ 
+@@ -588,6 +650,8 @@ static HRESULT vmr_query_interface(struct strmbase_renderer *iface, REFIID iid,
+         *out = &filter->IVMRFilterConfig_iface;
+     else if (IsEqualGUID(iid, &IID_IVMRMonitorConfig))
+         *out = &filter->IVMRMonitorConfig_iface;
++    else if (IsEqualGUID(iid, &IID_IVMRAspectRatioControl))
++        *out = &filter->IVMRAspectRatioControl_iface;
+     else if (IsEqualGUID(iid, &IID_IVMRSurfaceAllocatorNotify) && filter->mode == VMRMode_Renderless)
+         *out = &filter->IVMRSurfaceAllocatorNotify_iface;
+     else if (IsEqualGUID(iid, &IID_IVMRWindowlessControl) && filter->mode == VMRMode_Windowless)
+@@ -1197,6 +1261,58 @@ static const IVMRMonitorConfigVtbl monitor_config_vtbl =
+     monitor_config_GetAvailableMonitors,
+ };
+ 
++static HRESULT WINAPI windowless_control_GetAspectRatioMode(IVMRWindowlessControl *iface, DWORD *mode);
++static HRESULT WINAPI windowless_control_SetAspectRatioMode(IVMRWindowlessControl *iface, DWORD mode);
++
++static struct vmr7 *impl_from_IVMRAspectRatioControl(IVMRAspectRatioControl *iface)
++{
++    return CONTAINING_RECORD(iface, struct vmr7, IVMRAspectRatioControl_iface);
++}
++
++static HRESULT WINAPI aspect_ratio_control_QueryInterface(IVMRAspectRatioControl *iface, REFIID iid, void **out)
++{
++    struct vmr7 *filter = impl_from_IVMRAspectRatioControl(iface);
++
++    return IUnknown_QueryInterface(filter->renderer.filter.outer_unk, iid, out);
++}
++
++static ULONG WINAPI aspect_ratio_control_AddRef(IVMRAspectRatioControl *iface)
++{
++    struct vmr7 *filter = impl_from_IVMRAspectRatioControl(iface);
++
++    return IUnknown_AddRef(filter->renderer.filter.outer_unk);
++}
++
++static ULONG WINAPI aspect_ratio_control_Release(IVMRAspectRatioControl *iface)
++{
++    struct vmr7 *filter = impl_from_IVMRAspectRatioControl(iface);
++
++    return IUnknown_Release(filter->renderer.filter.outer_unk);
++}
++
++static HRESULT WINAPI aspect_ratio_control_GetAspectRatioMode(IVMRAspectRatioControl *iface, DWORD *mode)
++{
++    struct vmr7 *filter = impl_from_IVMRAspectRatioControl(iface);
++
++    return windowless_control_GetAspectRatioMode(&filter->IVMRWindowlessControl_iface, mode);
++}
++
++static HRESULT WINAPI aspect_ratio_control_SetAspectRatioMode(IVMRAspectRatioControl *iface, DWORD mode)
++{
++    struct vmr7 *filter = impl_from_IVMRAspectRatioControl(iface);
++
++    return windowless_control_SetAspectRatioMode(&filter->IVMRWindowlessControl_iface, mode);
++}
++
++static const IVMRAspectRatioControlVtbl aspect_ratio_control_vtbl =
++{
++    aspect_ratio_control_QueryInterface,
++    aspect_ratio_control_AddRef,
++    aspect_ratio_control_Release,
++    aspect_ratio_control_GetAspectRatioMode,
++    aspect_ratio_control_SetAspectRatioMode,
++};
++
+ static HRESULT WINAPI windowless_control_QueryInterface(IVMRWindowlessControl *iface, REFIID iid, void **out)
+ {
+     struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
+@@ -1266,7 +1382,10 @@ static HRESULT WINAPI windowless_control_SetVideoPosition(
+     if (source)
+         filter->window.src = *source;
+     if (dest)
++    {
+         filter->window.dst = *dest;
++        filter->window.default_dst = FALSE;
++    }
+ 
+     LeaveCriticalSection(&filter->renderer.filter.filter_cs);
+ 
+@@ -1291,14 +1410,26 @@ static HRESULT WINAPI windowless_control_GetVideoPosition(
+ 
+ static HRESULT WINAPI windowless_control_GetAspectRatioMode(IVMRWindowlessControl *iface, DWORD *mode)
+ {
+-    FIXME("iface %p, mode %p, stub!\n", iface, mode);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++
++    TRACE("filter %p, mode %p.\n", filter, mode);
++
++    if (!mode)
++        return E_POINTER;
++    *mode = filter->aspect_mode;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_SetAspectRatioMode(IVMRWindowlessControl *iface, DWORD mode)
+ {
+-    FIXME("iface %p, mode %#lx, stub!\n", iface, mode);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++
++    TRACE("filter %p, mode %#lx.\n", filter, mode);
++
++    if (mode != VMR_ARMODE_NONE && mode != VMR_ARMODE_LETTER_BOX)
++        return E_INVALIDARG;
++    filter->aspect_mode = mode;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_SetVideoClippingWindow(IVMRWindowlessControl *iface, HWND window)
+@@ -1334,14 +1465,30 @@ static HRESULT WINAPI windowless_control_SetVideoClippingWindow(IVMRWindowlessCo
+ static HRESULT WINAPI windowless_control_RepaintVideo(
+         IVMRWindowlessControl *iface, HWND window, HDC dc)
+ {
+-    FIXME("iface %p, window %p, dc %p, stub!\n", iface, window, dc);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++
++    TRACE("filter %p, window %p, dc %p.\n", filter, window, dc);
++
++    if (!dc || !filter->clipping_window || window != filter->clipping_window)
++        return E_INVALIDARG;
++
++    EnterCriticalSection(&filter->renderer.filter.stream_cs);
++    if (!filter->surface_count)
++    {
++        LeaveCriticalSection(&filter->renderer.filter.stream_cs);
++        return VFW_E_NOT_CONNECTED;
++    }
++    vmr_update_video_position(filter, dc);
++    vmr7_presenter_repaint(filter->presenter,
++            filter->surfaces[filter->surface_index % filter->surface_count], dc);
++    LeaveCriticalSection(&filter->renderer.filter.stream_cs);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_DisplayModeChanged(IVMRWindowlessControl *iface)
+ {
+-    FIXME("iface %p, stub!\n", iface);
+-    return E_NOTIMPL;
++    TRACE("iface %p.\n", iface);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_GetCurrentImage(IVMRWindowlessControl *iface, BYTE **image)
+@@ -1362,14 +1509,22 @@ static HRESULT WINAPI windowless_control_GetCurrentImage(IVMRWindowlessControl *
+ 
+ static HRESULT WINAPI windowless_control_SetBorderColor(IVMRWindowlessControl *iface, COLORREF color)
+ {
+-    FIXME("iface %p, color %#08lx, stub!\n", iface, color);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++
++    TRACE("filter %p, color %#08lx.\n", filter, color);
++    filter->border_color = color;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_GetBorderColor(IVMRWindowlessControl *iface, COLORREF *color)
+ {
+-    FIXME("iface %p, color %p, stub!\n", iface, color);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++
++    TRACE("filter %p, color %p.\n", filter, color);
++    if (!color)
++        return E_POINTER;
++    *color = filter->border_color;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI windowless_control_SetColorKey(IVMRWindowlessControl *iface, COLORREF color)
+@@ -1791,6 +1946,7 @@ HRESULT vmr7_create(IUnknown *outer, IUnknown **out)
+     object->IVMRMonitorConfig_iface.lpVtbl = &monitor_config_vtbl;
+     object->IVMRSurfaceAllocatorNotify_iface.lpVtbl = &surface_allocator_notify_vtbl;
+     object->IVMRWindowlessControl_iface.lpVtbl = &windowless_control_vtbl;
++    object->IVMRAspectRatioControl_iface.lpVtbl = &aspect_ratio_control_vtbl;
+ 
+     object->IAMVideoAccelerator_iface.lpVtbl = &video_accelerator_vtbl;
+     object->IOverlay_iface.lpVtbl = &overlay_vtbl;
+diff --git a/dlls/quartz/vmr7_presenter.c b/dlls/quartz/vmr7_presenter.c
+index 5a9a4c1..e4505ed 100644
+--- a/dlls/quartz/vmr7_presenter.c
++++ b/dlls/quartz/vmr7_presenter.c
+@@ -39,6 +39,7 @@ struct vmr7_presenter
+     HWND window;
+ 
+     SIZE native_size, aspect_ratio;
++    RECT src, dst; /* empty means the whole frame / the whole client area */
+ };
+ 
+ static struct vmr7_presenter *impl_from_IVMRImagePresenter(IVMRImagePresenter *iface)
+@@ -111,7 +112,7 @@ static HRESULT WINAPI image_presenter_StopPresenting(IVMRImagePresenter *iface,
+  * well. This does not depend on the DirectDraw implementation: a DirectDraw wrapper
+  * (dd7to9, d7vk, ...) replacing ddraw.dll showed only white, and Wine's ddraw presents
+  * through wined3d, which is slow for 32-bit apps on wow64 OpenGL (Ever17 movies). */
+-static BOOL present_with_gdi(struct vmr7_presenter *presenter, IDirectDrawSurface7 *surface)
++static BOOL present_with_gdi(struct vmr7_presenter *presenter, IDirectDrawSurface7 *surface, HDC target)
+ {
+     DDSURFACEDESC2 desc = {.dwSize = sizeof(desc)};
+     struct
+@@ -120,7 +121,7 @@ static BOOL present_with_gdi(struct vmr7_presenter *presenter, IDirectDrawSurfac
+         DWORD masks[3];
+     } bmi = {{0}};
+     BOOL ret = FALSE;
+-    RECT rect;
++    RECT rect, src;
+     HDC dc;
+ 
+     if (FAILED(IDirectDrawSurface7_Lock(surface, NULL, &desc, DDLOCK_WAIT | DDLOCK_READONLY, NULL)))
+@@ -139,15 +140,27 @@ static BOOL present_with_gdi(struct vmr7_presenter *presenter, IDirectDrawSurfac
+         bmi.masks[1] = desc.ddpfPixelFormat.dwGBitMask;
+         bmi.masks[2] = desc.ddpfPixelFormat.dwBBitMask;
+ 
+-        GetClientRect(presenter->window, &rect);
+-        if (IsRectEmpty(&rect))
++        if (IsRectEmpty(&presenter->dst))
++            GetClientRect(presenter->window, &rect);
++        else
++            rect = presenter->dst;
++        SetRect(&src, 0, 0, desc.dwWidth, desc.dwHeight);
++        if (!IsRectEmpty(&presenter->src))
++            IntersectRect(&src, &src, &presenter->src);
++        if (IsRectEmpty(&rect) || IsRectEmpty(&src))
+             ret = TRUE;
+-        else if ((dc = GetDC(presenter->window)))
++        else if ((dc = target ? target : GetDC(presenter->window)))
+         {
++            /* Start the DIB at the first source row; the y origin of a source
++             * rectangle in a top-down DIB is not worth relying on. */
++            bmi.header.biHeight = -(src.bottom - src.top);
+             SetStretchBltMode(dc, COLORONCOLOR);
+-            ret = StretchDIBits(dc, 0, 0, rect.right, rect.bottom, 0, 0, desc.dwWidth, desc.dwHeight,
+-                    desc.lpSurface, (BITMAPINFO *)&bmi, DIB_RGB_COLORS, SRCCOPY) != 0;
+-            ReleaseDC(presenter->window, dc);
++            ret = StretchDIBits(dc, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top,
++                    src.left, 0, src.right - src.left, src.bottom - src.top,
++                    (const BYTE *)desc.lpSurface + src.top * desc.lPitch, (BITMAPINFO *)&bmi,
++                    DIB_RGB_COLORS, SRCCOPY) != 0;
++            if (!target)
++                ReleaseDC(presenter->window, dc);
+         }
+     }
+ 
+@@ -177,10 +190,13 @@ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+     if (info->dwFlags & VMRSample_SrcDstRectsValid)
+         FIXME("Ignoring src/dst rects.\n");
+ 
+-    if (present_with_gdi(presenter, info->lpSurf))
++    if (present_with_gdi(presenter, info->lpSurf, NULL))
+         return S_OK;
+ 
+-    GetClientRect(presenter->window, &rect);
++    if (IsRectEmpty(&presenter->dst))
++        GetClientRect(presenter->window, &rect);
++    else
++        rect = presenter->dst;
+     point.x = point.y = 0;
+     ClientToScreen(presenter->window, &point);
+     OffsetRect(&rect, point.x, point.y);
+@@ -198,15 +214,17 @@ static HRESULT WINAPI image_presenter_PresentImage(IVMRImagePresenter *iface,
+     if (!IntersectRect(&clipped, &clipped, &rect))
+         return S_OK;
+     SetRect(&src, 0, 0, src_desc.dwWidth, src_desc.dwHeight);
++    if (!IsRectEmpty(&presenter->src))
++        IntersectRect(&src, &src, &presenter->src);
+     if (!EqualRect(&clipped, &rect))
+     {
+         LONG w = rect.right - rect.left, h = rect.bottom - rect.top;
+         RECT full = src;
+ 
+-        src.left = full.left + MulDiv(clipped.left - rect.left, full.right, w);
+-        src.top = full.top + MulDiv(clipped.top - rect.top, full.bottom, h);
+-        src.right = full.right - MulDiv(rect.right - clipped.right, full.right, w);
+-        src.bottom = full.bottom - MulDiv(rect.bottom - clipped.bottom, full.bottom, h);
++        src.left = full.left + MulDiv(clipped.left - rect.left, full.right - full.left, w);
++        src.top = full.top + MulDiv(clipped.top - rect.top, full.bottom - full.top, h);
++        src.right = full.right - MulDiv(rect.right - clipped.right, full.right - full.left, w);
++        src.bottom = full.bottom - MulDiv(rect.bottom - clipped.bottom, full.bottom - full.top, h);
+         if (IsRectEmpty(&src))
+             return S_OK;
+         TRACE("Clipped dst %s to %s, src %s.\n", wine_dbgstr_rect(&rect),
+@@ -494,6 +512,29 @@ static HRESULT WINAPI windowless_control_SetVideoClippingWindow(
+     return S_OK;
+ }
+ 
++void vmr7_presenter_set_rects(IVMRImagePresenter *iface, const RECT *src, const RECT *dst)
++{
++    struct vmr7_presenter *presenter;
++
++    if (iface->lpVtbl != &image_presenter_vtbl)
++        return;
++    presenter = impl_from_IVMRImagePresenter(iface);
++    presenter->src = *src;
++    presenter->dst = *dst;
++}
++
++/* Draws "surface" again into "dc"; used for windowless repaints. */
++void vmr7_presenter_repaint(IVMRImagePresenter *iface, IDirectDrawSurface7 *surface, HDC dc)
++{
++    struct vmr7_presenter *presenter;
++
++    if (iface->lpVtbl != &image_presenter_vtbl)
++        return;
++    presenter = impl_from_IVMRImagePresenter(iface);
++    if (presenter->window)
++        present_with_gdi(presenter, surface, dc);
++}
++
+ static HRESULT WINAPI windowless_control_RepaintVideo(
+         IVMRWindowlessControl *iface, HWND window, HDC dc)
+ {
