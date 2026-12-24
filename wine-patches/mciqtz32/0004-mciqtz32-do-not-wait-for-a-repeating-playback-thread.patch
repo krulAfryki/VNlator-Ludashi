@@ -1,0 +1,18 @@
+mciqtz32: Do not wait forever when "play" hits a loop boundary of "play ... repeat".
+
+Our 0001 joins the notify thread when the graph is stopped. A repeating playback stops the graph at
+every loop while its thread keeps running, so a second "play" in that moment waited forever. Stop the
+thread first (no effect when it has already ended). Test: tools/vnlab/repro/rv-mci-replay.c.
+
+--- a/dlls/mciqtz32/mciqtz.c
++++ b/dlls/mciqtz32/mciqtz.c
+@@ -505,6 +505,9 @@
+         if (WaitForSingleObject(wma->thread, 0) == WAIT_OBJECT_0
+                 || (IMediaControl_GetState(wma->pmctrl, 0, &state) == S_OK && state == State_Stopped))
+         {
++            /* The graph is also stopped for a moment at every loop of "play repeat":
++             * that thread does not end by itself. */
++            SetEvent(wma->stop_event);
+             WaitForSingleObject(wma->thread, INFINITE);
+             CloseHandle(wma->thread);
+             wma->thread = NULL;

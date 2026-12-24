@@ -1,0 +1,279 @@
+qasf: Flush every output pin on seek and end the flush only when delivery is idle.
+
+media_seeking_ChangeCurrent() sent BeginFlush/EndFlush to the peer of the seeked pin once per
+stream: the other renderer (audio) was never flushed. With the delivery threads of 0001 a sample
+taken from the queue just before the flush could also arrive after EndFlush, a stale sample with
+the old time after a seek back (the renderer would wait for it, a looping movie stalls).
+Test: qasf asfreader test_seek_flush.
+
+--- a/dlls/qasf/asfreader.c
++++ b/dlls/qasf/asfreader.c
+@@ -176,8 +176,9 @@
+     HANDLE thread;
+     CRITICAL_SECTION queue_cs;
+     CONDITION_VARIABLE queue_cv;
++    CONDITION_VARIABLE idle_cv;
+     struct list queue;
+-    BOOL flushing, shutdown;
++    BOOL flushing, shutdown, delivering;
+ };
+ 
+ struct asf_reader
+@@ -335,6 +336,18 @@
+     LeaveCriticalSection(&stream->queue_cs);
+ }
+ 
++/* A sample taken from the queue before the flush may still be on its way downstream; it
++ * must arrive (and be rejected) before EndFlush. Downstream is flushing, so this is quick. */
++static void stream_queue_wait_idle(struct asf_stream *stream)
++{
++    if (!stream->thread)
++        return;
++    EnterCriticalSection(&stream->queue_cs);
++    while (stream->delivering)
++        SleepConditionVariableCS(&stream->idle_cv, &stream->queue_cs, INFINITE);
++    LeaveCriticalSection(&stream->queue_cs);
++}
++
+ static DWORD WINAPI stream_delivery_thread(void *arg)
+ {
+     struct asf_stream *stream = arg;
+@@ -350,6 +363,7 @@
+ 
+         entry = LIST_ENTRY(list_head(&stream->queue), struct queued_sample, entry);
+         list_remove(&entry->entry);
++        stream->delivering = TRUE;
+         LeaveCriticalSection(&stream->queue_cs);
+ 
+         if (entry->sample)
+@@ -365,6 +379,8 @@
+         free(entry);
+ 
+         EnterCriticalSection(&stream->queue_cs);
++        stream->delivering = FALSE;
++        WakeAllConditionVariable(&stream->idle_cv);
+     }
+     LeaveCriticalSection(&stream->queue_cs);
+     return 0;
+@@ -374,8 +390,9 @@
+ {
+     InitializeCriticalSection(&stream->queue_cs);
+     InitializeConditionVariable(&stream->queue_cv);
++    InitializeConditionVariable(&stream->idle_cv);
+     list_init(&stream->queue);
+-    stream->flushing = stream->shutdown = FALSE;
++    stream->flushing = stream->shutdown = stream->delivering = FALSE;
+     if (!(stream->thread = CreateThread(NULL, 0, stream_delivery_thread, stream, 0, NULL)))
+     {
+         ERR("Failed to create delivery thread for stream %lu.\n", stream->index);
+@@ -456,7 +473,9 @@
+     /* Send begin flush commands downstream. */
+     for (i = 0; i < filter->stream_count; ++i)
+     {
+-        if (stream->source.pin.peer && FAILED(IPin_BeginFlush(stream->source.pin.peer)))
++        IPin *peer = filter->streams[i].source.pin.peer;
++
++        if (peer && FAILED(IPin_BeginFlush(peer)))
+             WARN("Failed to BeginFlush for stream %u.\n", i);
+     }
+     for (i = 0; i < filter->stream_count; ++i)
+@@ -466,10 +485,15 @@
+     if (filter_status == WMT_STARTED && FAILED(hr = asf_reader_stop_stream(filter)))
+         return hr;
+ 
++    for (i = 0; i < filter->stream_count; ++i)
++        stream_queue_wait_idle(filter->streams + i);
++
+     /* Send end flush commands downstream. */
+     for (i = 0; i < filter->stream_count; ++i)
+     {
+-        if (stream->source.pin.peer && FAILED(IPin_EndFlush(stream->source.pin.peer)))
++        IPin *peer = filter->streams[i].source.pin.peer;
++
++        if (peer && FAILED(IPin_EndFlush(peer)))
+             WARN("Failed to EndFlush for stream %u.\n", i);
+     }
+ 
+--- a/dlls/qasf/tests/asfreader.c
++++ b/dlls/qasf/tests/asfreader.c
+@@ -742,6 +742,9 @@
+     HANDLE receive_event;
+     BOOL receive_can_block;
+     IMemAllocator *allocator;
++
++    DWORD receive_delay;
++    LONG in_receive, begin_flush_count, end_flush_in_receive;
+ };
+ 
+ static inline struct test_sink *impl_from_IMemInputPin(IMemInputPin *iface)
+@@ -800,6 +803,14 @@
+     pin->receive_tid = GetCurrentThreadId();
+     SetEvent(pin->receive_event);
+ 
++    if (pin->receive_delay)
++    {
++        InterlockedIncrement(&pin->in_receive);
++        Sleep(pin->receive_delay);
++        InterlockedDecrement(&pin->in_receive);
++        return S_OK;
++    }
++
+     todo_wine
+     ok(0, "Unexpected call.\n");
+ 
+@@ -891,9 +902,26 @@
+     return S_OK;
+ }
+ 
++static HRESULT test_sink_begin_flush(struct strmbase_sink *iface)
++{
++    struct test_sink *pin = CONTAINING_RECORD(iface, struct test_sink, sink);
++    pin->begin_flush_count++;
++    return S_OK;
++}
++
++static HRESULT test_sink_end_flush(struct strmbase_sink *iface)
++{
++    struct test_sink *pin = CONTAINING_RECORD(iface, struct test_sink, sink);
++    if (pin->in_receive)
++        pin->end_flush_in_receive++;
++    return S_OK;
++}
++
+ static const struct strmbase_sink_ops test_sink_ops =
+ {
+     .base.pin_query_interface = test_sink_query_interface,
++    .sink_begin_flush = test_sink_begin_flush,
++    .sink_end_flush = test_sink_end_flush,
+ };
+ 
+ static void test_filter_init(struct test_filter *filter)
+@@ -1110,6 +1138,120 @@
+     winetest_pop_context();
+ }
+ 
++static void test_seek_flush(void)
++{
++    static const WAVEFORMATEX pcm_format =
++    {
++        .wFormatTag = WAVE_FORMAT_PCM,
++        .nChannels = 1,
++        .nSamplesPerSec = 44100,
++        .nBlockAlign = 2,
++        .nAvgBytesPerSec = 88200,
++        .wBitsPerSample = 16,
++    };
++    static const VIDEOINFOHEADER nv12_info =
++    {
++        .rcSource = {0, 0, 64, 48},
++        .rcTarget = {0, 0, 64, 48},
++        .bmiHeader =
++        {
++            .biSize = sizeof(BITMAPINFOHEADER),
++            .biWidth = 64,
++            .biHeight = 48,
++            .biPlanes = 1,
++            .biBitCount = 12,
++            .biCompression = MAKEFOURCC('N','V','1','2'),
++            .biSizeImage = 64 * 48 * 3 / 2,
++        },
++    };
++    AM_MEDIA_TYPE audio_mt =
++    {
++        .majortype = MEDIATYPE_Audio,
++        .subtype = MEDIASUBTYPE_PCM,
++        .bFixedSizeSamples = TRUE,
++        .formattype = FORMAT_WaveFormatEx,
++        .cbFormat = sizeof(WAVEFORMATEX),
++        .pbFormat = (BYTE *)&pcm_format,
++    };
++    AM_MEDIA_TYPE video_mt =
++    {
++        .majortype = MEDIATYPE_Video,
++        .subtype = MEDIASUBTYPE_NV12,
++        .formattype = FORMAT_VideoInfo,
++        .bTemporalCompression = TRUE,
++        .cbFormat = sizeof(VIDEOINFOHEADER),
++        .pbFormat = (BYTE *)&nv12_info,
++    };
++    const WCHAR *filename = load_resource(L"test.wmv");
++    IBaseFilter *filter = create_asf_reader();
++    struct test_filter test_sink;
++    IFileSourceFilter *file_source;
++    IMediaSeeking *seeking;
++    IFilterGraph *graph;
++    LONGLONG pos = 0;
++    HRESULT hr;
++    IPin *pin, *audio;
++    DWORD ret;
++
++    test_filter_init(&test_sink);
++    test_sink.video.receive_event = CreateEventW(NULL, FALSE, FALSE, NULL);
++    test_sink.audio.receive_event = CreateEventW(NULL, FALSE, FALSE, NULL);
++    test_sink.video.receive_can_block = test_sink.audio.receive_can_block = TRUE;
++    test_sink.video.receive_delay = test_sink.audio.receive_delay = 300;
++
++    hr = IBaseFilter_QueryInterface(filter, &IID_IFileSourceFilter, (void **)&file_source);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IFileSourceFilter_Load(file_source, filename, NULL);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    IFileSourceFilter_Release(file_source);
++    hr = CoCreateInstance(&CLSID_FilterGraph, NULL, CLSCTX_INPROC_SERVER, &IID_IFilterGraph, (void **)&graph);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IFilterGraph_AddFilter(graph, filter, NULL);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    IFilterGraph_Release(graph);
++
++    hr = IBaseFilter_FindPin(filter, L"Raw Video 0", &pin);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IPin_Connect(pin, &test_sink.video.sink.pin.IPin_iface, &video_mt);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IBaseFilter_FindPin(filter, L"Raw Audio 1", &audio);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IPin_Connect(audio, &test_sink.audio.sink.pin.IPin_iface, &audio_mt);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    hr = IPin_QueryInterface(pin, &IID_IMediaSeeking, (void **)&seeking);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    IPin_Release(audio);
++    IPin_Release(pin);
++
++    hr = IBaseFilter_Run(filter, GetTickCount() * 10000);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    ret = WaitForSingleObject(test_sink.video.receive_event, 2000);
++    ok(!ret, "Wait timed out.\n");
++    ret = WaitForSingleObject(test_sink.audio.receive_event, 2000);
++    ok(!ret, "Wait timed out.\n");
++
++    hr = IMediaSeeking_SetPositions(seeking, &pos, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    ok(test_sink.video.begin_flush_count == 1, "Got %ld video flushes.\n", test_sink.video.begin_flush_count);
++    ok(test_sink.audio.begin_flush_count == 1, "Got %ld audio flushes.\n", test_sink.audio.begin_flush_count);
++    ok(!test_sink.video.end_flush_in_receive, "EndFlush while delivering video.\n");
++    ok(!test_sink.audio.end_flush_in_receive, "EndFlush while delivering audio.\n");
++
++    hr = IBaseFilter_Stop(filter);
++    ok(hr == S_OK, "Got hr %#lx.\n", hr);
++    IMediaSeeking_Release(seeking);
++    IPin_Disconnect(&test_sink.video.sink.pin.IPin_iface);
++    IPin_Disconnect(&test_sink.audio.sink.pin.IPin_iface);
++    IBaseFilter_Release(filter);
++    if (test_sink.video.allocator)
++        IMemAllocator_Release(test_sink.video.allocator);
++    if (test_sink.audio.allocator)
++        IMemAllocator_Release(test_sink.audio.allocator);
++    CloseHandle(test_sink.video.receive_event);
++    CloseHandle(test_sink.audio.receive_event);
++    IBaseFilter_Release(&test_sink.filter.IBaseFilter_iface);
++}
++
+ START_TEST(asfreader)
+ {
+     CoInitializeEx(NULL, COINIT_MULTITHREADED);
+@@ -1121,6 +1263,7 @@
+     test_seeking();
+     test_threading(FALSE);
+     test_threading(TRUE);
++    test_seek_flush();
+ 
+     CoUninitialize();
+ }
