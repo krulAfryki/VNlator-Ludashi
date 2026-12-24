@@ -457,6 +457,8 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
   `update_controller_list` poll (2000 ms) and `IG_00` winmm's `joyGetPosEx` → `find_joysticks`; read-only. winedevice's ~5% CPU is the
   winebus SDL loop (`SDL_WaitEventTimeout(10)` → `SDL_Delay(1)`, ~1000 wakeups/s); a libSDL2 byte patch could cut it (not done).
 
+- **SDL_mixer games crashed when there is no MIDI output (2026-12-24, found by the test mode's player).** `midiStreamOpen` freed a stream it could not open but left it in
+  Wine's list; the next open read freed memory. ONScripter/PONScripter open one per piece of music. Fixed by `winmm/0004` (APK >= 86); crash address in `ucrtbase` `memcmp`.
 - **DDLC Plus black screen = Wine 11.9 ARM64EC bug (2026-12-23 log, build 80).** `RtlRaiseException` stored a context that points into itself. When a vectored
   handler answers "continue", the exception is raised again forever. DXVK's `d3d11.dll` (winpthreads) has such a handler for the thread name exception
   `0x406d1388`, so any 64-bit program (Unity Mono above all) whose threads name themselves after Direct3D started hangs; here the thread that creates the save.
