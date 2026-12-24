@@ -80,6 +80,7 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `user32/0002-report-windows-pushed-off-the-desktop-by-their-frame.patch` | The same line (`framed`) for a captioned window whose client fits but whose frame does not: a 1280x720 game on the default 1280x720 screen loses its last text line or menu. |
 | `gdiplus/0001-…`, `gdiplus/0002-…` | GDI+ as the KiriKiri plugin layerExDraw uses it (flow charts, for example): S-shaped connectors were drawn as straight lines, box labels sat too far left, arrow heads were cut off, recorded drawings vanished or shrank when redrawn. Compared with native GDI+; test `tools/vnlab/repro/gm-gdiplus-layerex.cpp`. Not used when the native `gdiplus` component is installed. |
 | `powershell/0001` | Installers made with electron-builder (DMM GAME PLAYER 5.5 and others) loop on "program is running": the stub said "yes" to `Get-Command`. It now says "no" to such probes. 32-bit only |
+| `cmd/0001-cmd-for-f-input-in-the-console-code-page.patch` | Batch files: `for /f` over a file or a command (`dir /b`, `reg query`) widened each byte, so Japanese file names and install paths came out as garbage (`.bat` launchers, patch installers). Files and output are now read in the console code page (a BOM file is read as before). 32-bit cmd only (the one 32-bit installers run). Repro `tools/vnlab/repro/cmd-forf.sh`. |
 
 ## Binary patches
 
