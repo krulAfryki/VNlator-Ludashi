@@ -1511,6 +1511,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (shortcut != null && shortcut.getExtra("lc_all").isEmpty() && !lc_all.matches("(ja|zh|ko)_.*")
                 && (com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
                     || com.winlator.cmod.core.JapaneseGame.isJapaneseFolder(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+                    || com.winlator.cmod.core.JapaneseGame.isJapaneseArchive(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
                     || com.winlator.cmod.core.JapaneseGame.isJapaneseEngine(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)))) {
             lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all

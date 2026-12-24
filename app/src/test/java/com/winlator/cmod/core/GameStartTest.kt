@@ -121,6 +121,41 @@ class GameStartTest {
         assertNull(ScreenAdvisor.forEngine("qlie", "1366x768 (16:9)"))
     }
 
+    /** A PE with one string table that has the given resource languages. */
+    private fun peWithLanguages(vararg langs: Int): ByteArray {
+        val data = pe(listOf(".rsrc")).copyOf(0x1000)
+        val b = ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+        val raw = 0x400
+        b.putInt(0x98 + 96 + 16, 0x1000) // resource directory RVA
+        b.putInt(0x98 + 224 + 16, 0x1000 - raw); b.putInt(0x98 + 224 + 20, raw) // raw size and pointer
+        fun dir(at: Int, entries: List<Pair<Int, Int>>) {
+            b.putShort(raw + at + 14, entries.size.toShort())
+            entries.forEachIndexed { i, (id, offset) -> b.putInt(raw + at + 16 + i * 8, id); b.putInt(raw + at + 20 + i * 8, offset) }
+        }
+        dir(0, listOf(6 to (0x80000000.toInt() or 0x40)))
+        dir(0x40, listOf(1 to (0x80000000.toInt() or 0x80)))
+        dir(0x80, langs.map { it to 0x100 })
+        return data
+    }
+
+    private fun zip(vararg names: String): ByteArray {
+        val out = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(out, charset("windows-31j")).use { z ->
+            names.forEach { z.putNextEntry(java.util.zip.ZipEntry(it)); z.write(1); z.closeEntry() }
+        }
+        return out.toByteArray()
+    }
+
+    @Test fun japaneseSelfExtractors() {
+        assertTrue(JapaneseGame.isJapanese(file("tie.exe", peWithLanguages(0x409, 0x411))))
+        assertFalse(JapaneseGame.isJapanese(file("english.exe", peWithLanguages(0x409))))
+        assertFalse(JapaneseGame.isJapanese(file("multi.exe", peWithLanguages(0x407, 0x411))))
+        val kana = file("sfx.exe", pe(listOf(".text")) + zip("体験版/はじめに.txt", "体験版/game.exe"))
+        assertTrue(JapaneseGame.isJapaneseArchive(kana))
+        assertFalse(JapaneseGame.isJapaneseArchive(file("latin.exe", pe(listOf(".text")) + zip("data/readme.txt"))))
+        assertFalse(JapaneseGame.isJapaneseArchive(file("plain.exe", pe(listOf(".text")))))
+    }
+
     @Test fun japaneseFolderNames() {
         assertTrue(JapaneseGame.hasKana(listOf("data.xp3", "はじめに.txt")))
         assertTrue(JapaneseGame.hasKana(listOf("セットアップ.exe")))
