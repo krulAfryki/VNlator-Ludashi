@@ -19,7 +19,9 @@ import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.appcompat.app.AppCompatActivity
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.app.ActivityCompat
@@ -73,13 +75,22 @@ class TestLabActivity : AppCompatActivity() {
                     current != null -> ResultScreen(current.report, current.pictures, current.state?.stopReason.orEmpty(),
                         current.state?.let { it.stopped && !it.finished } == true, current.busy, resultActions)
                     model != null -> SetupScreen(model, setupActions) { game ->
-                        shortcuts.firstOrNull { it.file.path == game.key }?.let { CompatLine(CompatDb.ref(it), CompatDb.gameDir(it)) }
+                        shortcuts.firstOrNull { it.file.path == game.key }?.let { Badge(it) }
                     }
                 }
             }
         }
         val state = store.load()
         if (state != null && RunController.needsScreen(state)) continueRun() else showSetup()
+    }
+
+    @Composable
+    private fun Badge(shortcut: Shortcut) {
+        // Reading the shortcut's game folder is file work.
+        val info by produceState<Pair<GameRef, File?>?>(null, shortcut.file.path) {
+            value = withContext(Dispatchers.IO) { CompatDb.ref(shortcut) to CompatDb.gameDir(shortcut) }
+        }
+        info?.let { CompatLine(it.first, it.second) }
     }
 
     override fun onResume() {
