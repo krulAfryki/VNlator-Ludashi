@@ -3,6 +3,7 @@ package com.winlator.cmod.testlab
 import kotlin.math.floor
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /** Picture handling for [OcrReader]: scaling and conversion to the planar floats the models take. */
 internal object OcrImage {
@@ -80,11 +81,12 @@ internal object OcrImage {
 
     /**
      * [image] as 3 planes (blue, green, red, as PaddleOCR was trained) of [width] x [height] values
-     * (value/255 - mean) / std. The picture sits at the top left; the rest stays 0.
+     * ((value/255)^gamma - mean) / std (gamma below 1
+     * brightens dark parts). The picture sits at the top left; the rest stays 0.
      */
-    fun planes(image: Frame, width: Int, height: Int, mean: FloatArray, std: FloatArray, invert: Boolean = false): FloatArray {
+    fun planes(image: Frame, width: Int, height: Int, mean: FloatArray, std: FloatArray, gamma: Float = 1f): FloatArray {
         val out = FloatArray(3 * width * height)
-        val tables = Array(3) { c -> FloatArray(256) { v -> ((if (invert) 255 - v else v) / 255f - mean[c]) / std[c] } }
+        val tables = Array(3) { c -> FloatArray(256) { v -> ((v / 255f).pow(gamma) - mean[c]) / std[c] } }
         val size = width * height
         for (y in 0 until min(height, image.height)) {
             for (x in 0 until min(width, image.width)) {
