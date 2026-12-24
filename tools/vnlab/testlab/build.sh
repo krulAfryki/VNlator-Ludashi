@@ -11,7 +11,7 @@ extra="${TESTLAB_CP:-}"
 # Only the files without Android imports belong to the lab (the app's glue is left out).
 # TESTLAB_OCR: directory with the text reader's sources (when it is not in this tree), TESTLAB_CP: onnxruntime.
 ocr="${TESTLAB_OCR:-}"
-[ -n "$ocr" ] && [ ! -f "$src/OcrReader.kt" ] && extra_src="$(ls "$ocr"/Ocr*.kt)" || extra_src=""
+[ -n "$ocr" ] && [ ! -f "$src/OcrReader.kt" ] && extra_src="$(grep -L "^import android" "$ocr"/Ocr*.kt)" || extra_src=""
 skip='^import android'
 [ -n "$extra" ] || skip='^import android\|^import ai\.onnx'
 mapfile -t files < <(grep -L "$skip" "$src"/*.kt || true; ls "$here"/*.kt; [ -n "$extra_src" ] && echo "$extra_src")
