@@ -25,9 +25,12 @@ class OcrReader(
         val threads: Int = 2,
         /** Longest side of the picture given to the detector; larger pictures are shrunk to it. */
         val side: Int = 960,
-        /** Longest side of the second look, taken when the first found fewer than [enoughBoxes] lines; 0 = never. */
-        val retrySide: Int = 1600,
-        val enoughBoxes: Int = 2,
+        /**
+         * Longest side of the second look, taken when the first found fewer than [enoughBoxes] lines or the picture
+         * is dark; 0 = never. The detector then sees a brightened picture, which shows dim menu buttons.
+         */
+        val retrySide: Int = 1280,
+        val enoughBoxes: Int = 3,
         /** At most this many lines of one picture are read, the largest first. */
         val maxBoxes: Int = 48,
         val threshold: Float = 0.3f,
@@ -49,8 +52,9 @@ class OcrReader(
         if (frame.width < 8 || frame.height < 8 || frame.pixels.size < frame.width * frame.height) return emptyList()
         return try {
             var lines = look(nets, frame, options.side)
-            val again = options.retrySide > 0 && lines.size < options.enoughBoxes && !isFlat(frame)
-            if (again) lines = merge(lines, look(nets, frame, options.retrySide))
+            val again = options.retrySide > 0 && !isFlat(frame) &&
+                (lines.size < options.enoughBoxes || brightness(frame) < DARK)
+            if (again) lines = merge(lines, look(nets, frame, options.retrySide, RETRY_GAMMA))
             lines.sortedWith(compareBy({ it.top }, { it.left }))
         } catch (e: Exception) {
             log("OCR failed on a ${frame.width}x${frame.height} picture: $e")
@@ -99,7 +103,7 @@ class OcrReader(
         return null
     }
 
-    private fun look(nets: Loaded, frame: Frame, side: Int): List<TextBox> {
+    private fun look(nets: Loaded, frame: Frame, side: Int, gamma: Float = 1f): List<TextBox> {
         // A small picture is enlarged up to twice for the second look; small text needs the pixels.
         val scale = min(side.toFloat() / max(frame.width, frame.height), if (side > options.side) 2f else 1f)
         val w = max(32, (frame.width * scale).roundToInt())
@@ -109,7 +113,7 @@ class OcrReader(
         // The detector takes sides that are multiples of 32; the rest is padding.
         val width = (w + 31) / 32 * 32
         val height = (h + 31) / 32 * 32
-        val out = nets.detector.run(OcrImage.planes(image, width, height, DETECTOR_MEAN, DETECTOR_STD), height, width)
+        val out = nets.detector.run(OcrImage.planes(image, width, height, DETECTOR_MEAN, DETECTOR_STD, gamma), height, width)
         val boxes = OcrBoxes.find(out.data, width, height, options.threshold, options.boxThreshold, options.unclip)
             .sortedByDescending { (it.right - it.left) * (it.bottom - it.top) }.take(options.maxBoxes)
         val lines = ArrayList<TextBox>()
@@ -164,22 +168,38 @@ class OcrReader(
     private fun isFlat(frame: Frame): Boolean {
         var low = 255
         var high = 0
-        val step = max(1, frame.width * frame.height / 20000) or 1
-        var i = 0
-        while (i < frame.width * frame.height) {
-            val p = frame.pixels[i]
-            val v = (((p shr 16) and 255) + 2 * ((p shr 8) and 255) + (p and 255)) / 4
-            low = min(low, v)
-            high = max(high, v)
-            i += step
+        samples(frame) {
+            low = min(low, it)
+            high = max(high, it)
         }
         return high - low < 24
     }
 
-    /** Lines of both looks; where two cover the same place the surer one stays. */
+    private fun brightness(frame: Frame): Int {
+        var sum = 0L
+        var count = 0
+        samples(frame) {
+            sum += it
+            count++
+        }
+        return (sum / max(1, count)).toInt()
+    }
+
+    /** The luminance of some 20000 pixels spread over the picture. */
+    private inline fun samples(frame: Frame, use: (Int) -> Unit) {
+        val step = max(1, frame.width * frame.height / 20000) or 1
+        var i = 0
+        while (i < frame.width * frame.height) {
+            val p = frame.pixels[i]
+            use((((p shr 16) and 255) + 2 * ((p shr 8) and 255) + (p and 255)) / 4)
+            i += step
+        }
+    }
+
+    /** The lines of the first look, and those of the second that cover another place. */
     private fun merge(first: List<TextBox>, second: List<TextBox>): List<TextBox> {
-        val kept = ArrayList<TextBox>()
-        for (box in (first + second).sortedByDescending { it.score }) {
+        val kept = ArrayList(first)
+        for (box in second) {
             val covered = kept.any {
                 val w = min(it.right, box.right) - max(it.left, box.left)
                 val h = min(it.bottom, box.bottom) - max(it.top, box.top)
@@ -198,6 +218,8 @@ class OcrReader(
         private const val HEIGHT = 48
         private const val MIN_WIDTH = 48
         private const val MAX_WIDTH = 1600
+        private const val RETRY_GAMMA = 0.5f
+        private const val DARK = 70
         private val DETECTOR_MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
         private val DETECTOR_STD = floatArrayOf(0.229f, 0.224f, 0.225f)
         private val HALF = floatArrayOf(0.5f, 0.5f, 0.5f)
