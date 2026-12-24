@@ -161,10 +161,15 @@ public class WinHandler {
             }
         }
 
+        return exec(filename, parameters);
+    }
+
+    /** Like {@link #exec(String)} with the program and its parameters already apart. */
+    public boolean exec(String filename, String parameters) {
         byte[] filenameBytes = filename.getBytes();
         byte[] parametersBytes = parameters.getBytes();
         if (!WinHandlerPackets.fits(WinHandlerPackets.EXEC_HEADER, filenameBytes.length, parametersBytes.length)) {
-            Log.w("WinHandler", "Command is too long for winhandler: " + command);
+            Log.w("WinHandler", "Command is too long for winhandler: " + filename + " " + parameters);
             activity.runOnUiThread(() -> Toast.makeText(activity, R.string.vn_guest_command_too_long, Toast.LENGTH_LONG).show());
             return false;
         }

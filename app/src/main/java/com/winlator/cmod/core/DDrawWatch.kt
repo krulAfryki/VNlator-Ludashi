@@ -1,6 +1,7 @@
 package com.winlator.cmod.core
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -158,7 +159,12 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
     private fun picture(into: Bitmap, handler: Handler): IntArray? {
         val view = host.rendererView() ?: return null
         if (view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) return null
-        val area = Screenshot.gameArea(view, host.isLetterboxed())
+        val shown = Screenshot.gameArea(view, host.isLetterboxed())
+        // PixelCopy takes the source rectangle in the surface's buffer, which X++ makes smaller than the view.
+        val frame = view.holder.surfaceFrame
+        val area = PictureMapping.viewToBuffer(intArrayOf(shown.left, shown.top, shown.right, shown.bottom), view.width, view.height,
+            frame.width().takeIf { it > 0 } ?: view.width, frame.height().takeIf { it > 0 } ?: view.height)
+            .let { Rect(it[0], it[1], it[2], it[3]) }
         val ready = CountDownLatch(1)
         var ok = false
         try {

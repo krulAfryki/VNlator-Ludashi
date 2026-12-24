@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="testsuite_mb">%1$d MB</string>
+    <string name="testsuite_download">Baixar o conjunto de testes</string>
+    <string name="testsuite_download_size">Baixar o conjunto de testes (%1$s)</string>
+    <string name="testsuite_download_desc">Obtido do GitHub quando você tocar</string>
+    <string name="testsuite_download_confirm">Baixar a versão %1$s do conjunto de testes (%2$s)?</string>
+    <string name="testsuite_download_yes">Baixar</string>
+    <string name="testsuite_checking">Procurando o conjunto de testes…</string>
+    <string name="testsuite_downloading">Baixando o conjunto de testes…</string>
+    <string name="testsuite_downloaded">O conjunto de testes foi instalado.</string>
+    <string name="testsuite_up_to_date">O conjunto de testes está atualizado.</string>
+    <string name="testsuite_check">Procurar atualização</string>
+    <string name="testsuite_installed">Instalado: versão %1$s (%2$s)</string>
+    <string name="testsuite_remove">Remover o conjunto de testes</string>
+    <string name="testsuite_remove_confirm">Remover o conjunto de testes baixado? Execuções e relatórios anteriores são mantidos.</string>
+    <string name="testsuite_remove_yes">Remover</string>
+    <string name="testsuite_removed">O conjunto de testes foi removido.</string>
+    <string name="testsuite_restart">%1$s O app vai reiniciar agora.</string>
+    <string name="testsuite_run_active">Há um teste em andamento. Pare-o primeiro.</string>
+    <string name="testsuite_missing">O conjunto de testes não está instalado. Baixe-o nas Configurações.</string>
+    <string name="testsuite_failed">O conjunto de testes falhou: %1$s</string>
+    <string name="testsuite_not_published">Nenhum conjunto de testes foi publicado ainda.</string>
+    <string name="testsuite_network">O download falhou: %1$s</string>
+    <string name="testsuite_corrupt">O download está danificado (%1$s). Tente de novo.</string>
+    <string name="testsuite_app_too_old">O conjunto de testes precisa de um app mais novo. Atualize o app primeiro.</string>
+    <string name="testsuite_suite_too_old">O conjunto de testes ainda não está pronto para este app. Tente mais tarde.</string>
+    <string name="testsuite_storage">Não foi possível salvar o conjunto de testes: %1$s</string>
+</resources>

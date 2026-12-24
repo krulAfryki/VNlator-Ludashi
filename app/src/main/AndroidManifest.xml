@@ -58,13 +58,13 @@
         </service>
 
         <activity
-            android:name=".testlab.TestLabActivity"
+            android:name=".suite.SuiteActivity"
             android:theme="@style/AppTheme.Dark"
             android:screenOrientation="sensor"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|smallestScreenSize"
             android:exported="false" />
         <service
-            android:name=".testlab.TestWatchService"
+            android:name=".suite.SuiteWatchService"
             android:process=":testwatch"
             android:foregroundServiceType="specialUse"
             android:exported="false" />

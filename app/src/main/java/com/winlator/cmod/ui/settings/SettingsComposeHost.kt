@@ -940,19 +940,105 @@ private fun FontSettingsCard() {
 private fun TestLabCard() {
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
-    var on by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.testlab.RunController.PREF, false)) }
+    var on by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.suite.SuiteLoader.PREF, false)) }
     GroupCard {
         ToggleRow(stringResource(R.string.testlab_switch), on, stringResource(R.string.testlab_switch_desc)) {
             on = it
-            prefs.edit().putBoolean(com.winlator.cmod.testlab.RunController.PREF, it).apply()
+            prefs.edit().putBoolean(com.winlator.cmod.suite.SuiteLoader.PREF, it).apply()
         }
-        if (on) {
-            GroupDivider()
-            NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testlab_open), stringResource(R.string.testlab_open_desc)) {
-                com.winlator.cmod.testlab.TestLabActivity.open(context)
-            }
+        if (on) TestSuiteRows(context as? MainActivity ?: return@GroupCard)
+    }
+}
+
+/** Download, update, remove and open the test suite. Nothing is fetched without a tap here. */
+@Composable
+private fun TestSuiteRows(activity: MainActivity) {
+    val loader = com.winlator.cmod.suite.SuiteLoader
+    val install = remember { loader.install(activity) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var version by remember { mutableStateOf(0) }
+    var busy by remember { mutableStateOf<Int?>(null) }
+    val installed = remember(version) { install.installed() }
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(activity) }
+    var remoteSize by remember { mutableStateOf(prefs.getLong("suite_remote_size", 0L)) }
+    fun size(bytes: Long) = activity.getString(R.string.testsuite_mb, ((bytes + (1 shl 19)) shr 20).toInt())
+    fun info(message: String, done: Runnable? = null) =
+        com.winlator.cmod.ui.ThemedAlertHost.info(activity, activity.getString(R.string.testlab_title), message, done)
+
+    /** Runs [work] off the UI thread; a failure is told to the user. */
+    fun <T> background(label: Int, work: () -> T, done: (T) -> Unit) {
+        busy = label
+        scope.launch {
+            val result = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { runCatching(work) }
+            busy = null
+            result.onSuccess(done).onFailure { info(activity.getString(suiteProblem(it), it.message.orEmpty())) }
         }
     }
+
+    /** A version this process has loaded stays in it until the app starts again. */
+    fun changed(message: String) {
+        version++
+        if (loader.loaded != null) info(activity.getString(R.string.testsuite_restart, message), Runnable {
+            com.winlator.cmod.core.AppUtils.restartApplication(activity.applicationContext)
+        }) else info(message)
+    }
+
+    fun check() {
+        if (loader.runActive(activity)) return info(activity.getString(R.string.testsuite_run_active))
+        background(R.string.testsuite_checking, { install.check().let { it to install.isUpdate(it) } }) { (remote, update) ->
+            remoteSize = remote.size
+            prefs.edit().putLong("suite_remote_size", remote.size).apply()
+            if (!update) return@background info(activity.getString(R.string.testsuite_up_to_date))
+            com.winlator.cmod.ui.ThemedAlertHost.confirm(activity, activity.getString(R.string.testlab_title),
+                activity.getString(R.string.testsuite_download_confirm, remote.run.toString(), size(remote.size)),
+                activity.getString(R.string.testsuite_download_yes), Runnable {
+                    background(R.string.testsuite_downloading, { install.install(remote, loader.loaded?.dir) }) {
+                        changed(activity.getString(R.string.testsuite_downloaded))
+                    }
+                })
+        }
+    }
+
+    GroupDivider()
+    val working = busy
+    if (working != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+            Spacer(Modifier.width(12.dp))
+            Text(stringResource(working))
+        }
+        return
+    }
+    if (installed == null) {
+        NavigationRow(Icons.Outlined.FactCheck,
+            if (remoteSize > 0) stringResource(R.string.testsuite_download_size, size(remoteSize)) else stringResource(R.string.testsuite_download),
+            stringResource(R.string.testsuite_download_desc)) { check() }
+        return
+    }
+    NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testlab_open), loader.error?.let { stringResource(R.string.testsuite_failed, it) }
+        ?: stringResource(R.string.testlab_open_desc)) { com.winlator.cmod.suite.SuiteActivity.open(activity) }
+    GroupDivider()
+    NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testsuite_check),
+        stringResource(R.string.testsuite_installed, installed.second.run.toString(), installed.second.commit.take(7))) { check() }
+    GroupDivider()
+    NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testsuite_remove), null) {
+        // A suite that cannot be loaded has no run to protect and can always go.
+        if (loader.runActive(activity)) return@NavigationRow info(activity.getString(R.string.testsuite_run_active))
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(activity, activity.getString(R.string.testsuite_remove),
+            activity.getString(R.string.testsuite_remove_confirm), activity.getString(R.string.testsuite_remove_yes), Runnable {
+                install.remove()
+                changed(activity.getString(R.string.testsuite_removed))
+            }, destructive = true)
+    }
+}
+
+private fun suiteProblem(error: Throwable): Int = when ((error as? com.winlator.cmod.suite.SuiteInstall.Failure)?.problem) {
+    com.winlator.cmod.suite.SuiteInstall.Problem.NOT_PUBLISHED -> R.string.testsuite_not_published
+    com.winlator.cmod.suite.SuiteInstall.Problem.NETWORK -> R.string.testsuite_network
+    com.winlator.cmod.suite.SuiteInstall.Problem.CORRUPT -> R.string.testsuite_corrupt
+    com.winlator.cmod.suite.SuiteInstall.Problem.APP_TOO_OLD -> R.string.testsuite_app_too_old
+    com.winlator.cmod.suite.SuiteInstall.Problem.SUITE_TOO_OLD -> R.string.testsuite_suite_too_old
+    else -> R.string.testsuite_storage
 }
 
 @Composable
