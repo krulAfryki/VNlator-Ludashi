@@ -544,6 +544,7 @@ public class ShortcutsFragment extends Fragment {
         if (libraryController == null) return;
         final ArrayList<Shortcut> snapshot = new ArrayList<>(allShortcuts);
         int generation = libraryModelGeneration.incrementAndGet();
+        final Context compatContext = getContext();
         LIBRARY_LOADER.execute(() -> {
             if (generation != libraryModelGeneration.get()) return;
             ArrayList<LibraryItem> items = new ArrayList<>();
@@ -554,6 +555,7 @@ public class ShortcutsFragment extends Fragment {
                 File autoIcon = new File(icons, baseName + ".png");
                 File cover = new File(covers, baseName + ".png");
                 File banner = new File(banners, baseName + ".png");
+                if (compatContext != null) com.winlator.cmod.testlab.CompatLibrary.register(compatContext, shortcut);
                 String iconPath = userIcon.exists() ? userIcon.getPath() : (autoIcon.exists() ? autoIcon.getPath() : null);
                 items.add(new LibraryItem(shortcut.file.getPath(), shortcut.file.getPath(), shortcut.name,
                         shortcut.container != null ? shortcut.container.getName() : "",
@@ -804,6 +806,9 @@ public class ShortcutsFragment extends Fragment {
         }
         else if (LibraryComposeHost.ACTION_PLAYTIME.equals(action)) {
             com.winlator.cmod.ui.library.PlaytimeDialog.show(this, shortcut);
+        }
+        else if (LibraryComposeHost.ACTION_COMPAT.equals(action)) {
+            com.winlator.cmod.testlab.CompatUiKt.showMarkDialog((androidx.appcompat.app.AppCompatActivity) requireActivity(), shortcut);
         }
         else if (LibraryComposeHost.ACTION_VNDB.equals(action)) {
             com.winlator.cmod.vndb.VndbLibraryDialog.show(this, shortcut, () -> {
