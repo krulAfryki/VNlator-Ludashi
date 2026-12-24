@@ -314,7 +314,7 @@ class AutoPlayer(
             val back = best(boxes, PlayerWords.BACK)
             if (menu >= 2 && back != null) return click(back, "menu closed")
             val decide = best(boxes, PlayerWords.OK)
-            if (decide != null && (all.contains("名前") || all.contains("NAME"))) return click(decide, "name accepted")
+            if (decide != null && PlayerWords.says(all, PlayerWords.ASKS_NAME)) return click(decide, "name accepted")
             val options = choiceBoxes(boxes)
             if (options.isNotEmpty()) return choose(t, options.map { it.centerX to it.centerY }, options.joinToString(" / ") { it.text })
             if (!skipPressed && ctrlFailures >= 2) best(boxes, PlayerWords.SKIP)?.let {
@@ -455,7 +455,7 @@ class AutoPlayer(
             else -> Act.Click(0.5f, 0.5f)
         }
         // Keys as a last resort on a menu the pointer does not light up.
-        if (introClicks % 9 == 0) {
+        if (introClicks % 18 == 0) {
             note("no menu found, trying the keyboard")
             return finishStep(listOf(Act.Tap(Key.DOWN), Act.Wait(300), Act.Tap(Key.ENTER)), 2500)
         }
@@ -478,7 +478,9 @@ class AutoPlayer(
             stage = Stage.INTRO
             return Step(stage, emptyList(), 300, takeNote())
         }
-        if (!ScreenAnalysis.similar(title, t, 0.25)) {
+        // Another screen, or a box (name entry, question) over the menu that stays.
+        val other = !ScreenAnalysis.similar(title, t, 0.25)
+        if (other || now - titleAt > 4000 && calmFor > 800 && ScreenAnalysis.changed(title, t, 40) > 0.06) {
             titleChecking = false
             stage = Stage.STORY
             note("into the game")
