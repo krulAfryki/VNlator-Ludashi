@@ -70,6 +70,7 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `quartz/0022-…`, `evr/0004-…` | VMR9 windowless `RepaintVideo` stretched the movie over the whole window; the EVR ignored the destination rectangle and had no `RepaintVideo`. |
 | `quartz/0023-…`, `evr/0005-…` | Movies up to 576 lines had slightly wrong colours on DXVK (it converts NV12/YV12 with the HD matrix), YUY2 clearly wrong ones, and YV12 with width mod 8 = 1 or 2 was skewed. VMR9 and EVR now take 32-bit RGB for those when it is offered. |
 | `quartz/0024-…` | A movie that was skipped and then played again in the same graph often never started (still picture, no sound, no end event): a sample from the first playback stayed in the DirectSound renderer's queue. |
+| `quartz/0025-…` | Taking the current movie frame (`IBasicVideo::GetCurrentImage`, windowless `GetCurrentImage`: save thumbnails, fades after a movie) failed with the default renderer (VMR7) and returned an upside-down picture with VMR9; the size query failed everywhere. Windows passes. |
 | `winegstreamer/0019-…` | DirectDraw streams (`IMultiMediaStream`) showed no picture for XviD/DivX/MJPEG AVI: the AVI splitter refused top-down RGB. |
 | `mf/0002-…`, `mf/0003-…`, `mfreadwrite/0004-…` | Upstream 04fc97d0, 37fd158b, 524d234d: audio type attributes that depend on the format are no longer copied to the next type (Wine bug 60481); crash on flush without an audio device. |
 | `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
