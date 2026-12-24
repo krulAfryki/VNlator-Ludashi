@@ -107,7 +107,8 @@ class AutoPlayer(
 
     private class Choice(val key: Thumb, var next: Int)
     private val choiceMemory = ArrayList<Choice>()
-    private var choiceShown: Thumb? = null
+    private var rightClicked: Thumb? = null
+    private var rightClicks = 0
 
     private var probe: HoverProbe? = null
     private var probeDone: Thumb? = null
@@ -308,10 +309,10 @@ class AutoPlayer(
         if (slots >= 3 || heading) return leave(boxes, "save or load screen left")
 
         // A screen that says what it wants.
-        if (PlayerWords.says(all, PlayerWords.ASKS_RIGHT_CLICK)) return rightClick("the screen asks for a right click")
+        if (PlayerWords.says(all, PlayerWords.ASKS_RIGHT_CLICK)) rightClick(t, "the screen asks for a right click")?.let { return it }
         // Save, log or "back to the title" entries: a menu inside the game, never a title menu. Close it.
         if (stage != Stage.STARTING && boxes.count { PlayerWords.matchAny(it.text, PlayerWords.IN_GAME) == 2 } >= 2 && !quickMenu(boxes)) {
-            return rightClick("menu of the game closed")
+            return rightClick(t, "menu of the game closed")
         }
 
         val newGame = best(boxes.filter { b -> deadWords.count { it == PlayerWords.normalize(b.text) } < 2 }, PlayerWords.NEW_GAME)
@@ -455,7 +456,15 @@ class AutoPlayer(
         return finishStep(listOf(Act.Click(box.centerX, box.centerY)), 1500)
     }
 
-    private fun rightClick(why: String): Step {
+    /** Null when this screen has been right clicked often enough: then the story's other tries are due. */
+    private fun rightClick(t: Thumb, why: String): Step? {
+        val last = rightClicked
+        if (last != null && ScreenAnalysis.similar(last, t, 0.02)) {
+            if (++rightClicks > 2) return null
+        } else {
+            rightClicked = t
+            rightClicks = 1
+        }
         note(why)
         readResult = null
         return finishStep(listOf(Act.RightClick(0.5f, 0.5f)), 2000)
