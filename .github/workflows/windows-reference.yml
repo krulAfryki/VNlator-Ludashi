@@ -1,7 +1,8 @@
 name: Windows reference
 
 # Runs our test programs on real Windows (GitHub's runners) so that their output can be compared
-# with our Wine (tools/winref/compare.py). Only the output of our own programs leaves the runner.
+# with our Wine (tools/winref/run-lab.sh). Only the output of our own programs leaves the runner.
+# "[probes]" in the message of the pushed commit: only the small probes (about 10 minutes instead of an hour).
 on:
   push:
     branches:
@@ -13,8 +14,11 @@ on:
 permissions:
   contents: read
 
+env:
+  PART: ${{ contains(github.event.head_commit.message, '[probes]') && 'probes' || 'all' }}
+
 concurrency:
-  group: windows-reference
+  group: windows-reference-${{ github.sha }}
   cancel-in-progress: true
 
 jobs:
@@ -53,7 +57,7 @@ jobs:
         timeout-minutes: 40
         env:
           CCACHE: "1"
-        run: bash tools/winref/build.sh "$GITHUB_WORKSPACE/winref-out"
+        run: bash tools/winref/build.sh "$GITHUB_WORKSPACE/winref-out" "$PART"
 
       - name: Upload test programs
         uses: actions/upload-artifact@v4
@@ -101,7 +105,7 @@ jobs:
         timeout-minutes: 85
         shell: powershell
         run: |
-          powershell -ExecutionPolicy Bypass -File winref\run.ps1 -Root "$PWD\winref" -Out "$PWD\results"
+          powershell -ExecutionPolicy Bypass -File winref\run.ps1 -Root "$PWD\winref" -Out "$PWD\results" -Part $env:PART
 
       - name: Upload results
         if: always()

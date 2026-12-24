@@ -1,5 +1,5 @@
 # Runs the reference tests on Windows. Output: one text file per test in <Out>; only our programs' own output.
-param([string]$Root, [string]$Out)
+param([string]$Root, [string]$Out, [string]$Part = "all")
 $ErrorActionPreference = 'Continue'
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 Set-Location $Root
@@ -26,6 +26,7 @@ foreach ($line in Get-Content (Join-Path $Root 'tests.list')) {
     Run-One $f[0] ([int]$f[1]) $exe $a $Root
 }
 if (Test-Path "$Root\font-metrics.out") { Copy-Item "$Root\font-metrics.out" "$Out\font-metrics.out.txt" }
+if ($Part -eq "probes") { exit 0 }
 # VNprobe: 32 and 64 bit; it logs to D:\ when there is a D: drive, else next to itself.
 foreach ($v in 'vnprobe', 'vnprobe64') {
     Run-One "$v-run" 900 "$Root\vnprobe\$v.exe" $null "$Root\vnprobe"

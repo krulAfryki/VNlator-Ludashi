@@ -12,5 +12,6 @@ gm-gdiplus-nest|60|probes\gm-gdiplus-nest.exe
 gm-gdiplus-layerex|120|probes\gm-gdiplus-layerex.exe layerex
 gm-mfreadwrite-seek-after-eos|90|probes\gm-mfreadwrite-seek-after-eos.exe vnprobe\media\wmv2_wma.wmv
 wmv-seek-hang|90|probes\wmv-seek-hang.exe sync vnprobe\media\wmv2_wma.wmv
+font-mapper|120|probes\font-mapper.exe
 writeforf|30|probes\writeforf.exe
 cmd-forf|60|forf.bat
