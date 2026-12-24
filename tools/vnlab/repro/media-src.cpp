@@ -1,6 +1,7 @@
 // Movie playback as engines do it, from a file or from memory (archives): a source filter with an
 // IAsyncReader output pin, like the ones engines write for packed movies.
 //   media-src.exe <movie> <file|null|none|SUBTYPE> [default|vmr9wl|vmr7wl] [loops]
+// With STRESS=n in the environment: n random Run/Pause/Stop/seek/window calls, then play to the end.
 // SUBTYPE: mpeg1 | avi | asf | wave. The movie must be red on top and blue at the bottom.
 //   i686-w64-mingw32-g++ -O1 -static -o media-src.exe media-src.cpp -lstrmiids -lole32 -loleaut32 -luuid -lgdi32
 #include <windows.h>
@@ -292,6 +293,44 @@ int main(int argc, char **argv)
 
     g->QueryInterface(IID_IMediaControl, (void **)&mc);
     g->QueryInterface(IID_IMediaSeeking, (void **)&seek);
+    if (getenv("STRESS"))
+    {
+        LONGLONG length = 0;
+        IVideoWindow *vw = NULL;
+        g->QueryInterface(IID_IVideoWindow, (void **)&vw);
+        seek->GetDuration(&length);
+        srand(GetTickCount() ^ GetCurrentProcessId());
+        for (int i = 0; i < atoi(getenv("STRESS")); ++i)
+        {
+            int op = rand() % 8, delay = rand() % 4 ? rand() % 60 : rand() % 400;
+            LONGLONG pos = length * (rand() % 100) / 100;
+            printf("%d:%d ", op, delay);
+            switch (op)
+            {
+                case 0: case 1: mc->Run(); break;
+                case 2: mc->Pause(); break;
+                case 3: mc->Stop(); break;
+                case 4: seek->SetPositions(&pos, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning); break;
+                case 5: mc->GetState(100, &st); break;
+                case 6: if (vw) vw->SetWindowPosition(rand() % 200, rand() % 200, 100 + rand() % 800, 100 + rand() % 600); break;
+                case 7: if (vw) vw->put_Visible(rand() % 2 ? OATRUE : OAFALSE); break;
+            }
+            MSG msg;
+            while (PeekMessageA(&msg, 0, 0, 0, PM_REMOVE)) DispatchMessageA(&msg);
+            Sleep(delay);
+        }
+        printf("\n");
+        LONGLONG pos = 0;
+        mc->Stop();
+        seek->SetPositions(&pos, AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
+        mc->Run();
+        wait_end(g, "after stress");
+        mc->Stop();
+        if (vw) vw->Release();
+        printf("releasing\n");
+        printf("%s\n", failures ? "FAIL" : "PASS");
+        TerminateProcess(GetCurrentProcess(), failures != 0);
+    }
     LONGLONG duration = 0; seek->GetDuration(&duration);
     printf("duration %lld ms\n", duration / 10000);
 
