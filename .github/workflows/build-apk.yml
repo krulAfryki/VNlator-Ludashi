@@ -91,6 +91,14 @@ jobs:
         with:
           path: ~/.m2/repository/org/robolectric/android-all-instrumented
           key: robolectric-images-${{ hashFiles('.github/scripts/prepare-robolectric.sh') }}
+      - name: Cache the text recognition models
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/testlab/ocr
+          key: testlab-ocr-${{ hashFiles('.github/scripts/fetch-testlab-ocr.sh') }}
+      - name: Fetch the text recognition models
+        timeout-minutes: 15
+        run: bash .github/scripts/fetch-testlab-ocr.sh app/src/main/assets
       - name: Unit tests
         # The runtime archives are only needed inside an APK.
         run: |
@@ -148,6 +156,17 @@ jobs:
       - name: Bundle Ume fonts
         timeout-minutes: 15
         run: bash .github/scripts/fetch-jp-fonts.sh app/src/main/assets
+
+      # Text recognition models of the compatibility test mode (not committed). No continue-on-error: an APK without
+      # them would silently lose the mode's eyes.
+      - name: Cache the text recognition models
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/testlab/ocr
+          key: testlab-ocr-${{ hashFiles('.github/scripts/fetch-testlab-ocr.sh') }}
+      - name: Fetch the text recognition models
+        timeout-minutes: 15
+        run: bash .github/scripts/fetch-testlab-ocr.sh app/src/main/assets
 
       - name: Strip debug info from the bundled Wine runtime and ImageFS
         timeout-minutes: 25
@@ -207,6 +226,10 @@ jobs:
         run: |
           apk=$(ls app/build/outputs/apk/debug/*.apk | head -1)
           unzip -l "$apk" > "$RUNNER_TEMP/apk-files.txt"
+          for f in det.onnx rec.onnx NOTICE.txt LICENSE-Apache-2.0.txt; do
+            grep -q "assets/testlab/ocr/$f" "$RUNNER_TEMP/apk-files.txt" || { echo "::error::assets/testlab/ocr/$f missing from the APK"; exit 1; }
+          done
+          grep -q "lib/arm64-v8a/libonnxruntime.so" "$RUNNER_TEMP/apk-files.txt" || { echo "::error::libonnxruntime.so missing from the APK"; exit 1; }
           for f in ume-tgo4.ttf ume-pgo4.ttf ume-ugo4.ttf ume-tmo3.ttf ume-pmo3.ttf UmeFont_License.txt; do
             grep -q "assets/fonts/ume/$f" "$RUNNER_TEMP/apk-files.txt" || { echo "::error::assets/fonts/ume/$f missing from the APK"; exit 1; }
           done
