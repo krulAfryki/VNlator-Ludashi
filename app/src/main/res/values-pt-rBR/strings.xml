@@ -350,4 +350,8 @@
     <string name="vn_other_downloads">Pasta Downloads</string>
     <string name="vn_other_no_drive">Esta pasta não está em uma unidade do contêiner do jogo. Adicione-a como unidade nas configurações do contêiner ou mova o arquivo para Downloads.</string>
     <string name="vn_other_confirm">Executar com as configurações de “%1$s”?</string>
+    <string name="vn_refresh_rate">Taxa de atualização da tela</string>
+    <string name="vn_refresh_auto">Automática</string>
+    <string name="vn_refresh_note">Automática usa a menor taxa que o jogo precisa e economiza bateria. Vale para todos os jogos.</string>
+    <string name="vn_refresh_single">Esta tela oferece só uma taxa de atualização.</string>
 </resources>

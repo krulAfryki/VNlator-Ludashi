@@ -182,6 +182,7 @@ private fun Sidebar(state: ModernSidebarController) {
                             RuntimeStatusCard(state.activity.sidebarRuntimeStatusRows)
                         if (panel == R.id.LLSubScreen) {
                             FullscreenModeSelector(state)
+                            RefreshRateSlider(onChosen = state.activity::onPanelRateChosen)
                             OutlinedButton(state.activity::takeScreenshot, Modifier.fillMaxWidth(), shape = WinZShapes.Medium) {
                                 Text(uiStr(R.string.vn_screenshot))
                             }

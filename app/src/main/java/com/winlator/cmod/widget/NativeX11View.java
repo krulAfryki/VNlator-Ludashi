@@ -67,7 +67,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private Runnable readyCallback;
     private boolean ready;
     private boolean started;
-    private final boolean highRefreshRate;
+    private final android.content.SharedPreferences preferences;
     private final DisplayManager displayManager;
     private boolean displayListenerRegistered, diagnosticsEnabled;
     private Surface votedSurface;
@@ -166,8 +166,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
                          String driverPath, String libraryName, String nativeLibDir, int presentMode, boolean swapRB, int backend, int displayXFlags) {
         super(context, inputProxy);
         this.backend = backend == 1 || backend == 2 ? backend : 0;
-        highRefreshRate = PreferenceManager.getDefaultSharedPreferences(context)
-                .getBoolean("high_refresh_rate_mode", false);
+        preferences = PreferenceManager.getDefaultSharedPreferences(context);
         displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         handle = nativeCreate(inputProxy.screenInfo.width, inputProxy.screenInfo.height, validationEnabled,
                 driverPath, libraryName, nativeLibDir, presentMode, swapRB, this.backend, displayXFlags);
@@ -258,6 +257,8 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         started = true;
         post(startupCheck);
     }
+    /** The user picked another refresh rate. */
+    public void refreshPanelRate() { updateOptions(); }
     private synchronized void updateOptions() {
         if (handle == 0) return;
         Display display = getDisplay();
@@ -265,18 +266,15 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         float requested = 0f;
         java.util.TreeSet<Integer> rates = new java.util.TreeSet<>(java.util.Collections.reverseOrder());
         if (display != null) {
-            Display.Mode current = display.getMode();
-            for (Display.Mode mode : display.getSupportedModes()) {
-                rates.add(Math.round(mode.getRefreshRate()));
-                if (highRefreshRate && mode.getPhysicalWidth() == current.getPhysicalWidth() &&
-                        mode.getPhysicalHeight() == current.getPhysicalHeight())
-                    requested = Math.max(requested, mode.getRefreshRate());
-            }
+            for (Display.Mode mode : display.getSupportedModes()) rates.add(Math.round(mode.getRefreshRate()));
+            int chosen = com.winlator.cmod.core.PanelRefresh.chosen(preferences, com.winlator.cmod.core.PanelRefresh.rates(display));
+            Display.Mode mode = com.winlator.cmod.core.PanelRefresh.pickMode(display, chosen);
+            if (mode != null) requested = mode.getRefreshRate();
         }
-        // Honor the existing High refresh rate mode setting. With it disabled,
-        // leave the Surface vote to Android; virtual RandR rates stay independent.
+        // Vote for the rate the user picked. With "automatic" the Surface has no vote (0 takes
+        // an earlier one back); virtual RandR rates stay independent.
         Surface surface = getHolder().getSurface();
-        if (requested > 0f && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+        if ((requested > 0f || votedRate > 0f) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
                 surface != null && surface.isValid() && (surface != votedSurface || requested != votedRate)) {
             try {
                 surface.setFrameRate(requested, Surface.FRAME_RATE_COMPATIBILITY_DEFAULT);
@@ -287,7 +285,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         }
         if (diagnosticsEnabled && (refresh != reportedRefresh || requested != reportedRequest)) {
             android.util.Log.i("LudashiX11", "X11Refresh active=" + refresh + " requested=" + requested
-                    + " high_refresh=" + highRefreshRate);
+                    + " chosen=" + (requested > 0f));
             reportedRefresh = refresh; reportedRequest = requested;
         }
         if (rates.isEmpty()) rates.add(Math.round(refresh));
