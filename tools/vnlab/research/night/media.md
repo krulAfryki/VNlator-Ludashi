@@ -11,6 +11,7 @@ Lab = Wine 11.9 + our patches, llvmpipe. Times are from the lab, not from a phon
 | `quartz/0026` | VMR7 windowless: picture position, letterbox, repaint ignored | engines using windowless mode (ranking.md) | [tested] `CHECK=1` |
 | `quartz/0027` | Rendering preferences / border colour returned E_NOTIMPL | same | [source] |
 | `evr/0006` | EVR `GetCurrentImage` worked once per frame; border colour, fullscreen query failed | Media Foundation engines | [tested] second capture passes |
+| `wmp/0002` | WMP control: pause, loop, play count, mute, balance missing; no replay after the end | games that embed the player | [tested] `media-wmp.cpp`: 11 of 15 checks failed before, 0 after |
 
 ## Checked and fine
 
