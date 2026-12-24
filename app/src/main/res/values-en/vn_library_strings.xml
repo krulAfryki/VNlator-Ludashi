@@ -9,6 +9,7 @@
     <string name="vnlib_hint_advhd_steam">For the English Steam release, use the FEXCore emulator and the default locale.</string>
     <string name="vnlib_hint_bgi_setup">A BGI trial has to be installed with its Setup.exe before BGI.exe will start.</string>
     <string name="vnlib_hint_age_patch">The game data (SYS4INI.BIN) is missing here, so this looks like a patch folder. Copy its files into the installed game and start the program there.</string>
+    <string name="vnlib_hint_flowers_font">FLOWERS: run font\\overlock_mod_font_installer.exe from the game folder once in this container, or the text runs out of its box.</string>
     <string name="vnlib_add_all">Add all games in this folder</string>
     <string name="vnlib_extract_japanese">Extract here (Japanese names)</string>
     <string name="vnlib_extract_here">Extract here</string>

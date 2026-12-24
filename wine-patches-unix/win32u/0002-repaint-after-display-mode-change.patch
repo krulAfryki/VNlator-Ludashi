@@ -1,0 +1,46 @@
+Upstream Wine f90e1feb: "win32u: Invalidate toplevel windows when changing display modes." (backport to 11.9, test hunks left out).
+Windows repaint after a mode change (full screen switch); without it a GDI drawn game can stay blank or stale.
+
+--- a/dlls/win32u/defwnd.c	2026-12-24 03:56:23.893605993 +0000
++++ b/dlls/win32u/defwnd.c	2026-12-24 03:56:23.917269708 +0000
+@@ -2990,16 +2990,6 @@
+     return result;
+ }
+ 
+-static void update_children_window_state( HWND hwnd )
+-{
+-    HWND *children;
+-    int i;
+-
+-    if (!(children = list_window_children( hwnd ))) return;
+-    for (i = 0; children[i]; i++) update_window_state( children[i] );
+-    free( children );
+-}
+-
+ LRESULT desktop_window_proc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam, BOOL ansi )
+ {
+     static const WCHAR wine_display_device_guidW[] =
+@@ -3035,6 +3025,7 @@
+     case WM_DISPLAYCHANGE:
+     {
+         static RECT virtual_rect = {INT_MIN,INT_MIN,INT_MAX,INT_MAX};
++        HWND *children;
+ 
+         RECT new_rect = get_virtual_screen_rect( 0, MDT_DEFAULT ), old_rect = virtual_rect;
+         UINT context, flags = 0;
+@@ -3056,7 +3047,14 @@
+                             flags | SWP_NOZORDER | SWP_NOACTIVATE | SWP_DEFERERASE );
+         NtUserSetThreadDpiAwarenessContext( context );
+ 
+-        update_children_window_state( hwnd );
++        /* invalidate and update toplevel window positions for the new display settings */
++        children = list_window_children( hwnd );
++        for (int i = 0; children && children[i]; i++)
++        {
++            NtUserRedrawWindow( children[i], NULL, 0, RDW_INVALIDATE | RDW_ERASE | RDW_FRAME | RDW_ALLCHILDREN );
++            update_window_state( children[i] );
++        }
++        free( children );
+ 
+         return 0;
+     }

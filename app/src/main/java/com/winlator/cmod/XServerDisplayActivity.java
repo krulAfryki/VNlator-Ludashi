@@ -514,7 +514,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         wineInfo = WineInfo.fromIdentifier(this, contentsManager, wineVersion);
 
         imageFs.setWinePath(wineInfo.path);
-        com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();
@@ -545,8 +544,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger.start();
             ProcessHelper.addDebugCallback(winlatorLogcatLogger);
         }
-        String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
-        if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
 
         graphicsDriver = container.getGraphicsDriver();
         String graphicsDriverConfig = container.getGraphicsDriverConfig();
@@ -759,6 +756,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             Executors.newSingleThreadExecutor().execute(() -> {
                 synchronized (startupLock) {
                     if (exiting.get()) return;
+                    // Copies tens of MB after an update: not on the UI thread. Before anything reads the runtime's DLLs.
+                    com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
+                    String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
+                    if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
                     setupWineSystemFiles();
                     try {
                         extractGraphicsDriverFiles();
@@ -1513,6 +1514,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (shortcut != null && shortcut.getExtra("lc_all").isEmpty() && !lc_all.matches("(ja|zh|ko)_.*")
                 && (com.winlator.cmod.core.JapaneseGame.isJapanese(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
                     || com.winlator.cmod.core.JapaneseGame.isJapaneseFolder(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+                    || com.winlator.cmod.core.JapaneseGame.isJapaneseArchive(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
                     || com.winlator.cmod.core.JapaneseGame.isJapaneseEngine(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut)))) {
             lc_all = com.winlator.cmod.core.JapaneseGame.LOCALE;
             com.winlator.cmod.core.ProcessHelper.emitDebugLine("[locale] Japanese program: using " + lc_all
@@ -3905,7 +3907,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/" + dxvkWrapper + ".tzst",
                         windowsDir, onExtractFileListener);
 
-                if (compareVersion(dxvkWrapper, "2.4") < 0) {
+                // DXVK 1.x is for GPUs which cannot run DXVK 2; d8vk needs what DXVK 2 needs,
+                // and the 1.10.3 archive has its own d3d8.
+                if (compareVersion(dxvkWrapper, "2.0") >= 0 && compareVersion(dxvkWrapper, "2.4") < 0) {
                     Log.d(TAG, "Extracting d8vk as part of DXVK version " + dxvkWrapper);
                     TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this,
                             "dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst", windowsDir, onExtractFileListener);

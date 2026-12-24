@@ -1,0 +1,95 @@
+cmd: read FOR /F files and command output in the console code page.
+
+wine msvcrt "ccs=unicode" without a byte order mark widens each byte, so Japanese
+text (file names from dir /b, paths from reg query, cp932 or UTF-8 lists) is
+garbled in FOR /F. Native cmd converts with the console code page.
+
+diff --git a/programs/cmd/wcmdmain.c b/programs/cmd/wcmdmain.c
+index 467209a..993217f 100644
+--- a/programs/cmd/wcmdmain.c
++++ b/programs/cmd/wcmdmain.c
+@@ -4221,14 +4221,41 @@ static BOOL match_ending_delim(WCHAR *string)
+     return FALSE;
+ }
+ 
+-static RETURN_CODE for_control_execute_from_FILE(CMD_FOR_CONTROL *for_ctrl, FILE *input, CMD_NODE *node)
++/* Native reads FOR /F files and command output in the console code page; a file that starts
++ * with a byte order mark is still left to the C runtime.
++ */
++static WCHAR *for_fgets(WCHAR *buffer, FILE *input, BOOL unicode)
++{
++    char bufferA[MAXSTRING];
++    UINT code_page;
++
++    if (unicode) return fgetws(buffer, MAXSTRING, input);
++    if (!fgets(bufferA, sizeof(bufferA), input)) return NULL;
++    if (!(code_page = GetConsoleOutputCP())) code_page = GetOEMCP();
++    if (!MultiByteToWideChar(code_page, 0, bufferA, -1, buffer, MAXSTRING)) buffer[0] = 0;
++    return buffer;
++}
++
++static BOOL has_byte_order_mark(const WCHAR *filename)
++{
++    unsigned char bom[3] = {0};
++    FILE *file;
++
++    if (!(file = _wfopen(filename, L"rb"))) return FALSE;
++    fread(bom, 1, sizeof(bom), file);
++    fclose(file);
++    return (bom[0] == 0xff && bom[1] == 0xfe) || (bom[0] == 0xef && bom[1] == 0xbb && bom[2] == 0xbf);
++}
++
++static RETURN_CODE for_control_execute_from_FILE(CMD_FOR_CONTROL *for_ctrl, FILE *input, BOOL unicode,
++                                                 CMD_NODE *node)
+ {
+     WCHAR buffer[MAXSTRING];
+     int skip_count = for_ctrl->num_lines_to_skip;
+     RETURN_CODE return_code = NO_ERROR;
+ 
+     /* Read line by line until end of file */
+-    while (!WCMD_is_break(return_code) && fgetws(buffer, ARRAY_SIZE(buffer), input))
++    while (!WCMD_is_break(return_code) && for_fgets(buffer, input, unicode))
+     {
+         size_t len;
+ 
+@@ -4284,14 +4311,14 @@ static RETURN_CODE for_control_execute_fileset(CMD_FOR_CONTROL *for_ctrl, CMD_NO
+         args++;
+         wsprintfW(temp_cmd, L"CMD.EXE /C %s", args);
+         TRACE("Reading output of '%s'\n", wine_dbgstr_w(temp_cmd));
+-        input = _wpopen(temp_cmd, L"rt,ccs=unicode");
++        input = _wpopen(temp_cmd, L"rt");
+         if (!input)
+         {
+             WCMD_print_error();
+             WCMD_output_stderr(WCMD_LoadMessage(WCMD_READFAIL), args);
+             return errorlevel = ERROR_INVALID_FUNCTION; /* FOR loop aborts at first failure here */
+         }
+-        return_code = for_control_execute_from_FILE(for_ctrl, input, node);
++        return_code = for_control_execute_from_FILE(for_ctrl, input, FALSE, node);
+         pclose(input);
+     }
+     else
+@@ -4299,18 +4326,21 @@ static RETURN_CODE for_control_execute_fileset(CMD_FOR_CONTROL *for_ctrl, CMD_NO
+         for (i = 0; !WCMD_is_break(return_code); i++)
+         {
+             WCHAR *element = WCMD_parameter(args, i, NULL, TRUE, FALSE);
++            BOOL unicode;
++
+             if (!element || !*element) break;
+             if (element[0] == L'"' && match_ending_delim(element)) element++;
+             /* Open the file, read line by line and process */
+             TRACE("Reading input to parse from '%s'\n", wine_dbgstr_w(element));
+-            input = _wfopen(element, L"rt,ccs=unicode");
++            unicode = has_byte_order_mark(element);
++            input = _wfopen(element, unicode ? L"rt,ccs=unicode" : L"rt");
+             if (!input)
+             {
+                 WCMD_print_error();
+                 WCMD_output_stderr(WCMD_LoadMessage(WCMD_READFAIL), element);
+                 return errorlevel = ERROR_INVALID_FUNCTION; /* FOR loop aborts at first failure here */
+             }
+-            return_code = for_control_execute_from_FILE(for_ctrl, input, node);
++            return_code = for_control_execute_from_FILE(for_ctrl, input, unicode, node);
+             fclose(input);
+         }
+     }

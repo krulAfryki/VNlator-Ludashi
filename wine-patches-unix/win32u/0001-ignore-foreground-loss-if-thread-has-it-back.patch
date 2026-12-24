@@ -1,0 +1,16 @@
+Upstream Wine 7f5ecb95: "win32u: Ignore a foreground loss if the thread has the foreground back." (backport to 11.9, test hunks left out).
+A late deactivation could take the focus from a game that had already got it back (seen around window switches).
+
+diff --git a/dlls/win32u/message.c b/dlls/win32u/message.c
+index 55ffc545..dcf55a9b 100644
+--- a/dlls/win32u/message.c
++++ b/dlls/win32u/message.c
+@@ -2202,7 +2202,7 @@ static LRESULT handle_internal_message( HWND hwnd, UINT msg, WPARAM wparam, LPAR
+     {
+         HWND prev;
+ 
+-        if (!wparam && NtUserGetForegroundWindow() == hwnd) return 0;
++        if (!wparam && get_window_thread( NtUserGetForegroundWindow(), NULL ) == GetCurrentThreadId()) return 0;
+         if (!set_active_window( (HWND)wparam, &prev, FALSE, TRUE, lparam )) return 0;
+         return (LRESULT)prev;
+     }

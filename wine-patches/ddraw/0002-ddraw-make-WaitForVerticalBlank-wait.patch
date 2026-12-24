@@ -1,0 +1,74 @@
+ddraw: Make WaitForVerticalBlank() wait.
+
+It was a stub which returned at once. DirectDraw games that pace their
+animations and transitions with it ran as fast as the processor allowed and
+kept a core busy. The wait follows the raster clock that GetScanLine() and
+GetVerticalBlankStatus() already report.
+
+diff --git a/dlls/ddraw/ddraw.c b/dlls/ddraw/ddraw.c
+--- a/dlls/ddraw/ddraw.c
++++ b/dlls/ddraw/ddraw.c
+@@ -2205,23 +2205,52 @@
+  *  Always returns DD_OK
+  *
+  *****************************************************************************/
+-static HRESULT WINAPI ddraw7_WaitForVerticalBlank(IDirectDraw7 *iface, DWORD Flags, HANDLE event)
++static HRESULT WINAPI ddraw7_WaitForVerticalBlank(IDirectDraw7 *iface, DWORD flags, HANDLE event)
+ {
+-    static BOOL hide;
++    struct ddraw *ddraw = impl_from_IDirectDraw7(iface);
++    LONGLONG frame, blank, phase, target, left;
++    struct wined3d_display_mode mode;
++    LARGE_INTEGER freq, counter;
++    HRESULT hr;
+ 
+-    TRACE("iface %p, flags %#lx, event %p.\n", iface, Flags, event);
+-
+-    /* This function is called often, so print the fixme only once */
+-    if(!hide)
+-    {
+-        FIXME("iface %p, flags %#lx, event %p stub!\n", iface, Flags, event);
+-        hide = TRUE;
+-    }
++    TRACE("iface %p, flags %#lx, event %p.\n", iface, flags, event);
+ 
+     /* MSDN says DDWAITVB_BLOCKBEGINEVENT is not supported */
+-    if(Flags & DDWAITVB_BLOCKBEGINEVENT)
++    if (flags & DDWAITVB_BLOCKBEGINEVENT)
+         return DDERR_UNSUPPORTED; /* unchecked */
+ 
++    if (!(flags & (DDWAITVB_BLOCKBEGIN | DDWAITVB_BLOCKEND)))
++        return DD_OK;
++
++    wined3d_mutex_lock();
++    hr = wined3d_output_get_display_mode(ddraw->wined3d_output, &mode, NULL);
++    wined3d_mutex_unlock();
++    if (FAILED(hr))
++        return hr;
++    if (!mode.refresh_rate)
++        mode.refresh_rate = 60;
++
++    /* Applications pace their frames with this. Follow the clock which
++     * wined3d_output_get_raster_status() reports, including its 20 lines of
++     * vertical blank. */
++    QueryPerformanceFrequency(&freq);
++    QueryPerformanceCounter(&counter);
++    frame = freq.QuadPart / mode.refresh_rate;
++    blank = frame / (mode.height + 20) * mode.height;
++    phase = counter.QuadPart % frame;
++    target = counter.QuadPart - phase;
++    if (flags & DDWAITVB_BLOCKEND)
++        target += frame;
++    else
++        target += phase < blank ? blank : frame + blank;
++
++    while ((left = target - counter.QuadPart) > 0)
++    {
++        left = left * 1000 / freq.QuadPart;
++        Sleep(left > 1 ? left - 1 : 0);
++        QueryPerformanceCounter(&counter);
++    }
++
+     return DD_OK;
+ }
+ 

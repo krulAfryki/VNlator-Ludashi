@@ -13,7 +13,9 @@ import java.nio.ByteOrder
  */
 object JapaneseGame {
     const val LOCALE = "ja_JP.UTF-8"
+    private const val LANG_ENGLISH = 0x09
     private const val LANG_JAPANESE = 0x11
+    private const val UTF8_NAME = 0x800
     private val TEXT_TYPES = setOf(4, 5, 6, 16) // RT_MENU, RT_DIALOG, RT_STRING, RT_VERSION
 
     /** True when most language-specific text resources of [exe] are Japanese. */
@@ -22,8 +24,12 @@ object JapaneseGame {
         if (exe == null || !exe.isFile || !exe.name.endsWith(".exe", true)) return false
         return try {
             val langs = resourceLanguages(exe)
-            val specific = langs.filter { (it and 0x3ff) != 0 }
-            specific.isNotEmpty() && specific.count { (it and 0x3ff) == LANG_JAPANESE } * 2 > specific.size
+            val specific = langs.map { it and 0x3ff }.filter { it != 0 }
+            val japanese = specific.count { it == LANG_JAPANESE }
+            // Self-extractors of Japanese makers often carry their dialogs twice, Japanese and English.
+            specific.isNotEmpty() && (japanese * 2 > specific.size
+                    || (japanese * 2 == specific.size && specific.all { it == LANG_JAPANESE || it == LANG_ENGLISH }
+                            && exe.parentFile?.list()?.none { it.startsWith("steam_api", true) } != false))
         } catch (e: Exception) {
             false
         }
@@ -42,6 +48,44 @@ object JapaneseGame {
         return neutral && hasKana(names.asList())
     }
 
+    /**
+     * A self-extracting zip whose file names are Shift-JIS kana: under another code page it unpacks into folders with
+     * garbage names, and the game in them does not start.
+     */
+    @JvmStatic
+    fun isJapaneseArchive(exe: File?): Boolean {
+        if (exe == null || !exe.isFile || !exe.name.endsWith(".exe", true)) return false
+        return try { hasKana(zipNames(exe), halfWidth = false) } catch (e: Exception) { false }
+    }
+
+    /** Names of the zip appended to [file] that are not marked as UTF-8, read as Shift-JIS. */
+    private fun zipNames(file: File): List<String> = RandomAccessFile(file, "r").use { f ->
+        val tail = ByteArray(minOf(f.length(), 65557L).toInt())
+        f.seek(f.length() - tail.size)
+        f.readFully(tail)
+        val b = ByteBuffer.wrap(tail).order(ByteOrder.LITTLE_ENDIAN)
+        val end = (tail.size - 22 downTo 0).firstOrNull { b.getInt(it) == 0x06054b50 } ?: return emptyList()
+        val size = b.getInt(end + 12).toLong() and 0xffffffffL
+        val start = f.length() - tail.size + end - size // the directory ends where the end record starts
+        if (size <= 0 || start < 0) return emptyList()
+        val dir = ByteArray(minOf(size, 1L shl 20).toInt())
+        f.seek(start)
+        f.readFully(dir)
+        val d = ByteBuffer.wrap(dir).order(ByteOrder.LITTLE_ENDIAN)
+        val names = ArrayList<String>()
+        var at = 0
+        while (at + 46 <= dir.size && d.getInt(at) == 0x02014b50) {
+            val flags = d.getShort(at + 8).toInt() and 0xffff
+            val nameLen = d.getShort(at + 28).toInt() and 0xffff
+            val extraLen = d.getShort(at + 30).toInt() and 0xffff
+            val commentLen = d.getShort(at + 32).toInt() and 0xffff
+            if (at + 46 + nameLen > dir.size) break
+            if (flags and UTF8_NAME == 0) names.add(String(dir, at + 46, nameLen, charset("windows-31j")))
+            at += 46 + nameLen + extraLen + commentLen
+        }
+        names
+    }
+
     /** Engines that fail at start under another code page, whatever language the exe's resources have. */
     private val JAPANESE_ENGINES = setOf("fvp", "cmvs")
 
@@ -49,8 +93,10 @@ object JapaneseGame {
     fun isJapaneseEngine(exe: File?): Boolean =
         exe != null && VnEngine.gameDirOf(exe)?.let { VnEngine.forFolder(it) }?.id in JAPANESE_ENGINES
 
-    internal fun hasKana(names: List<String>): Boolean =
-        names.take(5000).any { name -> name.any { it in '\u3041'..'\u3096' || it in '\u30a1'..'\u30fa' || it in '\uff66'..'\uff9d' } }
+    internal fun hasKana(names: List<String>, halfWidth: Boolean = true): Boolean =
+        names.take(5000).any { name ->
+            name.any { it in '\u3041'..'\u3096' || it in '\u30a1'..'\u30fa' || (halfWidth && it in '\uff66'..'\uff9d') }
+        }
 
     /** Language ids of the text resources of [exe]. */
     fun resourceLanguages(exe: File): List<Int> = RandomAccessFile(exe, "r").use { f ->

@@ -17,7 +17,8 @@ object PatchDlls {
     private val FORCED = setOf("dinput", "dinput8", "xinput1_1", "xinput1_2", "xinput1_3", "xinput1_4", "xinput9_1_0", "xinputuap")
     /** System DLLs that patches stand in for; no game may ship Microsoft's own. */
     private val PROXIES = setOf("version", "winmm", "winhttp", "wininet", "dsound", "d3d8", "d3d9", "d3d11", "dxgi", "ddraw", "opengl32",
-        "msimg32", "imm32", "usp10", "wsock32", "ws2_32", "mpr", "iphlpapi")
+        "msimg32", "imm32", "usp10", "wsock32", "ws2_32", "mpr", "iphlpapi",
+        "d2d1", "dwrite")
     private const val MAX_SIZE = 32L shl 20
     private val MICROSOFT = "Microsoft Corporation".toByteArray(Charsets.UTF_16LE)
     private val WINE = "Wine builtin DLL".toByteArray(Charsets.US_ASCII)

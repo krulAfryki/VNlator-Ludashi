@@ -1,0 +1,58 @@
+VNnlator: ANSI/Unicode translation of LB_GETTEXT and CB_GETLBTEXT used a 512 character stack buffer: a longer list
+item overwrote the stack.
+--- a/dlls/user32/winproc.c	2026-12-24 03:53:41.356212243 +0000
++++ b/dlls/user32/winproc.c	2026-12-24 03:53:41.433297621 +0000
+@@ -331,16 +331,21 @@
+     case CB_GETLBTEXT:
+         if (lParam && WINPROC_TestLBForStr( hwnd, msg ))
+         {
+-            WCHAR buffer[512];  /* FIXME: fixed sized buffer */
++            WCHAR *ptr, buffer[512];
++            LRESULT text_len = 0;
++
++            /* the item may be longer than the static buffer */
++            callback( hwnd, msg == LB_GETTEXT ? LB_GETTEXTLEN : CB_GETLBTEXTLEN, wParam, 0, &text_len, arg );
++            if (!(ptr = get_buffer( buffer, sizeof(buffer), (text_len > 0 ? text_len + 1 : 1) * sizeof(WCHAR) ))) break;
+ 
+-            ret = callback( hwnd, msg, wParam, (LPARAM)buffer, result, arg );
++            ret = callback( hwnd, msg, wParam, (LPARAM)ptr, result, arg );
+             if (*result >= 0)
+             {
+-                DWORD len;
+-                RtlUnicodeToMultiByteN( (LPSTR)lParam, 512 * 3, &len,
+-                                        buffer, (lstrlenW(buffer) + 1) * sizeof(WCHAR) );
++                DWORD len, size = (lstrlenW(ptr) + 1) * sizeof(WCHAR);
++                RtlUnicodeToMultiByteN( (LPSTR)lParam, size / sizeof(WCHAR) * 3, &len, ptr, size );
+                 *result = len - 1;
+             }
++            free_buffer( buffer, ptr );
+         }
+         else ret = callback( hwnd, msg, wParam, lParam, result, arg );
+         break;
+@@ -603,15 +608,22 @@
+     case CB_GETLBTEXT:
+         if (lParam && WINPROC_TestLBForStr( hwnd, msg ))
+         {
+-            char buffer[512];  /* FIXME: fixed sized buffer */
++            char *ptr, buffer[512];
++            LRESULT text_len = 0;
++
++            /* the item may be longer than the static buffer */
++            callback( hwnd, msg == LB_GETTEXT ? LB_GETTEXTLEN : CB_GETLBTEXTLEN, wParam, 0, &text_len, arg );
++            /* two bytes per character: some window procs report characters here */
++            if (!(ptr = get_buffer( buffer, sizeof(buffer), text_len > 0 ? text_len * 2 + 1 : 1 ))) break;
+ 
+-            ret = callback( hwnd, msg, wParam, (LPARAM)buffer, result, arg );
++            ret = callback( hwnd, msg, wParam, (LPARAM)ptr, result, arg );
+             if (*result >= 0)
+             {
+-                DWORD len;
+-                RtlMultiByteToUnicodeN( (LPWSTR)lParam, 512 * 3, &len, buffer, strlen(buffer) + 1 );
++                DWORD len, size = strlen(ptr) + 1;
++                RtlMultiByteToUnicodeN( (LPWSTR)lParam, size * sizeof(WCHAR), &len, ptr, size );
+                 *result = len / sizeof(WCHAR) - 1;
+             }
++            free_buffer( buffer, ptr );
+         }
+         else ret = callback( hwnd, msg, wParam, lParam, result, arg );
+         break;

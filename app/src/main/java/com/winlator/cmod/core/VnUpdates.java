@@ -78,7 +78,12 @@ public final class VnUpdates {
         AssetSource(AssetManager assets, long build, long time, String manifest) { this.assets = assets; this.build = build; this.time = time; this.files = fileHashes(manifest); }
         public long time() { return time; }
         public String sha256(String path) { return hashOf(files, path); }
-        public List<String> list(String base) throws IOException { List<String> out = new ArrayList<>(); listAssets(assets, base, "", out); return out; }
+        public List<String> list(String base) throws IOException {
+            // AssetManager.list takes milliseconds per call, files included, and this runs at every game start.
+            List<String> out = manifestList(files.keys(), base);
+            if (out.isEmpty()) listAssets(assets, base, "", out);
+            return out;
+        }
         public InputStream open(String path) throws IOException { return assets.open(path); }
         public long build() { return build; }
         public String label() { return "app build " + (build > 0 ? "#" + build : "(local)"); }
@@ -238,6 +243,20 @@ public final class VnUpdates {
 
     private static String sha256(byte[] data) throws Exception { return hex(MessageDigest.getInstance("SHA-256").digest(data)); }
     private static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b & 0xff)); return s.toString(); }
+
+    /** The files of the manifest below {@code base} that the APK holds (aapt leaves out hidden files). */
+    static List<String> manifestList(java.util.Iterator<String> paths, String base) {
+        List<String> out = new ArrayList<>();
+        while (paths.hasNext()) {
+            String path = paths.next();
+            if (!path.startsWith(base + "/") || path.endsWith("~")) continue;
+            String relative = path.substring(base.length() + 1);
+            if (relative.startsWith(".") || relative.contains("/.") || relative.matches("(.*/)?_[^/]*/.*")) continue;
+            out.add(relative);
+        }
+        java.util.Collections.sort(out);
+        return out;
+    }
 
     private static void listAssets(AssetManager assets, String base, String relative, List<String> out) throws IOException {
         String path = relative.isEmpty() ? base : base + "/" + relative;
