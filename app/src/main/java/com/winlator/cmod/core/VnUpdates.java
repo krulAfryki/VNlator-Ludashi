@@ -51,6 +51,8 @@ public final class VnUpdates {
         List<String> list(String base) throws IOException;
         InputStream open(String path) throws IOException;
         long build();
+        /** Commit time (seconds) of the sources the set was built from, 0 when unknown. */
+        long time();
         String label();
         /** SHA-256 of {@code path} according to the set's manifest, or null. */
         String sha256(String path);
@@ -72,8 +74,9 @@ public final class VnUpdates {
     }
 
     private static final class AssetSource implements Source {
-        final AssetManager assets; final long build; final JSONObject files;
-        AssetSource(AssetManager assets, long build, String manifest) { this.assets = assets; this.build = build; this.files = fileHashes(manifest); }
+        final AssetManager assets; final long build; final long time; final JSONObject files;
+        AssetSource(AssetManager assets, long build, long time, String manifest) { this.assets = assets; this.build = build; this.time = time; this.files = fileHashes(manifest); }
+        public long time() { return time; }
         public String sha256(String path) { return hashOf(files, path); }
         public List<String> list(String base) throws IOException { List<String> out = new ArrayList<>(); listAssets(assets, base, "", out); return out; }
         public InputStream open(String path) throws IOException { return assets.open(path); }
@@ -82,8 +85,9 @@ public final class VnUpdates {
     }
 
     private static final class DirSource implements Source {
-        final File root; final long build; final JSONObject files;
-        DirSource(File root, long build, String manifest) { this.root = root; this.build = build; this.files = fileHashes(manifest); }
+        final File root; final long build; final long time; final JSONObject files;
+        DirSource(File root, long build, long time, String manifest) { this.root = root; this.build = build; this.time = time; this.files = fileHashes(manifest); }
+        public long time() { return time; }
         public String sha256(String path) { return hashOf(files, path); }
         public List<String> list(String base) { List<String> out = new ArrayList<>(); listDir(new File(root, base), "", out); return out; }
         public InputStream open(String path) throws IOException { return new FileInputStream(new File(root, path)); }
@@ -95,23 +99,51 @@ public final class VnUpdates {
     public static Source source(Context context) {
         AssetManager assets = context.getAssets();
         long bundled = -1;
+        long bundledTime = 0;
         String bundledManifest = "";
         try (InputStream in = assets.open(MANIFEST)) {
             bundledManifest = readAll(in);
-            bundled = new JSONObject(bundledManifest).optLong("run", -1);
+            JSONObject json = new JSONObject(bundledManifest);
+            bundled = json.optLong("run", -1);
+            bundledTime = json.optLong("time", 0);
         }
         catch (Exception ignored) {}
+        if (bundled < 0) bundledTime = installTimeOfBundledPatches(context);
         File dir = new File(context.getFilesDir(), DIR);
         File manifest = new File(dir, MANIFEST);
         if (manifest.isFile()) {
             try {
                 String text = FileUtils.readString(manifest);
-                long downloaded = new JSONObject(text).optLong("run", -1);
-                if (downloaded > bundled) return new DirSource(dir, downloaded, text);
+                JSONObject json = new JSONObject(text);
+                long downloaded = json.optLong("run", -1), time = json.optLong("time", 0);
+                if (isNewer(downloaded, time, bundled, bundledTime)) return new DirSource(dir, downloaded, time, text);
             }
             catch (Exception e) { Log.w(TAG, "bad downloaded manifest", e); }
         }
-        return new AssetSource(assets, bundled, bundledManifest);
+        return new AssetSource(assets, bundled, bundledTime, bundledManifest);
+    }
+
+    /**
+     * Whether set A (build number, source commit time) is newer than set B. Build numbers alone are not enough: an
+     * APK built while the published set could not be fetched starts counting at 1. The commit time decides, and a
+     * set without one is older than a set that has it unless B has none either.
+     */
+    static boolean isNewer(long run, long time, long otherRun, long otherTime) {
+        if (otherTime > 0) {
+            if (time <= 0) return false;
+            if (time != otherTime) return time > otherTime;
+        }
+        return run > otherRun;
+    }
+
+    /** An APK with patches but no manifest (built by hand) is as new as its installation; 0 without patches. */
+    private static long installTimeOfBundledPatches(Context context) {
+        try {
+            String[] patches = context.getAssets().list("wine_patches");
+            if (patches == null || patches.length == 0) return 0;
+            return context.getPackageManager().getPackageInfo(context.getPackageName(), 0).lastUpdateTime / 1000;
+        }
+        catch (Exception e) { return 0; }
     }
 
     /** Downloads the latest published set. Returns a user-readable result. Run off the UI thread. */
@@ -122,7 +154,7 @@ public final class VnUpdates {
             String sha = remote.optString("sha", "");
             String what = "build #" + run + (sha.length() >= 7 ? " (" + sha.substring(0, 7) + ")" : "");
             Source current = source(context);
-            if (current.build() >= run) return "Already up to date: " + current.label() + ".";
+            if (!isNewer(run, remote.optLong("time", 0), current.build(), current.time())) return "Already up to date: " + current.label() + ".";
 
             byte[] zip = download(BASE + ZIP, MAX_ZIP);
             if (!sha256(zip).equalsIgnoreCase(remote.getString("zip_sha256"))) return "Download corrupted (hash mismatch). Try again.";
