@@ -1,0 +1,20 @@
+From: Elizabeth Figura <zfigura@codeweavers.com>
+Subject: wined3d: Check both texture ckey flags in texture_binding_might_invalidate_fs_settings().
+
+Upstream 1a091257 (Wine bug 59395). With D3DRENDERSTATE_COLORKEYENABLE on,
+binding a texture without a colour key after a keyed one of the same format
+kept the colour key test in the fixed function shader, so parts of the next
+sprite or surface disappeared.
+
+diff --git a/dlls/wined3d/stateblock.c b/dlls/wined3d/stateblock.c
+--- a/dlls/wined3d/stateblock.c
++++ b/dlls/wined3d/stateblock.c
+@@ -1882,7 +1882,7 @@ static bool texture_binding_might_invalidate_fs_settings(const struct wined3d_st
+         return true;
+ 
+     if (!stage && stateblock->stateblock_state.rs[WINED3D_RS_COLORKEYENABLE]
+-            && (texture->color_key_flags & WINED3D_CKEY_SRC_BLT))
++            && (texture->color_key_flags & WINED3D_CKEY_SRC_BLT) != (prev->color_key_flags & WINED3D_CKEY_SRC_BLT))
+         return true;
+ 
+     old_format = prev->resource.format;
