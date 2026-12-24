@@ -197,8 +197,13 @@ public class LogView extends View {
     }
 
     static String folderName() {
-        String n = gameName != null && !gameName.trim().isEmpty() ? gameName
-                : (fileName != null && !fileName.isEmpty() ? fileName : "Other");
+        return folderFor(gameName != null && !gameName.trim().isEmpty() ? gameName
+                : (fileName != null && !fileName.isEmpty() ? fileName : "Other"));
+    }
+
+    /** The folder below {@link #getLogsRoot} that holds the logs of the game called [name]. */
+    public static String folderFor(String name) {
+        String n = name;
         n = n.trim().replaceAll("[\\\\/:*?\"<>|\\p{Cntrl}]", "").replaceAll("\\s+", "_");
         while (n.startsWith(".")) n = n.substring(1);
         if (n.length() > 80) n = n.substring(0, 80);

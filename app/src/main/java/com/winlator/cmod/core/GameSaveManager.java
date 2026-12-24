@@ -58,6 +58,7 @@ public final class GameSaveManager {
     private static final String OWNER_FILE = ".owner";
     private static final long MAX_GAME_FOLDER_SAVES = 256L * 1024 * 1024;
     private static final String MAP_FILE = "save.json";
+    private static final String TEST_FILE = "before-test.zip";
     private static final int KEEP_THRESHOLD = 50;
 
     private static final String[] SAVE_ROOTS = {
@@ -252,7 +253,7 @@ public final class GameSaveManager {
     }
 
     public static boolean isSafetyCopy(File backup) {
-        return backup.getName().equals(SAFETY_FILE);
+        return backup.getName().equals(SAFETY_FILE) || backup.getName().equals(TEST_FILE);
     }
 
     public static boolean isAutomatic(File backup) {
@@ -451,11 +452,26 @@ public final class GameSaveManager {
     }
 
     public static RestoreResult restore(Shortcut shortcut, File archive) {
+        return restore(shortcut, archive, true);
+    }
+
+    /** The test mode's copy of the saves, taken before a game is started; named files are not rotated. */
+    public static BackupResult backupBeforeTest(Shortcut shortcut) {
+        new File(getGameDir(shortcut), TEST_FILE).delete();
+        return backup(shortcut, true, TEST_FILE);
+    }
+
+    /** Puts the saves back after a test; the files the test wrote are not worth a safety copy. */
+    public static RestoreResult restoreAfterTest(Shortcut shortcut, File archive) {
+        return restore(shortcut, archive, false);
+    }
+
+    private static RestoreResult restore(Shortcut shortcut, File archive, boolean keepCurrent) {
         if (archive == null || !archive.isFile()) return new RestoreResult(false, 0, "No backup found");
 
         try {
             // The saves about to be overwritten stay available as before-restore.zip.
-            if (!isSafetyCopy(archive)) {
+            if (keepCurrent && !isSafetyCopy(archive)) {
                 BackupResult safety = backup(shortcut, true, SAFETY_FILE);
                 if (!safety.ok) Log.w(TAG, "No copy of the current saves before the restore: " + safety.error);
             }
