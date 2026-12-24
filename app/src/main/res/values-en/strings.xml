@@ -356,4 +356,8 @@
     <string name="vn_other_downloads">Downloads folder</string>
     <string name="vn_other_no_drive">This folder is not on a drive of the game’s container. Add it as a drive in the container settings, or move the file to Downloads.</string>
     <string name="vn_other_confirm">Run it with the settings of “%1$s”?</string>
+    <string name="vn_refresh_rate">Screen refresh rate</string>
+    <string name="vn_refresh_auto">Automatic</string>
+    <string name="vn_refresh_note">Automatic uses the lowest rate the game needs and saves battery. Applies to all games.</string>
+    <string name="vn_refresh_single">This screen offers only one refresh rate.</string>
 </resources>

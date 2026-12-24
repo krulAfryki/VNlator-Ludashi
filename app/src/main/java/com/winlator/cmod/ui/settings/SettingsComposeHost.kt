@@ -90,6 +90,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
+import com.winlator.cmod.ui.RefreshRateSlider
 import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.theme.WinZTheme
 import com.winlator.cmod.ui.theme.WinlatorThemePreferenceCard
@@ -116,7 +117,6 @@ data class SettingsModel(
     val useDri3: Boolean,
     val useXr: Boolean,
     val xrSupported: Boolean,
-    val highRefreshRate: Boolean,
     val fileProvider: Boolean,
     val openInBrowser: Boolean,
     val shareClipboard: Boolean,
@@ -371,7 +371,7 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     GroupDivider()
                     ToggleRow(stringResource(R.string.share_android_clipboard), model.shareClipboard) { callbacks.onBooleanChanged("share_android_clipboard", it) }
                     GroupDivider()
-                    ToggleRow(stringResource(R.string.high_refresh_rate), model.highRefreshRate) { callbacks.onBooleanChanged("high_refresh_rate_mode", it) }
+                    RefreshRateSlider(Modifier.padding(horizontal = 15.dp, vertical = 10.dp))
                     GroupDivider()
                     ToggleRow(stringResource(R.string.remove_loading_bar_when_booting_games), model.removeLoadingBar) { callbacks.onBooleanChanged("remove_loading_bar_when_booting_games", it) }
                 }

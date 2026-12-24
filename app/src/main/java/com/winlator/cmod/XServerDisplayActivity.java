@@ -332,17 +332,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         preloaderDialog = new PreloaderDialog(this);
         preferences = PreferenceManager.getDefaultSharedPreferences(this);
 
-        if (preferences.getBoolean("high_refresh_rate_mode", false)) {
-            android.view.WindowManager.LayoutParams params = getWindow().getAttributes();
-            params.preferredRefreshRate = pickHighestRefreshRate();
-            refreshRate = params.preferredRefreshRate;
-            getWindow().setAttributes(params);
-        } else {
-            android.view.Display display = getWindowManager().getDefaultDisplay();
-            refreshRate = display.getRefreshRate();
-            // VNs need 60 Hz; the renderer views update this when the FPS limit changes.
-            applyPanelRefresh(0, false);
-        }
+        refreshRate = getWindowManager().getDefaultDisplay().getRefreshRate();
+        // The user's rate, or 60 Hz for a VN; the renderer views update this when the FPS limit changes.
+        applyPanelRefresh(0, false);
 
         cursorLock = preferences.getBoolean("cursor_lock", true);
 
@@ -1919,7 +1911,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             // The 60 Hz VN panel request is dropped for frame generation (PanelRefresh), and the
             // mode switch back may not have happened yet.
             float panelRefreshRate = frameGenRequested && panelModeId > 0
-                    ? pickHighestRefreshRate() : getWindowManager().getDefaultDisplay().getRefreshRate();
+                    ? (chosenPanelRate() > 0 ? chosenPanelRate() : pickHighestRefreshRate()) : getWindowManager().getDefaultDisplay().getRefreshRate();
             vkRenderer.setFrameGenerationConfig(
                     frameGenRequested && (useWfg || frameGenCache != null),
                     frameGenCache != null ? frameGenCache.getAbsolutePath() : null,
@@ -4377,7 +4369,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /**
      * Called by the renderer views when their FPS limit or frame generation changes: asks for the
      * lowest panel mode that covers max(60, FPS limit), see {@link com.winlator.cmod.core.PanelRefresh}.
-     * No-op with "High refresh rate" on, which keeps requesting the panel's highest rate.
+     * A rate the user picked wins over both.
      */
     public void onRendererPacingChanged(int fpsLimit, boolean frameGeneration) {
         View decor = getWindow() != null ? getWindow().peekDecorView() : null;
@@ -4385,11 +4377,30 @@ public class XServerDisplayActivity extends AppCompatActivity {
         else runOnUiThread(() -> applyPanelRefresh(fpsLimit, frameGeneration));
     }
 
+    private int panelFpsLimit;
+    private boolean panelFrameGeneration;
+
+    /** The refresh rate slider of the sidebar was moved: the screen switches at once. */
+    public void onPanelRateChosen() {
+        applyPanelRefresh(panelFpsLimit, panelFrameGeneration);
+        if (xServerView instanceof com.winlator.cmod.widget.NativeX11View)
+            ((com.winlator.cmod.widget.NativeX11View) xServerView).refreshPanelRate();
+    }
+
+    /** The rate the user picked, 0 for automatic. */
+    private int chosenPanelRate() {
+        return com.winlator.cmod.core.PanelRefresh.chosen(preferences,
+                com.winlator.cmod.core.PanelRefresh.rates(getWindowManager().getDefaultDisplay()));
+    }
+
     private void applyPanelRefresh(int fpsLimit, boolean frameGeneration) {
+        panelFpsLimit = fpsLimit;
+        panelFrameGeneration = frameGeneration;
         if (isFinishing() || isDestroyed() || preferences == null) return;
-        if (preferences.getBoolean("high_refresh_rate_mode", false)) return;
         android.view.Display display = getWindowManager().getDefaultDisplay();
-        int needed = com.winlator.cmod.core.PanelRefresh.neededRate(fpsLimit, frameGeneration);
+        int chosen = chosenPanelRate();
+        int needed = chosen > 0 ? chosen
+                : com.winlator.cmod.core.PanelRefresh.neededRate(fpsLimit, frameGeneration);
         android.view.Display.Mode mode = com.winlator.cmod.core.PanelRefresh.pickMode(display, needed);
         int modeId = mode != null ? mode.getModeId() : 0;
         if (modeId == panelModeId) return;
@@ -4399,7 +4410,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         getWindow().setAttributes(params);
         if (mode != null) refreshRate = mode.getRefreshRate();
         String message = "panel: requested " + (mode != null ? Math.round(mode.getRefreshRate()) + " Hz" : "no preference")
-                + " (fps limit " + fpsLimit + (frameGeneration ? ", frame generation" : "") + "), active "
+                + (chosen > 0 ? " (chosen" : " (automatic") + ", fps limit " + fpsLimit + (frameGeneration ? ", frame generation" : "") + "), active "
                 + Math.round(display.getRefreshRate()) + " Hz";
         Log.i("XServerDisplayActivity", message);
         com.winlator.cmod.core.VnPerfLog.log(message);
