@@ -53,6 +53,19 @@
       ]
     },
     {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "dbaa1654f8dc42b9c914cb03fb3c093e9507b97219b8815c20b69335f3b47a0f",
+      "sha256_patched": "c25143073423b5faa0815111bcabcb68a448a0df41b2ba32285028ed5c3c7d66",
+      "reason": "Treat FUSE folders as case insensitive. Android's shared storage (D:) is FUSE and ignores case, but Wine only knew ciopfs, so it listed the whole folder for every file that does not exist (about 7 ms each on the phone, measured in a BGI game that asks for data01001.arc to data05999.arc in eight folders and stood black for minutes). The test for the .ciopfs file in get_dir_case_sensitivity_stat is skipped; a wrongly cased name is still found by the file system itself.",
+      "edits": [
+        {
+          "offset": 324500,
+          "from": "01000014",
+          "to": "09000014"
+        }
+      ]
+    },
+    {
       "file": "lib/wine/aarch64-windows/ntdll.dll",
       "sha256": "d2e6e570f2b020dfd83063298d2ab81e753580b7340d0efd51c97332fe60fe32",
       "sha256_patched": "a80fd8fb3b5227025604c98f5e288f8a544de9aa0c3d4c02e781616adc404d3a",

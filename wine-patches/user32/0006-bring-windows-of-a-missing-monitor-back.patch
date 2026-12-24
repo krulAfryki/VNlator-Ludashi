@@ -1,0 +1,42 @@
+VNnlator: show a window that was saved on a second monitor.
+
+A game that stores its window position (or a copy that comes with the settings of another PC) creates its window
+at, say, 2176,93. With one 1280x720 screen the game runs, but nothing is ever visible. Windows leaves it there too;
+a person there would delete the setting.
+
+--- a/dlls/user32/win.c	2026-12-24 19:41:09.744475623 +0000
++++ b/dlls/user32/win.c	2026-12-24 19:41:09.762887651 +0000
+@@ -274,6 +274,25 @@
+     return x == CW_USEDEFAULT || x == 0x8000;
+ }
+ 
++/* VNnlator: games save their window position and come with the one of somebody else's second monitor. A captioned
++ * window of a game's size right of or below everything there is can never be seen or moved back: centre it. Windows
++ * parked at negative or absurd coordinates are hidden on purpose and stay there. */
++static void bring_onto_desktop( CREATESTRUCTW *cs )
++{
++    RECT rect, work;
++    int width = cs->cx, height = cs->cy;
++
++    if ((cs->style & (WS_CHILD | WS_CAPTION)) != WS_CAPTION || (cs->dwExStyle & WS_EX_TOOLWINDOW)) return;
++    if (is_default_coord( cs->x ) || is_default_coord( cs->y ) || is_default_coord( width )) return;
++    if (width < 320 || height < 200 || cs->x < 0 || cs->y < 0 || cs->x >= 10000 || cs->y >= 10000) return;
++    SetRect( &rect, cs->x, cs->y, cs->x + width, cs->y + height );
++    if (MonitorFromRect( &rect, MONITOR_DEFAULTTONULL )) return;
++    if (!SystemParametersInfoW( SPI_GETWORKAREA, 0, &work, 0 )) return;
++    cs->x = max( work.left, (work.left + work.right - width) / 2 );
++    cs->y = max( work.top, (work.top + work.bottom - height) / 2 );
++    MESSAGE( "vnscreen: moved a %dx%d window from %ld,%ld to %d,%d\n", width, height, rect.left, rect.top, cs->x, cs->y );
++}
++
+ /***********************************************************************
+  *           WIN_CreateWindowEx
+  *
+@@ -409,6 +428,7 @@
+     if (!menu && info.lpszMenuName && (cs->style & (WS_CHILD | WS_POPUP)) != WS_CHILD)
+         menu = LoadMenuW( cs->hInstance, info.lpszMenuName );
+ 
++    bring_onto_desktop( cs );
+     hwnd = NtUserCreateWindowEx( cs->dwExStyle, &class, NULL, &window_name, cs->style,
+                                  cs->x, cs->y, cs->cx, cs->cy, cs->hwndParent, menu, module,
+                                  cs->lpCreateParams, 0, cs->hInstance, className, !unicode );
