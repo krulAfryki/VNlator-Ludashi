@@ -1,0 +1,29 @@
+winegstreamer: give sample times as stream time (applies the MP4 edit list; B-frame files showed
+the picture late). Unix side (winegstreamer.so): built by .github/scripts/build-wine-unix.sh, not part
+of the patch sets. See tools/vnlab/research/deep/02-audio-saves.md section 4.
+
+--- a/dlls/winegstreamer/wg_parser.c	2026-12-23 02:56:49.706715159 +0000
++++ b/dlls/winegstreamer/wg_parser.c	2026-12-23 02:56:49.746261075 +0000
+@@ -367,7 +367,21 @@
+      * well. */
+ 
+     if ((wg_buffer->has_pts = GST_BUFFER_PTS_IS_VALID(buffer)))
+-        wg_buffer->pts = GST_BUFFER_PTS(buffer) / 100;
++    {
++        GstClockTime pts = GST_BUFFER_PTS(buffer);
++
++        /* The stream time applies the file's edit list (MP4 files with B-frames). */
++        if (stream->segment.format == GST_FORMAT_TIME)
++        {
++            GstClockTime time = gst_segment_to_stream_time(&stream->segment, GST_FORMAT_TIME, pts);
++
++            if (GST_CLOCK_TIME_IS_VALID(time))
++                pts = time;
++            else if (pts < stream->segment.start)
++                pts = stream->segment.time;
++        }
++        wg_buffer->pts = pts / 100;
++    }
+     if ((wg_buffer->has_duration = GST_BUFFER_DURATION_IS_VALID(buffer)))
+         wg_buffer->duration = GST_BUFFER_DURATION(buffer) / 100;
+     wg_buffer->discontinuity = GST_BUFFER_FLAG_IS_SET(buffer, GST_BUFFER_FLAG_DISCONT);
