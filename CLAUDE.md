@@ -511,6 +511,10 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] **Test mode is being split up (owner, 2026-12-24).** New repositories: `krulAfryki/VNlator-Test-Suite` (the whole suite, built there, downloaded by the app) and
       `krulAfryki/VNlator-Compatibility-list` (`tested.json`, `reports/`, `check.py`; the owner wants to update it from the app). Only the basics are set up. The owner names
       changes to the suite first: **do not move or write suite code before that**. The app still uses `testlab/` and branch `compat-data`; keep both until it is switched over.
+- [ ] **HUD crash on build 86 (owner, 2026-12-24): cause not found.** No HUD Java/JNI code changed between builds 82 and 86, and switching it on/off with every preset
+      does not fail in unit tests. HUD failures from Java now switch the HUD off and log `[hud]` with the stack trace. Two native suspects are defused: no second Vulkan instance during a game (`GPUInformation.getSystemRenderer`), and the KGSL load reader stays off
+      after a native crash within 20 s of its start. `core/CrashReports.kt` keeps Java crashes and Android's own crash records in `logs/app-crashes` (in "Share logs"). If it dies again: ask for that,
+      the way it was switched on (sidebar or saved for the start), Classic or Modern, and the display server.
 - [ ] **Owner: check the night's patches** with `tools/vnlab/research/night/test-list.md` (10 short tests first). Most at risk: sound (new dsound/FAudio), movies (quartz), a 32-bit game that
       dislikes 4 GB addresses. The test mode can do most of it alone.
 - Paused night jobs, saved as branches in `project-management/wip/night-2026-12-24.bundle` on `experimental`: DXVK shader cache build (`expdxvk`), real-Windows reference run on GitHub

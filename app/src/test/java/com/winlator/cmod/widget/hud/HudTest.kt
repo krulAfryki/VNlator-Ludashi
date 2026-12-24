@@ -205,4 +205,45 @@ class HudTest {
         hud.onFrameSources(null)
         hud.disableByUser()
     }
+
+    private fun idle(hud: WinlatorHUD) {
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        val field = WinlatorHUD::class.java.getDeclaredField("statsThread").apply { isAccessible = true }
+        (field.get(hud) as android.os.HandlerThread?)?.let { shadowOf(it.looper).idleFor(java.time.Duration.ofSeconds(3)) }
+        shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    /** As the sidebar does it over a running game, with every value, both layouts and repeated switching. */
+    @Test fun survivesBeingSwitchedOnAndOffInAWindow() {
+        val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
+        val root = android.widget.FrameLayout(activity)
+        activity.setContentView(root)
+        val hud = WinlatorHUD(activity)
+        hud.visibility = android.view.View.GONE
+        root.addView(hud)
+        for (preset in WinlatorHUD.PRESETS.indices) for (vertical in listOf(false, true)) {
+            WinlatorHUD.applyPreset(activity, preset)
+            activity.getSharedPreferences(WinlatorHUD.PREFS, 0).edit().putBoolean(WinlatorHUD.KEY_VERT, vertical).apply()
+            hud.enableByUser()
+            hud.onRendererDetected(null)
+            hud.onFrameSources(arrayOf("100", "7 100 present 1280 720 1 60|DXVK|" + pace(1000 / 60.0, 60).joinToString(" ")))
+            idle(hud)
+            val picture = Bitmap.createBitmap(2000, 900, Bitmap.Config.ARGB_8888)
+            root.draw(Canvas(picture))
+            assertTrue(hud.isUserEnabled)
+            hud.disableByUser()
+        }
+    }
+
+    @Test fun aFailureSwitchesTheHudOffInsteadOfEndingTheGame() {
+        val hud = WinlatorHUD(RuntimeEnvironment.getApplication())
+        hud.enableByUser()
+        hud.onFrameSources(arrayOf("not a number"))
+        idle(hud)
+        assertFalse(hud.isUserEnabled)
+        assertEquals(android.view.View.GONE, hud.visibility)
+        hud.enableByUser()
+        assertTrue("it can be switched on again", hud.isUserEnabled)
+        hud.disableByUser()
+    }
 }

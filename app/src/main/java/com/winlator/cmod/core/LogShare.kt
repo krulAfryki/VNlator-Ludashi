@@ -53,17 +53,19 @@ object LogShare {
     /** Creates the zip (call off the main thread); null when there is nothing to send. */
     fun createZip(context: Context): File? {
         val root = LogView.getLogsRoot(context)
-        val entries = pick(root.walkTopDown().maxDepth(3).filter { it.extension.equals("txt", true) }.toList())
+        val entries = pick(root.walkTopDown().maxDepth(3).filter { it.extension.equals("txt", true) && it.parentFile?.name != "app-crashes" }.toList())
         val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         val probes = listOf("vnprobe-log.txt", "vnprobe64-log.txt").map { File(downloads, it) }
             .filter { it.isFile && it.length() > 0 && (entries.isEmpty() || System.currentTimeMillis() - it.lastModified() < DAY_MS) }
-        if (entries.isEmpty() && probes.isEmpty()) return null
+        val crashes = CrashReports.folder(context).listFiles().orEmpty()
+            .filter { it.isFile && it.length() > 0 && System.currentTimeMillis() - it.lastModified() < 3 * DAY_MS }
+        if (entries.isEmpty() && probes.isEmpty() && crashes.isEmpty()) return null
         val dir = File(context.cacheDir, "shared-logs")
         dir.deleteRecursively()
         if (!dir.mkdirs()) return null
         val zip = File(dir, "vnlator-logs.zip")
         ZipOutputStream(zip.outputStream().buffered()).use { out ->
-            for (entry in entries + probes.map { Entry(it) }) {
+            for (entry in entries + (probes + crashes).map { Entry(it) }) {
                 val name = if (entry.file.startsWith(root)) entry.file.relativeTo(root).path else entry.file.name
                 add(out, if (entry.previous) "previous-run/$name" else name, entry.file, entry.tail)
             }

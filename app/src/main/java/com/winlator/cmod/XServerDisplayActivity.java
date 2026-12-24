@@ -1967,24 +1967,26 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         if (container != null) {
-            int hudMode = getHudMode();
+            try {
+                int hudMode = getHudMode();
 
-            if (hudMode == 1) {
+                if (hudMode == 1) {
 
-                classicHud = new FrameRating(this, graphicsDriverConfig);
-                classicHud.setVisibility(View.GONE);
-                rootView.addView(classicHud);
-                renderer.setFrameRating(classicHud);
-                classicHud.enableByUser();
-            } else if (hudMode == 2) {
+                    classicHud = new FrameRating(this, graphicsDriverConfig);
+                    classicHud.setVisibility(View.GONE);
+                    rootView.addView(classicHud);
+                    renderer.setFrameRating(classicHud);
+                    classicHud.enableByUser();
+                } else if (hudMode == 2) {
 
-                modernHud = new WinlatorHUD(this);
-                modernHud.setSetup(hudSetup());
-                modernHud.setVisibility(View.GONE);
-                rootView.addView(modernHud);
-                modernHud.enableByUser();
-                renderer.setFrameRating(modernHud);
-            }
+                    modernHud = new WinlatorHUD(this);
+                    modernHud.setSetup(hudSetup());
+                    modernHud.setVisibility(View.GONE);
+                    rootView.addView(modernHud);
+                    modernHud.enableByUser();
+                    renderer.setFrameRating(modernHud);
+                }
+            } catch (Throwable e) { switchHudOff("start", e); }
         }
 
         String shortcutFullscreenStretched = shortcut != null ? shortcut.getExtra("fullscreenStretched") : null;
@@ -2673,7 +2675,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (sbAlpha != null) sbAlpha.setValue(modernHud.getHudAlpha() * 100f);
     }
 
+    private void switchHudOff(String where, Throwable error) {
+        WinlatorHUD.report(where, error);
+        if (modernHud != null) modernHud.disableByUser(false);
+        if (classicHud != null) classicHud.disableByUser(false);
+        if (xServerView instanceof com.winlator.cmod.widget.NativeX11View)
+            ((com.winlator.cmod.widget.NativeX11View) xServerView).setHudMode(0);
+    }
+
     private void enableHudLazily(int style) {
+        try {
+            showHud(style);
+        } catch (Throwable e) { switchHudOff("switching on", e); }
+    }
+
+    private void showHud(int style) {
         FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
         if (rootView == null || xServerView == null) return;
         final XServerRendererView renderer = xServerView;

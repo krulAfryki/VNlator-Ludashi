@@ -338,7 +338,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         if (com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences))
             com.winlator.cmod.core.VnMediaDebug.applyFull(execEnvVars);
 
-        String renderer = GPUInformation.getRenderer(null, null);
+        String renderer = GPUInformation.getSystemRenderer();
 
         if (renderer.contains("Mali")) 
             execEnvVars.put("BOX64_MMAP32", "0");

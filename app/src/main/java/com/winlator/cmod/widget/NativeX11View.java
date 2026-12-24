@@ -91,37 +91,48 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         @Override public void run() {
             synchronized (NativeX11View.this) {
                 if (destroyed || handle == 0 || hudMode == 0) return;
-                String[] sample = nativeHudSnapshot(handle);
-                if (sample != null && sample.length == 4) {
-                    long window = Long.parseLong(sample[0]);
-                    boolean changed = window != hudWindow;
-                    if (window != 0) {
-                        if (changed || !hudRenderer.equals(sample[2]) || !hudGpu.equals(sample[3])) {
-                            if (hudMode == 2 && modernHud != null) {
-                                modernHud.onRendererDetected(sample[2].isEmpty() ? ((com.winlator.cmod.XServerDisplayActivity)getContext()).getHudGraphicsFallback() : sample[2]);
-                                if (!sample[3].isEmpty()) modernHud.setGpuName(sample[3]);
-                            }
-                            if (hudMode == 1 && classicHud != null) {
-                                classicHud.setVisibility(VISIBLE);
-                                classicHud.setRenderer(sample[2].isEmpty() ? ((com.winlator.cmod.XServerDisplayActivity)getContext()).getHudGraphicsFallback() : sample[2]);
-                                if (!sample[3].isEmpty()) classicHud.setGpuName(sample[3]);
-                            }
-                        }
-                    } else if (hudWindow != 0) {
-                        if (modernHud != null) modernHud.onRendererGone();
-                        if (classicHud != null) { classicHud.setVisibility(GONE); classicHud.reset(); }
-                    }
-                    hudWindow = window;
-                    hudRenderer = sample[2]; hudGpu = sample[3];
+                try {
+                    updateHud();
+                } catch (Throwable e) {
+                    WinlatorHUD.report("update", e);
+                    if (modernHud != null) modernHud.disableByUser(false);
+                    if (classicHud != null) classicHud.disableByUser(false);
+                    setHudMode(0);
+                    return;
                 }
-                String[] frames = nativeFrameSources(handle);
-                if (hudMode == 2 && modernHud != null) modernHud.onFrameSources(frames);
-                if (hudMode == 1 && classicHud != null)
-                    classicHud.setNativeFps(com.winlator.cmod.widget.hud.FrameSource.fps(com.winlator.cmod.widget.hud.FrameSource.parse(frames)));
             }
             postDelayed(this, 500L);
         }
     };
+    private void updateHud() {
+        String[] sample = nativeHudSnapshot(handle);
+        if (sample != null && sample.length == 4) {
+            long window = Long.parseLong(sample[0]);
+            boolean changed = window != hudWindow;
+            if (window != 0) {
+                if (changed || !hudRenderer.equals(sample[2]) || !hudGpu.equals(sample[3])) {
+                    if (hudMode == 2 && modernHud != null) {
+                        modernHud.onRendererDetected(sample[2].isEmpty() ? ((com.winlator.cmod.XServerDisplayActivity)getContext()).getHudGraphicsFallback() : sample[2]);
+                        if (!sample[3].isEmpty()) modernHud.setGpuName(sample[3]);
+                    }
+                    if (hudMode == 1 && classicHud != null) {
+                        classicHud.setVisibility(VISIBLE);
+                        classicHud.setRenderer(sample[2].isEmpty() ? ((com.winlator.cmod.XServerDisplayActivity)getContext()).getHudGraphicsFallback() : sample[2]);
+                        if (!sample[3].isEmpty()) classicHud.setGpuName(sample[3]);
+                    }
+                }
+            } else if (hudWindow != 0) {
+                if (modernHud != null) modernHud.onRendererGone();
+                if (classicHud != null) { classicHud.setVisibility(GONE); classicHud.reset(); }
+            }
+            hudWindow = window;
+            hudRenderer = sample[2]; hudGpu = sample[3];
+        }
+        String[] frames = nativeFrameSources(handle);
+        if (hudMode == 2 && modernHud != null) modernHud.onFrameSources(frames);
+        if (hudMode == 1 && classicHud != null)
+            classicHud.setNativeFps(com.winlator.cmod.widget.hud.FrameSource.fps(com.winlator.cmod.widget.hud.FrameSource.parse(frames)));
+    }
     private final Runnable startupCheck = new Runnable() {
         @Override public void run() {
             synchronized (NativeX11View.this) {

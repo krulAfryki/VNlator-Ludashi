@@ -18,6 +18,15 @@ public abstract class GPUInformation {
     }
     public static synchronized native String getVulkanVersion(String driverName, Context context);
     public static synchronized native int getVendorID(String driverName, Context context);
+    private static volatile String systemRenderer;
+
+    /** Name of the phone's GPU. Asked once per process: a second Vulkan instance next to a running game is avoided. */
+    public static String getSystemRenderer() {
+        String name = systemRenderer;
+        if (name == null) systemRenderer = name = getRenderer(null, null);
+        return name;
+    }
+
     public static synchronized native String getRenderer(String driverName, Context context);
     public static synchronized native String[] enumerateExtensions(String driverName, Context context);
     /** Offscreen real 3D cube. Runs only in the separate GPU test service process. */
