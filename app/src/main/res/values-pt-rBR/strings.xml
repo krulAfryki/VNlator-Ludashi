@@ -303,4 +303,10 @@
     <string name="guest_open">Abrir</string>
     <string name="guest_close">Fechar</string>
     <string name="guest_open_failed">Não foi possível abrir. Talvez nenhum app para este tipo de arquivo esteja instalado.</string>
+    <string name="vn_other_title">Executar um programa: %1$s</string>
+    <string name="vn_other_tile">Executar programa (patch, ferramenta)</string>
+    <string name="vn_other_up">Subir uma pasta</string>
+    <string name="vn_other_downloads">Pasta Downloads</string>
+    <string name="vn_other_no_drive">Esta pasta não está em uma unidade do contêiner do jogo. Adicione-a como unidade nas configurações do contêiner ou mova o arquivo para Downloads.</string>
+    <string name="vn_other_confirm">Executar com as configurações de “%1$s”?</string>
 </resources>

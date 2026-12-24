@@ -785,6 +785,9 @@ public class ShortcutsFragment extends Fragment {
                 }
             }, true);
         }
+        else if (LibraryComposeHost.ACTION_RUN_OTHER.equals(action)) {
+            com.winlator.cmod.core.OtherProgram.show((androidx.appcompat.app.AppCompatActivity) requireActivity(), shortcut);
+        }
         else if (LibraryComposeHost.ACTION_CLONE.equals(action)) {
             ContainerManager containerManager = new ContainerManager(context);
             ArrayList<Container> containers = containerManager.getContainers();

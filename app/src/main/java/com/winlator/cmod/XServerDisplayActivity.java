@@ -491,7 +491,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             shortcut = new Shortcut(container, new File(shortcutPath));
             final Shortcut launchedShortcut = shortcut;
             final android.content.Context appContext = getApplicationContext();
-            new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
+            if (!isHelperRun()) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
 
         taskAffinityMask = ProcessHelper.getAffinityMask(container.getCPUList(true));
@@ -530,7 +530,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
-        startDDrawWatch();
+        if (!isHelperRun()) startDDrawWatch();
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
@@ -1147,7 +1147,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** The game (or everything in the container) ended by itself. */
     private void onGuestExited() {
         if (!exiting.get() && shortcut != null) {
-            com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
+            if (!isHelperRun()) com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
                     android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
                     ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
                             : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "");
@@ -1167,8 +1167,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private static final long NO_WINDOW_MS = 45_000;
 
     /** A game that hangs before its first window: offer the next thing to try instead of an endless black screen. */
+    /** A patcher or tool run with a game's settings (OtherProgram): the game's start help does not apply. */
+    private boolean isHelperRun() {
+        return shortcut != null && "1".equals(shortcut.getExtra(com.winlator.cmod.core.OtherProgram.EXTRA));
+    }
+
     private void checkGameWindow() {
-        if (gameWindowSeen || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
+        if (gameWindowSeen || isHelperRun() || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
         if (isPaused || guestSuspended) {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
