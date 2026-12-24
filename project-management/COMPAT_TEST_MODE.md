@@ -56,3 +56,5 @@ one when a screen comes back), until a movie of the story was judged, or the tim
 - 14:40 UTC: branch `compat-data` pushed (41 games). tl-data finished (lab/tl-data). OCR 29.8 MB, so it is bundled. tl-run has the whole chain, fixes 6 review
   points. tl-player: Artemis and QLIE engines play into the story by themselves; RealLive still stuck before the title. Not tried yet: upload page in a phone browser.
 - 14:55 UTC: tl-data, tl-ocr, tl-run merged; night/review merged (`lab/merge`), unit tests and 64-bit build running, then CI.
+- 15:20 UTC: everything merged and pushed (3023364), CI build #84 started. OCR adds ~30 MB. Player reaches the story alone in KiriKiri, YU-RIS, Artemis, Siglus, CatSystem2 and
+  RealLive (lab); MovieJudge checked on one real movie only.
