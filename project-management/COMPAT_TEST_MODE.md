@@ -58,3 +58,9 @@ one when a screen comes back), until a movie of the story was judged, or the tim
 - 14:55 UTC: tl-data, tl-ocr, tl-run merged; night/review merged (`lab/merge`), unit tests and 64-bit build running, then CI.
 - 15:20 UTC: everything merged and pushed (3023364), CI build #84 started. OCR adds ~30 MB. Player reaches the story alone in KiriKiri, YU-RIS, Artemis, Siglus, CatSystem2 and
   RealLive (lab); MovieJudge checked on one real movie only.
+- 16:10 UTC: CI build #85 (e90df1b) green: APK, 328 unit tests, X++ host tests. APK 486 MB (#83: 441 MB; ~30 MB of it is the text reader).
+- 16:35 UTC (after #85): PONScripter reads a movie into memory and closes the file; the judge now goes on by the picture (Umineko trial: story after 50 s, opening PLAYED).
+  BGI (Kudan no Folklore): story after 59 s, choices made. Full-screen story text is no longer taken for a choice.
+- 16:45 UTC: the automatic run found its first Wine bug by itself: Umineko crashed in every long run (`midiStreamOpen` after a failed open), fixed with `winmm/0004`.
+  With the fix two runs of 4 minutes went through (before: 7 of 8 long runs crashed). Known limit: PONScripter sometimes ends a movie at once while Ctrl is held; the report then
+  says the movie was not seen, not that it is broken.

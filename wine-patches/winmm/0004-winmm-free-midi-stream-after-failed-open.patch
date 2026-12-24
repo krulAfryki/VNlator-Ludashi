@@ -1,0 +1,78 @@
+Subject: [PATCH] winmm: Remove a MIDI stream from the list when opening it fails.
+
+midiStreamOpen() freed the stream but left it in the tree of streams, so the
+next midiStreamOpen() walked over freed memory and crashed. Programs built with
+SDL_mixer (ONScripter, PONScripter and others) open a stream for every piece of
+music they load, which ends the game sooner or later when there is no MIDI device.
+
+Also don't return an uninitialized stream pointer for an output that has none.
+---
+diff --git a/dlls/winmm/tests/midi.c b/dlls/winmm/tests/midi.c
+--- a/dlls/winmm/tests/midi.c
++++ b/dlls/winmm/tests/midi.c
+@@ -1168,6 +1168,28 @@
+     test_midiStream(MIDIMAPPER, hwnd);
+ }
+ 
++static void test_midiStreamOpen_failure(void)
++{
++    UINT devs = midiOutGetNumDevs(), udev, i, j;
++    HMIDISTRM hm;
++    MMRESULT rc;
++    void *mem[256];
++
++    /* A failed open must not leave anything behind for the next one. */
++    for (i = 0; i < 20; i++)
++    {
++        udev = devs + 5;
++        rc = midiStreamOpen(&hm, &udev, 1, 0, 0, CALLBACK_NULL);
++        ok(rc == MMSYSERR_BADDEVICEID, "midiStreamOpen returned %s\n", mmsys_error(rc));
++        for (j = 0; j < ARRAY_SIZE(mem); j++)
++        {
++            mem[j] = HeapAlloc(GetProcessHeap(), 0, 16 + j);
++            memset(mem[j], 0xcc, 16 + j);
++        }
++        for (j = 0; j < ARRAY_SIZE(mem); j++) HeapFree(GetProcessHeap(), 0, mem[j]);
++    }
++}
++
+ START_TEST(midi)
+ {
+     HWND hwnd = 0;
+@@ -1179,6 +1201,7 @@
+                            0, 0, 0, NULL);
+     test_midi_infns(hwnd);
+     test_midi_outfns(hwnd);
++    test_midiStreamOpen_failure();
+     if (hwnd) DestroyWindow(hwnd);
+ 
+     CoUninitialize();
+diff --git a/dlls/winmm/winmm.c b/dlls/winmm/winmm.c
+--- a/dlls/winmm/winmm.c
++++ b/dlls/winmm/winmm.c
+@@ -985,6 +985,7 @@
+     WINE_MIDI* lpwm = (LPWINE_MIDI)MMDRV_Get(hMidiStrm, MMDRV_MIDIOUT, FALSE);
+     struct wine_rb_entry *entry;
+ 
++    *lpMidiStrm = NULL;
+     if (lplpwm)
+ 	*lplpwm = lpwm;
+ 
+@@ -1392,7 +1393,7 @@
+     mosm.wDeviceID  = *lpuDeviceID;
+     lpwm = MIDI_OutAlloc(&hMidiOut, &dwCallback, &dwInstance, &fdwOpen, 1, &mosm);
+     if (!lpwm) {
+-	free(lpMidiStrm);
++	wine_midi_stream_free(lpMidiStrm);
+ 	return MMSYSERR_NOMEM;
+     }
+     lpMidiStrm->hDevice = hMidiOut;
+@@ -1404,7 +1405,7 @@
+     ret = MMDRV_Open(&lpwm->mld, MODM_OPEN, (DWORD_PTR)&lpwm->mod, CALLBACK_NULL);
+     if (ret != MMSYSERR_NOERROR) {
+ 	MMDRV_Free(hMidiOut, &lpwm->mld);
+-	free(lpMidiStrm);
++	wine_midi_stream_free(lpMidiStrm);
+ 	return ret;
+     }
+ 
