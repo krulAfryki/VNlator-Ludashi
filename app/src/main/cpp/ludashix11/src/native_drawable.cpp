@@ -245,38 +245,4 @@ void NativeDrawable::WriteBinaryPixels(const u8* src, u16 w, u16 h, u32 fg, u32 
     for (const auto& r : *clip)
         if (const Rect part = r.Intersection(image); !part.Empty()) write(part);
 }
-void NativeDrawable::Line(xPoint a, xPoint b, u32 color, u32 line_width, u8*& destination) {
-    const int radius = std::clamp<int>(line_width, 1, 64) / 2;
-    const int left = std::max(0, std::min(a.x, b.x) - radius);
-    const int top = std::max(0, std::min(a.y, b.y) - radius);
-    const int right = std::min(int(width), std::max(a.x, b.x) + radius + 1);
-    const int bottom = std::min(int(height), std::max(a.y, b.y) + radius + 1);
-    if (left >= right || top >= bottom) return;
-    if (a.x == b.x || a.y == b.y) {
-        FillClipped(left, top, right, bottom, color, destination);
-        return;
-    }
-
-    int x = a.x, y = a.y, dx = std::abs(int(b.x) - x), sx = x < b.x ? 1 : -1;
-    int dy = -std::abs(int(b.y) - y), sy = y < b.y ? 1 : -1, error = dx + dy;
-    for (;;) {
-        const int stampLeft = std::max(left, x - radius), stampTop = std::max(top, y - radius);
-        const int stampRight = std::min(right, x + radius + 1), stampBottom = std::min(bottom, y + radius + 1);
-        if (stampLeft < stampRight && stampTop < stampBottom)
-            FillClipped(stampLeft, stampTop, stampRight, stampBottom, color, destination);
-        if (x == b.x && y == b.y) break;
-        int twice = 2 * error;
-        if (twice >= dy) { error += dy; x += sx; }
-        if (twice <= dx) { error += dx; y += sy; }
-    }
 }
-void NativeDrawable::DrawLines(const xPoint* p, u32 n, u32 color, u32 width) {
-    u8* destination = nullptr;
-    for (u32 i = 1; i < n; ++i) Line(p[i - 1], p[i], color, width, destination);
-}
-void NativeDrawable::DrawPolySegments(const xSegment* p, u32 n, u32 color, u32 width) {
-    u8* destination = nullptr;
-    for (u32 i = 0; i < n; ++i) Line({p[i].x1, p[i].y1}, {p[i].x2, p[i].y2}, color, width, destination);
-}
-}
-

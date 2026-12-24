@@ -42,8 +42,6 @@ public:
     void CombineRects(std::span<const Rect> areas, u32 color, u32 function, u32 mask);
     void CombineImage(std::span<const Rect> areas, const u32* source, u32 stride, s32 x, s32 y,
                       u32 function, u32 mask);
-    void DrawLines(const xPoint*, u32, u32, u32);
-    void DrawPolySegments(const xSegment*, u32, u32, u32);
     void* Map();
     u32 GetStride() const { return stride; }
     AHardwareBuffer* HardwareBuffer() const { return buffer; }
@@ -69,7 +67,6 @@ private:
     void Writable(int top = 0, int bottom = -1);
     template<class Source> void Combine(std::span<const Rect>, u32 function, u32 mask, const Source&);
     void FillClipped(s32 left, s32 top, s32 right, s32 bottom, u32 color, u8*& destination);
-    void Line(xPoint a, xPoint b, u32 color, u32 width, u8*& destination);
     const u16 width, height;
     const u8 depth;
     AHardwareBuffer* buffer{};
