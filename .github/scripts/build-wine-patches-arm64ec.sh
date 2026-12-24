@@ -27,11 +27,11 @@ read -r -a MODULES <<< "$(sed -n 's/^MODULES=(\(.*\))$/\1/p' "$scripts/build-win
 
 # file MODULE: programs carry their extension in MODULES. path MODULE: where the build tree has it
 # (and, without the leading directory, the runtime).
-file() { case "$1" in *.exe|*.ocx) echo "$1" ;; *) echo "$1.dll" ;; esac; }
+file() { case "$1" in *.exe|*.ocx|*.acm) echo "$1" ;; *) echo "$1.dll" ;; esac; }
 path() {
     case "$1" in
         *.exe) echo "programs/${1%.exe}/aarch64-windows/$1" ;;
-        *.ocx) echo "dlls/$1/aarch64-windows/$1" ;;
+        *.ocx|*.acm) echo "dlls/$1/aarch64-windows/$1" ;;
         *) echo "dlls/$1/aarch64-windows/$1.dll" ;;
     esac
 }

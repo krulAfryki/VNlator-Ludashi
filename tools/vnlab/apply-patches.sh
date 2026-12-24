@@ -49,7 +49,7 @@ dlldir="$wine/lib/wine/i386-windows"
 [ -d "$dlldir" ] || { echo "no Wine install at $wine (run setup.sh)" >&2; exit 1; }
 
 if [ "$mode" = status ]; then
-    for f in "$orig"/*.dll "$orig"/*.exe "$orig"/*.ocx; do
+    for f in "$orig"/*.dll "$orig"/*.exe "$orig"/*.ocx "$orig"/*.acm; do
         [ -e "$f" ] || continue
         m=$(basename "$f")
         if cmp -s "$f" "$dlldir/$m"; then echo "$m: original"; else echo "$m: PATCHED ($(stat -c %y "$dlldir/$m" | cut -d. -f1))"; fi
@@ -58,9 +58,9 @@ if [ "$mode" = status ]; then
 fi
 
 if [ "$mode" = restore ]; then
-    [ ${#mods[@]} -gt 0 ] || for f in "$orig"/*.dll "$orig"/*.exe "$orig"/*.ocx; do [ -e "$f" ] && mods+=("$(basename "$f" .dll)"); done
+    [ ${#mods[@]} -gt 0 ] || for f in "$orig"/*.dll "$orig"/*.exe "$orig"/*.ocx "$orig"/*.acm; do [ -e "$f" ] && mods+=("$(basename "$f" .dll)"); done
     for m in "${mods[@]}"; do
-        f="$m.dll"; [[ "$m" != *.exe && "$m" != *.ocx ]] || f="$m"
+        f="$m.dll"; [[ "$m" != *.exe && "$m" != *.ocx && "$m" != *.acm ]] || f="$m"
         [ -f "$orig/$f" ] || { echo "$m: no backup, skipped"; continue; }
         cp --remove-destination "$orig/$f" "$dlldir/$f"
         echo "$f restored"
@@ -68,6 +68,7 @@ if [ "$mode" = restore ]; then
     exit 0
 fi
 
+eval "$(grep -m1 '^SSE_MODULES=' "$repo/.github/scripts/build-wine-patches.sh")"
 if [ ${#mods[@]} -eq 0 ]; then
     # Same module list CI ships to the phone.
     eval "$(grep -m1 '^MODULES=' "$repo/.github/scripts/build-wine-patches.sh")"
@@ -82,10 +83,12 @@ mkdir -p "$out" "$orig"
 for m in "${mods[@]}"; do
     case "$m" in # programs carry their extension
         *.exe) f="$m" target="programs/${m%.exe}/i386-windows/$m" ;;
-        *.ocx) f="$m" target="dlls/$m/i386-windows/$m" ;;
+        *.ocx|*.acm) f="$m" target="dlls/$m/i386-windows/$m" ;;
         *) f="$m.dll" target="dlls/$m/i386-windows/$m.dll" ;;
     esac
-    make -C "$bld" -j"$VNLAB_JOBS" "$target" > "$bld/make-$m.log" 2>&1 \
+    flags=()
+    [[ "${SSE_MODULES:-}" != *" $m "* ]] || flags=(i386_CFLAGS="-g -O2 -msse2 -mfpmath=sse")
+    make -C "$bld" -j"$VNLAB_JOBS" "${flags[@]}" "$target" > "$bld/make-$m.log" 2>&1 \
         || { tail -30 "$bld/make-$m.log"; echo "build of $m failed (log $bld/make-$m.log)" >&2; exit 1; }
     i686-w64-mingw32-strip -o "$out/$f" "$bld/$target"
     grep -q "Wine builtin DLL" "$out/$f"
