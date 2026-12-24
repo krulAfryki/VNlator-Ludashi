@@ -138,8 +138,8 @@ class MovieJudge {
         val last = w.last
         w.last = Sample(now, thumb)
         w.samples++
-        if (thumb.isBlack) w.black++
-        if (thumb.isWhite) w.white++
+        if (thumb.mostlyBlack) w.black++
+        if (thumb.mostlyWhite) w.white++
         if (last == null) {
             w.lastChange = now
             return

@@ -39,6 +39,9 @@ class Thumb(val cols: Int, val rows: Int, val rgb: IntArray) {
     }
 
     val isBlack get() = fraction { it < 24 } > 0.995
+    /** Nearly all of it: a game in a window keeps its frame and a bit of desktop around a black movie. */
+    val mostlyBlack get() = fraction { it < 24 } > 0.85
+    val mostlyWhite get() = fraction { it > 236 } > 0.85
     val isWhite get() = fraction { it > 236 } > 0.995
     /** Nothing to see: one colour all over. */
     val isBlank get() = isBlack || isWhite || deviation < 3.0
