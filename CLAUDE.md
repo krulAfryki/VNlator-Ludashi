@@ -95,7 +95,7 @@ Adding a Wine fix: write the patch against `wine-11.9`, put it in
 `wine-patches/README.md`. Test the build locally if possible:
 `apt-get install gcc-mingw-w64-i686 flex bison` then run the script with `RUNNER_TEMP` set.
 VNs are almost all 32-bit; since 2026-12-23 the same patches are also built as 64-bit ARM64X DLLs (`build-wine-patches-arm64ec.sh`, ~5-8 min in CI, not yet run
-on a phone). After adding a DLL to `MODULES` run that script once with `--update-reference` and commit `wine-arm64ec-reference.json`, or CI fails. `.exe` modules are 32-bit only.
+on a phone). After adding a DLL to `MODULES` run that script once with `--update-reference` and commit `wine-arm64ec-reference.json`, or CI fails. `.exe` modules are built too since 2026-12-24 (`cmd.exe` is ARM64X in the runtime, `powershell.exe` plain ARM64).
 
 ## Key findings (evidence from logs)
 

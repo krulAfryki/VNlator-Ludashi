@@ -143,7 +143,7 @@ public final class GameSaveManager {
         return path.isEmpty() ? null : new File(path);
     }
 
-    private static File defaultGameDir(Shortcut shortcut) {
+    static File defaultGameDir(Shortcut shortcut) {
         File root = new File(Environment.getExternalStorageDirectory(), "Winlator/Saves");
         File named = new File(root, sanitize(shortcut.name));
         if (!named.isDirectory() && (!shortcut.getExtra("gogGameId").isEmpty() || !shortcut.getExtra("ludashiStore").isEmpty())) {
@@ -387,7 +387,8 @@ public final class GameSaveManager {
                 return new BackupResult(false, null, 0, wholeProfile, "No save files to back up");
             }
 
-            if (automatic && out.isFile()) {
+            // Only the automatic backup rotates: the copy before a restore must leave the others where they are.
+            if (automatic && fileName == null && out.isFile()) {
                 // An unchanged save must not push older, different ones out of the rotation.
                 if (contents(tmp).equals(contents(out))) {
                     tmp.delete();

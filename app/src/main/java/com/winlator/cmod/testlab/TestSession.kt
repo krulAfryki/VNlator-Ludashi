@@ -490,6 +490,10 @@ class TestSession private constructor(
         return shown[0] + (x * shown[2]).toInt().coerceIn(0, shown[2] - 1) to shown[1] + (y * shown[3]).toInt().coerceIn(0, shown[3] - 1)
     }
 
+    /** The player's last click or key (SystemClock.elapsedRealtime), -1 if none; DDrawWatch asks for it. */
+    @Volatile var lastInputAt = -1L
+        private set
+
     private fun move(x: Float, y: Float) {
         val (px, py) = point(x, y) ?: return
         activity.xServer.injectPointerMove(px, py)
@@ -499,6 +503,7 @@ class TestSession private constructor(
         move(x, y)
         // Engines that poll once a frame must see the pointer there before the button, and the button for a while.
         Thread.sleep(60)
+        lastInputAt = android.os.SystemClock.elapsedRealtime()
         heldButtons.add(button)
         activity.xServer.injectPointerButtonPress(button)
         Thread.sleep(holdMs)
@@ -508,6 +513,7 @@ class TestSession private constructor(
 
     private fun press(key: Key) {
         val code = code(key)
+        lastInputAt = android.os.SystemClock.elapsedRealtime()
         heldKeys.add(code)
         activity.xServer.injectKeyPress(code)
     }

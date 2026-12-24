@@ -150,9 +150,13 @@ public abstract class ImageFsInstaller {
         });
     }
 
+    private static final SharedInstall silentInstall = new SharedInstall();
+
     public static void installFromAssetsSilently(final AppCompatActivity activity,
                                                    final InstallationProgressListener listener) {
         AppUtils.keepScreenOn(activity);
+        // Unpacking twice at once deletes files under the first run and leaves a broken system.
+        if (!silentInstall.start(listener)) return;
         ImageFs imageFs = ImageFs.find(activity);
         File rootDir = imageFs.getRootDir();
         SettingsFragment.resetEmulatorsVersion(activity);
@@ -178,9 +182,7 @@ public abstract class ImageFsInstaller {
                                     && now - lastProgressDispatch.get() >= 120L) {
                                 lastProgressDispatch.set(now);
                                 lastPublishedProgress.set(progress);
-                                if (listener != null) {
-                                    activity.runOnUiThread(() -> listener.onProgress(progress));
-                                }
+                                activity.runOnUiThread(() -> silentInstall.progress(progress));
                             }
                         }
                         return file;
@@ -188,9 +190,9 @@ public abstract class ImageFsInstaller {
 
             if (success) {
                 installWineFromAssets(null, activity);
-                if (listener != null) activity.runOnUiThread(() -> listener.onProgress(88));
+                activity.runOnUiThread(() -> silentInstall.progress(88));
                 installDriversFromAssets(null, activity);
-                if (listener != null) activity.runOnUiThread(() -> listener.onProgress(96));
+                activity.runOnUiThread(() -> silentInstall.progress(96));
                 imageFs.createImgVersionFile(LATEST_VERSION);
                 FileUtils.symlink("libSDL2-2.0.so",
                         new File(imageFs.getLibDir(), "libSDL2-2.0.so.0").getAbsolutePath());
@@ -200,10 +202,7 @@ public abstract class ImageFsInstaller {
             }
 
             final boolean completed = success;
-            activity.runOnUiThread(() -> {
-                if (listener != null && completed) listener.onProgress(100);
-                if (listener != null) listener.onFinished(completed);
-            });
+            activity.runOnUiThread(() -> silentInstall.finish(completed));
         });
     }
 

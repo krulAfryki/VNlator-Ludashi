@@ -32,6 +32,15 @@ public:
     u32 GetForeground() const { return attributes[2]; }
     u32 GetBackground() const { return attributes[3]; }
     u32 GetLineWidth() const { return attributes[4]; }
+    u32 GetLineStyle() const { return attributes[std::countr_zero(u32(GCLineStyle))]; }
+    u32 GetCapStyle() const { return attributes[std::countr_zero(u32(GCCapStyle))]; }
+    u32 GetJoinStyle() const { return attributes[std::countr_zero(u32(GCJoinStyle))]; }
+    // SetDashes, or GCDashList/GCDashOffset: lengths in pixels, never empty nor zero.
+    void SetDashes(u32 offset, std::span<const u8> lengths);
+    std::span<const u8> Dashes() const { return dashes; }
+    u32 DashOffset() const { return attributes[std::countr_zero(u32(GCDashOffset))]; }
+    // True when the clip lets all of `area` through.
+    bool Covers(const Rect& area) const;
     bool WindingFill() const { return attributes[std::countr_zero(u32(GCFillRule))] == WindingRule; }
     bool PieSlice() const { return attributes[std::countr_zero(u32(GCArcMode))] == ArcPieSlice; }
     bool IncludesInferiors() const {
@@ -46,7 +55,7 @@ public:
     void ClipArea(const Rect& area, std::vector<Rect>& parts) const;
     // Fills areas (already Visible) with a pixel value through the raster function.
     // With `styled` the fill style applies (tiled or stippled; its origin is the GC's
-    // tile origin moved by originX/originY). Pixmap clip masks and dashes are not done.
+    // tile origin moved by originX/originY). Pixmap clip masks are not done.
     void Fill(NativeDrawable& image, std::span<const Rect> areas, u32 pixel, bool styled,
               s32 originX, s32 originY) const;
     // The parts of the areas inside the drawable and the clip.
@@ -56,6 +65,7 @@ private:
     void Solid(NativeDrawable& image, std::span<const Rect> areas, u32 pixel) const;
     const u8 depth;
     std::array<u32, 23> attributes;
+    std::vector<u8> dashes{4, 4};
     // Null means no rectangular clip; an empty region clips every pixel.
     // Immutable regions allow CopyGC to share storage without aliasing later edits.
     std::shared_ptr<const std::vector<Rect>> rectangleClip;

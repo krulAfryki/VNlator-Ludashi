@@ -1,0 +1,69 @@
+diff --git a/dlls/winegstreamer/winegstreamer.spec b/dlls/winegstreamer/winegstreamer.spec
+--- a/dlls/winegstreamer/winegstreamer.spec
++++ b/dlls/winegstreamer/winegstreamer.spec
+@@ -5,3 +5,4 @@
+ @ stdcall winegstreamer_create_wm_sync_reader(ptr ptr)
+ @ stdcall winegstreamer_create_video_decoder(ptr)
+ @ stdcall winegstreamer_create_color_converter(ptr)
++@ stdcall winegstreamer_create_wma_decoder(ptr ptr ptr)
+diff --git a/dlls/winegstreamer/wma_decoder.c b/dlls/winegstreamer/wma_decoder.c
+index 8b1bce45..a9830c64 100644
+--- a/dlls/winegstreamer/wma_decoder.c
++++ b/dlls/winegstreamer/wma_decoder.c
+@@ -1125,3 +1125,26 @@ HRESULT wma_decoder_create(IUnknown *outer, IUnknown **out)
+     TRACE("Created decoder %p\n", *out);
+     return S_OK;
+ }
++
++HRESULT WINAPI winegstreamer_create_wma_decoder(IUnknown *outer, REFIID riid, void **out)
++{
++    IUnknown *unk;
++    HRESULT hr;
++
++    TRACE("outer %p, riid %s, out %p\n", outer, debugstr_guid(riid), out);
++
++    if (!init_gstreamer())
++        return E_FAIL;
++
++    if (outer && !IsEqualGUID(riid, &IID_IUnknown))
++        return E_NOINTERFACE;
++
++    *out = NULL;
++    if (FAILED(hr = wma_decoder_create(outer, &unk)))
++        return hr;
++
++    hr = IUnknown_QueryInterface(unk, riid, out);
++    IUnknown_Release(unk);
++
++    return hr;
++}
+diff --git a/dlls/wmadmod/Makefile.in b/dlls/wmadmod/Makefile.in
+index bd22cb82..3828e565 100644
+--- a/dlls/wmadmod/Makefile.in
++++ b/dlls/wmadmod/Makefile.in
+@@ -1,5 +1,5 @@
+ MODULE    = wmadmod.dll
+-IMPORTS   = combase mfplat msdmo mfuuid dmoguids strmiids wmcodecdspuuid uuid
++IMPORTS   = combase mfplat msdmo mfuuid dmoguids strmiids wmcodecdspuuid uuid winegstreamer
+ 
+ SOURCES = \
+ 	wmadmod.c \
+diff --git a/dlls/wmadmod/wmadmod.c b/dlls/wmadmod/wmadmod.c
+index 3d619d93..daa13fba 100644
+--- a/dlls/wmadmod/wmadmod.c
++++ b/dlls/wmadmod/wmadmod.c
+@@ -34,11 +34,12 @@
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(dmo);
+ 
++extern HRESULT WINAPI winegstreamer_create_wma_decoder(IUnknown *outer, REFIID riid, void **out);
++
+ static HRESULT WINAPI wma_decoder_factory_CreateInstance(IClassFactory *iface, IUnknown *outer,
+         REFIID riid, void **out)
+ {
+-    static const GUID CLSID_wg_wma_decoder = {0x5b4d4e54,0x0620,0x4cf9,{0x94,0xae,0x78,0x23,0x96,0x5c,0x28,0xb6}};
+-    return CoCreateInstance(&CLSID_wg_wma_decoder, outer, CLSCTX_INPROC_SERVER, riid, out);
++    return winegstreamer_create_wma_decoder(outer, riid, out);
+ }
+ 
+ static HRESULT WINAPI class_factory_QueryInterface(IClassFactory *iface, REFIID riid, void **out)

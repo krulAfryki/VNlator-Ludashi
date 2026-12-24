@@ -24,14 +24,20 @@
 6. [source] `gdi32/0001` with a font scale set: `GetObject` divides the height of **every** font by the scale, also fonts it never
    scaled (stock fonts). Only with the per-game scale.
 
+## Second round (all fixed in this branch unless noted)
+Findings 1, 2, 4 and 6 above are fixed: `quartz/0029`, DDrawWatch (needs ignored input for a hang), helper names only by path,
+patch sets ordered by commit time, `gdi32/0004`. Missed upstream fixes added: `mf/0004`, `mfplat/0003`. Unit tests 23 pass.
+The `dmusic`, `dsound`, `amstream`, FAudio and `gdiplus` backports equal upstream master (besides our own changes).
+Reviewed media `quartz/0025-0028`, `evr/0006`: ok; new "failures" in vmr7/vmr9/videorenderer tests are todo_wine that now pass.
+Audio: new modules were missing from the arm64ec reference.
+
 ## Checked, no problem found
 `ntdll.so` mprotect byte patch (disassembled: same logic plus retry without exec), `WinePatchOverlay` (backup, restore, chained
 binary patches), `VnUpdates` zip checks, `FontRegistry` escaping, `ddraw/0001`, `gdi32/0002`, `user32/0001-0002`,
 `msrle32/0001` (depth conversion bounds), `msvfw32/0001`, `strmbase/0001`, `winegstreamer/0004-0005`, `quartz/0021`, `StartHelp`,
 `ScreenAdvisor`, `MissingRuntime`.
 
-Not reviewed in depth: upstream backports (`mf`, `mfreadwrite`, `mfplat`, `dmusic`, `amstream`, `winegstreamer/0011`), `gdiplus`,
-the X++ sweep (other agents work there).
+Not reviewed in depth: the X++ sweep.
 
 ## Owner
 Phone tests: `test-list.md` in this folder.

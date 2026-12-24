@@ -1,0 +1,119 @@
+quartz: get_Visible and get_WindowState see a show that is still queued
+
+Since 0002 put_Visible from another thread than the video window's only queues the show
+(waiting could hang Majikoi). A program that asked right afterwards got the old state.
+The window now remembers the state asked for until the window thread has applied it.
+
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -22,6 +22,7 @@
+ 
+ #define WM_QUARTZ_DESTROY (WM_USER + WM_DESTROY)
+ #define WM_QUARTZ_FULLSCREEN (WM_USER + 0x100)
++#define WM_QUARTZ_SHOWN (WM_USER + 0x101)
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(quartz);
+ 
+@@ -77,12 +78,20 @@ static BOOL video_window_set_pos(HWND hw
+     return SetWindowPos(hwnd, after, x, y, cx, cy, flags);
+ }
+ 
+-static void video_window_show(HWND hwnd, int cmd)
++static void video_window_show(struct video_window *window, int cmd)
+ {
++    HWND hwnd = window->hwnd;
++
++    window->show_state = cmd;
+     if (cross_thread(hwnd))
++    {
++        /* Both are sent messages, so the second arrives once the first is done. */
+         ShowWindowAsync(hwnd, cmd);
+-    else
+-        ShowWindow(hwnd, cmd);
++        InterlockedIncrement(&window->shows_pending);
++        if (!SendNotifyMessageW(hwnd, WM_QUARTZ_SHOWN, 0, 0))
++            InterlockedDecrement(&window->shows_pending);
++    }
++    else ShowWindow(hwnd, cmd);
+ }
+ 
+ /* Waits until the window thread has applied the asynchronous shows and moves queued above (they
+@@ -189,6 +198,9 @@ static LRESULT CALLBACK WndProcW(HWND hw
+         if (window->fullscreen)
+             ((WINDOWPOS *)lparam)->flags |= SWP_NOACTIVATE;
+         break;
++    case WM_QUARTZ_SHOWN:
++        InterlockedDecrement(&window->shows_pending);
++        return 0;
+     case WM_QUARTZ_FULLSCREEN:
+         video_window_apply_fullscreen(window, wparam);
+         return 0;
+@@ -486,7 +498,7 @@ HRESULT WINAPI BaseControlWindowImpl_put
+ 
+     TRACE("window %p, state %ld.\n", window, state);
+ 
+-    video_window_show(window->hwnd, state);
++    video_window_show(window, state);
+     return S_OK;
+ }
+ 
+@@ -498,7 +510,19 @@ HRESULT WINAPI BaseControlWindowImpl_get
+     TRACE("window %p, state %p.\n", window, state);
+ 
+     style = GetWindowLongPtrW(window->hwnd, GWL_STYLE);
+-    if (!(style & WS_VISIBLE))
++    if (ReadAcquire(&window->shows_pending))
++    {
++        switch (window->show_state)
++        {
++        case SW_HIDE: *state = SW_HIDE; break;
++        case SW_SHOWMINIMIZED:
++        case SW_MINIMIZE:
++        case SW_SHOWMINNOACTIVE: *state = SW_MINIMIZE; break;
++        case SW_MAXIMIZE: *state = SW_MAXIMIZE; break;
++        default: *state = SW_SHOW; break;
++        }
++    }
++    else if (!(style & WS_VISIBLE))
+         *state = SW_HIDE;
+     else if (style & WS_MINIMIZE)
+         *state = SW_MINIMIZE;
+@@ -537,7 +561,7 @@ HRESULT WINAPI BaseControlWindowImpl_put
+     if (!window->pPin->peer)
+         return VFW_E_NOT_CONNECTED;
+ 
+-    video_window_show(window->hwnd, visible ? SW_SHOW : SW_HIDE);
++    video_window_show(window, visible ? SW_SHOW : SW_HIDE);
+     return S_OK;
+ }
+ 
+@@ -550,7 +574,15 @@ HRESULT WINAPI BaseControlWindowImpl_get
+     if (!visible)
+         return E_POINTER;
+ 
+-    *visible = IsWindowVisible(window->hwnd) ? OATRUE : OAFALSE;
++    if (ReadAcquire(&window->shows_pending))
++    {
++        /* a child also needs visible parents */
++        HWND parent = GetAncestor(window->hwnd, GA_PARENT);
++
++        *visible = window->show_state != SW_HIDE && (!(GetWindowLongW(window->hwnd, GWL_STYLE) & WS_CHILD)
++                || IsWindowVisible(parent)) ? OATRUE : OAFALSE;
++    }
++    else *visible = IsWindowVisible(window->hwnd) ? OATRUE : OAFALSE;
+     return S_OK;
+ }
+ 
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -101,6 +101,10 @@ struct video_window
+     HWND saved_owner;
+     RECT saved_rect, saved_dst;
+     BOOL saved_default_dst;
++
++    /* Shows queued from other threads that the window thread has not applied yet, and the
++     * last state asked for. */
++    LONG shows_pending, show_state;
+ };
+ 
+ struct video_window_ops

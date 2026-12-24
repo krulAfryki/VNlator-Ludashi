@@ -233,8 +233,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private SensorManager sensorManager;
 
-    private long startTime;
-    /** When the game was launched (startTime restarts on every resume). */
+    private final com.winlator.cmod.core.PlayClock playClock = new com.winlator.cmod.core.PlayClock();
+    /** When the game was launched (the play clock restarts on every resume). */
     private final long sessionStartMillis = System.currentTimeMillis();
     private SharedPreferences playtimePrefs;
     private String shortcutName;
@@ -353,7 +353,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         boolean xinputDisabledFromShortcut = false;
 
-        startTime = System.currentTimeMillis();
+        playClock.start(System.currentTimeMillis());
 
         handler = new Handler(Looper.getMainLooper());
         savePlaytimeRunnable = new Runnable() {
@@ -424,7 +424,21 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         winHandler = new WinHandler(this);
-        wineRequestHandler = new WineRequestHandler(this);
+        wineRequestHandler = new WineRequestHandler(this, new WineRequestHandler.Opener() {
+            @Override
+            public boolean openFile(String windowsPath) {
+                if (testSession != null) { testSession.problem("the game opened a file: " + windowsPath); return true; }
+                return container != null && com.winlator.cmod.core.GuestFileViewer.INSTANCE.open(
+                        XServerDisplayActivity.this, new File(container.getRootDir(), ".wine"), windowsPath);
+            }
+
+            @Override
+            public void openWeb(String url) {
+                // A browser in front would stop the test.
+                if (testSession != null) { testSession.problem("the game opened a web page"); return; }
+                com.winlator.cmod.core.GuestFileViewer.INSTANCE.openWeb(XServerDisplayActivity.this, url);
+            }
+        });
         winHandler.setFakeInputPath(devInputDir.getAbsolutePath());
 
         String screenSize = Container.DEFAULT_SCREEN_SIZE;
@@ -485,7 +499,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             shortcut = new Shortcut(container, new File(shortcutPath));
             final Shortcut launchedShortcut = shortcut;
             final android.content.Context appContext = getApplicationContext();
-            if (testSession == null) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
+            if (testSession == null && !isHelperRun()) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
 
         taskAffinityMask = ProcessHelper.getAffinityMask(container.getCPUList(true));
@@ -520,10 +534,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         imageFs.setWinePath(wineInfo.path);
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
+        com.winlator.cmod.core.GuestFiles.INSTANCE.register(new File(container.getRootDir(), ".wine"));
 
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
-        startDDrawWatch();
+        if (!isHelperRun()) startDDrawWatch();
         if (testSession != null) testSession.start();
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
@@ -934,7 +949,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     protected void onStart() {
         super.onStart();
         // Picture-in-picture comes back from a screen lock without onResume.
-        if (isInPictureInPictureMode()) resumeGuest();
+        if (isInPictureInPictureMode()) {
+            resumeGuest();
+            playClock.start(System.currentTimeMillis());
+        }
     }
 
     @Override
@@ -943,7 +961,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         resumeGuest();
         if (!isInPictureInPictureMode() && xServerView != null) xServerView.onResume();
-        startTime = System.currentTimeMillis();
+        playClock.start(System.currentTimeMillis());
         handler.removeCallbacks(savePlaytimeRunnable);
         handler.postDelayed(savePlaytimeRunnable, SAVE_INTERVAL_MS);
     }
@@ -958,7 +976,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             suspendGuest();
         }
 
-        savePlaytimeData();
+        // In picture-in-picture the game goes on and so does its play time.
+        savePlaytimeData(isInPictureInPictureMode());
         handler.removeCallbacks(savePlaytimeRunnable);
     }
 
@@ -995,13 +1014,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void savePlaytimeData() {
-        if (testSession != null) return;
-        long endTime = System.currentTimeMillis();
-        long playtime = endTime - startTime;
+        savePlaytimeData(true);
+    }
 
-        if (playtime < 0) {
-            playtime = 0;
-        }
+    private void savePlaytimeData(boolean keepCounting) {
+        if (testSession != null) return;
+        long playtime = playClock.take(System.currentTimeMillis(), keepCounting);
+        if (playtime == 0) return;
 
         SharedPreferences.Editor editor = playtimePrefs.edit();
         String playtimeKey = shortcutName + "_playtime";
@@ -1010,8 +1029,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         editor.putLong(playtimeKey, totalPlaytime);
         editor.apply();
         com.winlator.cmod.reading.ReadingStats.addTime(getApplicationContext(), shortcutName, playtime);
-
-        startTime = System.currentTimeMillis();
     }
 
     private void incrementPlayCount() {
@@ -1031,6 +1048,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private volatile com.winlator.cmod.core.DDrawWatch ddrawWatch;
+    /** Last touch, click or key press, for DDrawWatch. */
+    private volatile long lastInputAt = -1;
     /** The game's exe mentions DirectDraw (it may still draw with something else). */
     private volatile boolean ddrawNamed;
     private boolean ddrawFailed;
@@ -1039,6 +1058,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void startDDrawWatch() {
         if (shortcut == null) return;
         final java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+        com.winlator.cmod.core.GuestScheduler.setGameExe(exe == null ? null : exe.getName());
         new Thread(() -> ddrawNamed = com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(exe), "DDrawScan").start();
         ddrawWatch = new com.winlator.cmod.core.DDrawWatch(new com.winlator.cmod.core.DDrawWatch.Host() {
             @Override public boolean isWatchable() {
@@ -1048,6 +1068,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             @Override public com.winlator.cmod.widget.XServerRendererView rendererView() { return xServerView; }
             @Override public boolean isLetterboxed() { return isGameLetterboxed(); }
+            @Override public long lastInputTime() { return testSession != null ? testSession.getLastInputAt() : lastInputAt; }
             @Override public void onFailure(com.winlator.cmod.core.DDrawWatch.Reason reason) {
                 runOnUiThread(() -> {
                     ddrawFailed = true;
@@ -1146,7 +1167,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void onGuestExited() {
         if (testSession != null) { testSession.guestExited(); return; }
         if (!exiting.get() && shortcut != null) {
-            com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
+            if (!isHelperRun()) com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
                     android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
                     ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
                             : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "");
@@ -1157,20 +1178,23 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** A window of a program other than Wine's own helpers has appeared. */
     private volatile boolean gameWindowSeen;
 
-    private void noteWindow(String className) {
+    private void noteWindow(String className, int pid) {
         if (gameWindowSeen || className == null || className.isEmpty()) return;
-        String name = className.toLowerCase(java.util.Locale.ROOT);
-        for (String helper : new String[]{"explorer", "winhandler", "wfm", "services", "winedevice", "wineboot", "start.exe", "conhost", "rundll32", "vnclip"})
-            if (name.startsWith(helper)) return;
+        if (com.winlator.cmod.core.GuestScheduler.isHelperWindow(className, pid)) return;
         gameWindowSeen = true;
     }
 
     private static final long NO_WINDOW_MS = 45_000;
 
+    /** A patcher or tool run with a game's settings (OtherProgram): the game's start help does not apply. */
+    private boolean isHelperRun() {
+        return shortcut != null && "1".equals(shortcut.getExtra(com.winlator.cmod.core.OtherProgram.EXTRA));
+    }
+
     /** A game that hangs before its first window: offer the next thing to try instead of an endless black screen. */
     private void checkGameWindow() {
         // A test run has its own limits and next steps.
-        if (testSession != null || gameWindowSeen || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
+        if (testSession != null || gameWindowSeen || isHelperRun() || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
         if (isPaused || guestSuspended) {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
@@ -1389,7 +1413,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         super.onStop();
         // Picture-in-picture closed or the screen went off: onPause left the game running.
         if (!exiting.get()) suspendGuest();
-        savePlaytimeData();
+        savePlaytimeData(false);
         handler.removeCallbacks(savePlaytimeRunnable);
     }
 
@@ -3839,6 +3863,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        lastInputAt = android.os.SystemClock.elapsedRealtime();
         if (testSession != null && testSession.handleTouch(event)) return true;
         if (isPaused && (drawerLayout == null || !drawerLayout.isDrawerOpen(GravityCompat.START))
                 && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
@@ -3848,6 +3873,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS) lastInputAt = android.os.SystemClock.elapsedRealtime();
         // Android can refuse the capture right after a focus change: try again when the mouse moves.
         if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) captureMouse();
         boolean handledByWinHandler = false;
@@ -3887,6 +3913,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        lastInputAt = android.os.SystemClock.elapsedRealtime();
         if (isSidebarKey(event)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
                 onBackPressed();
@@ -4408,7 +4435,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void assignNativeTaskAffinity(int processId, String className, boolean wow64) {
-        noteWindow(className);
+        noteWindow(className, processId);
         if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0)
             return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;

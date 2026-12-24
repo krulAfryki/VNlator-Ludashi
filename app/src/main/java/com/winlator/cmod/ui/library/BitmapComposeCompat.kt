@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.repeatOnLifecycle
 
 import com.winlator.cmod.ui.uiStr
@@ -605,6 +606,13 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 LibraryActionTileCompat(Icons.Outlined.FileUpload, "Export", Modifier.weight(1f), horizontal = landscape) {
                     close()
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
+                }
+            }
+            if (!item.shortcutPath.contains("://")) {
+                LibraryActionTileCompat(Icons.Outlined.PlayArrow, stringResource(R.string.vn_other_tile),
+                    Modifier.fillMaxWidth().padding(top = 8.dp), horizontal = landscape) {
+                    close()
+                    cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_RUN_OTHER)
                 }
             }
             // Playtime and VNDB work on local shortcuts only (store games have no shortcut file to attach them to).
