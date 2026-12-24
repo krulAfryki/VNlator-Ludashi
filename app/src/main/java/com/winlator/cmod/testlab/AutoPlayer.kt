@@ -76,6 +76,13 @@ class AutoPlayer(
     private var chosenEntry: Pair<Float, Float>? = null
     private var menuKey: Thumb? = null
     private var menu: List<Area> = emptyList()
+    /** The words of the menu when an entry was clicked, where it was, and the words that did nothing. */
+    private var wordsBefore: Set<String> = emptySet()
+    private var wordsNow: Set<String> = emptySet()
+    private var clickedAt: Pair<Float, Float>? = null
+    private val deadWords = ArrayList<String>()
+    private var submenus = 0
+    private var dialogEnters = 0
     private var titleChecking = false
     private var titleReturns = 0
     private var storyScreensAtStart = 0
@@ -156,7 +163,14 @@ class AutoPlayer(
         if (signals.dialog != null) return finishStep(dialog(signals.dialog), 1200)
         dialogText = null
 
-        probe?.let { return probeStep(it, t) }
+        probe?.let { p ->
+            // Words that arrive while probing are better than the probe.
+            val read = readResult
+            if (!p.choicesOnly && read != null && (stage == Stage.INTRO || stage == Stage.TITLE) && ScreenAnalysis.similar(read.key, t, 0.1) &&
+                (best(read.boxes, PlayerWords.NEW_GAME) != null || best(read.boxes, PlayerWords.LAUNCH) != null)) {
+                probe = null
+            } else return probeStep(p, t)
+        }
 
         if (now < quietUntil) return Step(stage, emptyList(), (quietUntil - now).coerceAtMost(300), takeNote())
 
@@ -172,7 +186,7 @@ class AutoPlayer(
             val boxes = text(t)
             if (boxes == null) {
                 // Wait for the reading, but not for ever: the story goes on with Ctrl held.
-                if (readBusy && now - readSince < 6000 && !(stage == Stage.STORY && ctrlHeld)) return Step(stage, emptyList(), 200, takeNote())
+                if (readBusy && now - readSince < 10_000 && !(stage == Stage.STORY && ctrlHeld)) return Step(stage, emptyList(), 200, takeNote())
                 // No probing and clicking before a new screen of the start or the title has been read.
                 if ((stage == Stage.INTRO || stage == Stage.TITLE) && !t.isBlank && calmFor < 2500 && now - quietUntil < 5000) {
                     return Step(stage, emptyList(), 200, takeNote())
@@ -263,6 +277,8 @@ class AutoPlayer(
 
     private fun byWords(t: Thumb, boxes: List<TextBox>): Step? {
         val all = boxes.joinToString("") { PlayerWords.normalize(it.text) }
+        wordsNow = boxes.map { PlayerWords.normalize(it.text) }.toSet()
+        submenu(t, boxes)?.let { return it }
         val yes = best(boxes, PlayerWords.YES)
         val no = best(boxes, PlayerWords.NO)
 
@@ -282,7 +298,7 @@ class AutoPlayer(
         val heading = boxes.any { it.centerY < 0.2f && it.centerX < 0.5f && PlayerWords.matchAny(it.text, PlayerWords.SLOT_HEADING) == 2 }
         if (slots >= 3 || heading) return leave(boxes, "save or load screen left")
 
-        val newGame = best(boxes, PlayerWords.NEW_GAME)
+        val newGame = best(boxes.filter { b -> deadWords.count { it == PlayerWords.normalize(b.text) } < 2 }, PlayerWords.NEW_GAME)
         val menu = listOf(PlayerWords.LOAD, PlayerWords.CONFIG, PlayerWords.EXIT, PlayerWords.EXTRA).count { best(boxes, it) != null }
         val isTitle = menu >= 2 || newGame != null && menu >= 1
         if (isTitle && !quickMenu(boxes)) {
@@ -325,6 +341,30 @@ class AutoPlayer(
             }
         }
         return null
+    }
+
+    /** "Start" that opens "Episode 1 / Load" next to it: the new entry is taken. */
+    private fun submenu(t: Thumb, boxes: List<TextBox>): Step? {
+        val at = clickedAt ?: return null
+        if (!titleChecking || now - titleAt !in 1500..9000 || submenus >= 3) return null
+        val fresh = boxes.filter { b ->
+            val word = PlayerWords.normalize(b.text)
+            word.length >= 2 && b.score > 0.7f && wordsBefore.none { it.contains(word) || word.contains(it) && it.length > 2 } &&
+                PlayerWords.matchAny(b.text, PlayerWords.FORBIDDEN + PlayerWords.CONFIG + PlayerWords.BACK) == 0 &&
+                abs(b.centerX - at.first) < 0.2f && abs(b.centerY - at.second) < 0.25f && word.length <= 20
+        }
+        if (fresh.size !in 1..5) return null
+        // Only when the screen around it is still the menu.
+        val title = titleThumb ?: return null
+        if (ScreenAnalysis.changed(title, t, 30) > 0.35) return null
+        val entry = fresh.minByOrNull { it.centerY } ?: return null
+        submenus++
+        note("sub-menu: ${entry.text}")
+        titleAt = now
+        clickedAt = entry.centerX to entry.centerY
+        wordsBefore = wordsNow
+        readResult = null
+        return finishStep(listOf(Act.Click(entry.centerX, entry.centerY)), 2500)
     }
 
     /** The row of small buttons under the text window (SAVE LOAD ... CONFIG) is not a title menu. */
@@ -441,6 +481,12 @@ class AutoPlayer(
             }
             return Step(stage, emptyList(), 300, takeNote())
         }
+        // A small window on the empty desktop is a question or a launcher: Enter takes its default button.
+        if (smallWindow(t) && calmFor > 1500 && now > quietUntil && dialogEnters < 3) {
+            dialogEnters++
+            note("small window, Enter")
+            return finishStep(listOf(Act.Tap(Key.ENTER)), 3000)
+        }
         // A menu stands still or moves only a little.
         if (calmFor < 1200 && now - quietUntil < 6000) return Step(stage, emptyList(), 250, takeNote())
         val known = menuKey
@@ -448,6 +494,15 @@ class AutoPlayer(
         val done = probeDone
         if (engine.hover && (done == null || !ScreenAnalysis.similar(done, t, 0.15))) return startProbe(t, choicesOnly = false)
         return advanceIntro()
+    }
+
+    /** Most of the picture is one colour and something small is on it. */
+    private fun smallWindow(t: Thumb): Boolean {
+        val corner = t.rgb[t.cols + 1]
+        var same = 0
+        var bright = 0
+        for (i in t.rgb.indices) if (t.rgb[i] == corner) same++ else if (t.luma[i] > 200) bright++
+        return same > t.rgb.size * 7 / 10 && same < t.rgb.size * 97 / 100 && bright > (t.rgb.size - same) / 3
     }
 
     private fun advanceIntro(): Step {
@@ -471,6 +526,8 @@ class AutoPlayer(
         titleThumb = t
         titleAt = now
         titleChecking = true
+        wordsBefore = wordsNow
+        clickedAt = x to y
         readResult = null
         probeDone = null
         return finishStep(listOf(Act.Click(x, y)), 2500)
@@ -499,6 +556,9 @@ class AutoPlayer(
         titleChecking = false
         titleEntry++
         chosenEntry?.let { failedEntries.add(it) }
+        // The word at the clicked place.
+        readResult?.boxes?.filter { b -> clickedAt?.let { abs(b.centerX - it.first) < 0.03f && abs(b.centerY - it.second) < 0.03f } == true }
+            ?.forEach { deadWords.add(PlayerWords.normalize(it.text)) }
         note("menu entry did nothing")
         stage = Stage.INTRO
         probeDone = null
