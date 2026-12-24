@@ -1,0 +1,33 @@
+msvcrt: Don't crash in fscanf when the file is NULL.
+
+Upstream 62621e50 (Vishnunithyasoundhar S). msvcrt.dll on Windows returns EOF, so old programs
+that fscanf a missing config or save file without checking fopen keep running there.
+
+diff --git a/dlls/msvcrt/scanf.h b/dlls/msvcrt/scanf.h
+index 50a7d81..b74ecb5 100644
+--- a/dlls/msvcrt/scanf.h
++++ b/dlls/msvcrt/scanf.h
+@@ -213,6 +213,9 @@ _FUNCTION_ {
+ #endif /* STRING */
+ #endif /* CONSOLE */
+ #endif /* WIDE_SCANF */
++#if !defined(STRING) && !defined(CONSOLE)
++    if (!MSVCRT_CHECK_PMT(file)) return -1;
++#endif /* STRING && CONSOLE */
+     _LOCK_FILE_(file);
+ 
+     nch = _GETC_(file);
+diff --git a/dlls/msvcrt/tests/scanf.c b/dlls/msvcrt/tests/scanf.c
+index ed1122c..c232999 100644
+--- a/dlls/msvcrt/tests/scanf.c
++++ b/dlls/msvcrt/tests/scanf.c
+@@ -33,6 +33,9 @@ static void test_fscanf( void )
+     FILE *fp;
+     int ret;
+ 
++    ret = fscanf(NULL, "%s", buf);
++    ok(ret == -1, "fscanf returned %d, expected -1\n", ret);
++
+     fp = fopen(file_name, "wb");
+     ok(fp != NULL, "fp = %p\n", fp);
+     if(!fp) {
