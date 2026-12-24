@@ -22,4 +22,14 @@
     <string name="tlc_next">Avançar</string>
     <string name="tlc_save">Salvar</string>
     <string name="tlc_refresh">Atualizar resultados</string>
+    <string name="tlc_list_says">Lista pública: %1$s</string>
+    <string name="tlc_phone_says">Este telefone: %1$s</string>
+    <string name="tlc_phone_differs">Diferente da lista</string>
+    <string name="tlc_phone_same">Igual à lista</string>
+    <string name="tlc_update_list">Atualizar a lista</string>
+    <string name="tlc_update_ask">Gravar isto na lista pública para todos?\n\n%1$s: %2$s</string>
+    <string name="tlc_compare">Comparar com a lista</string>
+    <string name="tlc_compare_same">Sem diferenças: a lista diz o mesmo que este telefone.</string>
+    <string name="tlc_forget">Remover deste telefone</string>
+    <string name="tlc_forget_ask">Remover o resultado deste telefone para “%1$s”? A lista pública não muda.</string>
 </resources>

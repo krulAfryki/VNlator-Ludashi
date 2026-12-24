@@ -2,6 +2,8 @@ package com.winlator.cmod.ui.settings
 
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -26,9 +28,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -39,11 +44,18 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
+import com.winlator.cmod.testlab.CompatDb
+import com.winlator.cmod.testlab.CompatDiff
 import com.winlator.cmod.testlab.CompatList
 import com.winlator.cmod.testlab.CompatOwner
+import com.winlator.cmod.testlab.GameRef
+import com.winlator.cmod.testlab.resultText
+import com.winlator.cmod.testlab.statusColor
 import com.winlator.cmod.ui.theme.DialogCancelButton
 import com.winlator.cmod.ui.theme.DialogConfirmButton
 import com.winlator.cmod.ui.theme.ThemedAlertDialog
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** Settings block for the owner of the public compatibility list: the GitHub token, waiting marks and the editor. */
 @Composable
@@ -58,6 +70,7 @@ internal fun CompatListRow() {
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     var editor by remember { mutableStateOf(false) }
+    var compare by remember { mutableStateOf(false) }
 
     HorizontalDivider(Modifier.padding(horizontal = 14.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = .55f))
     Column(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 10.dp)) {
@@ -103,9 +116,11 @@ internal fun CompatListRow() {
                     Text(stringResource(R.string.tlc_owner_remove))
                 }
             }
+            OutlinedButton({ compare = true }, enabled = !busy) { Text(stringResource(R.string.tlc_compare)) }
             if (busy) CircularProgressIndicator(Modifier.size(22.dp), strokeWidth = 2.dp)
         }
     }
+    if (compare) CompareDialog(owner) { compare = false }
     if (editor && owner) ListEditor { editor = false }
 }
 
@@ -119,6 +134,98 @@ private val STATUSES = listOf("works" to R.string.tlc_status_works, "minor" to R
     "broken" to R.string.tlc_status_broken, "untested" to R.string.tlc_status_untested)
 private val MOVIES = listOf("works" to R.string.tlc_movies_play, "broken" to R.string.tlc_movies_fail,
     "none" to R.string.tlc_movies_none, "unknown" to R.string.tlc_movies_not_seen)
+
+/** Every game this phone has another result for than the public list; the owner can send or drop each one. */
+@Composable
+internal fun CompareDialog(owner: Boolean, close: () -> Unit) {
+    val context = LocalContext.current
+    val revision = CompatDb.revision.intValue
+    var fetched by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val rows by produceState<List<CompatDiff>?>(null, revision, fetched) {
+        value = withContext(Dispatchers.IO) { CompatDb.of(context).differences() }
+    }
+    // Compare with the list as it is now, not with an hour-old copy.
+    LaunchedEffect(Unit) {
+        CompatDb.of(context).refresh(true) { failed -> Handler(Looper.getMainLooper()).post { error = failed; fetched = true } }
+    }
+    // Asked in dialogs of their own: a ThemedAlertHost popup would open behind this one.
+    var send by remember { mutableStateOf<CompatDiff?>(null) }
+    var drop by remember { mutableStateOf<CompatDiff?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    CompareDialog(rows, error, owner, busy, close, { send = it }, { drop = it })
+    send?.let { row ->
+        ThemedAlertDialog(
+            onDismissRequest = { send = null },
+            title = { Text(stringResource(R.string.tlc_update_list)) },
+            text = {
+                Text(stringResource(R.string.tlc_update_ask, row.phone.title, resultText(row.phone.status, row.phone.movies)) +
+                    if (row.phone.note.isEmpty()) "" else "\n\n" + CompatList.note(row.phone.note))
+            },
+            dismissButton = { DialogCancelButton({ send = null }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                DialogConfirmButton({
+                    send = null
+                    busy = true
+                    CompatOwner.publish(context, row.phone) {
+                        busy = false
+                        error = it
+                        if (it == null) Toast.makeText(context, R.string.tlc_owner_published, Toast.LENGTH_SHORT).show()
+                    }
+                }) { Text(stringResource(R.string.tlc_update_list)) }
+            }
+        )
+    }
+    drop?.let { row ->
+        ThemedAlertDialog(
+            onDismissRequest = { drop = null },
+            title = { Text(stringResource(R.string.tlc_forget)) },
+            text = { Text(stringResource(R.string.tlc_forget_ask, row.phone.title)) },
+            dismissButton = { DialogCancelButton({ drop = null }) { Text(stringResource(R.string.cancel)) } },
+            confirmButton = {
+                DialogConfirmButton({
+                    drop = null
+                    CompatDb.of(context).forget(GameRef(row.phone.title, row.phone.vndb))
+                }) { Text(stringResource(R.string.tlc_forget)) }
+            }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun CompareDialog(rows: List<CompatDiff>?, error: String?, owner: Boolean, busy: Boolean, close: () -> Unit,
+                           publish: (CompatDiff) -> Unit, forget: (CompatDiff) -> Unit) {
+    ThemedAlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(R.string.tlc_compare)) },
+        confirmButton = { DialogCancelButton(close) { Text(stringResource(R.string.tlc_owner_close)) } },
+        text = {
+            Column {
+                error?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                if (rows == null || busy) CircularProgressIndicator(Modifier.padding(12.dp))
+                if (rows != null && rows.isEmpty()) Text(stringResource(R.string.tlc_compare_same))
+                else if (rows != null) LazyColumn {
+                    items(rows, { it.phone.title }) { row ->
+                        Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+                            Text(row.phone.title, style = MaterialTheme.typography.bodyLarge)
+                            Text(stringResource(R.string.tlc_phone_says, resultText(row.phone.status, row.phone.movies)),
+                                style = MaterialTheme.typography.bodyMedium, color = statusColor(row.phone.status))
+                            Text(stringResource(R.string.tlc_list_says, resultText(row.list.status, row.list.movies)),
+                                style = MaterialTheme.typography.bodyMedium, color = statusColor(row.list.status))
+                            if (row.phone.note.isNotEmpty()) Text(row.phone.note, style = MaterialTheme.typography.bodySmall, maxLines = 2,
+                                overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (owner) OutlinedButton({ publish(row) }, enabled = !busy) { Text(stringResource(R.string.tlc_update_list)) }
+                                TextButton({ forget(row) }, enabled = !busy) { Text(stringResource(R.string.tlc_forget)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    )
+}
 
 /** All entries of the public list, searchable; a tap changes or deletes one. */
 @Composable

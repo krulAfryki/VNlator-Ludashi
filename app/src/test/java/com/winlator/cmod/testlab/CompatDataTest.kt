@@ -71,6 +71,23 @@ class CompatDataTest {
         assertEquals(TestStatus.NOT_TESTED, CompatData.merge(GameRef("Z"), listOf(old)).status)
     }
 
+    /** A result of this phone is only a difference to the list; it never changes what the list says. */
+    @Test fun phoneResultsAreComparedWithTheList() {
+        fun phone(title: String, status: TestStatus, movies: MovieState = MovieState.UNKNOWN, date: String = "2026-12-24") =
+            CompatEntry(title, status = status, movies = movies, date = date, source = CompatEntry.Source.LOCAL)
+        val list = listOf(CompatEntry("Same", status = TestStatus.WORKS, movies = MovieState.WORKS, date = "2026-12-01"),
+            CompatEntry("Broken there", status = TestStatus.BROKEN), CompatEntry("Movies", status = TestStatus.WORKS, movies = MovieState.WORKS))
+        val mine = listOf(phone("same (Trial)", TestStatus.WORKS), phone("New game", TestStatus.WORKS), phone("Broken there", TestStatus.WORKS),
+            phone("Movies", TestStatus.WORKS, MovieState.BROKEN), phone("New game", TestStatus.BROKEN, date = "2026-12-20"),
+            phone("Nothing", TestStatus.NOT_TESTED))
+        val found = CompatData.differences(mine, list)
+        assertEquals(listOf("Broken there", "Movies", "New game"), found.map { it.phone.title })
+        assertEquals(TestStatus.NOT_TESTED, found[2].list.status)
+        assertEquals(TestStatus.WORKS, found[2].phone.status)
+        assertEquals(TestStatus.BROKEN, found[0].list.status)
+        assertNull(CompatData.phoneResult(GameRef("Elsewhere"), mine))
+    }
+
     @Test fun theBundledListIsReadCompletely() {
         val text = File("src/main/assets/testlab/tested.json").readText()
         val entries = CompatData.parseTested(text, "2099-01-01")

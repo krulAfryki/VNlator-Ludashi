@@ -38,7 +38,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
-import com.winlator.cmod.suite.CompatResult
 import com.winlator.cmod.ui.ThemedAlertHost
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -47,8 +46,11 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
 
-/** Status and movie facts of one game, as shown in the library. [movies] is null while the folder is not scanned. */
-data class CompatView(val status: GameStatus, val movies: MoviesInFiles?)
+/**
+ * Status and movie facts of one game, as shown in the library. [status] is the public list's, [phone] what this phone
+ * found out. [movies] is null while the folder is not scanned.
+ */
+data class CompatView(val status: GameStatus, val movies: MoviesInFiles?, val phone: CompatEntry? = null)
 
 private val scanner by lazy { Executors.newSingleThreadExecutor().asCoroutineDispatcher() }
 
@@ -85,7 +87,8 @@ private fun rememberCompat(key: String, ref: () -> GameRef?, gameDir: () -> File
         value = withContext(Dispatchers.IO) {
             val game = ref() ?: return@withContext null
             dir = gameDir()
-            CompatView(db.statusFor(game), dir.let { if (it == null) MoviesInFiles.UNKNOWN else MovieScan.cached(it, CompatDb.dir(context))?.state })
+            CompatView(db.statusFor(game), dir.let { if (it == null) MoviesInFiles.UNKNOWN else MovieScan.cached(it, CompatDb.dir(context))?.state },
+                db.phoneResult(game))
         }
         val folder = dir ?: return@produceState
         val movies = withContext(scanner) { movies(context, folder) }
@@ -94,21 +97,21 @@ private fun rememberCompat(key: String, ref: () -> GameRef?, gameDir: () -> File
     return view
 }
 
-private fun statusIcon(status: TestStatus): ImageVector = when (status) {
+internal fun statusIcon(status: TestStatus): ImageVector = when (status) {
     TestStatus.WORKS -> Icons.Outlined.CheckCircle
     TestStatus.MINOR -> Icons.Outlined.WarningAmber
     TestStatus.BROKEN -> Icons.Outlined.Cancel
     TestStatus.NOT_TESTED -> Icons.Outlined.HelpOutline
 }
 
-private fun statusColor(status: TestStatus): Color = when (status) {
+internal fun statusColor(status: TestStatus): Color = when (status) {
     TestStatus.WORKS -> Color(0xFF4CAF50)
     TestStatus.MINOR -> Color(0xFFFFA726)
     TestStatus.BROKEN -> Color(0xFFEF5350)
     TestStatus.NOT_TESTED -> Color(0xFF9E9E9E)
 }
 
-private fun statusLabel(status: TestStatus) = when (status) {
+internal fun statusLabel(status: TestStatus) = when (status) {
     TestStatus.WORKS -> R.string.tlc_status_works
     TestStatus.MINOR -> R.string.tlc_status_minor
     TestStatus.BROKEN -> R.string.tlc_status_broken
@@ -193,10 +196,11 @@ fun CompatCard(shortcut: Shortcut, onArtwork: Boolean = false) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(statusIcon(status.status), null, Modifier.size(18.dp), tint = statusColor(status.status))
                 Spacer(Modifier.width(7.dp))
-                Text(stringResource(statusLabel(status.status)) + if (status.date.isEmpty()) "" else "  ·  " + status.date.take(10),
+                Text(stringResource(R.string.tlc_list_says, stringResource(statusLabel(status.status))) + if (status.date.isEmpty()) "" else "  ·  " + status.date.take(10),
                     style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
             }
             if (status.note.isNotEmpty()) Text(status.note, style = MaterialTheme.typography.bodySmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+            view.phone?.let { PhoneResult(it, status) }
             Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Outlined.Movie, null, Modifier.size(18.dp))
                 Spacer(Modifier.width(7.dp))
@@ -224,7 +228,55 @@ fun CompatCard(shortcut: Shortcut, onArtwork: Boolean = false) {
     }
 }
 
-/** "Mark as tested…": works / problems / broken, then the movies, then a note. */
+/** "Has problems · movies fail": a result in a few words; the movies only when something is known. */
+@Composable
+internal fun resultText(status: TestStatus, movies: MovieState): String = listOfNotNull(statusLabel(status), when (movies) {
+    MovieState.WORKS -> R.string.tlc_movies_play
+    MovieState.BROKEN -> R.string.tlc_movies_fail
+    MovieState.NONE -> R.string.tlc_movies_none
+    MovieState.UNKNOWN -> null
+}).map { stringResource(it) }.joinToString("  ·  ")
+
+/** What this phone found out, under what the list says; the owner can send it from here. */
+@Composable
+private fun PhoneResult(phone: CompatEntry, list: GameStatus) {
+    val context = LocalContext.current
+    val differs = CompatData.differs(phone, list)
+    val owner = remember(CompatOwner.revision.intValue) { CompatOwner.canPublish(context) }
+    Row(Modifier.padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(statusIcon(phone.status), null, Modifier.size(18.dp), tint = statusColor(phone.status))
+        Spacer(Modifier.width(7.dp))
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.tlc_phone_says, resultText(phone.status, phone.movies)), style = MaterialTheme.typography.bodyMedium)
+            Text(stringResource(if (differs) R.string.tlc_phone_differs else R.string.tlc_phone_same), style = MaterialTheme.typography.bodySmall)
+        }
+        if (differs && owner) TextButton({ (context as? AppCompatActivity)?.let { askPublish(it, phone) } }) {
+            Text(stringResource(R.string.tlc_update_list))
+        }
+    }
+}
+
+private fun words(activity: AppCompatActivity, entry: CompatEntry) = activity.getString(statusLabel(entry.status)) + when (entry.movies) {
+    MovieState.WORKS -> R.string.tlc_movies_play
+    MovieState.BROKEN -> R.string.tlc_movies_fail
+    MovieState.NONE -> R.string.tlc_movies_none
+    MovieState.UNKNOWN -> null
+}?.let { ", " + activity.getString(it) }.orEmpty()
+
+/** Asks, then writes one result of this phone to the public list. The only way a result gets there from the library. */
+private fun askPublish(activity: AppCompatActivity, entry: CompatEntry) {
+    val text = activity.getString(R.string.tlc_update_ask, entry.title, words(activity, entry)) +
+        if (entry.note.isEmpty()) "" else "\n\n" + CompatList.note(entry.note)
+    ThemedAlertHost.confirm(activity, activity.getString(R.string.tlc_update_list), text, activity.getString(R.string.tlc_update_list), Runnable {
+        CompatOwner.publish(activity, entry) { error ->
+            if (error == null) Toast.makeText(activity, R.string.tlc_owner_published, Toast.LENGTH_SHORT).show()
+            else if (!activity.isDestroyed) ThemedAlertHost.info(activity, activity.getString(R.string.tlc_owner_failed_title),
+                error + "\n\n" + activity.getString(R.string.tlc_owner_waits))
+        }
+    })
+}
+
+/** "Mark as tested…": works / problems / broken, then the movies, then a note. The mark stays on this phone. */
 fun showMarkDialog(activity: AppCompatActivity, shortcut: Shortcut) {
     Executors.newSingleThreadExecutor().apply {
         execute {
@@ -248,21 +300,7 @@ private fun markStatus(activity: AppCompatActivity, game: GameRef) {
             ThemedAlertHost.prompt(activity, activity.getString(R.string.tlc_mark_note), "", activity.getString(R.string.tlc_save)) { note ->
                 val answer = movies[movie].first
                 CompatDb.of(activity).mark(game, statuses[status], answer, note)
-                if (CompatOwner.canPublish(activity)) publishMark(activity, game, statuses[status], answer, note)
             }
         }
-    }
-}
-
-/** The list owner's mark also goes into the public list. */
-private fun publishMark(activity: AppCompatActivity, game: GameRef, status: TestStatus, movies: MovieState, note: String) {
-    val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
-        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
-    val result = CompatResult(game.title, game.vndb, status.name.lowercase(java.util.Locale.ROOT),
-        movies.name.lowercase(java.util.Locale.ROOT), note, CompatOwner.appBuild(activity), day)
-    CompatOwner.publish(activity, listOf(result)) { error ->
-        if (error == null) Toast.makeText(activity, R.string.tlc_owner_published, Toast.LENGTH_SHORT).show()
-        else if (!activity.isDestroyed) ThemedAlertHost.info(activity, activity.getString(R.string.tlc_owner_failed_title),
-            error + "\n\n" + activity.getString(R.string.tlc_owner_waits))
     }
 }

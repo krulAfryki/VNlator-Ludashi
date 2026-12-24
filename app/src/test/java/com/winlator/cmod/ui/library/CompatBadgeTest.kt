@@ -24,6 +24,8 @@ import com.winlator.cmod.testlab.CompatLibrary
 import com.winlator.cmod.testlab.MovieState
 import com.winlator.cmod.testlab.TestStatus
 import com.winlator.cmod.ui.theme.WinZTheme
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -86,6 +88,17 @@ class CompatBadgeTest {
         val db = CompatDb.of(context)
         db.mark(CompatDb.ref(shortcuts[0]), TestStatus.WORKS, MovieState.WORKS, "")
         db.mark(CompatDb.ref(shortcuts[1]), TestStatus.BROKEN, MovieState.BROKEN, "Black screen at the opening movie")
+        // The badge says what the public list says; the marks are only this phone's.
+        assertEquals(TestStatus.NOT_TESTED, db.statusFor(CompatDb.ref(shortcuts[2])).status)
+        db.mark(CompatDb.ref(shortcuts[2]), TestStatus.WORKS, MovieState.UNKNOWN, "")
+        assertEquals(TestStatus.NOT_TESTED, db.statusFor(CompatDb.ref(shortcuts[2])).status)
+        assertEquals(TestStatus.WORKS, db.statusFor(CompatDb.ref(shortcuts[1])).status)
+        assertEquals(listOf("Unknown Game", "White Album 2"), db.differences().map { it.phone.title })
+        // A list that says the same takes the phone's result away, another one leaves it visible.
+        val written = """{"schema":1,"games":[{"title":"Sabbat of the Witch","status":"works","movies":"works"},{"title":"Unknown Game","status":"works"},{"title":"White Album 2","status":"works"}]}"""
+        db.listWritten(written, shortcuts.map(CompatDb::ref))
+        assertNull(db.phoneResult(CompatDb.ref(shortcuts[2])))
+        assertEquals(listOf("White Album 2"), db.differences().map { it.phone.title })
         val activity = Robolectric.buildActivity(Host::class.java).setup().get()
         repeat(20) {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))

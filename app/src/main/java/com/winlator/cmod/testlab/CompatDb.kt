@@ -17,8 +17,9 @@ import java.util.TimeZone
 import java.util.concurrent.Executors
 
 /**
- * The compatibility results this phone knows: the public ones (CompatSync), its own runs and hand marks
- * (files/testlab/results.json), which stay on this phone unless it is the list owner's (CompatOwner). Reading is blocking: not on the UI thread.
+ * The compatibility results this phone knows, in two parts that are never mixed: the public list (CompatSync), which
+ * the badges show, and its own runs and hand marks (files/testlab/results.json), which are shown next to it and stay on
+ * this phone until the list's owner sends one (CompatOwner). Reading is blocking: not on the UI thread.
  */
 class CompatDb private constructor(private val context: Context) {
     companion object {
@@ -60,24 +61,28 @@ class CompatDb private constructor(private val context: Context) {
 
     private val sync = CompatSync(File(dir(context), "compat"))
     private val results = File(dir(context), "results.json")
-    private var cache: List<CompatEntry>? = null
+    private var cache: Known? = null
+
+    private class Known(val phone: List<CompatEntry>, val list: List<CompatEntry>)
+
     private var refreshing = false
 
     private fun local(): List<CompatEntry> =
         if (results.isFile && results.length() < (4 shl 20)) CompatData.parseTested(results.readText()) else emptyList()
 
     @Synchronized
-    private fun entries(): List<CompatEntry> = cache ?: run {
+    private fun known(): Known = cache ?: run {
         val bundled = try {
             context.assets.open(ASSET).bufferedReader().use { it.readText() }
         } catch (e: Exception) {
             ""
         }
         val all = try {
-            local() + sync.entries(bundled, today(2))
+            // Whatever a downloaded file says about its source, it is the public list.
+            Known(local(), sync.entries(bundled, today(2)).map { it.copy(source = CompatEntry.Source.SHARED) })
         } catch (e: Exception) {
             Log.w("testlab", "cannot read compatibility results", e)
-            emptyList()
+            Known(emptyList(), emptyList())
         }
         all.also { cache = it }
     }
@@ -87,7 +92,20 @@ class CompatDb private constructor(private val context: Context) {
         revision.intValue++
     }
 
-    fun statusFor(game: GameRef): GameStatus = CompatData.merge(game, entries())
+    /** What the public list says. */
+    fun statusFor(game: GameRef): GameStatus = CompatData.merge(game, known().list)
+
+    /** What this phone found out itself, or null. */
+    fun phoneResult(game: GameRef): CompatEntry? = CompatData.phoneResult(game, known().phone)
+
+    /** Where this phone's results and the public list disagree. */
+    fun differences(): List<CompatDiff> = known().let { CompatData.differences(it.phone, it.list) }
+
+    /** Forgets what this phone found out about a game. */
+    fun forget(game: GameRef) {
+        synchronized(this) { write(local().filterNot { CompatData.matches(game, it) }) }
+        changed()
+    }
 
     @Synchronized
     private fun store(added: List<CompatEntry>) {
@@ -122,12 +140,19 @@ class CompatDb private constructor(private val context: Context) {
         changed()
     }
 
-    /** The owner wrote the public list: it is read at once, and this phone's own results for [games] give way to it. */
+    /**
+     * The owner wrote the public list: it is read at once. This phone's own results for [games] are dropped where the
+     * list now says the same; one that still differs stays visible.
+     */
     fun listWritten(text: String, games: List<GameRef>) {
         sync.written(text.toByteArray())
         synchronized(this) {
             val old = local()
-            val kept = old.filterNot { entry -> games.any { CompatData.matches(it, entry) } }
+            val list = CompatData.parseTested(text)
+            val same = games.filter { game ->
+                CompatData.phoneResult(game, old)?.let { !CompatData.differs(it, CompatData.merge(game, list)) } ?: false
+            }
+            val kept = old.filterNot { entry -> same.any { CompatData.matches(it, entry) } }
             if (kept.size != old.size) write(kept)
         }
         changed()
@@ -136,7 +161,7 @@ class CompatDb private constructor(private val context: Context) {
     /** A mark by the user. */
     fun mark(game: GameRef, status: TestStatus, movies: MovieState, note: String) {
         store(listOf(CompatEntry(cleanText(game.title, 200), vndb = game.vndb, status = status, movies = movies,
-            note = cleanText(note, 300), date = today() + "T" + SimpleDateFormat("HH:mm:ss'Z'", Locale.ROOT)
+            note = cleanText(note, 300), build = CompatOwner.appBuild(context), date = today() + "T" + SimpleDateFormat("HH:mm:ss'Z'", Locale.ROOT)
                 .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date()), source = CompatEntry.Source.MANUAL)))
         changed()
     }
