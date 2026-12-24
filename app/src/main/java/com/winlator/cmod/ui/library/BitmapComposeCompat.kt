@@ -473,8 +473,10 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
             Column(Modifier.align(Alignment.BottomStart).padding(start = 14.dp, end = 50.dp, bottom = 13.dp)) {
                 Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 LibraryStoreLabel(item, true)
-                com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = true, column = true)
             }
+            // At the top left: beside the play button there is no room for the words.
+            com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = true, column = true,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 9.dp, top = 6.dp, end = 46.dp))
             Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(item, cb, true) }
             Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
         }

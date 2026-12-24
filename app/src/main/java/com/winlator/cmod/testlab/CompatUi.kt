@@ -74,7 +74,7 @@ private fun rememberCompat(key: String, ref: () -> GameRef?, gameDir: () -> File
         value = withContext(Dispatchers.IO) {
             val game = ref() ?: return@withContext null
             dir = gameDir()
-            CompatView(db.statusFor(game), dir?.let { MovieScan.cached(it, CompatDb.dir(context))?.state })
+            CompatView(db.statusFor(game), dir.let { if (it == null) MoviesInFiles.UNKNOWN else MovieScan.cached(it, CompatDb.dir(context))?.state })
         }
         val folder = dir ?: return@produceState
         val movies = withContext(scanner) { MovieScan.forGame(folder, CompatDb.dir(context)).state }
