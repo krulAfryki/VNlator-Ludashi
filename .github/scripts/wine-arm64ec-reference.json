@@ -1105,5 +1105,49 @@
    ".rsrc": 55668,
    ".text": 103462
   }
+ },
+ "wshom.ocx": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "scrrun.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "scrrun.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "da7f69fdb73cca5ff7cef0ac5000c6f361a7eaf537db1a86a6a17a0038d934f8",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 1256,
+   ".hexpthk": 80,
+   ".pdata": 2744,
+   ".rdata": 139984,
+   ".rsrc": 28008,
+   ".text": 83206
+  }
  }
 }

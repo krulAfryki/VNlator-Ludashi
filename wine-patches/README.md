@@ -89,6 +89,7 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `powershell/0001` | Installers made with electron-builder (DMM GAME PLAYER 5.5 and others) loop on "program is running": the stub said "yes" to `Get-Command`. It now says "no" to such probes. |
 | `msvcrt/0001-msvcrt-don-t-crash-in-fscanf-without-a-file.patch` | **Needs runtime check, not in `MODULES` yet** (msvcrt is loaded by every program). `fscanf(NULL, …)` page-faults in 11.9; Windows returns EOF, so a VC6-era program whose config or save file is missing runs on there. Upstream 62621e50. Enable by adding `msvcrt` to `MODULES` once the runtime's `msvcrt.dll` is known to match vanilla. |
 | `cmd/0001-cmd-for-f-input-in-the-console-code-page.patch` | Batch files: `for /f` over a file or a command (`dir /b`, `reg query`) widened each byte, so Japanese file names and install paths came out as garbage (`.bat` launchers, patch installers). Files and output are now read in the console code page (a BOM file is read as before). Repro `tools/vnlab/repro/cmd-forf.sh`. |
+| `wshom/0001-wshom-all-special-folders.patch` | Installer and patch scripts: `WScript.Shell.SpecialFolders` only knew Desktop, AllUsersDesktop and AllUsersPrograms; `MyDocuments`, `AppData`, `Programs`… stopped the script with an error. Repro `tools/vnlab/repro/wsh-special-folders.sh`, Wine wshom test 199, 0 failures. |
 
 ## Binary patches
 

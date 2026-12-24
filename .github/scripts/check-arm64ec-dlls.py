@@ -78,7 +78,7 @@ def main():
     if len(sys.argv) != 3 or sys.argv[1] not in ('reference', 'check-vanilla', 'check-patched'):
         sys.exit(__doc__)
     mode, directory = sys.argv[1], sys.argv[2]
-    names = sorted(n for n in os.listdir(directory) if n.endswith(('.dll', '.exe')))
+    names = sorted(n for n in os.listdir(directory) if n.endswith(('.dll', '.exe', '.ocx')))
     if not names:
         sys.exit('no DLLs in ' + directory)
 
