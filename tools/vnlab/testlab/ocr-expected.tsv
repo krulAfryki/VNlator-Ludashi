@@ -1,0 +1,86 @@
+# picture	kind	words the player needs (| separated)	other text that should be read (| separated). A word counts as found when its normalize() form is part of a read line's.
+anebu_box	dialog	OK	インストールされていない可能性があります
+anebu_x_t0021	dialog	OK	インストールされていない可能性があります
+artemis_title	title-vertical	はじめから|つづきから|オプション|おしまい	
+artemis_x_t0054-b	title-vertical	はじめから|つづきから|オプション|おしまい	
+artemis_x_t0062	title-vertical	はじめから|つづきから|オプション|おしまい	
+bsf_title	title-small	NEW GAME|LOAD GAME|SYSTEM|MEMORIES|EXIT	BITTERSWEET FOOLS
+bsf_x_t0030	title-small	NEW GAME|LOAD GAME|SYSTEM|MEMORIES|EXIT	BITTERSWEET FOOLS
+bsf_x_t0041	title-small	NEW GAME|LOAD GAME|SYSTEM|MEMORIES|EXIT	BITTERSWEET FOOLS
+bsf_x_t0059	title-small	NEW GAME|LOAD GAME|SYSTEM|MEMORIES|EXIT	BITTERSWEET FOOLS
+bsf_text1	text		花の都という名を持つ|建造物の群れを眺めてい
+bsf_text2	text		最後の呟きは風で霧散し
+chinkamo_x_t0042	dialog	OK	フルスクリーンでゲームを開始する|ウインドウモードを設定します
+chinkamo_x_t0055	dialog	OK	フルスクリーンでゲームを開始する|ウインドウモードを設定します
+softpal_title	title-stylised	New Game|Load Game|System|Credit|End	
+softpal_logo	logo		AMUSE CRAFT
+denchi	dialog		ソフト電池名称|ソフト電池を選択してください
+entis_logo	logo		skysphere
+entis_title	title-stylised	Start|Load|Continue|Quick Load|Config|Quit	
+entis_title2	title-stylised	Start|Load|Continue|Quick Load|Config|Quit	
+entis_load	menu	OK|Cancel	Quick Save|Auto Save|Comment|NO DATA
+entis_x_t0049	menu	OK|Cancel	Quick Save|Auto Save|Comment|NO DATA
+entis_x_t0062	menu	OK|Cancel	Quick Save|Auto Save|Comment|NO DATA
+exhibit_rating	notice		審査済証|18歳未満の方への
+exhibit_warning	notice		海賊版は犯罪です|知的財産振興協会
+exhibit_title	title-stylised	最初からはじめる|コンフィグ|ゲームを終了する	マニュアル|ホームページへ|体験版
+exhibit_x_t0046	title-stylised	最初からはじめる|コンフィグ|ゲームを終了する	マニュアル|ホームページへ|体験版
+exhibit_x_t0058	title-stylised	最初からはじめる|コンフィグ|ゲームを終了する	マニュアル|ホームページへ|体験版
+kiri_title	title	START|QUICK LOAD|CONFIG|EXIT	体験版|密会上映
+kiriapp_x_t0038	title	START|QUICK LOAD|CONFIG|EXIT	体験版|密会上映
+kiriapp_x_t0054	title	START|QUICK LOAD|CONFIG|EXIT	体験版|密会上映
+manana_title	title-small	第1話|ロード|終了	ALICESOFT
+manana_x_t0045	title-small	第1話|ロード|終了	ALICESOFT
+manana_x_t0062	title-small	第1話|ロード|終了	ALICESOFT
+manana_logo	logo		アリスソフト
+qlie_box	dialog	はい|いいえ	解像度が1024x768を満たしていませんが実行しますか
+qlie_x_t0020	dialog	はい|いいえ	解像度が1024x768を満たしていませんが実行しますか
+siglus_box	dialog	OK	This Game is Japan Only|このゲームは日本国内でのみプレイ可能です
+tenmon_notice	notice		体験版をお試しいただき|製品版とは仕様が異なる部分がございます
+tenmon_title	title	START|CONTINUE|CONFIG|EXTRA|END	体験版
+tenmon_text	text		鐘が鳴っている
+tenmon_x_t0060	text		鐘が鳴っている
+malie_text	text		また、鐘が鳴った
+yuris_logo	logo		Souffle Soft
+yuris_title	title-stylised	はじめから|つづきから|環境設定|ゲーム終了	回想モード|体験版
+yuris_menu1	choice	β4機能紹介|各種フラグセット|タイトルへ戻る|終了する	E-mote機能紹介
+yuris_menu2	choice	演出機能|画像表示関連機能|サウンド機能|開発補助機能|戻る	基本的な命令のサンプル
+yuris_menu3	choice	β4機能紹介|各種フラグセット|タイトルへ戻る|終了する	E-mote機能紹介
+zutto_config	dialog	適用|変更しない	フルスクリーン|ウインドウのサイズ
+zutto_x_t0031	dialog	適用|変更しない	フルスクリーン|ウインドウのサイズ
+zutto_title	title-stylised	はじめから|続きから|終了	体験版
+zutto_x_t0060	title-stylised	はじめから|続きから|終了	体験版
+nsc_title	title-stylised	Start|Load|End	体験版
+shar_title	title-stylised	最初から|続きから|設定|終了	体験版
+shar_text1	text		おれは森田賢一
+shar_text2	text		そして『特別高等人』というおっかねえ連中の保護観察を受|けることになる
+shar_text3	text		人殺しは首吊って殺されるんだそうな
+siglus_text1	text		ビビビビ
+siglus_text2	text		うるさい
+siglus_text3	text		ビビビビ
+sys3_prologue	text-small		の時代|人々の文化は|魔法と呪術を信じ|そう、誰も彼も
+sys3_text1	text-small		もうすぐ、冬も終わりね
+sys3_text2	text-small		はい。先日、北の森で狩りに出かけました時
+jp_window	text		日本語テキスト ABC abc
+jp_window_big	text		日本語テキスト ABC abc
+jp_titled	text		日本語テキスト ABC abc
+notepad_ja	text-small		このたびは体験版をお選びいただき|操作方法
+winui_notice	notice		の体験版です|製品版とは一部内容が異なる可能性があります
+is_prereq	dialog	インストール|キャンセル	Microsoft Visual C++
+is_prepare	dialog	キャンセル	インストールの準備をしています
+is_welcome	dialog	次へ|キャンセル	InstallShield
+is_license	dialog	戻る|次へ|キャンセル	使用許諾契約|同意します
+is_error	dialog	OK	登録に失敗しました
+yuris_fade	none		
+neg_artemis	none		
+neg_tenmon_red	none		
+neg_white	none		
+neg_desktop	none		
+neg_yuris_black	none		
+neg_yuris_art	none		
+neg_nsc_art	none		
+neg_nsc_black	none		
+neg_bsf_black	none		
+neg_malie_sky	none		
+neg_malie_art	none		
+siglus_x_t0030	none		
