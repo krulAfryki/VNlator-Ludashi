@@ -19,7 +19,8 @@ object VnEngine {
         CATSYSTEM_FONTS(R.string.vnlib_hint_catsystem),
         ADVHD_STEAM(R.string.vnlib_hint_advhd_steam),
         BGI_SETUP(R.string.vnlib_hint_bgi_setup),
-        AGE_PATCH_FOLDER(R.string.vnlib_hint_age_patch)
+        AGE_PATCH_FOLDER(R.string.vnlib_hint_age_patch),
+        FLOWERS_FONT(R.string.vnlib_hint_flowers_font)
     }
 
     data class Detection(val id: String, val name: String, val hints: List<Hint> = emptyList())
@@ -42,6 +43,8 @@ object VnEngine {
         fun found(id: String, name: String, vararg hints: Hint) = Detection(id, name, hints.toList())
 
         return when {
+            // Innocent Grey's FLOWERS brings its own font as an installer that a store would have run.
+            has("font/overlock_mod_font_installer.exe") -> found("flowers", "Innocent Grey (FLOWERS)", Hint.FLOWERS_FONT)
             has("renpy/") && has("game/") || anyExt(".rpa", ".rpyc") -> found("renpy", "Ren'Py")
             has("unityplayer.dll") || all.any { it.endsWith("_data/globalgamemanagers") || it.endsWith("_data/data.unity3d") } ->
                 found("unity", "Unity")

@@ -77,6 +77,9 @@ class GameStartTest {
         file("version.dll", microsoft)
         file("Winmm.dll", microsoft + "winmm.pdb".toByteArray())
         assertEquals(listOf("dinput8", "version"), PatchDlls.find(tmp.root))
+        // A translation patch drawing through Direct2D, with the real DLL's version info.
+        file("d2d1.dll", microsoft)
+        assertEquals(listOf("d2d1", "dinput8", "version"), PatchDlls.find(tmp.root))
         assertEquals("dinput8=n,b", PatchDlls.merge(null, listOf("dinput8")))
         assertEquals("ddraw=n;dinput8=n,b", PatchDlls.merge("ddraw=n;", listOf("dinput8")))
         assertEquals("ddraw,dinput8=b", PatchDlls.merge("ddraw,dinput8=b", listOf("dinput8")))
