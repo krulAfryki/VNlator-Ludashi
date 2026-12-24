@@ -76,7 +76,7 @@ object CompatData {
     fun matches(game: GameRef, entry: CompatEntry): Boolean {
         val id = vndb(game.vndb)
         if (id.isNotEmpty() && entry.vndb.isNotEmpty()) return id == entry.vndb
-        val names = (entry.aliases + entry.title).map(::normalize).filter { it.length >= 2 }
+        val names = (entry.aliases + entry.title).map(::normalize).filter { it.isNotEmpty() }
         val title = normalize(game.title)
         if (title in names) return true
         // A longer or shorter title counts only when the folder says exactly which game it is.
