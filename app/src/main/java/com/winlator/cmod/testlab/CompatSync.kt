@@ -10,16 +10,19 @@ import java.net.URL
 class HttpAnswer(val code: Int, val etag: String = "", val body: ByteArray? = null)
 
 /**
- * Keeps a copy of the public results (branch compat-data) in [dir]: tested.json and reports/. No login, no token.
+ * Keeps a copy of the public list (repository VNlator-Compatibility-list) in [dir]: tested.json and reports/. Everybody
+ * reads it without login or token; only CompatPublisher writes it, with the owner's key.
  * Only fixed GitHub addresses are asked; names from the listing are checked before they are used.
  */
 class CompatSync(private val dir: File, private val fetch: (url: String, etag: String, limit: Int) -> HttpAnswer = ::httpGet,
                  private val clock: () -> Long = System::currentTimeMillis) {
 
     companion object {
-        const val REPO = "krulAfryki/VNlator-Ludashi"
-        const val BRANCH = "compat-data"
+        const val REPO = "krulAfryki/VNlator-Compatibility-list"
+        const val BRANCH = "main"
         private const val HOUR = 60L * 60 * 1000
+        /** raw.githubusercontent.com serves the old file for some minutes after a commit. */
+        private const val SETTLE = 10L * 60 * 1000
         private const val MAX_TESTED = 1 shl 20
         private const val MAX_LISTING = 2 shl 20
         private const val MAX_REPORT = 256 * 1024
@@ -97,10 +100,22 @@ class CompatSync(private val dir: File, private val fetch: (url: String, etag: S
         return true
     }
 
+    /** The owner wrote [bytes] as the new tested.json: it is the copy at once, and no older one replaces it. */
+    @Synchronized
+    fun written(bytes: ByteArray) {
+        put(tested, bytes)
+        val state = readState()
+        state["testedTag"] = ""
+        state["written"] = clock()
+        this.state.writeText(Json.write(state))
+    }
+
     private fun limited(code: Int) = IOException(
         if (code == 403 || code == 429) "GitHub allows only a few checks per hour from one address. Try again later." else "GitHub answered HTTP $code")
 
     private fun fetchTested(state: MutableMap<String, Any?>) {
+        val written = (state["written"] as? Number)?.toLong() ?: 0L
+        if (tested.isFile && clock() - written in 0 until SETTLE) return
         val etag = if (tested.isFile) state["testedTag"] as? String ?: "" else ""
         val answer = fetch("https://raw.githubusercontent.com/$REPO/$BRANCH/tested.json", etag, MAX_TESTED)
         when {

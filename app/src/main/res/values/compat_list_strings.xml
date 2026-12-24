@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tlc_owner_title">Compatibility list (owner)</string>
+    <string name="tlc_owner_how">On GitHub open Settings → Developer settings → Fine-grained tokens and create a token for only the repository VNlator-Compatibility-list, with only the permission “Contents: Read and write”. Paste it here; it stays encrypted on this phone.</string>
+    <string name="tlc_owner_saved">A key is saved on this phone. Your marks and test results go into the public list.</string>
+    <string name="tlc_owner_token">GitHub token</string>
+    <string name="tlc_owner_check">Check and save</string>
+    <string name="tlc_owner_remove">Remove</string>
+    <string name="tlc_owner_key_ok">Key checked and saved.</string>
+    <string name="tlc_owner_edit_list">Edit the list</string>
+    <string name="tlc_owner_send">Send waiting marks (%1$d)</string>
+    <string name="tlc_owner_published">Written to the compatibility list.</string>
+    <string name="tlc_owner_failed_title">Not written to the list</string>
+    <string name="tlc_owner_waits">The mark is kept and sent with the next one, or with the button in the settings.</string>
+    <string name="tlc_owner_search">Search</string>
+    <string name="tlc_owner_close">Close</string>
+    <string name="tlc_owner_delete">Delete entry</string>
+    <string name="tlc_owner_delete_ask">Delete “%1$s” from the public list?</string>
+    <string name="tlc_owner_no_key">No usable key on this phone. Paste the token again.</string>
+    <string name="tlc_owner_bad_key">GitHub does not accept this token. It may be mistyped or expired.</string>
+    <string name="tlc_owner_not_allowed">The token may not write the list. It needs “Contents: Read and write” for that repository.</string>
+    <string name="tlc_owner_limit">GitHub asks to wait. Try again later.</string>
+    <string name="tlc_owner_offline">GitHub cannot be reached.</string>
+    <string name="tlc_owner_bad_file">The list file on GitHub cannot be read completely. Nothing was changed.</string>
+    <string name="tlc_owner_conflict">The list was changed at the same time. Try again.</string>
+    <string name="tlc_owner_gone">This entry is no longer in the list.</string>
+    <string name="tlc_owner_last">The last entry cannot be deleted.</string>
+    <string name="tlc_owner_server">GitHub answered HTTP %1$d.</string>
+</resources>

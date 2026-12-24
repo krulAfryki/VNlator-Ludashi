@@ -22,10 +22,4 @@
     <string name="tlc_next">Next</string>
     <string name="tlc_save">Save</string>
     <string name="tlc_refresh">Refresh results</string>
-    <string name="tlc_upload_title">Upload results</string>
-    <string name="tlc_upload_text">Sent: game titles, VNDB ids, results, phone model, GPU and app version. No logs, folders or names of yours. The repository is public: anyone can read it.\n\nYour browser opens GitHub with the file filled in; tap \"Commit changes\" there. GitHub asks you to sign in first if you are not signed in.</string>
-    <string name="tlc_upload_part">File %1$d of %2$d. Come back here after committing it for the next one.</string>
-    <string name="tlc_upload_open">Open GitHub</string>
-    <string name="tlc_upload_nothing">No game was tested, so there is nothing to upload.</string>
-    <string name="tlc_upload_no_browser">No browser was found on this phone.</string>
 </resources>

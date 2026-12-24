@@ -1,5 +1,6 @@
 package com.winlator.cmod.testlab
 
+import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.suite.CompatResult
 import com.winlator.cmod.ui.ThemedAlertHost
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -244,8 +246,23 @@ private fun markStatus(activity: AppCompatActivity, game: GameRef) {
         ThemedAlertHost.pick(activity, activity.getString(R.string.tlc_mark_movies), game.title,
             movies.map { ThemedAlertHost.Choice(activity.getString(it.second)) }, 3, next, cancel) { movie ->
             ThemedAlertHost.prompt(activity, activity.getString(R.string.tlc_mark_note), "", activity.getString(R.string.tlc_save)) { note ->
-                CompatDb.of(activity).mark(game, statuses[status], movies[movie].first, note)
+                val answer = movies[movie].first
+                CompatDb.of(activity).mark(game, statuses[status], answer, note)
+                if (CompatOwner.canPublish(activity)) publishMark(activity, game, statuses[status], answer, note)
             }
         }
+    }
+}
+
+/** The list owner's mark also goes into the public list. */
+private fun publishMark(activity: AppCompatActivity, game: GameRef, status: TestStatus, movies: MovieState, note: String) {
+    val day = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+        .apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }.format(java.util.Date())
+    val result = CompatResult(game.title, game.vndb, status.name.lowercase(java.util.Locale.ROOT),
+        movies.name.lowercase(java.util.Locale.ROOT), note, CompatOwner.appBuild(activity), day)
+    CompatOwner.publish(activity, listOf(result)) { error ->
+        if (error == null) Toast.makeText(activity, R.string.tlc_owner_published, Toast.LENGTH_SHORT).show()
+        else if (!activity.isDestroyed) ThemedAlertHost.info(activity, activity.getString(R.string.tlc_owner_failed_title),
+            error + "\n\n" + activity.getString(R.string.tlc_owner_waits))
     }
 }

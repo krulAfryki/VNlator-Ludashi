@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tlc_owner_title">Lista de compatibilidade (dono)</string>
+    <string name="tlc_owner_how">No GitHub, abra Settings → Developer settings → Fine-grained tokens e crie um token somente para o repositório VNlator-Compatibility-list, apenas com a permissão “Contents: Read and write”. Cole-o aqui; ele fica criptografado neste celular.</string>
+    <string name="tlc_owner_saved">Há uma chave salva neste celular. Suas marcações e resultados de testes vão para a lista pública.</string>
+    <string name="tlc_owner_token">Token do GitHub</string>
+    <string name="tlc_owner_check">Verificar e salvar</string>
+    <string name="tlc_owner_remove">Remover</string>
+    <string name="tlc_owner_key_ok">Chave verificada e salva.</string>
+    <string name="tlc_owner_edit_list">Editar a lista</string>
+    <string name="tlc_owner_send">Enviar marcações pendentes (%1$d)</string>
+    <string name="tlc_owner_published">Gravado na lista de compatibilidade.</string>
+    <string name="tlc_owner_failed_title">Não foi gravado na lista</string>
+    <string name="tlc_owner_waits">A marcação foi guardada e será enviada com a próxima, ou pelo botão nas configurações.</string>
+    <string name="tlc_owner_search">Buscar</string>
+    <string name="tlc_owner_close">Fechar</string>
+    <string name="tlc_owner_delete">Excluir entrada</string>
+    <string name="tlc_owner_delete_ask">Excluir “%1$s” da lista pública?</string>
+    <string name="tlc_owner_no_key">Não há chave utilizável neste celular. Cole o token novamente.</string>
+    <string name="tlc_owner_bad_key">O GitHub não aceita este token. Ele pode estar incorreto ou expirado.</string>
+    <string name="tlc_owner_not_allowed">O token não pode gravar a lista. Ele precisa de “Contents: Read and write” nesse repositório.</string>
+    <string name="tlc_owner_limit">O GitHub pede para aguardar. Tente mais tarde.</string>
+    <string name="tlc_owner_offline">Não foi possível acessar o GitHub.</string>
+    <string name="tlc_owner_bad_file">O arquivo da lista no GitHub não pode ser lido por completo. Nada foi alterado.</string>
+    <string name="tlc_owner_conflict">A lista foi alterada ao mesmo tempo. Tente novamente.</string>
+    <string name="tlc_owner_gone">Esta entrada não está mais na lista.</string>
+    <string name="tlc_owner_last">A última entrada não pode ser excluída.</string>
+    <string name="tlc_owner_server">O GitHub respondeu HTTP %1$d.</string>
+</resources>

@@ -35,7 +35,7 @@ class SuiteHostImpl(override val context: Context, override val suiteDir: File) 
         fun field(pattern: String) = Regex(pattern).find(text)?.groupValues?.get(1).orEmpty()
         AppFacts(field("""build=#?(\S+)"""), field("""commit=(\S+)"""),
             try { VnUpdates.source(context).label() } catch (e: Exception) { "" },
-            try { GPUInformation.getRenderer(null, context).orEmpty() } catch (e: Throwable) { "" })
+            try { GPUInformation.getSystemRenderer().orEmpty() } catch (e: Throwable) { "" })
     }
 
     override fun games(): List<HostGame> = ContainerManager(context).loadShortcuts()

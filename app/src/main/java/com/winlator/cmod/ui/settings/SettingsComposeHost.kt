@@ -946,7 +946,10 @@ private fun TestLabCard() {
             on = it
             prefs.edit().putBoolean(com.winlator.cmod.suite.SuiteLoader.PREF, it).apply()
         }
-        if (on) TestSuiteRows(context as? MainActivity ?: return@GroupCard)
+        if (on) {
+            TestSuiteRows(context as? MainActivity ?: return@GroupCard)
+            CompatListRow()
+        }
     }
 }
 
