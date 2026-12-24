@@ -253,7 +253,7 @@ class TestLabActivity : AppCompatActivity() {
     /** A few pictures per game: title, story and the movies, else the last ones. */
     private fun pictures(state: RunState): Map<String, List<Bitmap>> = state.games.mapIndexed { i, game ->
         val files = File(store.runDir(state.id), "shots/$i").listFiles().orEmpty().sortedBy { it.name }
-        val picked = (files.filter { it.name.contains("title") || it.name.contains("story") || it.name.contains("movie") }
+        val picked = (files.filter { it.name.contains("title") || it.name.contains("story") || it.name.contains("movie") || it.name.contains("_end") }
             .ifEmpty { files }).takeLast(6)
         val options = BitmapFactory.Options().apply { inSampleSize = 3 }
         game.name to picked.mapNotNull { BitmapFactory.decodeFile(it.path, options) }
