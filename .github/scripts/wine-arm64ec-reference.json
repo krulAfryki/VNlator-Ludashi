@@ -33,6 +33,46 @@
    ".text": 136038
   }
  },
+ "cmd.exe": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 0,
+  "exports_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "kernelbase.dll",
+    "ntdll.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "kernelbase.dll",
+    "ntdll.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "f3e23134ff7ee9d36fc9851b444e6f1137c9388954767b5d2977c759e3bc8de6",
+  "sections": {
+   ".a64xrm": 16,
+   ".data": 175860,
+   ".hexpthk": 16,
+   ".pdata": 3600,
+   ".rdata": 50704,
+   ".rsrc": 80770,
+   ".text": 240534
+  }
+ },
  "ddraw.dll": {
   "builtin": true,
   "codemap": true,
@@ -741,6 +781,29 @@
    ".text": 24918
   }
  },
+ "powershell.exe": {
+  "builtin": true,
+  "codemap": false,
+  "exports": 0,
+  "exports_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "formats": [
+   "COFF-ARM64"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "0a4bff0d6b035e8ee20a86f72ef091ed3ca5d3bf65eb51f124aa9f20bbfa4c01",
+  "sections": {
+   ".data": 372,
+   ".pdata": 120,
+   ".rdata": 2196,
+   ".text": 4928
+  }
+ },
  "qasf.dll": {
   "builtin": true,
   "codemap": true,
@@ -873,6 +936,46 @@
    ".rdata": 397504,
    ".rsrc": 878740,
    ".text": 1148220
+  }
+ },
+ "wined3d.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 742,
+  "exports_sha256": "8c980595ec11a5e881ba90ad8497b2b523becc41fd92872d0fc2d1548ef9c1d2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "opengl32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "opengl32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "45784679e33429f7a44c8f6f3652dc6d2b557c84aa91d8acec2f6ccac0d079e5",
+  "sections": {
+   ".a64xrm": 2984,
+   ".data": 70448,
+   ".hexpthk": 5952,
+   ".pdata": 62640,
+   ".rdata": 1677064,
+   ".rsrc": 15508,
+   ".text": 4144534
   }
  },
  "winegstreamer.dll": {
