@@ -1019,6 +1019,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private volatile com.winlator.cmod.core.DDrawWatch ddrawWatch;
+    /** Last touch, click or key press, for DDrawWatch. */
+    private volatile long lastInputAt = -1;
     /** The game's exe mentions DirectDraw (it may still draw with something else). */
     private volatile boolean ddrawNamed;
     private boolean ddrawFailed;
@@ -1027,6 +1029,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void startDDrawWatch() {
         if (shortcut == null) return;
         final java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+        com.winlator.cmod.core.GuestScheduler.setGameExe(exe == null ? null : exe.getName());
         new Thread(() -> ddrawNamed = com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(exe), "DDrawScan").start();
         ddrawWatch = new com.winlator.cmod.core.DDrawWatch(new com.winlator.cmod.core.DDrawWatch.Host() {
             @Override public boolean isWatchable() {
@@ -1036,6 +1039,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             }
             @Override public com.winlator.cmod.widget.XServerRendererView rendererView() { return xServerView; }
             @Override public boolean isLetterboxed() { return isGameLetterboxed(); }
+            @Override public long lastInputTime() { return lastInputAt; }
             @Override public void onFailure(com.winlator.cmod.core.DDrawWatch.Reason reason) {
                 runOnUiThread(() -> {
                     ddrawFailed = true;
@@ -1141,11 +1145,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** A window of a program other than Wine's own helpers has appeared. */
     private volatile boolean gameWindowSeen;
 
-    private void noteWindow(String className) {
+    private void noteWindow(String className, int pid) {
         if (gameWindowSeen || className == null || className.isEmpty()) return;
-        String name = className.toLowerCase(java.util.Locale.ROOT);
-        for (String helper : new String[]{"explorer", "winhandler", "wfm", "services", "winedevice", "wineboot", "start.exe", "conhost", "rundll32", "vnclip"})
-            if (name.startsWith(helper)) return;
+        if (com.winlator.cmod.core.GuestScheduler.isHelperWindow(className, pid)) return;
         gameWindowSeen = true;
     }
 
@@ -3804,6 +3806,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        lastInputAt = android.os.SystemClock.elapsedRealtime();
         if (isPaused && (drawerLayout == null || !drawerLayout.isDrawerOpen(GravityCompat.START))
                 && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
                 && (debugDialog == null || !debugDialog.isShowing())) return true;
@@ -3812,6 +3815,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchGenericMotionEvent(MotionEvent event) {
+        if (event.getActionMasked() == MotionEvent.ACTION_BUTTON_PRESS) lastInputAt = android.os.SystemClock.elapsedRealtime();
         // Android can refuse the capture right after a focus change: try again when the mouse moves.
         if (event.isFromSource(android.view.InputDevice.SOURCE_MOUSE)) captureMouse();
         boolean handledByWinHandler = false;
@@ -3851,6 +3855,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchKeyEvent(KeyEvent event) {
+        lastInputAt = android.os.SystemClock.elapsedRealtime();
         if (isSidebarKey(event)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0)
                 onBackPressed();
@@ -4370,7 +4375,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     public void assignNativeTaskAffinity(int processId, String className, boolean wow64) {
-        noteWindow(className);
+        noteWindow(className, processId);
         if (taskAffinityMask == 0 || taskAffinityMaskWoW64 == 0)
             return;
         int processAffinity = wow64 ? taskAffinityMaskWoW64 : taskAffinityMask;
