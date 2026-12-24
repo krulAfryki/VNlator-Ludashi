@@ -147,6 +147,14 @@ extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeInput)(JNIEnv* env, jclass, jlo
         else if (kind == 6) server->Keys().InjectKeysym(static_cast<uint32_t>(a), b != 0);
     } catch (const std::exception& e) { fail(env, e.what()); }
 }
+extern "C" JNIEXPORT jboolean JNICALL JNI_NAME(nativePointer)(JNIEnv* env, jclass, jlong handle, jintArray out) {
+    auto server = session(handle); if (!server || !out || env->GetArrayLength(out) < 2) return JNI_FALSE;
+    int32_t x = 0, y = 0;
+    server->PointerDevice().Position(x, y);
+    const jint values[2] = {x, y};
+    env->SetIntArrayRegion(out, 0, 2, values);
+    return JNI_TRUE;
+}
 extern "C" JNIEXPORT void JNICALL JNI_NAME(nativeOptions)(JNIEnv*, jclass, jlong handle, jboolean fullscreen,
                                                           jboolean cursor, jint fps, jfloat refresh) {
     auto server = session(handle); if (!server) return;

@@ -24,7 +24,7 @@ import java.util.concurrent.Executors;
  * visual novels use and writes D:\vnprobe-log.txt (the Download folder).
  *
  * While Settings -> Logs -> "VN Probe shortcuts" is off, only the small helpers the app itself runs (vndisc.exe,
- * vnclip.exe) are installed and the probe with its test clips is removed.
+ * vnclip.exe, vnopen.exe) are installed and the probe with its test clips is removed.
  *
  * Copies again when the app, the downloaded set or that setting changes (marker = source + APK update time + mode).
  * Does nothing when the APK has no probe bundled.
@@ -39,7 +39,7 @@ public final class VnProbeInstaller {
 
     private VnProbeInstaller() {}
 
-    private static final List<String> HELPERS = java.util.Arrays.asList("vndisc.exe", "vnclip.exe");
+    private static final List<String> HELPERS = java.util.Arrays.asList("vndisc.exe", "vnclip.exe", "vnopen.exe");
     private static final ExecutorService BACKGROUND = Executors.newSingleThreadExecutor();
 
     /** Installs the helpers at once; the big probe files are copied in the background when called on the UI thread. */

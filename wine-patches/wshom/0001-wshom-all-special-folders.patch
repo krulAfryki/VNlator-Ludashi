@@ -1,0 +1,70 @@
+wshom: the whole WScript.Shell.SpecialFolders list.
+
+Only Desktop, AllUsersDesktop and AllUsersPrograms were known; installer and patch scripts ask for
+MyDocuments, AppData, Programs and the others, got "not implemented" and stopped.
+
+--- a/dlls/wshom.ocx/shell.c
++++ b/dlls/wshom.ocx/shell.c
+@@ -734,12 +734,39 @@
+     return hr;
+ }
+ 
++static const struct
++{
++    const WCHAR *name;
++    int csidl;
++}
++special_folders[] =
++{
++    { L"AllUsersDesktop",   CSIDL_COMMON_DESKTOPDIRECTORY },
++    { L"AllUsersPrograms",  CSIDL_COMMON_PROGRAMS },
++    { L"AllUsersStartMenu", CSIDL_COMMON_STARTMENU },
++    { L"AllUsersStartup",   CSIDL_COMMON_STARTUP },
++    { L"AppData",           CSIDL_APPDATA },
++    { L"Desktop",           CSIDL_DESKTOP },
++    { L"Favorites",         CSIDL_FAVORITES },
++    { L"Fonts",             CSIDL_FONTS },
++    { L"MyDocuments",       CSIDL_PERSONAL },
++    { L"NetHood",           CSIDL_NETHOOD },
++    { L"PrintHood",         CSIDL_PRINTHOOD },
++    { L"Programs",          CSIDL_PROGRAMS },
++    { L"Recent",            CSIDL_RECENT },
++    { L"SendTo",            CSIDL_SENDTO },
++    { L"StartMenu",         CSIDL_STARTMENU },
++    { L"Startup",           CSIDL_STARTUP },
++    { L"Templates",         CSIDL_TEMPLATES },
++};
++
+ static HRESULT WINAPI WshCollection_Item(IWshCollection *iface, VARIANT *index, VARIANT *value)
+ {
+     WshCollection *This = impl_from_IWshCollection(iface);
+     PIDLIST_ABSOLUTE pidl;
+     WCHAR pathW[MAX_PATH];
+-    int kind = 0;
++    unsigned int i;
++    int kind;
+     BSTR folder;
+     HRESULT hr;
+ 
+@@ -752,17 +779,14 @@
+     }
+ 
+     folder = V_BSTR(index);
+-    if (!wcsicmp(folder, L"Desktop"))
+-        kind = CSIDL_DESKTOP;
+-    else if (!wcsicmp(folder, L"AllUsersDesktop"))
+-        kind = CSIDL_COMMON_DESKTOPDIRECTORY;
+-    else if (!wcsicmp(folder, L"AllUsersPrograms"))
+-        kind = CSIDL_COMMON_PROGRAMS;
+-    else
++    for (i = 0; i < ARRAY_SIZE(special_folders); i++)
++        if (!wcsicmp(folder, special_folders[i].name)) break;
++    if (i == ARRAY_SIZE(special_folders))
+     {
+         FIXME("folder kind %s not supported\n", debugstr_w(folder));
+         return E_NOTIMPL;
+     }
++    kind = special_folders[i].csidl;
+ 
+     hr = SHGetSpecialFolderLocation(NULL, kind, &pidl);
+     if (hr != S_OK) return hr;

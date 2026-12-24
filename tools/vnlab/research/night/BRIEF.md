@@ -40,3 +40,7 @@ Read first: `/home/user/VNlator-Ludashi/CLAUDE.md` (architecture, findings), `to
 Write `tools/vnlab/research/night/<you>.md` (max 250 lines, plain simple English, most important first): what was compared, bugs found
 (ranked), what you fixed (patch, test, before/after numbers), what is left and why, what the owner should check on the phone. Commit it. Your final message: at
 most 40 lines: commits, patches with one line each, test numbers, open risks. If you run low on context, commit and write the report early.
+
+## Which games
+Only all-ages titles (all-ages or console-rated releases, free all-ages novels): check the VNDB age rating and tags before downloading. Never games with
+sexual content about characters who look like children; delete such files at once and do not name them in reports.

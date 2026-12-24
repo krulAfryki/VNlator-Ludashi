@@ -22,7 +22,14 @@ import java.util.Set;
  */
 public final class GuestScheduler {
     private static final String[] SKIP = {"winhandler", "services", "explorer", "winedevice", "wineboot", "plugplay", "vnclip", "vndisc",
-            "svchost", "rpcss", "conhost", "start", "tabtip", "winemenubuilder", "wineconsole", "wmplayer"};
+            "svchost", "rpcss", "conhost", "start", "tabtip", "winemenubuilder", "wineconsole", "wmplayer", "wfm", "rundll32"};
+
+    /** Exe name (lower case, without ".exe") of the game being started, or null: it is never taken for a helper. */
+    private static volatile String gameExe;
+
+    public static void setGameExe(String fileName) {
+        gameExe = fileName == null ? null : key(fileName);
+    }
 
     private static volatile boolean running;
     /** The game is stopped (background, pause): no new threads to place, so no need to wake up often. */
@@ -103,32 +110,91 @@ public final class GuestScheduler {
         }
     }
 
-    private static String exeName(File proc) {
+    private static String program(File proc) {
         String cmdline = readSmall(new File(proc, "cmdline"));
         if (cmdline == null) return null;
         int end = cmdline.indexOf('\0');
         String first = (end >= 0 ? cmdline.substring(0, end) : cmdline).trim();
-        if (first.isEmpty()) return null;
+        return first.isEmpty() ? null : first;
+    }
+
+    private static String exeName(String first) {
+        if (first == null) return null;
         int slash = Math.max(first.lastIndexOf('/'), first.lastIndexOf('\\'));
         String name = (slash >= 0 ? first.substring(slash + 1) : first).toLowerCase(Locale.US);
         return name.endsWith(".exe") ? name.substring(0, name.length() - 4) : null;
     }
 
-    private static boolean skipped(String name) {
-        for (String s : SKIP) if (name.equals(s)) return true;
-        return false;
+    /**
+     * Whether the process [name] (lower case, without ".exe") started as [program] (the first word of its command
+     * line, may be null) is one of Wine's or our own helpers. Games have launchers called start.exe or
+     * services.exe too: with a path, only a program in the Windows folder or in our helper folder counts; without
+     * one, every listed name except the game's own.
+     */
+    static boolean isHelper(String name, String program, String game) {
+        // Programs the test suite runs inside the container.
+        if (program != null && program.indexOf(":\\") == 1 && program.toLowerCase(Locale.US).startsWith("\\vnsuite\\", 2)) return true;
+        boolean listed = false;
+        for (String s : SKIP) listed |= name.equals(s);
+        if (!listed) return false;
+        if (program != null && program.indexOf(":\\") == 1) {
+            String path = program.toLowerCase(Locale.US);
+            return path.startsWith("\\windows\\", 2) || path.startsWith("\\vnprobe\\", 2);
+        }
+        return !name.equals(game);
+    }
+
+    /** [isHelper] for a window: [className] is its WM_CLASS (the exe name), [pid] the Linux process or 0. */
+    public static boolean isHelperWindow(String className, int pid) {
+        return isHelper(key(className), pid > 0 ? program(new File("/proc/" + pid)) : null, gameExe);
     }
 
     /** Guest game processes: pid -> lower-case name without ".exe". */
-    static Map<Integer, String> guestProcesses() {
+    public static Map<Integer, String> guestProcesses() {
         Map<Integer, String> result = new HashMap<>();
         File[] list = new File("/proc").listFiles();
         if (list == null) return result;
         for (File f : list) {
             String n = f.getName();
             if (n.isEmpty() || n.charAt(0) < '0' || n.charAt(0) > '9') continue;
-            String name = exeName(f);
-            if (name == null || skipped(name)) continue;
+            String program = program(f);
+            String name = exeName(program);
+            if (name == null || isHelper(name, program, gameExe)) continue;
+            try {
+                result.put(Integer.parseInt(n), name);
+            }
+            catch (NumberFormatException ignored) {
+            }
+        }
+        return result;
+    }
+
+    /**
+     * The Windows name (lower case, with ".exe") of a process, from the first word of its command line and its
+     * thread name, which Wine sets to the exe's (cut to 15 characters); null for a Linux program. A program started
+     * by a command line without the extension ("winedbg --auto ...") has no ".exe" in the first word.
+     */
+    static String programName(String first, String comm) {
+        if (first == null) return null;
+        String name = first.substring(Math.max(first.lastIndexOf('/'), first.lastIndexOf('\\')) + 1).toLowerCase(Locale.US);
+        if (name.endsWith(".exe")) return name;
+        String thread = comm == null ? "" : comm.trim().toLowerCase(Locale.US);
+        if (thread.endsWith(".exe")) return thread;
+        if (first.indexOf(":\\") == 1 || thread.startsWith(name + ".e") || name.equals("winedbg")) return name + ".exe";
+        for (String known : SKIP) if (name.equals(known)) return name + ".exe";
+        return null;
+    }
+
+    /** Every Windows program of the container, Wine's own included: pid -> lower-case exe name. */
+    public static Map<Integer, String> allPrograms() {
+        Map<Integer, String> result = new HashMap<>();
+        File[] list = new File("/proc").listFiles();
+        if (list == null) return result;
+        for (File f : list) {
+            String n = f.getName();
+            if (n.isEmpty() || n.charAt(0) < '0' || n.charAt(0) > '9') continue;
+            String name = programName(program(f), readSmall(new File(f, "comm")));
+            if (name == null) continue;
             try {
                 result.put(Integer.parseInt(n), name);
             }

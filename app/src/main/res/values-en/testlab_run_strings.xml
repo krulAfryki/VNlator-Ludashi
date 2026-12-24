@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="testlab_title">Compatibility test</string>
+    <string name="testlab_switch">Compatibility test mode</string>
+    <string name="testlab_switch_desc">Starts your games by itself, plays into them, checks the movies and writes a report. Also shows a tested badge for each game.</string>
+    <string name="testlab_open">Test games…</string>
+    <string name="testlab_open_desc">Pick games and start a test run</string>
+    <string name="testlab_stop">Stop</string>
+    <string name="testlab_watch_progress">%1$d of %2$d games tested</string>
+    <string name="testlab_watch_tap">The app stopped. Tap to go on with the test.</string>
+</resources>

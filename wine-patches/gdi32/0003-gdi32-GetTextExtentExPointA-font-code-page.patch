@@ -1,0 +1,99 @@
+gdi32: GetTextExtentExPointA uses the font's code page for the fit count and per byte extents.
+
+Japanese (or Chinese, Korean) text in a font of that charset on another ANSI code page got one extent per
+half character and a wrong fit count, which breaks line wrapping in games.
+
+diff --git a/dlls/gdi32/tests/font.c b/dlls/gdi32/tests/font.c
+index c56180b..20756da 100644
+--- a/dlls/gdi32/tests/font.c
++++ b/dlls/gdi32/tests/font.c
+@@ -8007,6 +8007,49 @@ static void test_add_font_path(void)
+     SetCurrentDirectoryW( cwd );
+ }
+ 
++static void test_GetTextExtentExPointA_charset(void)
++{
++    static const char str[] = "\x82\xa0" "a" "\x82\xa2"; /* Shift-JIS */
++    HFONT hfont, old_font;
++    INT dxs[5], fit, width;
++    LOGFONTA lf;
++    SIZE size;
++    HDC hdc;
++    BOOL ret;
++
++    memset(&lf, 0, sizeof(lf));
++    lf.lfHeight = -16;
++    lf.lfCharSet = SHIFTJIS_CHARSET;
++    hfont = CreateFontIndirectA(&lf);
++    hdc = CreateCompatibleDC(0);
++    old_font = SelectObject(hdc, hfont);
++
++    if (GetTextCharset(hdc) != SHIFTJIS_CHARSET)
++    {
++        skip("no Japanese font\n");
++        goto done;
++    }
++
++    /* the DBCS rules of the font's charset apply, not those of the ANSI code page */
++    ret = GetTextExtentExPointA(hdc, str, 5, 32767, &fit, dxs, &size);
++    ok(ret, "GetTextExtentExPointA failed\n");
++    ok(fit == 5, "got fit %d\n", fit);
++    ok(dxs[0] == dxs[1], "got %d, %d\n", dxs[0], dxs[1]);
++    ok(dxs[2] > dxs[1], "got %d, %d\n", dxs[1], dxs[2]);
++    ok(dxs[3] == dxs[4], "got %d, %d\n", dxs[3], dxs[4]);
++    ok(dxs[4] == size.cx, "got %d, %ld\n", dxs[4], size.cx);
++
++    width = dxs[2];
++    ret = GetTextExtentExPointA(hdc, str, 5, width, &fit, dxs, &size);
++    ok(ret, "GetTextExtentExPointA failed\n");
++    ok(fit == 3, "got fit %d\n", fit);
++
++done:
++    SelectObject(hdc, old_font);
++    DeleteObject(hfont);
++    DeleteDC(hdc);
++}
++
+ START_TEST(font)
+ {
+     static const char *test_names[] =
+@@ -8117,4 +8160,5 @@ START_TEST(font)
+             "CreateProcess failed.\n");
+         wait_child_process(&info);
+     }
++    test_GetTextExtentExPointA_charset();
+ }
+diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
+index 1042bdd..26c7832 100644
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -1673,6 +1673,7 @@ BOOL WINAPI GetTextExtentExPointA( HDC hdc, const char *str, INT count, INT max_
+     INT wlen;
+     INT *wdxs = NULL;
+     WCHAR *p = NULL;
++    UINT codepage;
+ 
+     if (count < 0 || max_ext < -1) return FALSE;
+ 
+@@ -1682,7 +1683,7 @@ BOOL WINAPI GetTextExtentExPointA( HDC hdc, const char *str, INT count, INT max_
+         if (!wdxs) return FALSE;
+     }
+ 
+-    p = text_mbtowc( hdc, str, count, &wlen, NULL );
++    p = text_mbtowc( hdc, str, count, &wlen, &codepage );
+     ret = GetTextExtentExPointW( hdc, p, wlen, max_ext, nfit, wdxs, size );
+     if (wdxs)
+     {
+@@ -1691,10 +1692,10 @@ BOOL WINAPI GetTextExtentExPointA( HDC hdc, const char *str, INT count, INT max_
+         for (i = 0, j = 0; i < n; i++, j++)
+         {
+             dxs[j] = wdxs[i];
+-            if (IsDBCSLeadByte( str[j] )) dxs[++j] = wdxs[i];
++            if (IsDBCSLeadByteEx( codepage, str[j] )) dxs[++j] = wdxs[i];
+         }
+     }
+-    if (nfit) *nfit = WideCharToMultiByte( CP_ACP, 0, p, *nfit, NULL, 0, NULL, NULL );
++    if (nfit) *nfit = WideCharToMultiByte( codepage, 0, p, *nfit, NULL, 0, NULL, NULL );
+     HeapFree( GetProcessHeap(), 0, p );
+     HeapFree( GetProcessHeap(), 0, wdxs );
+     return ret;

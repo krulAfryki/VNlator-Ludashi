@@ -16,6 +16,26 @@
 #include "core/draw_into.h"
 
 namespace ludashi::x11 {
+namespace {
+raster::LineStyle StyleOf(const PaintState& context) {
+    raster::LineStyle style;
+    style.width = context.GetLineWidth() & 0xffff;
+    style.cap = context.GetCapStyle();
+    style.join = context.GetJoinStyle();
+    style.dashed = context.GetLineStyle() != LineSolid;
+    style.dashes = context.Dashes();
+    style.offset = context.DashOffset() & 0xffff;
+    return style;
+}
+} // namespace
+
+// Draws stroked pixels: the odd dashes show only with LineDoubleDash, in the background.
+void ClientSession::PaintStroke(u32 drawable, NativeDrawable& image, const PaintState& context,
+                                std::span<const Rect> on, std::span<const Rect> off) {
+    if (context.GetLineStyle() == LineDoubleDash)
+        Paint(drawable, image, context, off, context.GetBackground());
+    Paint(drawable, image, context, on, context.GetForeground());
+}
 
 std::pair<NativeDrawable*, const PaintState*> ClientSession::PaintTarget(u32 drawable, u32 gc,
                                                                         bool sameDepth) const {
@@ -33,6 +53,15 @@ void ClientSession::Paint(u32 drawable, NativeDrawable& image, const PaintState&
              [&](NativeDrawable& target, const std::vector<Rect>& parts, s32 x, s32 y) {
         // x/y: the offset of a child drawn through, for the tile origin.
         context.Fill(target, parts, pixel, styled, -x, -y);
+    });
+}
+
+void ClientSession::Combine(u32 drawable, NativeDrawable& image, const PaintState& context, const u32* source,
+                            u32 stride, s32 x, s32 y, s32 width, s32 height) {
+    const Rect area{x, y, x + width, y + height};
+    DrawInto(drawable, image, context, context.Visible(image, {&area, 1}),
+             [&](NativeDrawable& target, const std::vector<Rect>& parts, s32 childX, s32 childY) {
+        target.CombineImage(parts, source, stride, x - childX, y - childY, context.GetFunction(), context.WriteMask());
     });
 }
 
@@ -57,19 +86,28 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
         if (bytes % sizeof(xRectangle)) throw BadLengthError();
         const auto [image, context] = PaintTarget(request.drawable, request.gc);
         const auto rectangles = std::span(reinterpret_cast<const xRectangle*>(&request + 1), bytes / sizeof(xRectangle));
-        const s32 stroke = std::max<u32>(1, context->GetLineWidth() & 0xffff);
-        const s32 half = stroke / 2;
-        std::vector<Rect> areas;
+        const Rect bounds{0, 0, image->GetWidth(), image->GetHeight()};
+        const auto style = StyleOf(*context);
+        const s32 stroke = style.width, half = stroke / 2;
+        std::vector<Rect> on, off;
         for (const auto& r : rectangles) {
-            const Rect outer{r.x - half, r.y - half, s32{r.x} + r.width + stroke - half,
-                              s32{r.y} + r.height + stroke - half};
-            if (r.width <= stroke || r.height <= stroke) { areas.push_back(outer); continue; }
-            areas.push_back({outer.left, outer.top, outer.right, outer.top + stroke});
-            areas.push_back({outer.left, outer.bottom - stroke, outer.right, outer.bottom});
-            areas.push_back({outer.left, outer.top + stroke, outer.left + stroke, outer.bottom - stroke});
-            areas.push_back({outer.right - stroke, outer.top + stroke, outer.right, outer.bottom - stroke});
+            // Solid mitred outlines, the common wide case: four bars, exact and cheap.
+            if (stroke && !style.dashed && style.join == JoinMiter) {
+                const Rect outer{r.x - half, r.y - half, s32{r.x} + r.width + stroke - half,
+                                 s32{r.y} + r.height + stroke - half};
+                if (r.width <= stroke || r.height <= stroke) { on.push_back(outer); continue; }
+                on.push_back({outer.left, outer.top, outer.right, outer.top + stroke});
+                on.push_back({outer.left, outer.bottom - stroke, outer.right, outer.bottom});
+                on.push_back({outer.left, outer.top + stroke, outer.left + stroke, outer.bottom - stroke});
+                on.push_back({outer.right - stroke, outer.top + stroke, outer.right, outer.bottom - stroke});
+                continue;
+            }
+            const s16 right = s16(r.x + r.width), bottom = s16(r.y + r.height);
+            const xPoint outline[]{{r.x, r.y}, {right, r.y}, {right, bottom}, {r.x, bottom}, {r.x, r.y}};
+            raster::Path(outline, style, bounds, on, off);
+            if (on.size() + off.size() > 4'000'000) throw BadAllocError();
         }
-        Paint(request.drawable, *image, *context, areas, context->GetForeground());
+        PaintStroke(request.drawable, *image, *context, on, off);
         return;
     }
     case X_PolyPoint: {
@@ -81,7 +119,7 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
         std::vector<Rect> areas;
         raster::Points({reinterpret_cast<const xPoint*>(&request + 1), bytes / sizeof(xPoint)},
                        request.coordMode == CoordModePrevious, {0, 0, image->GetWidth(), image->GetHeight()}, areas);
-        Paint(request.drawable, *image, *context, areas, context->GetForeground());
+        Paint(request.drawable, *image, *context, areas, context->GetForeground(), false); // no fill style
         return;
     }
     case X_FillPoly: {
@@ -155,20 +193,24 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
         }
         return;
     }
+    case X_SetDashes: {
+        const auto& request = *GetRequestData<xSetDashesReq>();
+        if (request.nDashes > request_size - sizeof(request)) throw BadLengthError();
+        auto* context = GetResourceAs<PaintState>(request.gc);
+        if (!context) throw BadGCError(request.gc);
+        context->SetDashes(request.dashOffset, {reinterpret_cast<const u8*>(&request + 1), request.nDashes});
+        return;
+    }
     // Not implemented, and silently so: Xlib's default error handler exits the game.
-    // Dashed lines draw solid; there are no core fonts for the text requests.
-    case X_SetDashes:
+    // There are no core fonts for the text requests (Wine draws its text itself).
     case X_PolyText8: case X_PolyText16: case X_ImageText8: case X_ImageText16:
         return;
     case X_PolyLine: {
         const auto& request = *GetRequestData<xPolyLineReq>();
-        auto* image = GetDrawable(request.drawable);
-        if (!image) throw BadDrawableError(request.drawable);
-        const auto* context = GetResourceAs<PaintState>(request.gc);
-        if (!context) throw BadGCError(request.gc);
         const size_t bytes = request_size - sizeof(request);
         if (bytes % sizeof(xPoint)) throw BadLengthError();
         if (request.coordMode > CoordModePrevious) throw BadValueError(request.coordMode);
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
         auto points = std::span(reinterpret_cast<const xPoint*>(&request + 1), bytes / sizeof(xPoint));
         std::vector<xPoint> absolute;
         if (request.coordMode == CoordModePrevious && !points.empty()) {
@@ -179,24 +221,25 @@ void ClientSession::ApplyRasterCommand(u8 opcode) {
             }
             points = absolute;
         }
-        server.GetScreen().MutateDrawable(image, [&] {
-            image->DrawLines(points.data(), points.size(), context->GetForeground() | 0xff000000, context->GetLineWidth());
-        });
+        std::vector<Rect> on, off;
+        raster::Path(points, StyleOf(*context), {0, 0, image->GetWidth(), image->GetHeight()}, on, off);
+        PaintStroke(request.drawable, *image, *context, on, off);
         return;
     }
     case X_PolySegment: {
         const auto& request = *GetRequestData<xPolySegmentReq>();
-        auto* image = GetDrawable(request.drawable);
-        if (!image) throw BadDrawableError(request.drawable);
-        const auto* context = GetResourceAs<PaintState>(request.gc);
-        if (!context) throw BadGCError(request.gc);
         const size_t bytes = request_size - sizeof(request);
         if (bytes % sizeof(xSegment)) throw BadLengthError();
-        const auto segments = std::span(reinterpret_cast<const xSegment*>(&request + 1), bytes / sizeof(xSegment));
-        server.GetScreen().MutateDrawable(image, [&] {
-            image->DrawPolySegments(segments.data(), segments.size(),
-                                   context->GetForeground() | 0xff000000, context->GetLineWidth());
-        });
+        const auto [image, context] = PaintTarget(request.drawable, request.gc);
+        const Rect bounds{0, 0, image->GetWidth(), image->GetHeight()};
+        const auto style = StyleOf(*context);
+        std::vector<Rect> on, off;
+        for (const auto& s : std::span(reinterpret_cast<const xSegment*>(&request + 1), bytes / sizeof(xSegment))) {
+            const xPoint ends[]{{s.x1, s.y1}, {s.x2, s.y2}};
+            raster::Path(ends, style, bounds, on, off);
+            if (on.size() + off.size() > 4'000'000) throw BadAllocError();
+        }
+        PaintStroke(request.drawable, *image, *context, on, off);
         return;
     }
     default:
@@ -233,6 +276,25 @@ void ClientSession::UploadImage(u8) {
         if (clip.empty()) { screen.HudFrame(request.drawable); return; }
     }
     const auto* region = context->HasClip() ? &clip : nullptr;
+    if (!context->PlainCopy()) {
+        // Raster functions and plane masks: expand to pixels, then combine (with the clip).
+        std::vector<u32> source;
+        if (binary) {
+            const bool colors = request.format == XYBitmap;
+            const u32 fg = colors ? context->GetForeground() : 1, bg = colors ? context->GetBackground() : 0;
+            source.resize(size_t{request.width} * request.height);
+            for (u32 y = 0; y < request.height; ++y)
+                for (u32 x = 0; x < request.width; ++x) {
+                    const u32 bit = x + request.leftPad;
+                    source[size_t(y) * request.width + x] = (pixels[y * rowBytes + bit / 8] >> (bit % 8) & 1) ? fg : bg;
+                }
+        }
+        if (request.width && request.height)
+            Combine(request.drawable, *image, *context, binary ? source.data() : reinterpret_cast<const u32*>(pixels),
+                    request.width, request.dstX, request.dstY, request.width, request.height);
+        screen.HudFrame(request.drawable);
+        return;
+    }
     // IncludeInferiors (Wine GDI on a window): children get the pixels; a parent area fully
     // covered by a mapped child is not visible on X, so it is not written at all.
     const bool covered = window && !binary && context->IncludesInferiors() &&
@@ -366,7 +428,12 @@ void ClientSession::ProcShmRequest() {
         }
         const auto* area = context->HasClip() ? &clip : nullptr;
         // A clip with nothing to draw still gets the completion event below.
-        const bool covered = (area && area->empty()) || (window && context->IncludesInferiors() &&
+        const bool combine = !context->PlainCopy() && request.srcWidth && request.srcHeight;
+        if (combine)
+            Combine(request.drawable, *image, *context,
+                    reinterpret_cast<const u32*>(pixels) + size_t{request.srcY} * request.totalWidth + request.srcX,
+                    request.totalWidth, request.dstX, request.dstY, request.srcWidth, request.srcHeight);
+        const bool covered = combine || (area && area->empty()) || (window && context->IncludesInferiors() &&
             screen.PaintThroughChildren(*window, request.dstX, request.dstY, request.srcWidth, request.srcHeight,
                                         pixels, request.srcX, request.srcY, request.totalWidth, area));
         if (!covered) {

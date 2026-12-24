@@ -119,12 +119,14 @@ object LibraryComposeHost {
     const val ACTION_SETTINGS = "settings"
     const val ACTION_ICON = "icon"
     const val ACTION_CLONE = "clone"
+    const val ACTION_RUN_OTHER = "runOther"
     const val ACTION_HOME = "home"
     const val ACTION_EXPORT = "export"
     const val ACTION_REMOVE = "remove"
     const val ACTION_FAVORITE = "favorite"
     const val ACTION_PLAYTIME = "playtime"
     const val ACTION_VNDB = "vndb"
+    const val ACTION_COMPAT = "compat"
 
     @JvmStatic
     fun create(

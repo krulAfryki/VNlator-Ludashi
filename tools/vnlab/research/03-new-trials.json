@@ -1,17 +1,6 @@
 [
  {
   "engine": "QLIE",
-  "title": "Osanazuma ga Tsukushite Kureru no trial (Natumiya)",
-  "url": "https://natumiya.sakura.ne.jp/natumiya/osana/osanatai0124.zip",
-  "size_bytes": 89706090,
-  "referer_if_needed": "",
-  "main_exe_hint": "*.exe + pack*.pack",
-  "movies": "unknown",
-  "notes": "18+ brand; smallest QLIE sample; HEAD 200 on 2026-12-18",
-  "source_page": "https://vndb.org/r134243"
- },
- {
-  "engine": "QLIE",
   "title": "Bishoujo Mangekyou 5 trial (Omega Star)",
   "url": "http://www.favo-soft.jp/omega-star/download/biman5/taiken/biman5_trial.zip",
   "size_bytes": 335319270,

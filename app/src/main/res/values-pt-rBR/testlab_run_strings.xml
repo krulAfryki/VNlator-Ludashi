@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="testlab_title">Teste de compatibilidade</string>
+    <string name="testlab_switch">Modo de teste de compatibilidade</string>
+    <string name="testlab_switch_desc">Inicia seus jogos sozinho, avança neles, verifica os filmes e gera um relatório. Também mostra em cada jogo se ele foi testado.</string>
+    <string name="testlab_open">Testar jogos…</string>
+    <string name="testlab_open_desc">Escolher jogos e iniciar um teste</string>
+    <string name="testlab_stop">Parar</string>
+    <string name="testlab_watch_progress">%1$d de %2$d jogos testados</string>
+    <string name="testlab_watch_tap">O app parou. Toque para continuar o teste.</string>
+</resources>

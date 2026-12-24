@@ -93,7 +93,7 @@ bool WindowTree::ConfigureWindow(ClientSession* caller, WindowNode* window, u32 
     const bool geometryChanged = resized || x != oldX || y != oldY || border != oldBorder;
     // Allocate before publishing geometry. InputOnly windows never acquire pixel storage.
     auto image = resized && !window->IsInputOnly()
-        ? GetScreen().CreateDrawable(width, height, window->depth) : window->drawable;
+        ? GetScreen().CreateWindowDrawable(width, height, window->depth) : window->drawable;
     auto& siblings = parent->children;
     const auto node = window->stackPosition;
     auto position = node;

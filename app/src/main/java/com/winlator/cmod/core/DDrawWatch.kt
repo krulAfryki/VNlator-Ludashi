@@ -1,6 +1,7 @@
 package com.winlator.cmod.core
 
 import android.graphics.Bitmap
+import android.graphics.Rect
 import android.os.Handler
 import android.os.HandlerThread
 import android.os.SystemClock
@@ -23,6 +24,8 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         fun rendererView(): XServerRendererView?
         /** Whether the game covers only a part of that view. */
         fun isLetterboxed(): Boolean
+        /** When the user last touched the screen or pressed a key (SystemClock.elapsedRealtime), -1 if never. */
+        fun lastInputTime(): Long
         fun onFailure(reason: Reason)
     }
 
@@ -35,10 +38,12 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
      * Decides from one sample every few seconds. [cpu] is in percent of one core. No Android code.
      *
      * A game that has not shown anything yet is judged by its picture alone. Afterwards an empty picture is normal
-     * (a pause in the story on black), so the game must also have stopped doing anything.
+     * (a pause in the story on black), so the game must also have stopped doing anything, and have ignored a tap or
+     * key press: a game that waits for the reader changes its picture when it gets one.
      */
     class Judge {
         private var pictureSeen = false
+        private var lastBlank: Blank? = null
         private var blankSince = -1L
         private var idleSince = -1L
         private var errors = 0
@@ -49,19 +54,27 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         /** The game is not on screen: what was measured so far no longer counts as continuous. */
         @Synchronized fun interrupted() { blankSince = -1; idleSince = -1 }
 
-        /** [otherGraphics]: the program also has Direct3D 8/9/10/11 loaded and may draw with that. */
-        @Synchronized fun sample(nowMs: Long, picture: Blank?, cpu: Double, otherGraphics: Boolean): Reason? {
+        /**
+         * [otherGraphics]: the program also has Direct3D 8/9/10/11 loaded and may draw with that. [changed]: the
+         * picture differs from the sample before. [inputMs]: when the user last gave input, -1 if never.
+         */
+        @Synchronized fun sample(nowMs: Long, picture: Blank?, cpu: Double, otherGraphics: Boolean,
+                                 changed: Boolean = false, inputMs: Long = -1): Reason? {
             if (done) return null
-            if (picture == null) { pictureSeen = true; blankSince = -1 } else if (blankSince < 0) blankSince = nowMs
+            // Drawing on an empty picture (text on black) shows that the game's output works.
+            if (picture == null || changed && picture == lastBlank) pictureSeen = true
+            lastBlank = picture
+            if (picture == null) blankSince = -1 else if (blankSince < 0 || changed) blankSince = nowMs
             if (cpu >= IDLE_PERCENT) idleSince = -1 else if (idleSince < 0) idleSince = nowMs
             val blank = if (blankSince < 0) -1 else nowMs - blankSince
             val idle = if (idleSince < 0) -1 else nowMs - idleSince
             val stuck = minOf(blank, idle)
+            // Input that had time to show an effect and did not.
+            val ignored = blankSince >= 0 && inputMs > blankSince && nowMs - inputMs >= ANSWER_MS
             val reason = when {
-                errors >= MANY_ERRORS -> Reason.ERRORS
                 blank < 0 -> null
-                errors > 0 && blank >= 6_000 -> Reason.ERRORS
-                pictureSeen || otherGraphics -> if (stuck >= 24_000) Reason.HANG else null
+                errors > 0 && blank >= 6_000 && (!pictureSeen || ignored) -> Reason.ERRORS
+                pictureSeen || otherGraphics -> if (stuck >= 24_000 && ignored) Reason.HANG else null
                 stuck >= 12_000 || blank >= 24_000 -> if (picture == Blank.WHITE) Reason.WHITE else Reason.BLACK
                 else -> null
             }
@@ -106,11 +119,12 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         val small = Bitmap.createBitmap(COLUMNS * 4, ROWS * 4, Bitmap.Config.ARGB_8888)
         var before = emptyMap<Int, Long>()
         var beforeTime = 0L
+        var lastPixels: IntArray? = null
         try {
             while (running && SystemClock.elapsedRealtime() - begin < WATCH_MS) {
                 // Quick until DirectDraw is there: a game that fails may be gone after a moment.
                 Thread.sleep(if (loaded) INTERVAL_MS else 1000L)
-                if (!host.isWatchable()) { judge.interrupted(); before = emptyMap(); continue }
+                if (!host.isWatchable()) { judge.interrupted(); before = emptyMap(); lastPixels = null; continue }
                 var other = false
                 val users = GuestScheduler.guestProcesses().keys.filter { pid ->
                     val dlls = loadedGraphics(File("/proc/$pid/maps"))
@@ -128,9 +142,12 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
                 beforeTime = now
                 val pixels = picture(small, handler)
                 // Asked again: a picture taken while the game was being covered or closed says nothing.
-                if (pixels == null || !host.isWatchable()) { judge.interrupted(); continue }
+                if (pixels == null || !host.isWatchable()) { judge.interrupted(); lastPixels = null; continue }
+                val changed = lastPixels?.let { !it.contentEquals(pixels) } == true
+                lastPixels = pixels
                 // A wrapper draws with Direct3D itself, so other graphics DLLs say nothing then.
-                judge.sample(now, blankPicture(pixels, small.width, small.height), cpu, other && !wrapperActive)?.let(::report)
+                judge.sample(now, blankPicture(pixels, small.width, small.height), cpu, other && !wrapperActive,
+                    changed, host.lastInputTime())?.let(::report)
             }
         } catch (e: InterruptedException) {
             // stopped
@@ -142,7 +159,12 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
     private fun picture(into: Bitmap, handler: Handler): IntArray? {
         val view = host.rendererView() ?: return null
         if (view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) return null
-        val area = Screenshot.gameArea(view, host.isLetterboxed())
+        val shown = Screenshot.gameArea(view, host.isLetterboxed())
+        // PixelCopy takes the source rectangle in the surface's buffer, which X++ makes smaller than the view.
+        val frame = view.holder.surfaceFrame
+        val area = PictureMapping.viewToBuffer(intArrayOf(shown.left, shown.top, shown.right, shown.bottom), view.width, view.height,
+            frame.width().takeIf { it > 0 } ?: view.width, frame.height().takeIf { it > 0 } ?: view.height)
+            .let { Rect(it[0], it[1], it[2], it[3]) }
         val ready = CountDownLatch(1)
         var ok = false
         try {
@@ -160,7 +182,8 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         /** Clock ticks per second of /proc/<pid>/stat: 100 on every Android device. */
         private const val TICKS = 100
         const val IDLE_PERCENT = 2.0
-        const val MANY_ERRORS = 30
+        /** Time a game gets to react to input before it counts as ignored. */
+        const val ANSWER_MS = 3_000L
 
         private val GRAPHICS = Regex("""/(ddraw|d3d8|d3d9|d3d10core|d3d11)\.dll$""", RegexOption.IGNORE_CASE)
 

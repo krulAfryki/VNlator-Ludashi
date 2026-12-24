@@ -1,0 +1,73 @@
+gdi32: report only fonts that were scaled with their unscaled height
+
+GetObject() divided the height of every font by WINE_VN_FONT_SCALE, also that of stock
+fonts and of the fonts win32u creates, which were never scaled. A program then got
+7 pt metrics for DEFAULT_GUI_FONT and laid out its dialog wrongly.
+
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -978,6 +978,24 @@ int vn_font_scale(void)
+     return vn_font_scale_value;
+ }
+ 
++/* The fonts that CreateFontIndirectExW() scaled, by handle index. Stock fonts and those
++ * that win32u creates itself have the height they report. */
++static HFONT vn_scaled_fonts[0x10000];
++
++void vn_font_set_scaled( HFONT font, int scale )
++{
++    if (font) vn_scaled_fonts[LOWORD(font)] = scale == 100 ? 0 : font;
++}
++
++int vn_font_handle_scale( HGDIOBJ handle )
++{
++    HFONT font = vn_scaled_fonts[LOWORD(handle)];
++
++    /* programs may pass handles without the upper bits */
++    if (!font || (HIWORD(handle) && handle != font)) return 100;
++    return vn_font_scale();
++}
++
+ static BOOL vn_is_symbol_font( const LOGFONTW *lf )
+ {
+     static const WCHAR *names[] = { L"Marlett", L"Wingdings", L"Wingdings 2", L"Wingdings 3",
+@@ -1038,6 +1056,7 @@ HFONT WINAPI CreateFontIndirectExW( cons
+ {
+     ENUMLOGFONTEXDVW copy;
+     LOGFONTW *lf;
++    HFONT ret;
+     int scale;
+ 
+     if (!enumex) return NtGdiHfontCreate( enumex, sizeof(*enumex), 0, 0, NULL );
+@@ -1061,7 +1080,9 @@ HFONT WINAPI CreateFontIndirectExW( cons
+     else vn_check_face( lf->lfFaceName );
+ 
+     if (scale != 100) lf->lfHeight = MulDiv( lf->lfHeight, scale, 100 );
+-    return NtGdiHfontCreate( &copy, sizeof(copy), 0, 0, NULL );
++    ret = NtGdiHfontCreate( &copy, sizeof(copy), 0, 0, NULL );
++    vn_font_set_scaled( ret, scale );
++    return ret;
+ }
+ 
+ /***********************************************************************
+--- a/dlls/gdi32/objects.c
++++ b/dlls/gdi32/objects.c
+@@ -373,7 +373,7 @@ INT WINAPI GetObjectW( HGDIOBJ handle, I
+         get_object_type( handle ) == NTGDI_OBJ_FONT)
+     {
+         /* VNnlator: report the size the program asked for (see CreateFontIndirectExW). */
+-        int scale = vn_font_scale();
++        int scale = vn_font_handle_scale( handle );
+         LOGFONTW *lf = buffer;
+ 
+         if (scale != 100) lf->lfHeight = MulDiv( lf->lfHeight, 100, scale );
+--- a/dlls/gdi32/gdi_private.h
++++ b/dlls/gdi32/gdi_private.h
+@@ -299,5 +299,7 @@ static inline int get_dib_info_size( con
+ extern HMODULE gdi32_module;
+ 
+ extern int vn_font_scale(void);
++extern void vn_font_set_scaled( HFONT font, int scale );
++extern int vn_font_handle_scale( HGDIOBJ handle );
+ 
+ #endif /* __WINE_GDI_PRIVATE_H */

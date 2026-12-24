@@ -16,7 +16,7 @@
     <string name="installing_system_files">Installing System Files…</string>
     <string name="starting_up">Starting up…</string>
     <string name="remove_loading_bar_when_booting_games">Remove loading bar when booting games</string>
-    <string name="unable_to_install_system_files">Unable to install system files</string>
+    <string name="unable_to_install_system_files">Unable to install system files. Free some storage space, then start the app again.</string>
     <string name="toggle_fullscreen">Toggle Fullscreen</string>
     <string name="scale">Scale</string>
     <string name="shape">Shape</string>
@@ -344,4 +344,16 @@
     <string name="vn_wallpaper_center">Center</string>
     <string name="vn_wallpaper_stretch">Stretch</string>
     <string name="vn_wallpaper_tile">Tile</string>
+    <string name="guest_open_title">Open file</string>
+    <string name="guest_open_file_message">The game wants to open “%1$s” in another app.</string>
+    <string name="guest_open_web_message">The game wants to open a web page:\n%1$s</string>
+    <string name="guest_open">Open</string>
+    <string name="guest_close">Close</string>
+    <string name="guest_open_failed">It could not be opened. No app for this kind of file may be installed.</string>
+    <string name="vn_other_title">Run a program: %1$s</string>
+    <string name="vn_other_tile">Run program (patch, tool)</string>
+    <string name="vn_other_up">Up one folder</string>
+    <string name="vn_other_downloads">Downloads folder</string>
+    <string name="vn_other_no_drive">This folder is not on a drive of the game’s container. Add it as a drive in the container settings, or move the file to Downloads.</string>
+    <string name="vn_other_confirm">Run it with the settings of “%1$s”?</string>
 </resources>

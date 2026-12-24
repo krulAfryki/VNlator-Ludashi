@@ -19,6 +19,7 @@ import android.view.View;
 import com.winlator.cmod.XServerDisplayActivity;
 import com.winlator.cmod.container.Container;
 import com.winlator.cmod.core.CPUStatus;
+import com.winlator.cmod.core.ProcessHelper;
 import com.winlator.cmod.core.VnPerfLog;
 import com.winlator.cmod.widget.hud.FrameSource;
 import com.winlator.cmod.widget.hud.HudContent;
@@ -191,7 +192,9 @@ public class WinlatorHUD extends View {
     private boolean redrawScheduled = false;
 
     private HandlerThread statsThread = null;
-    private Handler statsHandler = null;
+    private volatile Handler statsHandler = null;
+    /** A thread that was told to quit may still be sampling when the next one starts. */
+    private final Object statsLock = new Object();
     private final Runnable statsRunnable = this::doStats;
 
     private final BatteryManager batteryManager;
@@ -211,7 +214,7 @@ public class WinlatorHUD extends View {
         try {
             if (!nativeSource) readOwnFrames();
             refresh();
-        } catch (Exception ignored) {}
+        } catch (Throwable e) { fail("redraw", e); }
         if (getVisibility() == VISIBLE) scheduleRedraw();
     };
 
@@ -234,7 +237,7 @@ public class WinlatorHUD extends View {
 
     private void detectGpuNameOnce() {
         try {
-            String name = sanitizeGpuName(GPUInformation.getRenderer(null, getContext()));
+            String name = sanitizeGpuName(GPUInformation.getSystemRenderer());
             if (isUsefulGpuName(name)) {
                 gpuNameLabel = name;
             }
@@ -353,7 +356,13 @@ public class WinlatorHUD extends View {
 
     /** What the native X server counted (NativeScreen::DescribeFrames). */
     public void onFrameSources(String[] lines) {
-        if (lines == null || lines.length == 0) return;
+        if (lines == null || lines.length == 0 || !userEnabled) return;
+        try {
+            readFrameSources(lines);
+        } catch (Throwable e) { fail("frames", e); }
+    }
+
+    private void readFrameSources(String[] lines) {
         nativeSource = true;
         content.sources = FrameSource.parse(lines);
         long shown = Long.parseLong(lines[0]), now = System.nanoTime();
@@ -388,12 +397,30 @@ public class WinlatorHUD extends View {
 
     private void doStats() {
         try {
-            readStats();
-        } catch (Exception ignored) {}
+            synchronized (statsLock) { readStats(); }
+        } catch (Throwable e) { fail("stats", e); }
 
-        if (userEnabled && statsHandler != null) {
-            statsHandler.postDelayed(statsRunnable, STATS_INTERVAL_MS);
+        // Read once: the UI thread clears it when the HUD is switched off. Only the current thread goes on.
+        Handler handler = statsHandler;
+        if (userEnabled && handler != null && handler.getLooper() == Looper.myLooper()) {
+            handler.postDelayed(statsRunnable, STATS_INTERVAL_MS);
         }
+    }
+
+    /** A failure of the HUD is written to the log and never ends the game. */
+    public static void report(String where, Throwable error) {
+        String message = "[hud] " + where + " failed, HUD switched off\n" + android.util.Log.getStackTraceString(error);
+        android.util.Log.e("WinlatorHUD", message);
+        // The game's log; its native library is missing in unit tests.
+        try { ProcessHelper.emitDebugLine(message); } catch (Throwable ignored) {}
+    }
+
+    /** Any thread. The saved choice stays, so the HUD is tried again at the next start. */
+    private void fail(String where, Throwable error) {
+        userEnabled = false;
+        report(where, error);
+        // Posted: this may be inside drawing or layout.
+        uiHandler.post(() -> { if (!userEnabled) disableByUser(false); });
     }
 
     private static final int NEEDS_THREADS = SHOW_CPU_USAGE | SHOW_CORES | SHOW_BUSY_THREAD | SHOW_GAME_RAM | SHOW_MOVIE | SHOW_SOURCES;
@@ -437,7 +464,7 @@ public class WinlatorHUD extends View {
         }
         if (fromSysfs) KgslLoadFallback.stop();
         else {
-            Integer fallback = KgslLoadFallback.busyPercent();
+            Integer fallback = KgslLoadFallback.busyPercent(getContext());
             if (fallback != null) value = fallback;
         }
 
@@ -636,6 +663,12 @@ public class WinlatorHUD extends View {
 
     /** Makes the lines again and measures them; the view is only laid out anew when its size changed. */
     private void refresh() {
+        try {
+            layoutLines();
+        } catch (Throwable e) { fail("layout", e); }
+    }
+
+    private void layoutLines() {
         content.renderer = rendererLabel;
         content.gpuName = gpuNameLabel;
         android.view.Display display = getDisplay();
@@ -651,7 +684,9 @@ public class WinlatorHUD extends View {
 
     @Override
     protected void onDraw(Canvas canvas) {
-        panel.draw(canvas, Color.argb((int) (190 * hudAlpha), 0x12, 0x14, 0x18));
+        try {
+            panel.draw(canvas, Color.argb((int) (190 * hudAlpha), 0x12, 0x14, 0x18));
+        } catch (Throwable e) { fail("drawing", e); }
     }
 
     @Override

@@ -70,7 +70,11 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         auto* dstWindow = GetResourceAs<WindowNode>(r->dstDrawable);
         // Whole GPU pixmap onto a whole window with a plain copy: show it zero-copy.
         const bool plain = gc->PlainCopy();
-        if (!srcWindow && dstWindow && source->HardwareBuffer() && plain &&
+        const Rect area{dx, dy, dx + width, dy + height};
+        // A clip that cuts into the copy takes the general path.
+        const bool clipped = gc->HasClip() &&
+            !gc->Covers(area.Intersection({0, 0, target->GetWidth(), target->GetHeight()}));
+        if (!srcWindow && dstWindow && source->HardwareBuffer() && plain && !clipped &&
                 !sx && !sy && !dx && !dy &&
                 width == target->GetWidth() && height == target->GetHeight() &&
                 width == source->GetWidth() && height == source->GetHeight()) {
@@ -85,7 +89,7 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
             screen.MeterPaint(dstWindow->id, source->HardwareBuffer() ? FrameMeter::Kind::Copy : FrameMeter::Kind::Software,
                               Rect{dx, dy, dx + width, dy + height});
         // The alias only needs the whole frame inside the requested rectangle: pass it unclipped.
-        if (plain && srcWindow && dstWindow && r->width && r->height &&
+        if (plain && !clipped && srcWindow && dstWindow && r->width && r->height &&
                 screen.AliasPresented(*srcWindow, *dstWindow, r->srcX, r->srcY, r->width, r->height, r->dstX, r->dstY)) {
             screen.metricAliasCopies.fetch_add(1, std::memory_order_relaxed);
             noExpose();
@@ -94,7 +98,7 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
         screen.MaterializeAliases(source);
         // IncludeInferiors onto a window with children draws on them too.
         const bool inferiors = dstWindow && gc->IncludesInferiors() && NativeScreen::HasMappedChildren(*dstWindow);
-        if (srcWindow || !plain || inferiors) {
+        if (srcWindow || !plain || inferiors || clipped) {
             // A snapshot of the source (which may be the target itself), including what was
             // presented to a window (Wine offscreen child/client windows). Fully overwritten
             // by the read: skip zero-filling the scratch buffer.
@@ -104,17 +108,13 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
                     sx, sy, width, height, width)) {
                 screen.metricCpuCopies.fetch_add(1, std::memory_order_relaxed);
                 screen.metricCpuCopyBytes.fetch_add(bytes, std::memory_order_relaxed);
-            } else if (!plain || inferiors) source->ReadPixels(copy.get(), sx, sy, width, height, width);
+            } else if (!plain || inferiors || clipped) source->ReadPixels(copy.get(), sx, sy, width, height, width);
             else copy.reset(); // An ordinary window source: copy directly below.
             if (copy) {
-                const Rect area{dx, dy, dx + width, dy + height};
                 if (!plain) {
                     // Raster functions: Wine builds monochrome cursors and inverts with them.
-                    DrawInto(r->dstDrawable, *target, *gc, gc->Visible(*target, {&area, 1}),
-                             [&](NativeDrawable& image, const std::vector<Rect>& parts, s32 x, s32 y) {
-                        image.CombineImage(parts, reinterpret_cast<const u32*>(copy.get()), width,
-                                           dx - x, dy - y, gc->GetFunction(), gc->WriteMask());
-                    });
+                    Combine(r->dstDrawable, *target, *gc, reinterpret_cast<const u32*>(copy.get()),
+                            width, dx, dy, width, height);
                 } else if (inferiors) {
                     // The clip applies here: it keeps excluded child windows' frames.
                     std::vector<Rect> clip;
@@ -127,9 +127,15 @@ void ClientSession::ApplyCompatibilityCommand(u8 opcode) {
                             target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width, region);
                         });
                     }
-                } else screen.MutateDrawable(target, [&] {
-                    target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width);
-                });
+                } else {
+                    std::vector<Rect> clip;
+                    if (clipped) clip = gc->Visible(*target, {&area, 1});
+                    if (dstWindow) screen.PrepareCoreWrite(*dstWindow);
+                    screen.MutateDrawable(target, [&] {
+                        target->WritePixels(copy.get(), 0, 0, dx, dy, width, height, width,
+                                            clipped ? &clip : nullptr);
+                    });
+                }
                 noExpose();
                 return;
             }

@@ -15,8 +15,9 @@ class DDrawWatchTest {
     @get:Rule val folder = TemporaryFolder()
 
     /** Feeds one sample every 3 s; the second of the first report, or -1. */
-    private fun Judge.feed(from: Int, until: Int, picture: Blank?, cpu: Double, other: Boolean = false): Pair<Int, Reason>? {
-        for (s in from until until step 3) sample(s * 1000L, picture, cpu, other)?.let { return s to it }
+    private fun Judge.feed(from: Int, until: Int, picture: Blank?, cpu: Double, other: Boolean = false, tap: Int = -1): Pair<Int, Reason>? {
+        for (s in from until until step 3)
+            sample(s * 1000L, picture, cpu, other, inputMs = if (tap in 0..s) tap * 1000L else -1)?.let { return s to it }
         return null
     }
 
@@ -38,25 +39,53 @@ class DDrawWatchTest {
         assertNull(judge.feed(141, 300, null, 0.0))
     }
 
-    @Test fun hangAtTheFullScreenSwitchIsReported() {
+    @Test fun hangAtTheFullScreenSwitchIsReportedOnceTheUserTaps() {
         val judge = Judge()
         assertNull(judge.feed(0, 9, null, 30.0))
-        assertEquals(33 to Reason.HANG, judge.feed(9, 120, Blank.BLACK, 0.0))
-        assertNull("only once", judge.feed(120, 300, Blank.BLACK, 0.0))
+        assertEquals(33 to Reason.HANG, judge.feed(9, 120, Blank.BLACK, 0.0, tap = 20))
+        assertNull("only once", judge.feed(120, 300, Blank.BLACK, 0.0, tap = 130))
+    }
+
+    @Test fun blackStoryScreenThatIsOnlyReadIsNotAHang() {
+        val judge = Judge()
+        assertNull(judge.feed(0, 9, null, 30.0))
+        assertNull(judge.feed(9, 600, Blank.BLACK, 0.0)) // no input
+    }
+
+    @Test fun tapThatChangesTheStoryScreenIsNotAHang() {
+        val judge = Judge()
+        assertNull(judge.feed(0, 9, null, 30.0))
+        for (s in 9 until 600 step 3) // a tap every 30 s, and the next sample shows other text
+            assertNull(judge.sample(s * 1000L, Blank.BLACK, 0.0, false, changed = s % 30 == 12, inputMs = (s / 30) * 30_000L + 10_000))
+    }
+
+    @Test fun textDrawnOnBlackShowsThatTheGameWorks() {
+        val judge = Judge()
+        assertNull(judge.feed(0, 6, Blank.BLACK, 40.0))
+        assertNull(judge.sample(6_000, Blank.BLACK, 40.0, false, changed = true))
+        assertNull(judge.feed(9, 600, Blank.BLACK, 0.0))
+    }
+
+    @Test fun switchFromWhiteToBlackIsNotDrawing() {
+        val judge = Judge()
+        assertNull(judge.feed(0, 6, Blank.WHITE, 40.0))
+        assertNull(judge.sample(6_000, Blank.BLACK, 0.0, false, changed = true))
+        assertEquals(18 to Reason.BLACK, judge.feed(9, 600, Blank.BLACK, 0.0))
     }
 
     @Test fun gameThatAlsoHasDirect3DMustHang() {
-        assertNull(Judge().feed(0, 300, Blank.BLACK, 40.0, other = true))
-        assertEquals(24 to Reason.HANG, Judge().feed(0, 300, Blank.BLACK, 0.5, other = true))
+        assertNull(Judge().feed(0, 300, Blank.BLACK, 40.0, other = true, tap = 3))
+        assertEquals(24 to Reason.HANG, Judge().feed(0, 300, Blank.BLACK, 0.5, other = true, tap = 3))
     }
 
-    @Test fun errorsCountWithAnEmptyPictureOrInMasses() {
-        val fine = Judge().apply { error() }
-        assertNull(fine.feed(0, 300, null, 20.0))
+    @Test fun errorsCountOnlyWithAnEmptyPicture() {
+        val fine = Judge().apply { repeat(100) { error() } }
+        assertNull(fine.feed(0, 300, null, 20.0, tap = 3))
         val black = Judge().apply { error() }
         assertEquals(6 to Reason.ERRORS, black.feed(0, 60, Blank.BLACK, 50.0))
-        val many = Judge().apply { repeat(DDrawWatch.MANY_ERRORS) { error() } }
-        assertEquals(0 to Reason.ERRORS, many.feed(0, 60, null, 50.0))
+        val story = Judge().apply { error() }
+        assertNull(story.feed(0, 9, null, 30.0))
+        assertNull(story.feed(9, 300, Blank.BLACK, 0.0))
     }
 
     @Test fun pauseStartsTheCountAgain() {

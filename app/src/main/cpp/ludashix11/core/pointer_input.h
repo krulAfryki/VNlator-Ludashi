@@ -16,6 +16,8 @@ public:
     void WarpTo(int16_t x, int16_t y);
     void SetRawInputEnabled(bool enabled);
     void SetButton(uint16_t button, bool down);
+    // Where the pointer is, warps of clients included.
+    void Position(int32_t& x, int32_t& y);
 
 private:
     struct Point { int16_t x, y; };

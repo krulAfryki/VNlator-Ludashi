@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tlc_status_works">Funciona</string>
+    <string name="tlc_status_minor">Com problemas</string>
+    <string name="tlc_status_broken">Não funciona</string>
+    <string name="tlc_status_untested">Não testado</string>
+    <string name="tlc_movies_play">Vídeos tocam</string>
+    <string name="tlc_movies_fail">Vídeos falham</string>
+    <string name="tlc_movies_none">Sem vídeos</string>
+    <string name="tlc_movies_yes">Tem vídeos</string>
+    <string name="tlc_movies_probably">Vídeos prováveis</string>
+    <string name="tlc_movies_not_seen">Vídeos não verificados</string>
+    <string name="tlc_files_yes">Arquivos de vídeo encontrados</string>
+    <string name="tlc_files_probably">Provavelmente há vídeos em arquivos compactados</string>
+    <string name="tlc_files_none">Nenhum arquivo de vídeo encontrado</string>
+    <string name="tlc_files_unknown">Não foi possível procurar vídeos</string>
+    <string name="tlc_files_scanning">Procurando vídeos…</string>
+    <string name="tlc_mark">Marcar como testado…</string>
+    <string name="tlc_mark_title">Como ele roda?</string>
+    <string name="tlc_mark_movies">E os vídeos?</string>
+    <string name="tlc_mark_note">Observação (opcional)</string>
+    <string name="tlc_next">Avançar</string>
+    <string name="tlc_save">Salvar</string>
+    <string name="tlc_refresh">Atualizar resultados</string>
+</resources>

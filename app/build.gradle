@@ -311,7 +311,11 @@ android {
         }
     }
 
-    testOptions { unitTests.includeAndroidResources = true }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        // Several Android versions and test pictures in one process; Gradle's default is 512 MB.
+        unitTests.all { it.maxHeapSize = '1536m' }
+    }
 
     buildFeatures {
         prefab = true
