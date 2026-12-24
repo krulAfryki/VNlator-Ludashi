@@ -1,0 +1,112 @@
+name: Windows reference
+
+# Runs our test programs on real Windows (GitHub's runners) so that their output can be compared
+# with our Wine (tools/winref/compare.py). Only the output of our own programs leaves the runner.
+on:
+  push:
+    branches:
+      - experimental
+    paths:
+      - "tools/winref/**"
+      - ".github/workflows/windows-reference.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-reference
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Cache VNprobe test clips
+        id: clips
+        uses: actions/cache@v4
+        with:
+          path: winref-out/vnprobe/media
+          key: vnprobe-clips-${{ hashFiles('tools/vnprobe/media.sh') }}-winref
+
+      - name: Cache compiler output
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ccache
+          key: winref-ccache-${{ github.run_id }}
+          restore-keys: winref-ccache-
+
+      - name: Install build tools
+        timeout-minutes: 12
+        run: |
+          pkgs="gcc-mingw-w64-i686 g++-mingw-w64-i686 g++-mingw-w64-x86-64 flex bison ccache"
+          [ "${{ steps.clips.outputs.cache-hit }}" = true ] || pkgs="$pkgs ffmpeg"
+          for attempt in 1 2 3; do
+            timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 && \
+            timeout 420 sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 -o Acquire::http::Timeout=20 $pkgs && break
+            echo "apt attempt $attempt failed, retrying"; sleep 10
+          done
+
+      - name: Build probes and Wine tests
+        timeout-minutes: 40
+        env:
+          CCACHE: "1"
+        run: bash tools/winref/build.sh "$GITHUB_WORKSPACE/winref-out"
+
+      - name: Upload test programs
+        uses: actions/upload-artifact@v4
+        with:
+          name: winref-programs
+          path: |
+            winref-out/
+            !winref-out/vnprobe-build.log
+          if-no-files-found: error
+          retention-days: 3
+
+  windows:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-2022]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: winref-programs
+          path: winref
+
+      - name: Japanese fonts and Media Foundation
+        continue-on-error: true
+        timeout-minutes: 20
+        shell: powershell
+        run: |
+          New-Item -ItemType Directory -Force results | Out-Null
+          & {
+            "os=$([Environment]::OSVersion.Version)"
+            "mf-before=$((Get-WindowsFeature Server-Media-Foundation).InstallState)"
+            if ((Get-WindowsFeature Server-Media-Foundation).InstallState -ne 'Installed') { Install-WindowsFeature Server-Media-Foundation | Out-String }
+            "mf-after=$((Get-WindowsFeature Server-Media-Foundation).InstallState)"
+            "msgothic-before=$(Test-Path C:\Windows\Fonts\msgothic.ttc)"
+            Add-WindowsCapability -Online -Name 'Language.Fonts.Jpan~~~und-JPAN~0.0.1.0' | Out-String
+            "msgothic-after=$(Test-Path C:\Windows\Fonts\msgothic.ttc)"
+            "meiryo=$(Test-Path C:\Windows\Fonts\meiryo.ttc)"
+            "audio-devices=$((Get-CimInstance Win32_SoundDevice | Measure-Object).Count)"
+          } 2>&1 | Tee-Object results\setup.txt
+
+      - name: Run the tests
+        timeout-minutes: 85
+        shell: powershell
+        run: |
+          powershell -ExecutionPolicy Bypass -File winref\run.ps1 -Root "$PWD\winref" -Out "$PWD\results"
+
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: winref-results-${{ matrix.os }}
+          path: results/
+          retention-days: 30

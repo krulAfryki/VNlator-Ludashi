@@ -1,0 +1,16 @@
+# name|timeout seconds|command line (relative to the output root)|working dir (optional)
+ui-drawtext-cjk|60|probes\ui-drawtext-cjk.exe
+ui-edit-ansi-limit|60|probes\ui-edit-ansi-limit.exe
+ui-listbox-long|60|probes\ui-listbox-long.exe
+ddraw-vblank|60|probes\ddraw-vblank.exe
+ddraw-ckey-switch|60|probes\ddraw-ckey-switch.exe
+rv-mci-replay|90|probes\rv-mci-replay.exe vnprobe\media\mpeg1_mp2.mpg 15
+base-fscanf-null|60|probes\base-fscanf-null.exe
+base-crt-locale|60|probes\base-crt-locale.exe
+font-metrics|120|probes\font-metrics.exe font-metrics.out
+gm-gdiplus-nest|60|probes\gm-gdiplus-nest.exe
+gm-gdiplus-layerex|120|probes\gm-gdiplus-layerex.exe layerex
+gm-mfreadwrite-seek-after-eos|90|probes\gm-mfreadwrite-seek-after-eos.exe vnprobe\media\wmv2_wma.wmv
+wmv-seek-hang|90|probes\wmv-seek-hang.exe sync vnprobe\media\wmv2_wma.wmv
+writeforf|30|probes\writeforf.exe
+cmd-forf|60|forf.bat
