@@ -231,10 +231,17 @@ void WidePath(std::span<const xPoint> points, const LineStyle& style, const Rect
         const Point a = path[i], b = path[i + 1], d = direction(i);
         const double length = std::hypot(b.x - a.x, b.y - a.y);
         if (!style.dashed) Stroke(a, b, d, half, bounds, on);
-        else for (double done = 0; done < length - kEpsilon && on.size() + off.size() < 4'000'000;) {
+        else for (double done = 0; done < length - kEpsilon && on.size() + off.size() < 400'000;) {
             const double step = std::min(dash.left, length - done);
             const Point from{a.x + d.x * done, a.y + d.y * done}, to{a.x + d.x * (done + step), a.y + d.y * (done + step)};
             auto& spans = dash.odd ? off : on;
+            // A dash far outside the drawable only moves the dash position on.
+            if (std::max(from.x, to.x) + half < bounds.left || std::min(from.x, to.x) - half >= bounds.right ||
+                std::max(from.y, to.y) + half < bounds.top || std::min(from.y, to.y) - half >= bounds.bottom) {
+                done += step;
+                dash.Advance(step);
+                continue;
+            }
             Stroke(from, to, d, half, bounds, spans);
             end(from, {-d.x, -d.y}, spans);
             end(to, d, spans);

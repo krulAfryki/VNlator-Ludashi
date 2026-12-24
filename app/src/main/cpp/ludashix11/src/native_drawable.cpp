@@ -84,6 +84,7 @@ void* NativeDrawable::Map() {
 void NativeDrawable::ReadPixels(u8* dst, s16 x, s16 y, u16 w, u16 h, u16 dst_stride) {
     if (x < 0 || y < 0 || u32(x) + w > width || u32(y) + h > height || dst_stride < w)
         throw BadMatchError();
+    if (!w || !h) return; // An empty GetImage: there is no destination buffer.
     const auto* src = static_cast<const u8*>(Map());
     for (u32 row = 0; row < h; ++row)
         memcpy(dst + size_t(row) * dst_stride * 4, src + size_t(y + row) * stride + x * 4, size_t(w) * 4);
