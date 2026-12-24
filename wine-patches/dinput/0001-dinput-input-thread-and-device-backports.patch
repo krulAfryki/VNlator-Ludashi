@@ -1,0 +1,620 @@
+diff --git a/dlls/dinput/device.c b/dlls/dinput/device.c
+index 142a9908..2880b367 100644
+--- a/dlls/dinput/device.c
++++ b/dlls/dinput/device.c
+@@ -1966,6 +1966,7 @@ static BOOL init_object_app_data( struct dinput_device *device, UINT index, stru
+     while (action-- > format->rgoAction)
+     {
+         if (action->dwObjID != instance->dwType) continue;
++        if (!IsEqualGUID( &action->guidInstance, &device->guid )) continue;
+         properties->app_data = action->uAppData;
+         break;
+     }
+diff --git a/dlls/dinput/dinput_main.c b/dlls/dinput/dinput_main.c
+index 0c8bcad1..6062ff47 100644
+--- a/dlls/dinput/dinput_main.c
++++ b/dlls/dinput/dinput_main.c
+@@ -73,6 +73,7 @@ static HWND di_em_win;
+ static HANDLE dinput_thread;
+ static UINT input_thread_user_count;
+ static struct input_thread_state *input_thread_state;
++static HANDLE stop_event;
+ 
+ static CRITICAL_SECTION dinput_hook_crit;
+ static CRITICAL_SECTION_DEBUG dinput_critsect_debug =
+@@ -424,6 +425,8 @@ static DWORD WINAPI dinput_thread_proc( void *params )
+     DestroyWindow( di_em_win );
+     di_em_win = NULL;
+ 
++    if (stop_event) SetEvent( stop_event );
++
+     if (this_module != NULL) FreeLibraryAndExitThread( this_module, 0 );
+     return 0;
+ }
+@@ -454,7 +457,7 @@ void dinput_hooks_acquire_device( IDirectInputDevice8W *iface )
+     list_add_tail( &acquired_device_list, &impl->entry );
+     LeaveCriticalSection( &dinput_hook_crit );
+ 
+-    SendMessageW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_REFRESH_DEVICES, 0 );
++    SendMessageTimeoutW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_REFRESH_DEVICES, 0, SMTO_BLOCK, INFINITE, NULL );
+ }
+ 
+ void dinput_hooks_unacquire_device( IDirectInputDevice8W *iface )
+@@ -465,7 +468,7 @@ void dinput_hooks_unacquire_device( IDirectInputDevice8W *iface )
+     list_remove( &impl->entry );
+     LeaveCriticalSection( &dinput_hook_crit );
+ 
+-    SendMessageW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_REFRESH_DEVICES, 0 );
++    SendMessageTimeoutW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_REFRESH_DEVICES, 0, SMTO_BLOCK, INFINITE, NULL );
+ }
+ 
+ void input_thread_add_user(void)
+@@ -485,8 +488,11 @@ void input_thread_remove_user(void)
+     {
+         TRACE( "Stopping input thread.\n" );
+ 
+-        SendMessageW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_THREAD_STOP, 0 );
+-        WaitForSingleObject( dinput_thread, INFINITE );
++        if (!(stop_event = CreateEventW( NULL, FALSE, FALSE, NULL )))
++            ERR( "Failed to create stop event, error %lu\n", GetLastError() );
++        SendMessageTimeoutW( di_em_win, INPUT_THREAD_NOTIFY, NOTIFY_THREAD_STOP, 0, SMTO_BLOCK, INFINITE, NULL );
++        WaitForSingleObject( stop_event, INFINITE );
++        CloseHandle( stop_event );
+         CloseHandle( dinput_thread );
+         dinput_thread = NULL;
+     }
+diff --git a/dlls/dinput/joystick_hid.c b/dlls/dinput/joystick_hid.c
+index 9277eea5..ef244220 100644
+--- a/dlls/dinput/joystick_hid.c
++++ b/dlls/dinput/joystick_hid.c
+@@ -65,7 +65,7 @@ DEFINE_GUID( device_path_guid, 0x00000000, 0x0000, 0x0000, 0x8d, 0x4a, 0x23, 0x9
+  */
+ #define UUID_TIME_TO_SYSTEM_TIME_DAYS ((ULONG64)((365 * 18) + 5 + 17 + 30 + 31))
+ #define UUID_TIME_TO_SYSTEM_TIME_NS_DIFFERENCE ((UUID_TIME_TO_SYSTEM_TIME_DAYS) * 24 * 60 * 60 * 10000000)
+-DEFINE_GUID( dinput_joystick_uuid_init, 0x00000000, 0x0000, 0x1000, 0x80, 0x00, 0x00, 0x00, 'D', 'E', 'S', 'T' );
++DEFINE_GUID( dinput_joystick_uuid_init, 0x00000000, 0x0000, 0x1000, 0x80, 0x00, 'D', 'E', 'S', 'T', 0x00, 0x00 );
+ 
+ static GUID create_instance_uuid(void)
+ {
+@@ -144,6 +144,7 @@ static HRESULT insert_cache_entry( DIDEVICEINSTANCEW *instance, DWORD joy_id, co
+                    debugstr_w( path ), next->joy_id );
+             next->instance = *instance;
+             wcscpy( next->path, path );
++            CharLowerW( next->path );
+             return S_OK;
+         }
+     }
+@@ -1463,7 +1464,7 @@ static BOOL read_device_state_value( struct dinput_device *device, UINT index, s
+ 
+     if (instance->wReportId != impl->base.device_state_report_id) return DIENUM_CONTINUE;
+ 
+-    status = HidP_GetUsageValue( HidP_Input, instance->wUsagePage, 0, instance->wUsage,
++    status = HidP_GetUsageValue( HidP_Input, instance->wUsagePage, instance->wCollectionNumber, instance->wUsage,
+                                  &logical_value, impl->preparsed, report_buf, report_len );
+     if (status != HIDP_STATUS_SUCCESS) WARN( "HidP_GetUsageValue %04x:%04x returned %#lx\n",
+                                              instance->wUsagePage, instance->wUsage, status );
+diff --git a/dlls/dinput/tests/device8.c b/dlls/dinput/tests/device8.c
+index 37ed9428..bdf4871b 100644
+--- a/dlls/dinput/tests/device8.c
++++ b/dlls/dinput/tests/device8.c
+@@ -1937,6 +1937,7 @@ static void test_hid_touch_screen(void)
+     RAWINPUTDEVICE rawdevice = {.usUsagePage = HID_USAGE_PAGE_DIGITIZER, .usUsage = HID_USAGE_DIGITIZER_TOUCH_SCREEN};
+     UINT rawbuffer_count, rawbuffer_size, expect_flags, id, width, height;
+     WCHAR device_path[MAX_PATH];
++    POINTER_INPUT_TYPE type;
+     char rawbuffer[1024];
+     RAWINPUT *rawinput;
+     HANDLE file;
+@@ -2022,6 +2023,9 @@ static void test_hid_touch_screen(void)
+     todo_wine /* missing POINTER_MESSAGE_FLAG_FIRSTBUTTON */
+     ok( HIWORD( pointer_wparam[0] ) == expect_flags, "got wparam %#Ix\n", pointer_wparam[0] );
+     ok( LOWORD( pointer_wparam[0] ) > 0, "got wparam %#Ix\n", pointer_wparam[0] );
++    ret = GetPointerType( LOWORD( pointer_wparam[0] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[0] ) * 128 / width == 0x08, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( HIWORD( pointer_lparam[0] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[0] );
+     id = LOWORD( pointer_wparam[0] );
+@@ -2165,6 +2169,9 @@ static void test_hid_touch_screen(void)
+     todo_wine /* missing POINTER_MESSAGE_FLAG_FIRSTBUTTON */
+     ok( HIWORD( pointer_wparam[0] ) == expect_flags, "got wparam %#Ix\n", pointer_wparam[0] );
+     ok( LOWORD( pointer_wparam[0] ) > 0, "got wparam %#Ix\n", pointer_wparam[0] );
++    ret = GetPointerType( LOWORD( pointer_wparam[0] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[0] ) * 128 / width == 0x08, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( HIWORD( pointer_lparam[0] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( pointer_wparam[1] == 0, "got wparam %#Ix\n", pointer_wparam[1] );
+@@ -2189,6 +2196,9 @@ static void test_hid_touch_screen(void)
+         broken(HIWORD( pointer_wparam[0] ) == (expect_flags & ~POINTER_MESSAGE_FLAG_CONFIDENCE)), /* Win8 32bit */
+         "got wparam %#Ix\n", pointer_wparam[0] );
+     ok( LOWORD( pointer_wparam[0] ) == id, "got wparam %#Ix\n", pointer_wparam[0] );
++    ret = GetPointerType( LOWORD( pointer_wparam[0] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[0] ) * 128 / width == 0x08, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( HIWORD( pointer_lparam[0] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( pointer_wparam[1] == 0, "got wparam %#Ix\n", pointer_wparam[1] );
+@@ -2215,6 +2225,9 @@ static void test_hid_touch_screen(void)
+     todo_wine /* missing POINTER_MESSAGE_FLAG_FIRSTBUTTON */
+     ok( HIWORD( pointer_wparam[0] ) == expect_flags, "got wparam %#Ix\n", pointer_wparam[0] );
+     ok( LOWORD( pointer_wparam[0] ) > 0, "got wparam %#Ix\n", pointer_wparam[0] );
++    ret = GetPointerType( LOWORD( pointer_wparam[0] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[0] ) * 128 / width == 0x08, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( HIWORD( pointer_lparam[0] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[0] );
+     id = LOWORD( pointer_wparam[0] );
+@@ -2226,6 +2239,9 @@ static void test_hid_touch_screen(void)
+         broken(HIWORD( pointer_wparam[1] ) == (expect_flags & ~POINTER_MESSAGE_FLAG_CONFIDENCE)), /* Win8 32bit */
+         "got wparam %#Ix\n", pointer_wparam[1] );
+     ok( LOWORD( pointer_wparam[1] ) == id + 1, "got wparam %#Ix\n", pointer_wparam[1] );
++    ret = GetPointerType( LOWORD( pointer_wparam[1] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[1] ) * 128 / width == 0x18, "got lparam %#Ix\n", pointer_lparam[1] );
+     ok( HIWORD( pointer_lparam[1] ) * 128 / height == 0x20, "got lparam %#Ix\n", pointer_lparam[1] );
+ 
+@@ -2249,6 +2265,9 @@ static void test_hid_touch_screen(void)
+         broken(HIWORD( pointer_wparam[0] ) == (expect_flags & ~POINTER_MESSAGE_FLAG_CONFIDENCE)), /* Win8 32bit */
+         "got wparam %#Ix\n", pointer_wparam[0] );
+     ok( LOWORD( pointer_wparam[0] ) == id, "got wparam %#Ix\n", pointer_wparam[0] );
++    ret = GetPointerType( LOWORD( pointer_wparam[0] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[0] ) * 128 / width == 0x08, "got lparam %#Ix\n", pointer_lparam[0] );
+     ok( HIWORD( pointer_lparam[0] ) * 128 / height == 0x10, "got lparam %#Ix\n", pointer_lparam[0] );
+ 
+@@ -2257,6 +2276,9 @@ static void test_hid_touch_screen(void)
+         broken(HIWORD( pointer_wparam[1] ) == (expect_flags & ~POINTER_MESSAGE_FLAG_CONFIDENCE)), /* Win8 32bit */
+         "got wparam %#Ix\n", pointer_wparam[1] );
+     ok( LOWORD( pointer_wparam[1] ) == id + 1, "got wparam %#Ix\n", pointer_wparam[1] );
++    ret = GetPointerType( LOWORD( pointer_wparam[1] ), &type );
++    ok( ret, "GetPointerType failed, error %lu\n", GetLastError() );
++    ok( type == PT_TOUCH, "got pointer type %#lx\n", type );
+     ok( LOWORD( pointer_lparam[1] ) * 128 / width == 0x18, "got lparam %#Ix\n", pointer_lparam[1] );
+     ok( HIWORD( pointer_lparam[1] ) * 128 / height == 0x20, "got lparam %#Ix\n", pointer_lparam[1] );
+ 
+@@ -2486,7 +2508,7 @@ static void test_scan_codes( IDirectInputDevice8W *device, HANDLE event, HWND hw
+             hr = IDirectInputDevice8_GetProperty( device, DIPROP_SCANCODE, &prop_dword.diph );
+ 
+             if (!map[j].found)
+-                todo_wine ok( hr == DIERR_NOTFOUND, "GetProperty DIPROP_SCANCODE returned %#lx\n", hr );
++                ok( hr == DIERR_NOTFOUND, "GetProperty DIPROP_SCANCODE returned %#lx\n", hr );
+             else if (version < 0x0800)
+                 ok( hr == DIERR_UNSUPPORTED, "GetProperty DIPROP_SCANCODE returned %#lx\n", hr );
+             else
+@@ -2509,6 +2531,110 @@ static void test_scan_codes( IDirectInputDevice8W *device, HANDLE event, HWND hw
+     ok( hr == DI_OK, "Unacquire returned %#lx\n", hr );
+ }
+ 
++struct test_thread_data
++{
++    HWND hwnd;
++    HANDLE msg_sent_event;
++};
++
++static BOOL msg_received;
++static LRESULT CALLBACK test_wndproc( HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam )
++{
++    if (msg == (WM_USER + 1))
++    {
++        msg_received = TRUE;
++        return 0;
++    }
++
++    return DefWindowProcA( hwnd, msg, wparam, lparam );
++}
++
++static DWORD WINAPI dinput_device_thread( void *data )
++{
++    struct test_thread_data *thread_data = data;
++
++    SendNotifyMessageA( thread_data->hwnd, WM_USER + 1, 0, 0 );
++    SetEvent( thread_data->msg_sent_event );
++    return 0;
++}
++
++static void test_device_acquire_behavior( DWORD version )
++{
++    WNDCLASSA cls = { .lpfnWndProc = test_wndproc, .lpszClassName = "Test Window Class" };
++    IDirectInputDevice8W *device, *device2;
++    struct test_thread_data data;
++    HANDLE thread;
++    HRESULT hr;
++    MSG msg;
++
++    if (FAILED(create_dinput_device( version, &GUID_SysKeyboard, &device ))) return;
++    if (FAILED(hr = create_dinput_device( version, &GUID_SysMouse, &device2 )))
++    {
++        IDirectInputDevice8_Release( device );
++        return;
++    }
++
++    winetest_push_context( "%#lx", version );
++    cls.hInstance = GetModuleHandleA( NULL );
++    RegisterClassA( &cls );
++    data.hwnd = CreateWindowA( "Test Window Class", "Test window", WS_OVERLAPPEDWINDOW,
++            0, 0, 100, 100, NULL, NULL, NULL, NULL );
++    data.msg_sent_event = CreateEventA( NULL, FALSE, FALSE, NULL );
++
++    hr = IDirectInputDevice8_Initialize( device, instance, version, &GUID_SysKeyboard );
++    ok( hr == DI_OK, "Initialize returned %#lx.\n", hr );
++    hr = IDirectInputDevice8_SetCooperativeLevel( device, NULL, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND );
++    ok( hr == DI_OK, "SetCooperativeLevel returned %#lx.\n", hr );
++    hr = IDirectInputDevice8_SetDataFormat( device, &c_dfDIKeyboard );
++    ok( hr == DI_OK, "SetDataFormat returned %#lx.\n", hr );
++
++    hr = IDirectInputDevice8_Initialize( device2, instance, version, &GUID_SysMouseEm );
++    ok( hr == DI_OK, "Initialize returned %#lx.\n", hr );
++    hr = IDirectInputDevice8_SetCooperativeLevel( device2, NULL, DISCL_NONEXCLUSIVE | DISCL_BACKGROUND );
++    ok( hr == DI_OK, "SetCooperativeLevel returned %#lx.\n", hr );
++    hr = IDirectInputDevice8_SetDataFormat( device2, &c_dfDIMouse );
++    ok( hr == DI_OK, "SetDataFormat returned %#lx.\n", hr );
++
++    msg_received = FALSE;
++    thread = CreateThread( NULL, 0, dinput_device_thread, &data, 0, NULL );
++    ok( !!thread, "CreateThread failed, error %lu.\n", GetLastError() );
++    WaitForSingleObject( data.msg_sent_event, 1000 );
++
++    /* A call to acquire/unacquire/release should not process non-queued messages. */
++    hr = IDirectInputDevice8_Acquire( device );
++    ok( hr == DI_OK, "Acquire returned %#lx.\n", hr );
++    ok( !msg_received, "Received message.\n" );
++    hr = IDirectInputDevice8_Acquire( device2 );
++    ok( hr == DI_OK, "Acquire returned %#lx.\n", hr );
++    ok( !msg_received, "Received message.\n" );
++
++    hr = IDirectInputDevice8_Unacquire( device );
++    ok( hr == DI_OK, "Acquire returned %#lx.\n", hr );
++    ok( !msg_received, "Received message.\n" );
++    hr = IDirectInputDevice8_Unacquire( device2 );
++    ok( hr == DI_OK, "Acquire returned %#lx.\n", hr );
++    ok( !msg_received, "Received message.\n" );
++
++    IDirectInputDevice8_Release( device );
++    ok( !msg_received, "Received message.\n" );
++    IDirectInputDevice8_Release( device2 );
++    ok( !msg_received, "Received message.\n" );
++
++    while (PeekMessageW( &msg, 0, 0, 0, PM_REMOVE ))
++    {
++        TranslateMessage( &msg );
++        DispatchMessageW( &msg );
++    }
++    ok( msg_received, "Did not receive message.\n" );
++
++
++    CloseHandle( data.msg_sent_event );
++    CloseHandle( thread );
++    DestroyWindow( data.hwnd );
++    UnregisterClassA( "Test Window Class", NULL );
++    winetest_pop_context();
++}
++
+ #define check_member_str_( file, line, val, exp, member )                                         \
+     ok_(file, line)( !strcmp( (val).member, (exp).member ), "got " #member " %s\n",               \
+                      debugstr_a((val).member) )
+@@ -3295,6 +3421,10 @@ START_TEST(device8)
+     test_sys_keyboard( 0x700 );
+     test_sys_keyboard( 0x800 );
+ 
++    test_device_acquire_behavior( 0x500 );
++    test_device_acquire_behavior( 0x700 );
++    test_device_acquire_behavior( 0x800 );
++
+     test_sys_keyboard_action_format();
+ 
+     test_mouse_keyboard();
+diff --git a/dlls/dinput/tests/hid.c b/dlls/dinput/tests/hid.c
+index 7c42ac54..ddd5d87f 100644
+--- a/dlls/dinput/tests/hid.c
++++ b/dlls/dinput/tests/hid.c
+@@ -1427,7 +1427,7 @@ static void test_write_file( HANDLE file, int report_id, ULONG report_len )
+         .report_id = report_id,
+         .report_len = report_len - (report_id ? 0 : 1),
+         .report_buf = {report_id ? report_id : 0xcd,0xcd,0xcd,0xcd,0xcd},
+-        .ret_length = 3,
++        .ret_length = 5,
+         .ret_status = STATUS_SUCCESS,
+     };
+ 
+@@ -1463,16 +1463,8 @@ static void test_write_file( HANDLE file, int report_id, ULONG report_len )
+         ret = WriteFile( file, report, report_len, &length, NULL );
+     }
+ 
+-    if (report_id)
+-    {
+-        ok( ret, "WriteFile failed, last error %lu\n", GetLastError() );
+-        ok( length == 2, "WriteFile wrote %lu\n", length );
+-    }
+-    else
+-    {
+-        ok( ret, "WriteFile failed, last error %lu\n", GetLastError() );
+-        ok( length == 3, "WriteFile wrote %lu\n", length );
+-    }
++    ok( ret, "WriteFile failed, last error %lu\n", GetLastError() );
++    ok( length == report_len, "WriteFile wrote %lu\n", length );
+ 
+     set_hid_expect( file, NULL, 0 );
+ }
+@@ -2618,8 +2610,8 @@ static void test_hidp( HANDLE file, HANDLE async_file, int report_id, BOOL polle
+ 
+         ret = GetOverlappedResult( async_file, &overlapped, &value, TRUE );
+         ok( ret, "GetOverlappedResult failed, last error %lu\n", GetLastError() );
+-        ok( value == report_id ? 2 : caps.InputReportByteLength - 1,
+-            "got length %lu, expected %u\n", value, report_id ? 2 : caps.InputReportByteLength - 1 );
++        ok( value == (report_id ? 2 : caps.InputReportByteLength),
++            "got length %lu, expected %u\n", value, report_id ? 2 : caps.InputReportByteLength );
+ 
+         CloseHandle( overlapped.hEvent );
+         CloseHandle( overlapped2.hEvent );
+diff --git a/dlls/dinput/tests/joystick8.c b/dlls/dinput/tests/joystick8.c
+index ddcbddc9..b50d6496 100644
+--- a/dlls/dinput/tests/joystick8.c
++++ b/dlls/dinput/tests/joystick8.c
+@@ -1012,6 +1012,27 @@ static void test_action_map( IDirectInputDevice8W *device, HANDLE file, HANDLE e
+             .uAppData = 11,
+         },
+     };
++    DIACTIONW filled_actions_3[] =
++    {
++        {
++            .dwSemantic = DIMOUSE_BUTTON0,
++            .lptszActionName = L"Button 0",
++            .guidInstance = GUID_SysMouse,
++            .dwObjID = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE( 3 ),
++            .dwFlags = DIA_APPMAPPED | DIA_APPFIXED,
++            .dwHow = DIAH_DEFAULT,
++            .uAppData = 1,
++        },
++        {
++            .dwSemantic = DIKEYBOARD_2,
++            .lptszActionName = L"Key",
++            .guidInstance = GUID_SysKeyboard,
++            .dwObjID = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE( 3 ),
++            .dwFlags = DIA_APPMAPPED | DIA_APPFIXED,
++            .dwHow = DIAH_DEFAULT,
++            .uAppData = 2,
++        }
++    };
+     DIACTIONFORMATW action_format_2_filled =
+     {
+         .dwSize = sizeof(DIACTIONFORMATW),
+@@ -1026,6 +1047,18 @@ static void test_action_map( IDirectInputDevice8W *device, HANDLE file, HANDLE e
+         .lAxisMax = +128,
+         .tszActionMap = L"Action Map Filled",
+     };
++    DIACTIONFORMATW action_format_3_filled =
++    {
++        .dwSize = sizeof(DIACTIONFORMATW),
++        .dwActionSize = sizeof(*default_actions),
++        .dwNumActions = ARRAY_SIZE(filled_actions_3),
++        .dwDataSize = 4 * ARRAY_SIZE(filled_actions_3),
++        .rgoAction = filled_actions_3,
++        .dwGenre = DIVIRTUAL_DRIVING_RACE,
++        .guidActionMap = GUID_action_mapping_2,
++        .dwBufferSize = 32,
++        .tszActionMap = L"Action Map Filled",
++    };
+     DIPROPRANGE prop_range =
+     {
+         .diph =
+@@ -1456,6 +1489,28 @@ static void test_action_map( IDirectInputDevice8W *device, HANDLE file, HANDLE e
+     ok( hr == DI_OK, "BuildActionMap returned %#lx\n", hr );
+     check_diactionformatw( &action_format, &expect_action_format_4 );
+ 
++    /* Test setting two actions with the same control identifier/dwObjID */
++    hr = IDirectInputDevice8_SetActionMap( mouse, &action_format_3_filled, L"username", DIDSAM_DEFAULT );
++    todo_wine
++    ok( hr == DI_SETTINGSNOTSAVED, "SetActionMap returned %#lx\n", hr );
++    hr = IDirectInputDevice8_SetActionMap( keyboard, &action_format_3_filled, L"username", DIDSAM_DEFAULT );
++    todo_wine
++    ok( hr == DI_SETTINGSNOTSAVED, "SetActionMap returned %#lx\n", hr );
++
++    prop_pointer.diph.dwHow = DIPH_BYID;
++    prop_pointer.diph.dwObj = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE( 3 );
++    prop_pointer.uData = 0;
++    hr = IDirectInputDevice8_GetProperty( mouse, DIPROP_APPDATA, &prop_pointer.diph );
++    ok( hr == DI_OK, "GetProperty returned %#lx\n", hr );
++    ok( prop_pointer.uData == 1, "got uData %#Ix\n", prop_pointer.uData );
++
++    prop_pointer.diph.dwHow = DIPH_BYID;
++    prop_pointer.diph.dwObj = DIDFT_PSHBUTTON | DIDFT_MAKEINSTANCE( 3 );
++    prop_pointer.uData = 0;
++    hr = IDirectInputDevice8_GetProperty( keyboard, DIPROP_APPDATA, &prop_pointer.diph );
++    ok( hr == DI_OK, "GetProperty returned %#lx\n", hr );
++    ok( prop_pointer.uData == 2, "got uData %#Ix\n", prop_pointer.uData );
++
+     IDirectInputDevice8_Release( keyboard );
+     IDirectInputDevice8_Release( mouse );
+ 
+@@ -2071,10 +2126,8 @@ static void test_simple_joystick( DWORD version )
+     ok( hr == DI_OK, "GetProperty DIPROP_GUIDANDPATH returned %#lx\n", hr );
+     ok( IsEqualGUID( &prop_guid_path.guidClass, &GUID_DEVCLASS_HIDCLASS ), "got guid %s\n",
+         debugstr_guid( &prop_guid_path.guidClass ) );
+-    todo_wine
+     ok( !wcsncmp( prop_guid_path.wszPath, expect_path, wcslen( expect_path ) ), "got path %s\n",
+         debugstr_w(prop_guid_path.wszPath) );
+-    todo_wine
+     ok( !wcscmp( wcsrchr( prop_guid_path.wszPath, '&' ), expect_path_end ), "got path %s\n",
+         debugstr_w(prop_guid_path.wszPath) );
+ 
+@@ -4621,6 +4674,12 @@ static void test_winmm_joystick(void)
+         .caps = { .InputReportByteLength = 18 },
+         .attributes = default_attributes,
+     };
++    struct hid_device_desc desc2 =
++    {
++        .use_report_id = TRUE,
++        .caps = { .InputReportByteLength = 18 },
++        .attributes = { sizeof(HID_DEVICE_ATTRIBUTES), LOWORD(EXPECT_VIDPID), 2, 0x0100, },
++    };
+     static const JOYCAPS2W expect_regcaps =
+     {
+         .szRegKey = L"DINPUT.DLL",
+@@ -4645,6 +4704,11 @@ static void test_winmm_joystick(void)
+         .wMaxButtons = 32,
+         .szRegKey = L"DINPUT.DLL",
+     };
++    static const JOYCAPS2W expect_caps2 =
++    {
++        .wMid = 0x1209,
++        .wPid = 0x0002,
++    };
+     struct hid_expect injected_input[] =
+     {
+         {
+@@ -4700,6 +4764,7 @@ static void test_winmm_joystick(void)
+     JOYINFO info = {0};
+     HANDLE event, file;
+     HRESULT hr;
++    DWORD tick;
+     UINT ret;
+ 
+     cleanup_registry_keys();
+@@ -4743,6 +4808,8 @@ static void test_winmm_joystick(void)
+ 
+     desc.report_descriptor_len = sizeof(report_desc);
+     memcpy( desc.report_descriptor_buf, report_desc, sizeof(report_desc) );
++    desc2.report_descriptor_len = sizeof(report_desc);
++    memcpy( desc2.report_descriptor_buf, report_desc, sizeof(report_desc) );
+ 
+     if (!hid_device_start( &desc, 1 )) goto done;
+ 
+@@ -4915,7 +4982,76 @@ static void test_winmm_joystick(void)
+     CloseHandle( event );
+     CloseHandle( file );
+ 
++    hid_device_stop( &desc, 1 );
++    ret = joyGetPosEx( 0, &infoex );
++    ok( ret == JOYERR_UNPLUGGED, "joyGetPosEx returned %u\n", ret );
++    ret = joyGetPosEx( 1, &infoex );
++    ok( ret == JOYERR_PARMS, "joyGetPosEx returned %u\n", ret );
++    ret = joyGetDevCapsW( 0, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps, "%#x", wPid );
++
++    if (!hid_device_start( &desc2, 1 )) goto done;
++    if (!hid_device_start( &desc, 1 )) goto done;
++
++    /* The new joystick does not appear at once neither on Windows nor on Wine */
++    tick = GetTickCount();
++    do
++    {
++        ret = joyGetDevCapsW( 1, (JOYCAPSW *)&caps, sizeof(caps) );
++    } while (ret == JOYERR_PARMS && GetTickCount() - tick < 3000);
++
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 0, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps, "%#x", wPid );
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 1, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps2, "%#x", wPid );
++
++    infoex.dwSize = sizeof(JOYINFOEX);
++    infoex.dwFlags = JOY_RETURNALL;
++
++    ret = joyGetPosEx( 0, &infoex );
++    ok( !ret, "joyGetPosEx returned %u\n", ret );
++    ret = joyGetPosEx( 1, &infoex );
++    ok( !ret, "joyGetPosEx returned %u\n", ret );
++
++    hid_device_stop( &desc, 1 );
++
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 0, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps, "%#x", wPid );
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 1, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps2, "%#x", wPid );
++
++    ret = joyGetPosEx( 0, &infoex );
++    ok( ret == JOYERR_UNPLUGGED, "joyGetPosEx returned %u\n", ret );
++    ret = joyGetPosEx( 1, &infoex );
++    ok( !ret, "joyGetPosEx returned %u\n", ret );
++
++    if (!hid_device_start( &desc, 1 )) goto done;
++
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 0, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps, "%#x", wPid );
++    memset( &caps, 0xcd, sizeof(caps) );
++    ret = joyGetDevCapsW( 1, (JOYCAPSW *)&caps, sizeof(caps) );
++    ok( ret == 0, "joyGetDevCapsW returned %u\n", ret );
++    check_member( caps, expect_caps2, "%#x", wPid );
++
++    ret = joyGetPosEx( 0, &infoex );
++    ok( !ret, "joyGetPosEx returned %u\n", ret );
++    ret = joyGetPosEx( 1, &infoex );
++    ok( !ret, "joyGetPosEx returned %u\n", ret );
++
+ done:
++    hid_device_stop( &desc2, 1 );
+     hid_device_stop( &desc, 1 );
+     cleanup_registry_keys();
+ }
+@@ -6037,6 +6173,8 @@ static void check_device_hid_serial_( int line, IDirectInputDevice8W *device, co
+ 
+     hr = IDirectInputDevice8_GetProperty( device, DIPROP_GUIDANDPATH, &prop_guid_path.diph );
+     ok_(__FILE__, line)( hr == S_OK, "Unexpected hr %#lx.\n", hr );
++    ok_(__FILE__, line)( !!wcsstr(prop_guid_path.wszPath, L"hid"), "Unexpected path %s.\n",
++            debugstr_w(prop_guid_path.wszPath) );
+ 
+     file_handle = CreateFileW( prop_guid_path.wszPath, FILE_READ_ACCESS | FILE_WRITE_ACCESS,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, 0, NULL );
+@@ -6085,7 +6223,7 @@ static void test_joystick_instance_guid( DWORD version )
+ #undef MAKE_DESC
+ #undef MAKE_ATTR
+     };
+-    const GUID instance_uuid_init = {0x00000000, 0x0000, 0x1000, {0x80, 0x00, 0x00, 0x00, 'D', 'E', 'S', 'T'}};
++    const GUID instance_uuid_init = {0x00000000, 0x0000, 0x1000, {0x80, 0x00, 'D', 'E', 'S', 'T', 0x00, 0x00}};
+     struct dinput di = {.version = version}, di2 = {.version = version};
+     GUID expect_instances[4], instances[64], *instances_end;
+     IDirectInputDevice8W *device;
+@@ -6114,6 +6252,7 @@ static void test_joystick_instance_guid( DWORD version )
+     hr = dinput_enum_devices( &di, find_test_device_instances, &instances_end );
+     ok( hr == DI_OK, "Unexpected hr %#lx.\n", hr );
+     ok( instances_end == instances + 4, "Unexpected count %Iu.\n", instances_end - instances );
++    ok( !memcmp( instances[0].Data4 + 2, instance_uuid_init.Data4 + 2, 6 ), "Unexpected guid %s\n", debugstr_guid(instances) );
+ 
+     for (UINT i = 0; i < instances_end - instances; i++)
+     {
+@@ -6899,13 +7038,26 @@ START_TEST( joystick8 )
+         test_simple_joystick( 0x700 );
+         test_simple_joystick( 0x800 );
+ 
+-        test_joystick_instance_guid( 0x500 );
+-        test_joystick_instance_guid( 0x700 );
+-        test_joystick_instance_guid( 0x800 );
++        /*
++         * These tests are currently broken on wine because they rely upon
++         * the enumeration order of SetupDiGetClassDevs()/CM_Get_Device_Interface_List()
++         * returning HID interfaces in the order of creation, which is what
++         * native does. Wine currently returns interfaces in alphabetical order,
++         * which only worked before because our device instance ID values were implemented
++         * incorrectly.
++         */
++        if (!winetest_platform_is_wine)
++        {
++            test_joystick_instance_guid( 0x500 );
++            test_joystick_instance_guid( 0x700 );
++            test_joystick_instance_guid( 0x800 );
+ 
+-        test_joystick_id( 0x500 );
+-        test_joystick_id( 0x700 );
+-        test_joystick_id( 0x800 );
++            test_joystick_id( 0x500 );
++            test_joystick_id( 0x700 );
++            test_joystick_id( 0x800 );
++        }
++        else
++            skip("Skipping tests that rely upon enumeration order on wine.\n");
+ 
+         test_many_axes_joystick();
+         test_driving_wheel_axes();
