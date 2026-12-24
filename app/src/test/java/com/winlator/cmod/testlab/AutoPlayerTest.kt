@@ -19,6 +19,13 @@ class AutoPlayerTest {
         assertTrue("took $time ms", time < 120_000)
     }
 
+    @Test fun neverPicksTheLastEntryUnread() {
+        val game = SyntheticGame(darkStart = true)
+        game.play(AutoPlayer(), 150_000)
+        assertFalse("clicked ${game.clickedTitle}", 2 in game.clickedTitle)
+        assertTrue("story reached", game.line > 0)
+    }
+
     @Test fun judgesAMovieOnTheWay() {
         val game = SyntheticGame(movieBeforeStory = true)
         val player = AutoPlayer(options = PlayerOptions(stopAfterStoryMovie = false))

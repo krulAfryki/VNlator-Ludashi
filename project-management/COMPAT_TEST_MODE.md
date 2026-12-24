@@ -65,5 +65,9 @@ one when a screen comes back), until a movie of the story was judged, or the tim
   With the fix two runs of 4 minutes went through (before: 7 of 8 long runs crashed). Known limit: PONScripter sometimes ends a movie at once while Ctrl is held; the report then
   says the movie was not seen, not that it is broken.
 - 17:25 UTC: CI build #86 (d8dca0e) green, holds the player fixes and `winmm/0004`. Runs of up to 8 minutes in BGI, YU-RIS, CatSystem2 and Artemis: no crash; other choices on the second round.
-  Known limit: Harmonica no Yoru (Artemis) with an already finished save stays in its opening (the game asks "skip the opening?" at odd moments); a fresh save plays through.
+  Harmonica no Yoru (Artemis) with an already finished save stops on the first page of its opening: also without any input and on stock Wine 11.9, so neither the player nor
+  our patches cause it (game or Wine, not looked into further); a fresh save plays through.
+- 18:20 UTC, after build #86: a title menu of which the pointer search had seen only two entries got its last one clicked, "exit", and the game counted as crashed. The last
+  entry is never clicked unread now, and a second search keeps what the first found (test `neverPicksTheLastEntryUnread`). Only matters when the text reader finds no words
+  in the menu. **Not in build #86**; goes into the next one.
   Next: first run on the phone.

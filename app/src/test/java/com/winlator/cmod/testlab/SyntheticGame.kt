@@ -24,8 +24,11 @@ class Canvas(val width: Int = 320, val height: Int = 180) {
     fun frame() = Frame(width, height, pixels.copyOf())
 }
 
-/** Logo, title with three entries that light up under the pointer, a movie, story lines, one choice, a movie. */
-class SyntheticGame(private val movieBeforeStory: Boolean = false) {
+/**
+ * Logo, title with three entries that light up under the pointer, a movie, story lines, one choice, a movie.
+ * [darkStart]: the first entry does not light up and the second does nothing.
+ */
+class SyntheticGame(private val movieBeforeStory: Boolean = false, private val darkStart: Boolean = false) {
     var screen = "logo"
     private var since = 0L
     private var now = 0L
@@ -64,7 +67,7 @@ class SyntheticGame(private val movieBeforeStory: Boolean = false) {
             "title" -> entryAt(pointerX, pointerY).let {
                 if (it >= 0) clickedTitle.add(it)
                 if (it == 0) to(if (movieBeforeStory) "prologue" else "story")
-                if (it == 1) to("load")
+                if (it == 1 && !darkStart) to("load")
                 if (it == 2) to("quit")
             }
             "story" -> next()
@@ -97,7 +100,7 @@ class SyntheticGame(private val movieBeforeStory: Boolean = false) {
             "title" -> {
                 c.scenery(1)
                 for ((i, top) in entries.withIndex()) {
-                    val hover = entryAt(pointerX, pointerY) == i
+                    val hover = entryAt(pointerX, pointerY) == i && !(darkStart && i == 0)
                     c.fill(0.38f, top, 0.62f, top + 0.08f, if (hover) 0xFFF080 else 0x303030)
                 }
             }

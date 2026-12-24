@@ -2,9 +2,10 @@ package com.winlator.cmod.testlab
 
 /**
  * Finds buttons without reading: moves the pointer over a grid and sees where the picture answers. Call [next] with
- * the picture after each move until it returns null, then ask for [entries].
+ * the picture after each move until it returns null, then ask for [entries]. [known]: buttons an earlier probe of the
+ * same screen found.
  */
-class HoverProbe(val choicesOnly: Boolean) {
+class HoverProbe(val choicesOnly: Boolean, private val known: List<Area> = emptyList()) {
     /** Coarse first: most menus are found in the first pass, small or thin entries in the later ones. */
     private val points: List<Pair<Float, Float>> = if (choicesOnly) {
         listOf(0.5f, 0.36f).flatMap { x -> (0..9).map { x to 0.15f + it * 0.058f } }
@@ -17,7 +18,7 @@ class HoverProbe(val choicesOnly: Boolean) {
     private var index = -1
     private var sinceFound = 0
     private var state = 0
-    private val found = ArrayList<Area>()
+    private val found = ArrayList<Area>(known)
     private var moving: BooleanArray? = null
     private var previousX = PARK_X
     private var previousY = PARK_Y
@@ -97,7 +98,7 @@ class HoverProbe(val choicesOnly: Boolean) {
     private fun move(): List<Act>? {
         while (++index < points.size) {
             // A menu is known and nothing new has turned up for a while: enough.
-            if (found.size >= 2 && sinceFound >= 28) return null
+            if (known.isEmpty() && found.size >= 2 && sinceFound >= 28) return null
             val (x, y) = points[index]
             // Inside a button that is known already.
             if (found.any { it.contains(x, y) }) continue

@@ -763,8 +763,9 @@ class AutoPlayer(
 
     /** The first entry of the known menu that has not failed yet. */
     private fun chooseEntry(t: Thumb): Step? {
-        // The last entry of a menu is nearly always "exit": not chosen without knowing what it says.
-        val allowed = if (menu.size >= 3) menu.dropLast(1) else menu
+        // The last entry of a menu is nearly always "exit": not chosen without knowing what it says. That also counts
+        // for two entries: they are often what is left of a menu the probe has seen only a part of.
+        val allowed = if (menu.size >= 2) menu.dropLast(1) else menu
         val index = allowed.indexOfFirst { a -> failedEntries.none { a.contains(it.first, it.second) } }
         if (index < 0) return null
         val entry = allowed[index]
@@ -775,7 +776,9 @@ class AutoPlayer(
     }
 
     private fun startProbe(t: Thumb, choicesOnly: Boolean): Step {
-        val p = HoverProbe(choicesOnly)
+        // The same menu again: what was found before stays, the rest of the screen is searched.
+        val known = if (!choicesOnly && menuKey?.let { ScreenAnalysis.similar(it, t, 0.15) } == true) menu else emptyList()
+        val p = HoverProbe(choicesOnly, known)
         probe = p
         val acts = ArrayList<Act>()
         release(acts)
