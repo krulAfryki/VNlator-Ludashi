@@ -1,0 +1,46 @@
+mf: upstream fixes (bdfd1c50, 5451a960, 5dc2b18d): byte stream leak in the scheme handler,
+crash in the presentation clock without a time source.
+
+diff --git a/dlls/mf/clock.c b/dlls/mf/clock.c
+index a0735e9..b5d68bb 100644
+--- a/dlls/mf/clock.c
++++ b/dlls/mf/clock.c
+@@ -818,18 +818,21 @@ static HRESULT present_clock_schedule_timer(struct presentation_clock *clock, DW
+     MFTIME systime, clocktime;
+     HRESULT hr;
+ 
+-    timer->time = time;
+-
+     if (flags & MFTIMER_RELATIVE)
+     {
++        if (!clock->time_source)
++            return MF_E_CLOCK_NO_TIME_SOURCE;
++
+         if (FAILED(hr = IMFPresentationTimeSource_GetCorrelatedTime(clock->time_source, 0, &clocktime, &systime)))
+         {
+             WARN("Failed to get clock time, hr %#lx.\n", hr);
+             return hr;
+         }
+-        timer->time += clocktime;
++        time += clocktime;
+     }
+ 
++    timer->time = time;
++
+     return MFCreateAsyncResult(NULL, callback, state, &timer->result);
+ }
+ 
+diff --git a/dlls/mf/scheme_handler.c b/dlls/mf/scheme_handler.c
+index d049060..8083245 100644
+--- a/dlls/mf/scheme_handler.c
++++ b/dlls/mf/scheme_handler.c
+@@ -408,8 +408,8 @@ static HRESULT WINAPI scheme_handler_callback_Invoke(IMFAsyncCallback *iface, IM
+                 hr = IMFSourceResolver_CreateObjectFromByteStream(resolver, stream, context->url, context->flags,
+                         context->props, &obj_type, &object);
+                 IMFSourceResolver_Release(resolver);
+-                IMFByteStream_Release(stream);
+             }
++            IMFByteStream_Release(stream);
+         }
+         else
+         {

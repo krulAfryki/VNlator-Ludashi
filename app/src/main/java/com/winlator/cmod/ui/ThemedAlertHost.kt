@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import com.winlator.cmod.ui.theme.ThemedDialogTitle
 import com.winlator.cmod.ui.theme.ThemedDialogScrollBody
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -68,6 +69,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.winlator.cmod.ui.theme.ThemedDialogSurface
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.controlAccentColor
@@ -118,6 +120,7 @@ object ThemedAlertHost {
         destructive: Boolean = false,
         cancelLabel: String = activity.getString(R.string.cancel)
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, message)) return
         showOverlay(activity) { dismiss ->
             DialogBody(title, message) {
                 OutlinedButton(
@@ -139,6 +142,7 @@ object ThemedAlertHost {
     @JvmStatic
     @JvmOverloads
     fun info(activity: AppCompatActivity, title: String, message: String, onConfirm: Runnable? = null) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, message)) return
         showOverlay(activity) { dismiss ->
             DialogBody(title, message) {
                 Button(
@@ -161,6 +165,7 @@ object ThemedAlertHost {
         confirmLabel: String,
         onConfirm: Consumer<String>
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, null)) return
         showOverlay(activity) { dismiss ->
             var value by remember { mutableStateOf(initialValue) }
             ThemedDialogTitle(title)
@@ -197,6 +202,7 @@ object ThemedAlertHost {
         confirmLabel: String,
         onConfirm: Consumer<String>
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, message)) return
         showOverlay(activity) { dismiss ->
             var value by remember { mutableStateOf(initialValue) }
             ThemedDialogTitle(title)
@@ -245,6 +251,7 @@ object ThemedAlertHost {
         options: List<Option>,
         cancelLabel: String = activity.getString(R.string.cancel)
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, message)) return
         showOverlay(activity) { dismiss ->
             ThemedDialogTitle(title)
             ThemedDialogScrollBody(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -290,6 +297,7 @@ object ThemedAlertHost {
         cancelLabel: String,
         onPick: IntConsumer
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, message)) return
         showOverlay(activity) { dismiss ->
             var current by remember { mutableStateOf(selected.coerceIn(choices.indices)) }
             ThemedDialogTitle(title)
@@ -350,6 +358,7 @@ object ThemedAlertHost {
     // the required items list) — Java call sites pass null explicitly when there's no title.
     @JvmStatic
     fun actions(activity: AppCompatActivity, title: String?, items: List<ActionItem>) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, null)) return
         showOverlay(activity) { dismiss ->
             // With a title the divider sits under it (like every dialog); the rows are then
             // not split by lines. Untitled menus keep the lines between rows.
@@ -405,6 +414,7 @@ object ThemedAlertHost {
         onConfirm: Consumer<List<Int>>,
         initiallyChecked: List<Boolean> = emptyList()
     ) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, null)) return
         showOverlay(activity) { dismiss ->
             ThemedDialogTitle(title)
             val checked = remember {
@@ -456,6 +466,7 @@ object ThemedAlertHost {
     /** The processor cores a program may use, as a row of square switches. At least one has to stay on. */
     @JvmStatic
     fun cpuPicker(activity: AppCompatActivity, title: String, initial: List<Boolean>, onConfirm: Consumer<List<Boolean>>) {
+        if (com.winlator.cmod.testlab.PopupGuard.swallow(title, null)) return
         showOverlay(activity) { dismiss ->
             val cores = remember { mutableStateListOf(*initial.toTypedArray()) }
             ThemedDialogTitle(title)
@@ -481,6 +492,25 @@ object ThemedAlertHost {
     // does not throw away what was edited in it (Back still closes it).
     fun custom(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
         showOverlay(activity, dismissOnOutsideTap, content)
+    }
+
+    /** A large card with a title, [view] (a document) and a close button. The view is destroyed with it. */
+    @JvmStatic
+    fun page(activity: AppCompatActivity, title: String, view: WebView, closeLabel: String) {
+        showOverlay(activity, false) { dismiss ->
+            ThemedDialogTitle(title)
+            AndroidView(
+                factory = { view },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onRelease = { it.destroy() }
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = dismiss,
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
+            ) { Text(closeLabel) }
+        }
     }
 
     private fun showOverlay(activity: AppCompatActivity, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) =

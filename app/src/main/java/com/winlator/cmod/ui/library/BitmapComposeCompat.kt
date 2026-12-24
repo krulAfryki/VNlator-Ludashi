@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.library
 
+import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.repeatOnLifecycle
 
 import com.winlator.cmod.ui.uiStr
@@ -37,6 +38,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
+import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.outlined.FolderOpen
@@ -444,6 +446,7 @@ internal fun CompactArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                 Column(Modifier.weight(1f)) {
                     Text(item.name, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     LibraryStoreLabel(item, false)
+                    com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = false)
                 }
                 PlayCompat(item, cb, false)
                 MenuButtonCompat(item, cb, false)
@@ -472,6 +475,9 @@ internal fun CoverArtworkCard(item: LibraryItem, cb: LibraryCallbacks) {
                 Text(item.name, color = Color.White, fontWeight = FontWeight.SemiBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 LibraryStoreLabel(item, true)
             }
+            // At the top left: beside the play button there is no room for the words.
+            com.winlator.cmod.testlab.LibraryCompatBadge(item.shortcutPath, onArtwork = true, column = true,
+                modifier = Modifier.align(Alignment.TopStart).padding(start = 9.dp, top = 6.dp, end = 46.dp))
             Box(Modifier.align(Alignment.TopEnd)) { MenuButtonCompat(item, cb, true) }
             Box(Modifier.align(Alignment.BottomEnd).padding(9.dp)) { PlayCompat(item, cb, true) }
         }
@@ -602,6 +608,13 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                     cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_EXPORT)
                 }
             }
+            if (!item.shortcutPath.contains("://")) {
+                LibraryActionTileCompat(Icons.Outlined.PlayArrow, stringResource(R.string.vn_other_tile),
+                    Modifier.fillMaxWidth().padding(top = 8.dp), horizontal = landscape) {
+                    close()
+                    cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_RUN_OTHER)
+                }
+            }
             // Playtime and VNDB work on local shortcuts only (store games have no shortcut file to attach them to).
             if (!item.shortcutPath.contains("://")) {
                 Row(
@@ -616,6 +629,12 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                         close()
                         cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_VNDB)
                     }
+                }
+            }
+            if (!item.shortcutPath.contains("://") && com.winlator.cmod.testlab.CompatDb.enabled(LocalContext.current)) {
+                LibraryActionTileCompat(Icons.Outlined.CheckCircle, uiStr(R.string.tlc_mark), Modifier.fillMaxWidth().padding(top = 8.dp), horizontal = landscape) {
+                    close()
+                    cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_COMPAT)
                 }
             }
             LibraryActionTileCompat(

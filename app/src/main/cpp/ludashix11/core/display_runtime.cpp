@@ -68,7 +68,7 @@ void DisplayRuntime::Start(const std::string& path, const std::string& shm_path)
 }
 #ifdef LUDASHI_HOST_TEST
 void DisplayRuntime::StartTest(int channel, int shm_channel) {
-    if (shm_channel >= 0) shm_manager = std::make_unique<SysvSegments>(shm_channel);
+    shm_manager = std::make_unique<SysvSegments>(shm_channel); // -1: every attach fails
     server_fd.Reset(channel);
     epoll_fd.Reset(epoll_create1(EPOLL_CLOEXEC));
     shutdown_fd.Reset(eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC));

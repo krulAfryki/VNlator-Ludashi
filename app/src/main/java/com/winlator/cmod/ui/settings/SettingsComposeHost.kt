@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.outlined.FactCheck
 import androidx.compose.material.icons.outlined.Storefront
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -358,6 +359,8 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ShareLogsRow()
                 }
             }
+
+            item("testlab") { TestLabCard() }
 
             item("experimental-title") { SectionTitle(stringResource(R.string.experimental)) }
             item("experimental") {
@@ -932,6 +935,25 @@ private fun FontSettingsCard() {
     }
 }
 
+
+@Composable
+private fun TestLabCard() {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember { PreferenceManager.getDefaultSharedPreferences(context) }
+    var on by remember { mutableStateOf(prefs.getBoolean(com.winlator.cmod.testlab.RunController.PREF, false)) }
+    GroupCard {
+        ToggleRow(stringResource(R.string.testlab_switch), on, stringResource(R.string.testlab_switch_desc)) {
+            on = it
+            prefs.edit().putBoolean(com.winlator.cmod.testlab.RunController.PREF, it).apply()
+        }
+        if (on) {
+            GroupDivider()
+            NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testlab_open), stringResource(R.string.testlab_open_desc)) {
+                com.winlator.cmod.testlab.TestLabActivity.open(context)
+            }
+        }
+    }
+}
 
 @Composable
 private fun VnLogsExtras() {

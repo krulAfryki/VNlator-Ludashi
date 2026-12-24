@@ -186,6 +186,11 @@ private:
     template<class Draw> void DrawInto(u32 drawable, NativeDrawable& image, const PaintState& context,
                                        const std::vector<Rect>& visible, const Draw& draw);
     // Fills areas of a drawable with a pixel value through the GC.
+    void PaintStroke(u32 drawable, NativeDrawable& image, const PaintState& context,
+                     std::span<const Rect> on, std::span<const Rect> off);
+    // Puts an image (stride in pixels) at x/y through the GC's raster function and clip.
+    void Combine(u32 drawable, NativeDrawable& image, const PaintState& context, const u32* source,
+                 u32 stride, s32 x, s32 y, s32 width, s32 height);
     void Paint(u32 drawable, NativeDrawable& image, const PaintState& context,
                std::span<const Rect> areas, u32 pixel, bool styled = true);
     // Gives a GC the pixels of the pixmaps named by GCTile / GCStipple.

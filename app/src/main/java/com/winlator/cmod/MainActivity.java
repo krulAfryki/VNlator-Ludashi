@@ -138,6 +138,13 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             return;
         }
 
+        // A compatibility test run restarts the app after every game: back to it, before anything asks a question.
+        if (savedInstanceState == null && com.winlator.cmod.testlab.RunController.needsScreen(this)) {
+            com.winlator.cmod.testlab.TestLabActivity.resume(this);
+            finish();
+            return;
+        }
+
         notificationService = new Intent(this, NotificationService.class);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED))
             createNotificationChannel();

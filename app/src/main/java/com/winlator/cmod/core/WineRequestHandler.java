@@ -3,8 +3,6 @@ package com.winlator.cmod.core;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
-import android.content.Intent;
-import android.net.Uri;
 import android.util.Log;
 
 import androidx.preference.PreferenceManager;
@@ -21,7 +19,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Serves requests of programs in the guest: opening a web page (Wine's winebrowser) and the clipboard (vnclip.exe,
+ * Serves requests of programs in the guest: opening a web page (Wine's winebrowser) or a document (vnopen.exe) and the
+ * clipboard (vnclip.exe,
  * Winlator runtimes). The guest connects to 127.0.0.1, so nothing else is listened on: the port gives access to the
  * phone's clipboard and must not be reachable from the network.
  */
@@ -36,6 +35,16 @@ public class WineRequestHandler {
         static final int OPEN_URL = 1;
         static final int GET_WINE_CLIPBOARD = 2;
         static final int SET_WINE_CLIPBAORD = 3;
+        static final int OPEN_FILE = 4;
+    }
+
+    static final int MAX_PATH_BYTES = 4096;
+
+    /** Shows what the guest asked for; the handler itself decides nothing about files. */
+    public interface Opener {
+        /** A Windows path (vnopen.exe). False: refused. */
+        boolean openFile(String windowsPath);
+        void openWeb(String url);
     }
 
     private final Context context;
@@ -43,8 +52,11 @@ public class WineRequestHandler {
     private volatile ServerSocket serverSocket;
     private volatile boolean stopped;
 
-    public WineRequestHandler(Context context) {
+    private final Opener opener;
+
+    public WineRequestHandler(Context context, Opener opener) {
         this.context = context;
+        this.opener = opener;
     }
 
     public void start() {
@@ -96,6 +108,10 @@ public class WineRequestHandler {
             case RequestCodes.SET_WINE_CLIPBAORD:
                 setWineClipboard(outputStream);
                 break;
+            case RequestCodes.OPEN_FILE:
+                String path = new String(readBytes(inputStream, MAX_PATH_BYTES), StandardCharsets.UTF_8);
+                outputStream.writeInt(opener.openFile(path) ? 0 : 1);
+                break;
         }
     }
 
@@ -121,8 +137,7 @@ public class WineRequestHandler {
             Log.w(TAG, "OPEN_URL refused");
             return;
         }
-        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-        context.startActivity(intent);
+        opener.openWeb(url);
     }
 
     private String androidClipboardText(ClipboardManager clipboardManager) {

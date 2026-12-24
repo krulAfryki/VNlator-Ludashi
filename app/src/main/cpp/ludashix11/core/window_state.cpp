@@ -272,7 +272,7 @@ WindowNode* WindowNode::WindowAtPoint(s16 x, s16 y) {
 }
 
 void WindowNode::RecreateDrawable() {
-    drawable = window_manager.GetScreen().CreateDrawable(placement.width, placement.height, depth);
+    drawable = window_manager.GetScreen().CreateWindowDrawable(placement.width, placement.height, depth);
 }
 
 void WindowNode::RemoveWithOwner(ClientSession* owner) {

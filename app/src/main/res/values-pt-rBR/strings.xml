@@ -12,7 +12,7 @@
   <string name="installing_system_files">"Instalando arquivos do sistema…"</string>
   <string name="starting_up">"Iniciando…"</string>
   <string name="remove_loading_bar_when_booting_games">"Ocultar a barra de carregamento ao iniciar jogos"</string>
-  <string name="unable_to_install_system_files">"Não foi possível instalar os arquivos do sistema"</string>
+  <string name="unable_to_install_system_files">"Não foi possível instalar os arquivos do sistema. Libere espaço e abra o app novamente."</string>
   <string name="toggle_fullscreen">"Alternar Tela Cheia"</string>
   <string name="scale">"Escala"</string>
   <string name="shape">"Forma"</string>
@@ -297,4 +297,16 @@
     <string name="vn_wallpaper_center">Centralizar</string>
     <string name="vn_wallpaper_stretch">Esticar</string>
     <string name="vn_wallpaper_tile">Lado a lado</string>
+    <string name="guest_open_title">Abrir arquivo</string>
+    <string name="guest_open_file_message">O jogo quer abrir “%1$s” em outro app.</string>
+    <string name="guest_open_web_message">O jogo quer abrir uma página da web:\n%1$s</string>
+    <string name="guest_open">Abrir</string>
+    <string name="guest_close">Fechar</string>
+    <string name="guest_open_failed">Não foi possível abrir. Talvez nenhum app para este tipo de arquivo esteja instalado.</string>
+    <string name="vn_other_title">Executar um programa: %1$s</string>
+    <string name="vn_other_tile">Executar programa (patch, ferramenta)</string>
+    <string name="vn_other_up">Subir uma pasta</string>
+    <string name="vn_other_downloads">Pasta Downloads</string>
+    <string name="vn_other_no_drive">Esta pasta não está em uma unidade do contêiner do jogo. Adicione-a como unidade nas configurações do contêiner ou mova o arquivo para Downloads.</string>
+    <string name="vn_other_confirm">Executar com as configurações de “%1$s”?</string>
 </resources>

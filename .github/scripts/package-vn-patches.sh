@@ -12,7 +12,7 @@ mkdir -p "$out"
 rm -f "$out/vn-patches.zip"
 (cd "$assets" && zip -qr -X "$out/vn-patches.zip" wine_patches vnprobe)
 python3 - "$assets" "$out" <<'PY'
-import hashlib, json, os, sys, zipfile
+import hashlib, json, os, subprocess, sys, zipfile
 assets, out = sys.argv[1], sys.argv[2]
 zpath = os.path.join(out, "vn-patches.zip")
 files = {}
@@ -20,7 +20,10 @@ with zipfile.ZipFile(zpath) as z:
     for info in z.infolist():
         if not info.is_dir():
             files[info.filename] = hashlib.sha256(z.read(info)).hexdigest()
+# Commit time of the sources: the app uses it to tell which of two sets is newer.
+commit_time = subprocess.run(["git", "log", "-1", "--format=%ct"], capture_output=True, text=True).stdout.strip()
 manifest = {
+    "time": int(commit_time or 0),
     "run": int(os.environ.get("VN_RUN") or os.environ["GITHUB_RUN_NUMBER"]),
     "sha": os.environ.get("GITHUB_SHA", ""),
     "branch": os.environ.get("GITHUB_REF_NAME", ""),

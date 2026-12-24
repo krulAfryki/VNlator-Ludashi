@@ -33,6 +33,46 @@
    ".text": 136038
   }
  },
+ "cmd.exe": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 0,
+  "exports_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "kernelbase.dll",
+    "ntdll.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "kernelbase.dll",
+    "ntdll.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "f3e23134ff7ee9d36fc9851b444e6f1137c9388954767b5d2977c759e3bc8de6",
+  "sections": {
+   ".a64xrm": 16,
+   ".data": 175860,
+   ".hexpthk": 16,
+   ".pdata": 3600,
+   ".rdata": 50704,
+   ".rsrc": 80770,
+   ".text": 240534
+  }
+ },
  "ddraw.dll": {
   "builtin": true,
   "codemap": true,
@@ -71,6 +111,94 @@
    ".rdata": 300680,
    ".rsrc": 1692,
    ".text": 478358
+  }
+ },
+ "dinput.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 14,
+  "exports_sha256": "669aec3927d7fd4cce86d8e1392a822d4ffc7db226ca2e0838fe16da05b4930d",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "cfgmgr32.dll",
+    "comctl32.dll",
+    "hid.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "cfgmgr32.dll",
+    "comctl32.dll",
+    "hid.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "a7c462cf92fadae802634fe4a1dd6923edf765d09ca2b81ad2aa86caf481f77a",
+  "sections": {
+   ".a64xrm": 72,
+   ".data": 1928,
+   ".hexpthk": 128,
+   ".pdata": 4944,
+   ".rdata": 193808,
+   ".rsrc": 2344,
+   ".text": 231814
+  }
+ },
+ "dinput8.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 10,
+  "exports_sha256": "6fdf37048b1f485448511b3877776220b8088f68a4460194e8711b9f50bf49be",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "cfgmgr32.dll",
+    "comctl32.dll",
+    "hid.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "cfgmgr32.dll",
+    "comctl32.dll",
+    "hid.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "a7c462cf92fadae802634fe4a1dd6923edf765d09ca2b81ad2aa86caf481f77a",
+  "sections": {
+   ".a64xrm": 56,
+   ".data": 1928,
+   ".hexpthk": 96,
+   ".pdata": 4928,
+   ".rdata": 193808,
+   ".rsrc": 2332,
+   ".text": 227718
   }
  },
  "dmband.dll": {
@@ -181,6 +309,42 @@
    ".text": 99238
   }
  },
+ "dmsynth.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "vcruntime140.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "vcruntime140.dll"
+   ]
+  },
+  "imports_sha256": "96ddcb235d0cf562c203df8ca830e7820f683a1c118a7033616f69cfa008d264",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 773504,
+   ".hexpthk": 80,
+   ".pdata": 12008,
+   ".rdata": 357096,
+   ".rsrc": 2396,
+   ".text": 517494
+  }
+ },
  "dmusic.dll": {
   "builtin": true,
   "codemap": true,
@@ -221,6 +385,42 @@
    ".rdata": 180704,
    ".rsrc": 2368,
    ".text": 160566
+  }
+ },
+ "dsound.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 28,
+  "exports_sha256": "f96bb23865160bff5a6aeb2ee1df903ff5a704af4c82d3b7862cff7b8cd9a3d0",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "8e8320213995d34dda5f024f165c2f5c584d107e0cff2e3ba2a7b56e9371c3a1",
+  "sections": {
+   ".a64xrm": 128,
+   ".data": 1912,
+   ".hexpthk": 240,
+   ".pdata": 4904,
+   ".rdata": 279216,
+   ".rsrc": 2252,
+   ".text": 206086
   }
  },
  "dswave.dll": {
@@ -383,6 +583,41 @@
    ".rdata": 180304,
    ".rsrc": 1786,
    ".text": 776968
+  }
+ },
+ "l3codeca.acm": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "6fa74ae7b20af8806da33e109b5be79aae8a8557f4d6bd39f1a62de8a36f9bd1",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernelbase.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winmm.dll"
+   ],
+   "ec": [
+    "kernelbase.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winmm.dll"
+   ]
+  },
+  "imports_sha256": "8f9ba7e51788e6eda75a6d33857df9fd1c01291073e0304240eebdaae37a5fbc",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 2180,
+   ".hexpthk": 32,
+   ".pdata": 6168,
+   ".rdata": 205376,
+   ".text": 304150
   }
  },
  "mciavi32.dll": {
@@ -741,6 +976,29 @@
    ".text": 24918
   }
  },
+ "powershell.exe": {
+  "builtin": true,
+  "codemap": false,
+  "exports": 0,
+  "exports_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "formats": [
+   "COFF-ARM64"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "0a4bff0d6b035e8ee20a86f72ef091ed3ca5d3bf65eb51f124aa9f20bbfa4c01",
+  "sections": {
+   ".data": 372,
+   ".pdata": 120,
+   ".rdata": 2196,
+   ".text": 4928
+  }
+ },
  "qasf.dll": {
   "builtin": true,
   "codemap": true,
@@ -875,6 +1133,46 @@
    ".text": 1148220
   }
  },
+ "wined3d.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 742,
+  "exports_sha256": "8c980595ec11a5e881ba90ad8497b2b523becc41fd92872d0fc2d1548ef9c1d2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "opengl32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "opengl32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "45784679e33429f7a44c8f6f3652dc6d2b557c84aa91d8acec2f6ccac0d079e5",
+  "sections": {
+   ".a64xrm": 2984,
+   ".data": 70448,
+   ".hexpthk": 5952,
+   ".pdata": 62640,
+   ".rdata": 1677064,
+   ".rsrc": 15508,
+   ".text": 4144534
+  }
+ },
  "winegstreamer.dll": {
   "builtin": true,
   "codemap": true,
@@ -959,6 +1257,44 @@
    ".text": 276809
   }
  },
+ "wmadmod.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "combase.dll",
+    "kernel32.dll",
+    "mfplat.dll",
+    "msdmo.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "combase.dll",
+    "kernel32.dll",
+    "mfplat.dll",
+    "msdmo.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "0d4f704d34c5372ddaed326c8d6f36d181fbce088555e1b7eb465c140a9aaf34",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 968,
+   ".hexpthk": 80,
+   ".pdata": 576,
+   ".rdata": 160056,
+   ".rsrc": 354,
+   ".text": 16902
+  }
+ },
  "wmp.dll": {
   "builtin": true,
   "codemap": true,
@@ -1001,6 +1337,1344 @@
    ".rdata": 70240,
    ".rsrc": 55668,
    ".text": 103462
+  }
+ },
+ "wshom.ocx": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "scrrun.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "oleaut32.dll",
+    "scrrun.dll",
+    "shell32.dll",
+    "ucrtbase.dll",
+    "user32.dll"
+   ]
+  },
+  "imports_sha256": "da7f69fdb73cca5ff7cef0ac5000c6f361a7eaf537db1a86a6a17a0038d934f8",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 1256,
+   ".hexpthk": 80,
+   ".pdata": 2744,
+   ".rdata": 139984,
+   ".rsrc": 28008,
+   ".text": 83206
+  }
+ },
+ "x3daudio1_0.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_1.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_2.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_3.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_4.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_5.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_6.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "x3daudio1_7.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 4,
+  "exports_sha256": "d584db28e161fe35724d66dd9c61587de23e8b15d30efdb69fbdba70d2869e65",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "a74997e0e59b6904e12b643d8697d84a6ceeb0a65c6820d588bd385cac8b935d",
+  "sections": {
+   ".a64xrm": 32,
+   ".data": 1012,
+   ".hexpthk": 48,
+   ".pdata": 488,
+   ".rdata": 12520,
+   ".text": 24982
+  }
+ },
+ "xactengine2_0.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "93ed84d0d66ff8794e224097e62b3811e3533a648206772177ab299c9af4d7c6",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6576,
+   ".rdata": 213736,
+   ".rsrc": 358,
+   ".text": 312662
+  }
+ },
+ "xactengine2_4.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "93ed84d0d66ff8794e224097e62b3811e3533a648206772177ab299c9af4d7c6",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6576,
+   ".rdata": 213736,
+   ".rsrc": 358,
+   ".text": 312662
+  }
+ },
+ "xactengine2_7.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 7032,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine2_9.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 7032,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_0.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6968,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_1.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6968,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_2.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6968,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_3.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6968,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_4.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 6968,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_5.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 7000,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_6.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 7000,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xactengine3_7.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "f9431d885b14048a71d58ced6ab9c95ed7c907fc1e169fccd64d6362c209c0ff",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 9096,
+   ".hexpthk": 80,
+   ".pdata": 7000,
+   ".rdata": 217840,
+   ".rsrc": 358,
+   ".text": 320870
+  }
+ },
+ "xapofx1_1.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "d8e6c411d98a16f358844c5d01164a58f15e55dcb0d0545799626a3af63520e2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "aa791cf44cbdc1b24c1361fcf68832a48ac1ae0f17d4d76f7e9529366bfb386b",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 18100,
+   ".hexpthk": 32,
+   ".pdata": 1280,
+   ".rdata": 24816,
+   ".rsrc": 972,
+   ".text": 37270
+  }
+ },
+ "xapofx1_2.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "d8e6c411d98a16f358844c5d01164a58f15e55dcb0d0545799626a3af63520e2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "aa791cf44cbdc1b24c1361fcf68832a48ac1ae0f17d4d76f7e9529366bfb386b",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 18100,
+   ".hexpthk": 32,
+   ".pdata": 1280,
+   ".rdata": 24816,
+   ".text": 37270
+  }
+ },
+ "xapofx1_3.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "d8e6c411d98a16f358844c5d01164a58f15e55dcb0d0545799626a3af63520e2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "aa791cf44cbdc1b24c1361fcf68832a48ac1ae0f17d4d76f7e9529366bfb386b",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 18100,
+   ".hexpthk": 32,
+   ".pdata": 1280,
+   ".rdata": 24816,
+   ".rsrc": 972,
+   ".text": 37270
+  }
+ },
+ "xapofx1_4.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "d8e6c411d98a16f358844c5d01164a58f15e55dcb0d0545799626a3af63520e2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "aa791cf44cbdc1b24c1361fcf68832a48ac1ae0f17d4d76f7e9529366bfb386b",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 18100,
+   ".hexpthk": 32,
+   ".pdata": 1280,
+   ".rdata": 24816,
+   ".text": 37270
+  }
+ },
+ "xapofx1_5.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "d8e6c411d98a16f358844c5d01164a58f15e55dcb0d0545799626a3af63520e2",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "aa791cf44cbdc1b24c1361fcf68832a48ac1ae0f17d4d76f7e9529366bfb386b",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 18100,
+   ".hexpthk": 32,
+   ".pdata": 1280,
+   ".rdata": 24816,
+   ".text": 37270
+  }
+ },
+ "xaudio2_0.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6296,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 238790
+  }
+ },
+ "xaudio2_1.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6296,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 238790
+  }
+ },
+ "xaudio2_2.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6296,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 238790
+  }
+ },
+ "xaudio2_3.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6296,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 238790
+  }
+ },
+ "xaudio2_4.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6432,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 242886
+  }
+ },
+ "xaudio2_5.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6432,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 242886
+  }
+ },
+ "xaudio2_6.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6432,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 242886
+  }
+ },
+ "xaudio2_7.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 8,
+  "exports_sha256": "00ea4476edaf9260fdeb49b08afaf20fcf5cecddbddf4d2e27a414144169862a",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "e7275538efe0c142356a19f2be07406c91b7e9f46b21b77cc190a758965970b0",
+  "sections": {
+   ".a64xrm": 48,
+   ".data": 6056,
+   ".hexpthk": 80,
+   ".pdata": 6432,
+   ".rdata": 217760,
+   ".rsrc": 778,
+   ".text": 242886
+  }
+ },
+ "xaudio2_8.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 14,
+  "exports_sha256": "e040fa8f9cbd1273311c5395372c10c55667a90c6b3aeec90c1c517b6502b828",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "2afa5a1f0f9698b054eae7d38090b14253b313bc5d7abc2dbd5dcf3d869d72a7",
+  "sections": {
+   ".a64xrm": 72,
+   ".data": 23336,
+   ".hexpthk": 128,
+   ".pdata": 6856,
+   ".rdata": 217752,
+   ".text": 259254
+  }
+ },
+ "xaudio2_9.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 14,
+  "exports_sha256": "e040fa8f9cbd1273311c5395372c10c55667a90c6b3aeec90c1c517b6502b828",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "mfplat.dll",
+    "mfreadwrite.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "propsys.dll",
+    "ucrtbase.dll"
+   ]
+  },
+  "imports_sha256": "2afa5a1f0f9698b054eae7d38090b14253b313bc5d7abc2dbd5dcf3d869d72a7",
+  "sections": {
+   ".a64xrm": 72,
+   ".data": 23336,
+   ".hexpthk": 128,
+   ".pdata": 6856,
+   ".rdata": 217752,
+   ".rsrc": 980,
+   ".text": 259254
   }
  }
 }

@@ -13,7 +13,7 @@ import java.time.LocalDate
  * when this version is installed while the all-time totals include everything played before.
  */
 object ReadingStats {
-    private const val PREFS = "reading_stats"
+    internal const val PREFS = "reading_stats"
     private const val PLAYTIME_PREFS = "playtime_stats"
     private const val KEY_GOAL = "goal_minutes"
     private const val DAY_PREFIX = "d|"

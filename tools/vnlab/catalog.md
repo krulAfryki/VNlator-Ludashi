@@ -20,7 +20,6 @@ bytes were converted with a small python rename pass (see "Downloaded" below).
 | KiriKiri 2 (data.xp3) | Sharin no Kuni trial (akabeesoft2) *mirror* | http://suezou.dyndns.org/dr/himawari/syarin_trial.zip | 384689915 | DirectDraw-era game | yes |
 | KiriKiri 2 (data.xp3) | Namaiki Delation web trial (Madosoft) *mirror* | http://suezou.dyndns.org/dl2013/madosoft/namadere/namadere_trial_web.zip | 399282974 | ? | no |
 | KiriKiri 2 (arc/*.xp3, movie.xp3, krmovie) | Yakimochi Stream web trial (Madosoft) *mirror* | http://suezou.dyndns.org/dl2014/madosoft/yakimochi/yakimochistream_trial_web.zip | 536922408 | yes, krmovie | no |
-| KiriKiri (data.xp3) | Chiisana Kanojo no Serenade trial (feng) | https://feng11.nyanta.jp/chiikano_trial.zip | 752083586 | krmovie | no |
 | KiriKiri (krkrsteam, krmovie, AlphaMovie) | Yume to Iro de Dekite Iru trial (feng) | http://feng11.nyanta.jp/yumeiro_trial.zip | 917975392 | krmovie + AlphaMovie | no |
 | CatSystem2 (cs2.exe, *.int, movie.int) | Ikinari Anata ni Koishite Iru trial (Makura) *mirror* | http://suezou.dyndns.org/dl2011/makura/ikikoi/ikikoi_trial.zip | 679546164 | yes (movie.int) | yes |
 | Unity + CatSystem for Unity | Kyokukou no Marriage trial (Ensemble) | https://www.willplus-download.com/ensemble/kyokumari/kyokumari_trial.zip | 853892414 | CatSystem/movie | no |

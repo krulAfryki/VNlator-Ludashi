@@ -540,7 +540,7 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
     }
 
     fun closeEditor() {
-        renameShortcutV2(shortcut, state.name)
+        renameShortcutV2(context, shortcut, state.name)
         if (fragment is ShortcutsFragment) fragment.loadShortcutsList()
         close()
     }
@@ -1570,7 +1570,7 @@ private fun parseShortcutComponentsV2(raw: String): Map<String, Int> {
     return result
 }
 
-private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
+private fun renameShortcutV2(context: android.content.Context, shortcut: Shortcut, requested: String) {
     val clean = requested.trim().replace(Regex("[\\\\/:*?\"<>|]"), "_")
     if (clean.isBlank() || clean == shortcut.name) return
 
@@ -1583,7 +1583,9 @@ private fun renameShortcutV2(shortcut: Shortcut, requested: String) {
     val oldName = shortcut.name
     val ext = shortcut.file.extension.takeIf { it.isNotBlank() } ?: "desktop"
     val target = File(parent, "$clean.$ext")
+    val saves = com.winlator.cmod.core.GameRename.saveFolders(shortcut)
     if (target.exists() || !shortcut.file.renameTo(target)) return
+    com.winlator.cmod.core.GameRename.move(context, shortcut, saves, target)
 
     val oldLink = File(parent, "$oldName.lnk")
     if (oldLink.isFile) {

@@ -18,6 +18,12 @@ PaintState::PaintState(u32 id, u8 imageDepth)
 void PaintState::UpdateValues(u32 mask, const u32* values) {
     if (mask & ~allowed) throw BadValueError(mask);
     if (mask & GCClipMask) rectangleClip.reset();
+    if (mask & GCDashList) {
+        // The single value means equal on and off dashes.
+        const u8 length = u8(values[std::popcount(mask & u32(GCDashList - 1))]);
+        if (!length) throw BadValueError(0);
+        dashes = {length, length};
+    }
     while (mask) {
         const u32 bit = mask & (0u - mask);
         attributes[std::countr_zero(bit)] = *values++;
@@ -31,6 +37,7 @@ void PaintState::CopyValues(const PaintState& source, u32 mask) {
     if (mask & GCClipMask) rectangleClip = source.rectangleClip;
     if (mask & GCTile) tile = source.tile;
     if (mask & GCStipple) stipple = source.stipple;
+    if (mask & GCDashList) dashes = source.dashes;
     if (mask == allowed) {
         attributes = source.attributes;
         return;
@@ -54,6 +61,23 @@ void PaintState::SetClipRectangles(s16 x, s16 y, const xRectangle* rectangles, s
     attributes[std::countr_zero(u32(GCClipYOrigin))] = u32(y);
     attributes[std::countr_zero(u32(GCClipMask))] = None;
     rectangleClip = std::move(region);
+}
+
+void PaintState::SetDashes(u32 offset, std::span<const u8> lengths) {
+    if (lengths.empty()) throw BadValueError(0);
+    for (const u8 length : lengths)
+        if (!length) throw BadValueError(0);
+    dashes.assign(lengths.begin(), lengths.end());
+    attributes[std::countr_zero(u32(GCDashOffset))] = offset;
+}
+
+bool PaintState::Covers(const Rect& area) const {
+    if (!rectangleClip) return true;
+    const s32 x = static_cast<s16>(attributes[std::countr_zero(u32(GCClipXOrigin))]);
+    const s32 y = static_cast<s16>(attributes[std::countr_zero(u32(GCClipYOrigin))]);
+    return std::ranges::any_of(*rectangleClip, [&](const Rect& r) {
+        return r.left + x <= area.left && r.top + y <= area.top && r.right + x >= area.right && r.bottom + y >= area.bottom;
+    });
 }
 
 void PaintState::ClipArea(const Rect& area, std::vector<Rect>& parts) const {

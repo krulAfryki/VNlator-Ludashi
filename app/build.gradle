@@ -311,7 +311,11 @@ android {
         }
     }
 
-    testOptions { unitTests.includeAndroidResources = true }
+    testOptions {
+        unitTests.includeAndroidResources = true
+        // Several Android versions and test pictures in one process; Gradle's default is 512 MB.
+        unitTests.all { it.maxHeapSize = '1536m' }
+    }
 
     buildFeatures {
         prefab = true
@@ -350,6 +354,12 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.8.8'
     implementation 'androidx.core:core:1.0.1'
     implementation 'com.github.bumptech.glide:glide:4.11.0'
+    // Text recognition of the compatibility test mode (testlab/OcrReader). MIT. Kept at 1.20.0 on purpose: newer
+    // builds are much larger (1.32: 13.7 MB of the APK, 1.20: 6.3 MB).
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0@aar'
+    // The JVM build of the same version for OcrReaderTest, when .github/scripts/fetch-testlab-ocr-jvm.sh has put it
+    // there. A file, not a Maven dependency: without it that test is skipped and everything else still runs.
+    testRuntimeOnly fileTree(dir: 'testlab-jvm', include: '*.jar')
 }
 
 
@@ -357,6 +367,7 @@ dependencies {
 configurations.configureEach {
     if (name.endsWith('UnitTestRuntimeClasspath')) {
         exclude group: 'org.conscrypt', module: 'conscrypt-android'
+        exclude group: 'com.microsoft.onnxruntime', module: 'onnxruntime-android'
     }
 }
 
