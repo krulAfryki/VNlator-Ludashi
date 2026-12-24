@@ -27,4 +27,7 @@ app/src/main/assets/wowbox64/wowbox64-0.4.4-vn.tzst
 app/src/main/assets/vn-patches-manifest.json
 __pycache__/
 app/src/main/assets/fonts/
+# built in CI: .github/scripts/build-dxvk-vn.sh and tools/shadercache/build.sh
+app/src/main/assets/dxwrapper/dxvk-2.3.1-vn.tzst
+app/src/main/assets/shadercache/
 app/src/main/assets/wine_unix/

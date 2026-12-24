@@ -1,0 +1,51 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Jeff <alpyne.dreams@gmail.com>
+Date: Fri, 22 Aug 2025 19:04:41 +0100
+Subject: [PATCH] [d3d9] Fix crash in GetVulkanImageInfo for SYSMEM or NULL
+ textures
+
+---
+ src/d3d9/d3d9_interfaces.h |  7 ++++++-
+ src/d3d9/d3d9_interop.cpp  | 11 +++++++++++
+ 2 files changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/src/d3d9/d3d9_interfaces.h b/src/d3d9/d3d9_interfaces.h
+index c0717eae..46b4eee0 100644
+--- a/src/d3d9/d3d9_interfaces.h
++++ b/src/d3d9/d3d9_interfaces.h
+@@ -66,7 +66,12 @@ ID3D9VkInteropTexture : public IUnknown {
+    * \param [out] pHandle The image handle
+    * \param [out] pLayout Image layout
+    * \param [out] pInfo Image properties
+-   * \returns \c S_OK on success, or \c D3DERR_INVALIDCALL
++   * \returns \c S_OK on success
++   * \returns \c D3DERR_INVALIDCALL on failure
++   * \returns \c D3DERR_NOTFOUND if this texture does not
++   *          have a device handle, such as when the image
++   *          has \c NULL format or the image's pool is
++   *          \c D3DPOOL_SYSMEM or \c D3DPOOL_SCRATCH.
+    */
+   virtual HRESULT STDMETHODCALLTYPE GetVulkanImageInfo(
+           VkImage*              pHandle,
+diff --git a/src/d3d9/d3d9_interop.cpp b/src/d3d9/d3d9_interop.cpp
+index 6f072f62..65046f22 100644
+--- a/src/d3d9/d3d9_interop.cpp
++++ b/src/d3d9/d3d9_interop.cpp
+@@ -85,6 +85,17 @@ namespace dxvk {
+           VkImageLayout*        pLayout,
+           VkImageCreateInfo*    pInfo) {
+     const Rc<DxvkImage> image = m_texture->GetImage();
++    
++    if (unlikely(!image)) {
++      if (pHandle != nullptr)
++        *pHandle = VK_NULL_HANDLE;
++
++      if (pLayout != nullptr)
++        *pLayout = VK_IMAGE_LAYOUT_UNDEFINED;
++
++      return D3DERR_NOTFOUND;
++    }
++
+     const DxvkImageCreateInfo& info = image->info();
+     
+     if (pHandle != nullptr)

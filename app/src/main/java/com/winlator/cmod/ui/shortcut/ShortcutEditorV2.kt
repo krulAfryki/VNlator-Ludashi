@@ -244,6 +244,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
 
     var builtinDecoder by mutableStateOf(shortcut.getBuiltinDecoder())
     var softwareDecoding by mutableStateOf(shortcut.getSoftwareDecoding())
+    var shaderCache by mutableStateOf(shortcut.getExtra(com.winlator.cmod.core.ShaderCache.EXTRA) == "1")
     var audio by mutableStateOf(shortcut.getAudioDriver())
     val audioOptions = mutableStateMapOf<String, String>().apply {
         for (key in audioOutputKeys) {
@@ -1417,6 +1418,9 @@ private fun ShortcutCategoryV2(
             SettingsCard {
                 SettingToggle(uiStr(R.string.vn_text_capture), s.captureText) {
                     s.captureText = it; s.extra(VnTextCapture.EXTRA, if (it) "1" else null)
+                }
+                SettingToggle(uiStr(R.string.vn_shader_cache), s.shaderCache) {
+                    s.shaderCache = it; s.extra(com.winlator.cmod.core.ShaderCache.EXTRA, if (it) "1" else "0")
                 }
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,

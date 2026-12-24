@@ -78,4 +78,5 @@
     <string name="vn_text_no_app">No app on this device can open the text.</string>
     <string name="vn_text_saved">Saved to %1$s</string>
     <string name="vn_text_save_failed">Could not save the text: %1$s</string>
+    <string name="vn_shader_cache">Keep compiled shaders (faster starts after the first one)</string>
 </resources>

@@ -1,0 +1,33 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WinterSnowfall <WinterSnowfall@users.noreply.github.com>
+Date: Sat, 2 Nov 2024 16:47:24 +0200
+Subject: [PATCH] [d3d9] Early return D3D_OK on present with a NULL m_window
+
+---
+ src/d3d9/d3d9_swapchain.cpp | 6 +++---
+ 1 file changed, 3 insertions(+), 3 deletions(-)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index f93bfbcb..3b76aede 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -154,6 +154,9 @@ namespace dxvk {
+     if (hDestWindowOverride != nullptr)
+       m_window = hDestWindowOverride;
+ 
++    if (m_window == nullptr)
++      return D3D_OK;
++
+     UpdateWindowCtx();
+ 
+     bool recreate = false;
+@@ -172,9 +175,6 @@ namespace dxvk {
+ 
+     m_lastDialog = m_dialog;
+ 
+-    if (m_window == nullptr)
+-      return D3D_OK;
+-
+ #ifdef _WIN32
+     const bool useGDIFallback = m_partialCopy && !HasFrontBuffer();
+     if (useGDIFallback)

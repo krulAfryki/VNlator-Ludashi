@@ -28,7 +28,7 @@ public final class ShortcutPresetManager {
          "displayXPrecisePresentation","displayServer","blacklistedExtensions"},
         {"dxwrapper","dxwrapperConfig","wincomponents"},
         {"emulator","box64Version","box64Preset","fexcoreVersion","fexcorePreset","forceSsbs"},
-        {"envVars","lc_all","autoMesaGlVersionOverride"},
+        {"envVars","lc_all","autoMesaGlVersionOverride","shaderCache"},
         {"screenSize","fullscreenStretched","frameGen","frameGenMultiplier",
          "frameGenTargetRate","frameGenFlowScale","sharpnessEffect","sharpnessLevel",
          "sharpnessDenoise"},

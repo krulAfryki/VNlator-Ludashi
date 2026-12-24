@@ -1,0 +1,26 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: WinterSnowfall <WinterSnowfall@users.noreply.github.com>
+Date: Fri, 11 Sep 2026 10:37:33 +0300
+Subject: [PATCH] [d3d9] Update window handle during swapchain reset
+
+Co-authored-by: Thomas Crider <gloriouseggroll@gmail.com>
+---
+ src/d3d9/d3d9_swapchain.cpp | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/src/d3d9/d3d9_swapchain.cpp b/src/d3d9/d3d9_swapchain.cpp
+index 3b76aede..91681b8e 100644
+--- a/src/d3d9/d3d9_swapchain.cpp
++++ b/src/d3d9/d3d9_swapchain.cpp
+@@ -597,6 +597,11 @@ namespace dxvk {
+ 
+     bool changeFullscreen = m_presentParams.Windowed != pPresentParams->Windowed;
+ 
++    if (m_window != pPresentParams->hDeviceWindow) {
++      m_window = pPresentParams->hDeviceWindow;
++      m_displayRefreshRateDirty = true;
++    }
++
+     if (pPresentParams->Windowed) {
+       if (changeFullscreen)
+         this->LeaveFullscreenMode();

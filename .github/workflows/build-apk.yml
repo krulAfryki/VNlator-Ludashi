@@ -140,6 +140,37 @@ jobs:
             exit 1
           fi
 
+      # DXVK 2.3.1-vn (dxvk-patches/), an extra selectable version, and the stand-in compiler of the shader cache
+      # option (tools/shadercache). A failure does not fail the APK: the app then does not offer the feature.
+      - name: Cache patched DXVK
+        id: dxvk
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/dxwrapper/dxvk-2.3.1-vn.tzst
+          key: dxvk-vn-${{ hashFiles('.github/scripts/build-dxvk-vn.sh', 'dxvk-patches/*.patch') }}
+      - name: Install the compilers for DXVK and the shader cache
+        continue-on-error: true
+        timeout-minutes: 15
+        run: |
+          sudo apt-get update -q -o Acquire::Retries=3
+          sudo apt-get install -y -q --no-install-recommends -o Acquire::Retries=3 \
+            gcc-mingw-w64-i686 g++-mingw-w64-i686 gcc-mingw-w64-x86-64 g++-mingw-w64-x86-64 meson ninja-build glslang-tools
+      - name: Build patched DXVK
+        if: steps.dxvk.outputs.cache-hit != 'true'
+        continue-on-error: true
+        timeout-minutes: 30
+        run: |
+          if bash .github/scripts/build-dxvk-vn.sh "$RUNNER_TEMP/dxvk-vn.tzst"; then
+            mv "$RUNNER_TEMP/dxvk-vn.tzst" app/src/main/assets/dxwrapper/dxvk-2.3.1-vn.tzst
+          else
+            echo "::warning::patched DXVK failed to build; this APK does not offer 2.3.1-vn"
+            exit 1
+          fi
+      - name: Build the shader cache DLLs
+        continue-on-error: true
+        timeout-minutes: 10
+        run: bash tools/shadercache/build.sh app/src/main/assets/shadercache
+
       - name: Bundle the Wine patches + VNprobe
         timeout-minutes: 45
         run: bash .github/scripts/bundle-vn-patches.sh

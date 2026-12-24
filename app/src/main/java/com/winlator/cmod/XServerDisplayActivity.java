@@ -1626,6 +1626,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (shortcut != null) com.winlator.cmod.core.VnFontSettings.apply(shortcut, envVars);
 
             if (shortcut != null) prepareGameFiles(envVars);
+            // Also without the option: a shortcut before this one may have left the stand-in compiler installed.
+            com.winlator.cmod.core.ShaderCache.prepare(this, new File(imageFs.wineprefix),
+                    shortcut == null ? null : shortcut.name,
+                    shortcut != null && "1".equals(shortcut.getExtra(com.winlator.cmod.core.ShaderCache.EXTRA)), envVars);
             if (!midiSoundFont.isEmpty()) MidiManager.installGmInstruments(this, new File(imageFs.wineprefix), midiSoundFont);
 
             applyOpenGLDriverEnvVars();
@@ -4069,6 +4073,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             String vkd3dWrapper = dxwrapper.split(";")[1];
             String ddrawrapper = dxwrapper.split(";")[2];
 
+            // Our 2.3.1-vn brings its own d3d8, which only fits that build's d3d9.
+            if (container.getExtra("dxwrapper").contains("-vn;"))
+                restoreOriginalDllFiles(new String[] { "d3d8.dll" });
+
             ContentProfile dxvkProfile = contentsManager.getProfileByEntryName(dxvkWrapper);
             if (dxvkProfile != null) {
                 Log.d(TAG, "Applying user-defined DXVK content profile: " + dxvkWrapper);
@@ -4079,8 +4087,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         windowsDir, onExtractFileListener);
 
                 // DXVK 1.x is for GPUs which cannot run DXVK 2; d8vk needs what DXVK 2 needs,
-                // and the 1.10.3 archive has its own d3d8.
-                if (compareVersion(dxvkWrapper, "2.0") >= 0 && compareVersion(dxvkWrapper, "2.4") < 0) {
+                // and the archives of 1.10.3 and our own build have their own d3d8.
+                if (compareVersion(dxvkWrapper, "2.0") >= 0 && compareVersion(dxvkWrapper, "2.4") < 0
+                        && !dxvkWrapper.endsWith("-vn")) {
                     Log.d(TAG, "Extracting d8vk as part of DXVK version " + dxvkWrapper);
                     TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this,
                             "dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst", windowsDir, onExtractFileListener);

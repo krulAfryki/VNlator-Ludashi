@@ -280,7 +280,10 @@ internal suspend fun loadSettingsCatalog(
     SettingsCatalog(
         dxvk = versions(
             ContentProfile.ContentType.CONTENT_TYPE_DXVK,
-            context.resources.getStringArray(R.array.dxvk_version_entries).toList(),
+            // the patched build is listed only when this APK carries it
+            context.resources.getStringArray(R.array.dxvk_version_entries).toList() + listOf(DefaultVersion.DXVK_VN).filter {
+                FileUtils.getSize(context, "dxwrapper/dxvk-$it.tzst") > 0
+            },
             selectedDxvk
         ),
         vkd3d = versions(

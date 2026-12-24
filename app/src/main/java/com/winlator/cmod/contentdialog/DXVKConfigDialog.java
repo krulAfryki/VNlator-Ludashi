@@ -359,6 +359,9 @@ public class DXVKConfigDialog extends ContentDialog {
         this.isARM64EC = isARM64EC;
         String[] originalItems = context.getResources().getStringArray(R.array.dxvk_version_entries);
         List<String> itemList = new ArrayList<>(Arrays.asList(originalItems));
+        // The patched build is listed only when this APK carries it.
+        if (com.winlator.cmod.core.FileUtils.getSize(context, "dxwrapper/dxvk-" + DefaultVersion.DXVK_VN + ".tzst") > 0)
+            itemList.add(DefaultVersion.DXVK_VN);
 
         for (ContentProfile profile : manager.getInstalledProfiles(ContentProfile.ContentType.CONTENT_TYPE_DXVK)) {
             String entryName = ContentsManager.getEntryName(profile);
