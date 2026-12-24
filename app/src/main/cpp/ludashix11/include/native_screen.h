@@ -144,6 +144,9 @@ public:
     explicit NativeScreen(DisplayRuntime&);
     ~NativeScreen();
     sp<NativeDrawable> CreateDrawable(u16, u16, u8);
+    // A window's pixels. X accepts windows up to 65535 wide without backing store: rather
+    // than BadAlloc (fatal to the client), only the top left part of a huge one gets pixels.
+    sp<NativeDrawable> CreateWindowDrawable(u16, u16, u8);
     sp<NativeDrawable> CreateDrawable(u16, u16, AHardwareBuffer*);
     void UpdateSurface(ANativeWindow*);
     void SetFrameTimeline(int64_t id);

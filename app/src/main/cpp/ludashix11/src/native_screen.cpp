@@ -36,6 +36,10 @@ NativeScreen::~NativeScreen() {
 sp<NativeDrawable> NativeScreen::CreateDrawable(u16 w, u16 h, u8 d) {
     return std::make_shared<NativeDrawable>(w, h, d);
 }
+sp<NativeDrawable> NativeScreen::CreateWindowDrawable(u16 w, u16 h, u8 d) {
+    const u16 width = std::min<u16>(w, 16384);
+    return CreateDrawable(width, std::min<u32>({h, 16384u, 16u * 1024 * 1024 / std::max<u16>(width, 1)}), d);
+}
 sp<NativeDrawable> NativeScreen::CreateDrawable(u16 w, u16 h, AHardwareBuffer* b) {
     return std::make_shared<NativeDrawable>(w, h, 32, b);
 }
