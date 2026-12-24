@@ -61,7 +61,7 @@ if [ "$plain" = 0 ]; then
     for f in "$ume"/*.ttf /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc /usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc; do
         [ -f "$f" ] && cp "$f" "$fonts/" || echo "warning: $f missing (run setup.sh)"
     done
-    # Mirror of WineFontManager.kt (MS_*, IPA_REPLACEMENTS, SANS_/SERIF_REPLACES).
+    # Mirror of WineFontManager.kt (MS_*, IPA_REPLACEMENTS, FALLBACKS, SANS_/SERIF_REPLACES).
     python3 -I - "$tmp/vn.reg" "$desktop" <<'PY'
 import sys
 out, desktop = sys.argv[1], sys.argv[2]
@@ -83,6 +83,7 @@ serif = ["Yu Mincho", "\u6E38\u660E\u671D", "SimSun", "\u5B8B\u4F53", "NSimSun",
 m = {}
 for fam, names in ume.items():
     for n in names: m[n] = fam
+m.update({"Liberation Mono": "Ume Gothic", "Liberation Sans": "Ume P Gothic", "Liberation Serif": "Ume P Mincho"})
 for n in sans: m[n] = "Noto Sans CJK JP"
 for n in serif: m[n] = "Noto Serif CJK JP"
 q = lambda s: '"' + s.replace('\\', '\\\\').replace('"', '\\"') + '"'

@@ -38,6 +38,17 @@ class WineFontManagerTest {
         assertEquals("Ume P Gothic", map["IPAPGothic"])
     }
 
+    /** Wine asks for these three names, by pitch and family, when a font is missing or has no Japanese. */
+    @Test
+    fun missingFontsFallBackLikeOnWindows() {
+        val map = WineFontManager.replacements(all)
+        assertEquals("Ume Gothic", map["Liberation Mono"])
+        assertEquals("Ume P Gothic", map["Liberation Sans"])
+        assertEquals("Ume P Mincho", map["Liberation Serif"])
+        assertNull(map["Arial"])
+        assertNull(WineFontManager.replacements(setOf("Noto Sans CJK JP"))["Liberation Sans"])
+    }
+
     @Test
     fun withoutUmeTheNamesFallBackToNoto() {
         val map = WineFontManager.replacements(setOf("Noto Sans CJK JP", "Noto Serif CJK JP"))

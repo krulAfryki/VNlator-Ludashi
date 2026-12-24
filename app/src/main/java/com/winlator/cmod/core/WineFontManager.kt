@@ -98,9 +98,18 @@ object WineFontManager {
     private const val IPA_MARKER = ".vn_ipa_fonts"
     private val IPA_FILE_SIZES = mapOf("ipag.ttf" to 6235344L, "ipagp.ttf" to 6235712L, "ipam.ttf" to 8046712L, "ipamp.ttf" to 8046048L)
 
+    /*
+     * When a font is missing, or has no Japanese although the game asks for the Shift-JIS character set (Arial, HG and
+     * other fonts of a Japanese PC), Windows takes MS Gothic for fixed pitch and MS PGothic otherwise. Wine tries
+     * Arial/Times New Roman/Courier New and then these names, which we do not have; after them it took the first font of
+     * the list, the round, taller and proportional 07YasashisaGothic. (tools/winref/probes/font-mapper.c)
+     */
+    private val FALLBACKS = linkedMapOf(
+        "Liberation Mono" to "Ume Gothic", "Liberation Sans" to "Ume P Gothic", "Liberation Serif" to "Ume P Mincho")
+
     private val OUR_FAMILIES = setOf(SANS_FAMILY, SERIF_FAMILY) + UME_FONTS.values.map { it.first } + IPA_REPLACEMENTS.keys
     private val MANAGED_NAMES = MS_GOTHIC + MS_PGOTHIC + MS_UI_GOTHIC + MS_MINCHO + MS_PMINCHO + SANS_REPLACES + SERIF_REPLACES +
-        IPA_REPLACEMENTS.keys
+        IPA_REPLACEMENTS.keys + FALLBACKS.keys
 
     /** Replaced font name → family, for the [installed] families. */
     internal fun replacements(installed: Set<String>): Map<String, String> {
@@ -114,6 +123,7 @@ object WineFontManager {
             for (name in names) mapping[name] = target
         }
         for ((name, family) in IPA_REPLACEMENTS) best(family)?.let { mapping[name] = it }
+        for ((name, family) in FALLBACKS) if (family in installed) mapping[name] = family
         if (SANS_FAMILY in installed) for (name in SANS_REPLACES) mapping[name] = SANS_FAMILY
         if (SERIF_FAMILY in installed) for (name in SERIF_REPLACES) mapping[name] = SERIF_FAMILY
         return mapping
