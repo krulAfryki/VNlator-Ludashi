@@ -20,6 +20,20 @@ plugins {
     id 'org.jetbrains.kotlin.plugin.compose'
 }
 
+// One short outage of a download server (HTTP 503) must not fail the whole build.
+def retryDownload = { String what, Closure download ->
+    for (int attempt = 1; ; attempt++) {
+        try {
+            download()
+            return
+        } catch (Exception error) {
+            if (attempt == 5) throw error
+            System.out.println("Download of ${what} failed (attempt ${attempt}): ${error.message}")
+            Thread.sleep(5000L * attempt)
+        }
+    }
+}
+
 tasks.register("downloadImageFS") {
     def assetDir = new File(project.rootDir, ["app","src","main","assets"].join(File.separator))
     File imageFS = new File(assetDir, "imagefs.tar.zst")
@@ -32,10 +46,10 @@ tasks.register("downloadImageFS") {
             for (int i = 0; i < parts; i++) {
                 File partFile = new File(assetDir, String.format("imagefs.tar.zst.%02d", i))
                 String partURL = String.format("https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/main/imagefs.tar.zst.%02d", i)
-                new URL(partURL).withInputStream { p ->
-                    partFile.withOutputStream { it << p }
-                    outputStream << partFile.bytes
+                retryDownload(partFile.name) {
+                    new URL(partURL).withInputStream { p -> partFile.withOutputStream { it << p } }
                 }
+                outputStream << partFile.bytes
                 partFile.delete()
             }
             outputStream.close()
@@ -132,10 +146,12 @@ tasks.register("downloadComponentTools") {
             if (!target.isFile() || hash(target) != expected) {
                 File part = new File(directory, name + ".part")
                 try {
-                    new URL("https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/ludashi-components/component-tools/arm64-v8a/" + name).withInputStream { input ->
-                        part.withOutputStream { output -> output << input }
+                    retryDownload(name) {
+                        new URL("https://raw.githubusercontent.com/Other-backup/winlator-imagefs-v2/ludashi-components/component-tools/arm64-v8a/" + name).withInputStream { input ->
+                            part.withOutputStream { output -> output << input }
+                        }
+                        if (hash(part) != expected) throw new GradleException("Component tool checksum mismatch: " + name)
                     }
-                    if (hash(part) != expected) throw new GradleException("Component tool checksum mismatch: " + name)
                     java.nio.file.Files.move(part.toPath(), target.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING)
                 } finally { part.delete() }
             }
@@ -163,14 +179,16 @@ tasks.register("downloadBundledFreedreno") {
         target.parentFile.mkdirs()
         File partial = new File(target.parentFile, target.name + ".part")
         try {
-            def connection = new URL(releaseURL).openConnection()
-            connection.setConnectTimeout(30000)
-            connection.setReadTimeout(120000)
-            connection.setRequestProperty("User-Agent", "Winlator-Ludashi-build")
-            connection.getInputStream().withCloseable { input ->
-                partial.withOutputStream { output -> output << input }
+            retryDownload(target.name) {
+                def connection = new URL(releaseURL).openConnection()
+                connection.setConnectTimeout(30000)
+                connection.setReadTimeout(120000)
+                connection.setRequestProperty("User-Agent", "Winlator-Ludashi-build")
+                connection.getInputStream().withCloseable { input ->
+                    partial.withOutputStream { output -> output << input }
+                }
+                if (!valid(partial)) throw new GradleException("Bundled Freedreno SHA-256 verification failed")
             }
-            if (!valid(partial)) throw new GradleException("Bundled Freedreno SHA-256 verification failed")
             java.nio.file.Files.move(partial.toPath(), target.toPath(),
                     java.nio.file.StandardCopyOption.REPLACE_EXISTING)
         } finally { partial.delete() }
