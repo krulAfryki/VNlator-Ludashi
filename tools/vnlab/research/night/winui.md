@@ -32,7 +32,7 @@ combo 25, dialog 211; menu 17 before, 16 after (that unit varies). No new failur
 | comctl32 (20 units) | 457 | notification order (tab, trackbar, updown), toolbar/listview layout, imagelist alpha | cosmetic; no config-dialog breakage seen |
 | riched20 | 70 | RTF insert counts, word break procs | none seen. Text without spaces still wraps (at the fit point, no kinsoku) |
 | comdlg32 filedlg | 11 | `lpstrFile = NULL` rejected (0x3003), custom control resize | rare |
-| imm32 | n/a | only 2 tests run before the unit crashes; IME DLL loading | no IME on the phone |
+| imm32 | 6 of 5627 (normal mode) | not a real crash: the whole unit runs in normal mode; the `--windows` crash is a NULL-pointer case the test skips on Wine | none |
 
 Upstream after 11.9 [source]: nothing for these DLLs that a VN plausibly hits. Candidates if ever needed: `d1737538`/`2f66b17d`
 (listbox top item), `e478c1ab` (file dialog hook), `cd3e9ba0` (64-bit dialog results), `6c11b196` (capture state).
@@ -40,9 +40,6 @@ Upstream after 11.9 [source]: nothing for these DLLs that a VN plausibly hits. C
 
 ## Left
 
-- `winproc.c`: ANSI `LB_GETTEXT`/`CB_GETLBTEXT` uses a 512-character stack buffer: a longer list item would corrupt memory
-  [source]. No known game has such items; small fix.
-- The multiline edit control breaks Japanese text at the fit point without kinsoku (`。` can start a line) [source]. Cosmetic.
 - `DrawText` with a CJK run that has no break point at all still keeps the old "whole word" behaviour, but now stops at the
   next CJK break.
 - Window management (SetWindowPos, styles, display modes, timers, GetAsyncKeyState, menus, wheel) lives in `win32u.so`
@@ -52,3 +49,28 @@ Upstream after 11.9 [source]: nothing for these DLLs that a VN plausibly hits. C
 
 - A Japanese game's quit/overwrite message box and config dialog (Japanese locale): long lines wrap, nothing cut at the right.
 - A game with a name-entry dialog (Japanese locale): the box stops at the game's own length.
+
+## Second round (after the merge)
+
+3. **Long list items crashed** [tested]. `user32/0005`. `LB_GETTEXT`/`CB_GETLBTEXT` translated between ANSI and Unicode (a
+   program that subclasses a list box with the other kind of window procedure) used a 512 character stack buffer. Test
+   `tools/vnlab/repro/ui-listbox-long.c`: unpatched Wine dies, patched 0 failures. Games with such items are unlikely [guess].
+
+Checked, already right [source]:
+- Multiline edit control: it breaks lines with `ScriptBreak`, so Japanese wraps with kinsoku. My earlier "no kinsoku" note was wrong.
+- comctl32 (tooltips, list view labels, static, button), MessageBox, uxtheme: they draw through `DrawTextW`, so `0003` covers them.
+- ANSI `GetOpenFileName`: `nFileOffset`/`nFileExtension` count bytes, also with Japanese folders.
+- ANSI `CharUpper`/`CharLower`/`CharPrev`/`CharNext`, `TabbedTextOutA`, `GrayStringA`.
+
+Seen, not changed:
+- riched20 wraps only at white space, else at the fit point (no kinsoku). "1 " + long Japanese text gives a short first line.
+  riched20 is not in the patch set; installers and readme viewers use it more than games. Not worth a new DLL.
+- `DrawTextExA` returns `uiLengthDrawn` in characters, not bytes. What Windows returns for Japanese text is not known to me.
+- ANSI edit `EM_GETSEL`/`EM_SETSEL`/`EM_LINELENGTH` use character positions; Windows' ANSI edit uses bytes. Rarely used by games.
+
+## Window behaviour (win32u, winex11)
+
+The msg/win/input/monitor differences were read again for what engines do (full screen switch, activation, capture, timers,
+cursor). They are message order details, Windows cursor quirks, pointer API gaps and lab screen modes: no case with a
+clear effect on a game, so no patch of our own. Four upstream fixes for focus and repaint after 11.9 are in
+`wine-patches-unix/` (see its README); they compile but were not behaviour-tested and cannot ship yet.
