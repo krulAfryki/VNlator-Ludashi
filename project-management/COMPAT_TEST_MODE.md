@@ -64,3 +64,6 @@ one when a screen comes back), until a movie of the story was judged, or the tim
 - 16:45 UTC: the automatic run found its first Wine bug by itself: Umineko crashed in every long run (`midiStreamOpen` after a failed open), fixed with `winmm/0004`.
   With the fix two runs of 4 minutes went through (before: 7 of 8 long runs crashed). Known limit: PONScripter sometimes ends a movie at once while Ctrl is held; the report then
   says the movie was not seen, not that it is broken.
+- 17:25 UTC: CI build #86 (d8dca0e) green, holds the player fixes and `winmm/0004`. Runs of up to 8 minutes in BGI, YU-RIS, CatSystem2 and Artemis: no crash; other choices on the second round.
+  Known limit: Harmonica no Yoru (Artemis) with an already finished save stays in its opening (the game asks "skip the opening?" at odd moments); a fresh save plays through.
+  Next: first run on the phone.
