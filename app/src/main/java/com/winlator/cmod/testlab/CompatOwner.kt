@@ -131,12 +131,20 @@ object CompatOwner {
         run<Unit>(app, { _, error -> done(error) }) {
             if (!canPublish(app)) throw CompatError(CompatError.Kind.NO_KEY)
             val publisher = publisher(app)
-            publisher.add(results)
+            // The owner chose this result: a newer day in the list must not make it count for nothing.
+            publisher.add(results.map {
+                it.copy(date = maxOf(it.date.take(10), CompatDb.of(app).statusFor(GameRef(it.title, it.vndb)).date.take(10)))
+            })
             publisher.send(token(app))?.let { (sent, text) ->
                 CompatDb.of(app).listWritten(text, sent.map { GameRef(it.title, it.vndb) })
             }
         }
     }
+
+    /** Sends one result of this phone. */
+    fun publish(context: Context, entry: CompatEntry, done: (String?) -> Unit) = publish(context, listOf(CompatResult(entry.title,
+        entry.vndb, if (entry.status == TestStatus.NOT_TESTED) "untested" else entry.status.name.lowercase(Locale.ROOT),
+        entry.movies.name.lowercase(Locale.ROOT), entry.note, entry.build, entry.date)), done)
 
     fun sendPending(context: Context, done: (String?) -> Unit) = publish(context, emptyList(), done)
 

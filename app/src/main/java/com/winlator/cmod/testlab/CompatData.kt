@@ -21,6 +21,9 @@ data class CompatEntry(val title: String, val aliases: List<String> = emptyList(
 data class GameStatus(val status: TestStatus = TestStatus.NOT_TESTED, val movies: MovieState = MovieState.UNKNOWN,
                       val note: String = "", val date: String = "")
 
+/** A result of this phone that says something else than the public list. [list]: NOT_TESTED when the game is not on it. */
+data class CompatDiff(val phone: CompatEntry, val list: GameStatus)
+
 /** "works", "minor", "broken"; everything else is not tested. */
 fun listStatus(word: String): TestStatus = when (word) {
     "works" -> TestStatus.WORKS
@@ -86,9 +89,34 @@ object CompatData {
         return folder.length >= 4 && folder in names && title.length >= 4 && names.any { it.startsWith(title) || title.startsWith(it) }
     }
 
+    private fun newest(game: GameRef, entries: List<CompatEntry>) =
+        entries.filter { matches(game, it) }.sortedWith(compareByDescending<CompatEntry> { it.date }.thenByDescending { it.source })
+
+    /** What this phone found out about [game], as one entry; null: nothing. */
+    fun phoneResult(game: GameRef, phone: List<CompatEntry>): CompatEntry? {
+        val mine = newest(game, phone)
+        val first = mine.firstOrNull { it.status != TestStatus.NOT_TESTED } ?: mine.firstOrNull() ?: return null
+        return first.copy(movies = mine.firstOrNull { it.movies != MovieState.UNKNOWN }?.movies ?: MovieState.UNKNOWN)
+    }
+
+    fun differs(phone: CompatEntry, list: GameStatus) =
+        phone.status != TestStatus.NOT_TESTED && phone.status != list.status ||
+            phone.movies != MovieState.UNKNOWN && phone.movies != list.movies
+
+    /** Every game whose result on this phone is not what the public list says, by title. */
+    fun differences(phone: List<CompatEntry>, list: List<CompatEntry>): List<CompatDiff> {
+        val seen = ArrayList<GameRef>()
+        return phone.mapNotNull { entry ->
+            if (seen.any { matches(it, entry) }) return@mapNotNull null
+            val game = GameRef(entry.title, entry.vndb).also(seen::add)
+            val result = phoneResult(game, phone) ?: return@mapNotNull null
+            CompatDiff(result, merge(game, list)).takeIf { differs(it.phone, it.list) }
+        }.sortedBy { it.phone.title.lowercase(Locale.ROOT) }
+    }
+
     /** The newest result wins; the movie answer is the newest that has one. */
     fun merge(game: GameRef, entries: List<CompatEntry>): GameStatus {
-        val mine = entries.filter { matches(game, it) }.sortedWith(compareByDescending<CompatEntry> { it.date }.thenByDescending { it.source })
+        val mine = newest(game, entries)
         val status = mine.firstOrNull { it.status != TestStatus.NOT_TESTED }
         val movies = mine.firstOrNull { it.movies != MovieState.UNKNOWN }?.movies ?: MovieState.UNKNOWN
         return GameStatus(status?.status ?: TestStatus.NOT_TESTED, movies, status?.note.orEmpty(), status?.date.orEmpty())

@@ -22,4 +22,14 @@
     <string name="tlc_next">Next</string>
     <string name="tlc_save">Save</string>
     <string name="tlc_refresh">Refresh results</string>
+    <string name="tlc_list_says">Public list: %1$s</string>
+    <string name="tlc_phone_says">This phone: %1$s</string>
+    <string name="tlc_phone_differs">Not what the list says</string>
+    <string name="tlc_phone_same">Same as the list</string>
+    <string name="tlc_update_list">Update the list</string>
+    <string name="tlc_update_ask">Write this to the public list for everybody?\n\n%1$s: %2$s</string>
+    <string name="tlc_compare">Compare with the list</string>
+    <string name="tlc_compare_same">No differences: the list says the same as this phone.</string>
+    <string name="tlc_forget">Remove from this phone</string>
+    <string name="tlc_forget_ask">Remove this phone\'s result for “%1$s”? The public list does not change.</string>
 </resources>

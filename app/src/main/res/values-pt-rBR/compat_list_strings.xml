@@ -2,7 +2,7 @@
 <resources>
     <string name="tlc_owner_title">Lista de compatibilidade (dono)</string>
     <string name="tlc_owner_how">No GitHub, abra Settings → Developer settings → Fine-grained tokens e crie um token somente para o repositório VNlator-Compatibility-list, apenas com a permissão “Contents: Read and write”. Cole-o aqui; ele fica criptografado neste celular.</string>
-    <string name="tlc_owner_saved">Há uma chave salva neste celular. Suas marcações e resultados de testes vão para a lista pública.</string>
+    <string name="tlc_owner_saved">Há uma chave salva neste telefone. Os resultados ficam no telefone até você tocar em “Atualizar a lista” para um jogo.</string>
     <string name="tlc_owner_token">Token do GitHub</string>
     <string name="tlc_owner_check">Verificar e salvar</string>
     <string name="tlc_owner_remove">Remover</string>
