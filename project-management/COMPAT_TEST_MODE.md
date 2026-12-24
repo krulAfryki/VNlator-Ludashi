@@ -6,6 +6,14 @@ debug log on, skips through text, makes choices, gets to a movie as soon as poss
 the next game. At the end a popup says what works and what does not, with an export button for one pack of logs. Not in the APK if it
 adds more than 40 MB: then a download from this repo. Goal: another phone with 10-15 games runs unattended and gives a log pack.
 
+## Since app build 87 / suite build 1 (2026-12-24)
+- The suite is its own package: source and build in `krulAfryki/VNlator-Test-Suite`, downloaded by the app (Settings). Contract `suite/SuiteApi.kt`.
+- The list is `krulAfryki/VNlator-Compatibility-list`; only the owner's phone writes it, with a GitHub token pasted once and kept encrypted there. This replaces the
+  "tested status" and upload page decisions below: other phones only read, their own marks stay on them. No key is in the app or a repository.
+- Clicks and pictures use `core/PictureMapping` (the surface buffer is smaller than the view; before, clicks were shifted sideways).
+- Hangs and crashes end a start at once (`HangWatch`, `CrashFacts`: Wine's crash lines, winedbg, error boxes, a picture that stands while inputs do nothing).
+- Vertical, pale and animated title menus; diagnostic HUD; "Mouse" hands the pointer to the user until "Go on" or 60 s without a touch.
+
 ## Decisions
 - App code: package `com.winlator.cmod.testlab`, contracts in `TestLabApi.kt`. Everything except the Android glue is plain Kotlin and
   runs in the lab against real trials. Switch: Settings, "Compatibility test mode", off by default (pref `test_lab`).

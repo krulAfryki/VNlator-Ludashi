@@ -497,6 +497,8 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Full Metal Daemon Muramasa | N2System (Nitro+), DirectDraw + D3D9 | Worked a few builds before the sweep (reported by the owner 2026-12-23, build not known); not re-checked since |
 | Kara no Shoujo | (Innocent Grey) | Works out of the box with the sweep build (owner, 2026-12-23) |
 | Doki Doki Literature Club Plus (64-bit) | Unity (Mono) | Works since build 82 with FEX Performance (owner, 2026-12-23; movie not checked). Was a black screen after the loading bar: Wine bug, fixed by the `ntdll.dll` byte patch. Its own dialogs follow the container's locale (ja_JP here): set English in the shortcut |
+| Da Capo (BGI 1.69) | BGI | Black for ~33 s at the start (owner, build 86): it looks for ~600 missing files in 8 folders, each a whole folder listing on Android's storage. `ntdll.so` byte patch in APK >= 87; not re-tested |
+| Evangile | carries Soft-Denchi | Window opened outside the screen (x=2176, a saved place of a second monitor); `user32/0006` in APK >= 87 brings it back; the protection may still stop it |
 | Slow Damage (English) | Nitro+ Mware, D3D11 | Launches and runs at 60 fps on WoWBox64 (owner, build 82). The animations in the log are drawn by the engine; no movie was opened in Wine |
 | Kamidori Alchemy Meister | Eushully AGE | Not started yet: the owner ran the exe inside the patch folder `Kamidori 1_1 ENG`, which lacks `SYS4INI.BIN` ("cannot open the initialization file", same on FEX and Box64). Patch files belong into the installed game folder |
 | Steins;Gate (Steam + Committee of Zero patch) | MAGES., D3D9 | Launcher and menu animation work at 60 fps (owner, build 80). Black for ~75 s at the start: the game compiles its shaders with `d3dcompiler_43` on one thread, slowed by FEX CUSTOM-1 (full SMC checks) |
@@ -520,9 +522,10 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       dislikes 4 GB addresses. The test mode can do most of it alone.
 - Paused night jobs, saved as branches in `project-management/wip/night-2026-12-24.bundle` on `experimental`: DXVK shader cache build (`expdxvk`), real-Windows reference run on GitHub
       (`winref`), WoWBox64 fixes (`perf`), text log/dictionary (`exptext`), reading gestures (`exptouch`), more unix-side fixes (`unix`).
-- [ ] **Owner: first run of the compatibility test mode** (2026-12-24): switch on in Settings, pick 2-3 games that are known to work, 5 minutes each, export the zip. Only a phone
-      can show: pictures of the game are readable (PixelCopy), clicks and keys reach the engines, the app comes back after each game, saves and settings are restored, heat.
-      Upload page: does GitHub open with the file filled in.
+- [ ] **Owner: second run of the test suite** (app >= 87 + suite >= 1). Check: download in Settings; pointer and yellow cross meet on the button (Evenicle); Start of If My Heart Had
+      Wings and a vertical menu (Hanachirasu); a crashing game (Chrono Clock) ends after some seconds; "Mouse" gives the pointer to the user; list token is accepted and "Mark" commits.
+- [ ] **Chrono Clock (CMVS, `cmvs32.exe`)**: crashes with the original and the patched exe, WoWBox64 and FEXCore, DXVK and WineD3D: read of 0x11B at 0x406AC6, ~10 ms after the first
+      window. In two logs the line before is the font request for MS Gothic. Unproven leads: font setup, or `cmvs.cfg` of another PC (asks for 2048x1152). Next: test with `cmvs.cfg` renamed.
 - Compatibility research (2026-12-22/23, branch `ccr-abf9c2bb-2ys1tw`): engine map and state of the VNDB top 300 in `tools/vnlab/research/top300/README.md`,
       movies/GDI+/sound in `research/deep/`, copy protection in `research/drm/`, X++ in `research/xpp-lab.md`, ideas in `research/swarm/README.md`.
       Every never-run engine with a free trial now reaches its story text in the lab. **Waits for the owner:** general Wine fixes that let
