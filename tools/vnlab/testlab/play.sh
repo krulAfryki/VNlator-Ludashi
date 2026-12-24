@@ -31,7 +31,7 @@ out="${out:-$VNLAB_TMP/results/testlab-$prefix-$(date +%H%M%S)}"
 rm -rf "$out"; mkdir -p "$out/run"; out="$(cd "$out" && pwd)"
 pfx="$VNLAB_TMP/prefixes/$prefix"
 [ -f "$pfx/.vnlab-prefix" ] || "$here/../prefix.sh" "$prefix" --desktop "$desktop" || exit 1
-wine="$(vnlab_wine_dir "")"
+wine="$(vnlab_wine_dir "${VN_WINE:-}")"
 case "$locale" in ja) LOC=ja_JP.UTF-8 ;; en) LOC=en_US.UTF-8 ;; *) LOC="$locale" ;; esac
 export LC_ALL="$LOC" LANG="$LOC"
 vnlab_wine_env "$pfx" "$wine"
@@ -53,6 +53,8 @@ case "$winedebug" in *quartz*) opts+=(--movie-log "$out/wine.log") ;; esac
 LC_ALL=C.UTF-8 JAVA_TOOL_OPTIONS= _JAVA_OPTIONS= timeout $(awk -v m="$minutes" 'BEGIN{printf "%d", m*60+90}') \
     nice -n 5 java -Xmx1g -XX:TieredStopAtLevel=1 -cp "$cp" MainKt --out "$out" --minutes "$minutes" --prefix "$pfx" \
     "${opts[@]}" "${player[@]}" 2>&1 | tee "$out/player.log" | grep -v '^Picked up'
+# After a crash, leave winedbg the time to write its backtrace into wine.log.
+grep -aq "starting debugger" "$out/wine.log" && sleep 25
 wineserver -k 2>/dev/null
 # keep the logs small
 if [ "$(stat -c %s "$out/wine.log" 2>/dev/null || echo 0)" -gt 20000000 ]; then tail -c 5000000 "$out/wine.log" > "$out/wine.tail"; mv "$out/wine.tail" "$out/wine.log"; fi
