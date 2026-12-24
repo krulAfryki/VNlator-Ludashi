@@ -33,7 +33,8 @@ object PlayerWords {
         "开始游戏", "開始遊戲", "从头开始", "從頭開始", "新的游戏", "新遊戲", "新游戏", "开始新游戏", "새 게임", "새로 시작", "처음부터", "PLAY"
     )
     /** Buttons of launcher windows. */
-    val LAUNCH = list("起動", "ゲームを起動", "ゲーム起動", "ゲーム開始", "プレイ", "PLAY", "LAUNCH", "START GAME", "启动游戏", "啟動遊戲", "게임 시작", "INICIAR", "JUGAR", "JOUER", "STARTEN", "СТАРТ", "실행")
+    val LAUNCH = list("起動", "ゲームを起動", "ゲーム起動", "ゲーム開始", "プレイ", "PLAY", "LAUNCH", "START GAME", "启动游戏", "啟動遊戲", "게임 시작", "INICIAR", "JUGAR", "JOUER", "STARTEN", "СТАРТ", "실행",
+        "ウィンドウ", "ウインドウモード", "ウィンドウモード", "WINDOW MODE", "WINDOWED")
     val LOAD = list("ロード", "つづきから", "続きから", "つづき", "LOAD", "CONTINUE", "コンティニュー", "读取", "讀取", "继续", "불러오기", "QUICK LOAD")
     val CONFIG = list("コンフィグ", "環境設定", "システム設定", "設定", "CONFIG", "OPTION", "OPTIONS", "SETTINGS", "SYSTEM", "设置", "설정")
     val EXIT = list("終了", "ゲーム終了", "ゲームを終了", "EXIT", "QUIT", "END", "退出", "结束", "結束", "종료", "やめる")

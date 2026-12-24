@@ -342,7 +342,7 @@ class AutoPlayer(
         // Lines of one paragraph sit close together; choice buttons have room between them.
         for (i in 1 until centred.size) {
             val gap = centred[i].top - centred[i - 1].bottom
-            if (gap < (centred[i].bottom - centred[i].top) * 0.6f) return emptyList()
+            if (gap < (centred[i].bottom - centred[i].top) * 0.3f) return emptyList()
         }
         return centred
     }
