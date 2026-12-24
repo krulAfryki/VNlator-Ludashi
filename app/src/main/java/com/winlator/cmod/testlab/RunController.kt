@@ -37,7 +37,7 @@ object RunController {
     /** Shortcut settings a run may change; all of them come back afterwards. */
     val EXTRAS = listOf("emulator", "fexcorePreset", "box64Preset", "box64Version", "dxwrapperConfig", "screenSize",
         "fitGameWindow", "startTried", "ddrawAsked", "screenAsked", "enableRelativeMouse", "disableMouse", "simTouchScreen",
-        "lastRunAt")
+        "useDisplayX", "lastRunAt")
     /** Input settings that would swallow the player's clicks. */
     private val PLAYABLE = listOf("enableRelativeMouse", "disableMouse", "simTouchScreen")
 
@@ -128,7 +128,9 @@ object RunController {
             val list = savesList(context, state, game)
             list.parentFile?.mkdirs()
             list.writeText(GameSaveManager.saveFiles(shortcut).joinToString("\n"))
+            if (shortcut.useDisplayX) note(game, "Tested with the normal renderer instead of DisplayX, whose picture the test cannot read.")
         }
+        if (shortcut.useDisplayX) shortcut.useDisplayX = false
         for (key in PLAYABLE) shortcut.putExtra(key, "0")
         shortcut.saveData()
         return shortcut

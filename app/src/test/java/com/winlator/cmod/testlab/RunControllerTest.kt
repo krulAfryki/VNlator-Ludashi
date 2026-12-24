@@ -80,6 +80,20 @@ class RunControllerTest {
         assertFalse(RunController.needsScreen(context))
     }
 
+    @Test fun displayXIsOffDuringTheTestOnly() {
+        val game = shortcut("Delta")
+        game.useDisplayX = true
+        game.saveData()
+        val state = RunController.create(context, listOf(game), RunOptions())
+        assertFalse(RunController.prepare(context, state, state.games[0])!!.useDisplayX)
+        // A second start changes nothing more.
+        RunController.prepare(context, state, state.games[0])
+        assertEquals(1, Regex("DisplayX").findAll(state.games[0].saveNote).count())
+        state.stopped = true
+        RunController.cleanup(context, state)
+        assertTrue(Shortcut(game.container, game.file).useDisplayX)
+    }
+
     private fun save(game: Shortcut, name: String, text: String) =
         File(game.container.rootDir, ".wine/drive_c/users/xuser/Documents/${game.name}/$name")
             .apply { parentFile!!.mkdirs(); writeText(text) }
