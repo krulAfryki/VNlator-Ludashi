@@ -67,12 +67,25 @@ class MovieJudgeTest {
     @Test fun byPictureAlone() {
         val judge = MovieJudge()
         var t = 100_000L
-        for (i in 0 until 150) {
+        for (i in 0 until 200) {
             judge.observe(Thumb.of(Canvas().scenery(i).frame()), Signals(t, true, true), Stage.STORY)
             t += 100
         }
         assertEquals("picture", judge.results.single().source)
         assertEquals(MovieVerdict.PLAYED, judge.results.single().verdict)
+    }
+
+    @Test fun aShortBlackMovieIsNotCalledBroken() = assertEquals(MovieVerdict.UNCLEAR, judge(3) { Canvas() }.verdict)
+
+    @Test fun aStillPictureWithoutASignalIsNeverAFailure() {
+        val judge = MovieJudge()
+        var t = 100_000L
+        for (i in 0 until 300) {
+            // Moves for a while, then stands.
+            judge.observe(Thumb.of(Canvas().scenery(minOf(i, 60)).frame()), Signals(t, true, true), Stage.STORY)
+            t += 100
+        }
+        assertTrue(judge.results.all { it.verdict == MovieVerdict.PLAYED || it.verdict == MovieVerdict.UNCLEAR })
     }
 
     @Test fun aSceneChangeIsNoMovie() {

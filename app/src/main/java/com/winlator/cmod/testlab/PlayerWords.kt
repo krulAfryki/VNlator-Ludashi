@@ -33,7 +33,7 @@ object PlayerWords {
         "开始游戏", "開始遊戲", "从头开始", "從頭開始", "新的游戏", "新遊戲", "新游戏", "开始新游戏", "새 게임", "새로 시작", "처음부터", "PLAY"
     )
     /** Buttons of launcher windows. */
-    val LAUNCH = list("起動", "ゲームを起動", "ゲーム起動", "ゲーム開始", "プレイ", "PLAY", "LAUNCH", "START GAME", "启动游戏", "啟動遊戲", "게임 시작")
+    val LAUNCH = list("起動", "ゲームを起動", "ゲーム起動", "ゲーム開始", "プレイ", "PLAY", "LAUNCH", "START GAME", "启动游戏", "啟動遊戲", "게임 시작", "INICIAR", "JUGAR", "JOUER", "STARTEN", "СТАРТ", "실행")
     val LOAD = list("ロード", "つづきから", "続きから", "つづき", "LOAD", "CONTINUE", "コンティニュー", "读取", "讀取", "继续", "불러오기", "QUICK LOAD")
     val CONFIG = list("コンフィグ", "環境設定", "システム設定", "設定", "CONFIG", "OPTION", "OPTIONS", "SETTINGS", "SYSTEM", "设置", "설정")
     val EXIT = list("終了", "ゲーム終了", "ゲームを終了", "EXIT", "QUIT", "END", "退出", "结束", "結束", "종료", "やめる")
@@ -49,6 +49,8 @@ object PlayerWords {
     val AGREE = list("同意する", "同意します", "AGREE", "I AGREE", "ACCEPT", "18歳以上", "はい、18歳以上です", "I AM OVER 18")
     val SKIP = list("SKIP", "スキップ", "早送り", "快进", "跳过", "스킵")
     val BACK = list("戻る", "BACK", "RETURN", "閉じる", "CLOSE", "返回", "やめる", "CANCEL", "キャンセル")
+
+    val ASKS_NAME = list("名前", "NAME", "NOME", "姓名", "名字", "이름")
 
     /** Questions that must be answered with no. */
     val ASKS_EXIT = list("終了しますか", "終了してもよろしい", "終了してよろしい", "ゲームを終了", "終了します", "quit the game", "exit the game",
