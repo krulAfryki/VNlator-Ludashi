@@ -125,6 +125,7 @@ object LibraryComposeHost {
     const val ACTION_FAVORITE = "favorite"
     const val ACTION_PLAYTIME = "playtime"
     const val ACTION_VNDB = "vndb"
+    const val ACTION_COMPAT = "compat"
 
     @JvmStatic
     fun create(

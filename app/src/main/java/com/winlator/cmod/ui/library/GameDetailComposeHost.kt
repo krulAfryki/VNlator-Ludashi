@@ -84,6 +84,7 @@ private val LocalSteamReady = compositionLocalOf { true }
 private val LocalSteamExecutable = compositionLocalOf { "" }
 private val LocalSteamMode = compositionLocalOf { "RealSteam" }
 private val LocalEngine = compositionLocalOf<VnEngine.Detection?> { null }
+private val LocalCompatShortcut = compositionLocalOf<Shortcut?> { null }
 
 @Composable
 private fun GameDetailScreen(title: String, subtitle: String, artworkPath: String?, fallback: Bitmap?, initialFavorite: Boolean, shortcut: Shortcut?, callbacks: GameDetailCallbacks, steamId: Int? = null) {
@@ -145,7 +146,7 @@ private fun GameDetailScreen(title: String, subtitle: String, artworkPath: Strin
     val engine by produceState<VnEngine.Detection?>(null, shortcut?.file?.path, resumeSerial) {
         value = withContext(Dispatchers.IO) { shortcut?.let { GameStatsLoader.engine(it) } }
     }
-    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides "RealSteam", LocalEngine provides engine) {
+    androidx.compose.runtime.CompositionLocalProvider(LocalSteamExecutable provides executable, LocalSteamInfoId provides steamId, LocalSteamDetail provides (steamId != null), LocalSteamReady provides configured, LocalSteamMode provides "RealSteam", LocalEngine provides engine, LocalCompatShortcut provides shortcut) {
     if (landscape) LandscapeDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     else PortraitDetail(title, subtitle, artwork, favorite, stats, callbacks, toggle)
     }
@@ -203,7 +204,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                     } else LocalStoreInstallOptions.current()
                 }
             }
-            if (stats.hasAny || LocalEngine.current != null || LocalSteamDetail.current || LocalStoreDetail.current) {
+            if (stats.hasAny || LocalEngine.current != null || (LocalCompatShortcut.current != null && com.winlator.cmod.testlab.CompatDb.enabled(LocalContext.current)) || LocalSteamDetail.current || LocalStoreDetail.current) {
                 Column(
                     Modifier.align(Alignment.BottomStart).padding(18.dp)
                         .width(minOf(statsWidth, 440.dp))
@@ -213,6 +214,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                 ) {
                     if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
                     LocalEngine.current?.let { EngineCard(it, onArtwork = true) }
+                    LocalCompatShortcut.current?.let { com.winlator.cmod.testlab.CompatCard(it, onArtwork = true) }
                     LocalStoreInformation.current()
                 }
             }
@@ -235,6 +237,7 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth())
             LocalEngine.current?.let { EngineCard(it) }
+            LocalCompatShortcut.current?.let { com.winlator.cmod.testlab.CompatCard(it) }
             if (LocalStoreInstalled.current) {
                 PlayButton(callbacks::onPlay, { mode -> (callbacks as? SteamDetailCallbacks)?.onSteamMode(mode) }, { if (callbacks is StoreDetailCallbacks) callbacks.onStoreExecutable() else (callbacks as? SteamDetailCallbacks)?.onSteamExecutable() })
                 val steamId = LocalSteamInfoId.current

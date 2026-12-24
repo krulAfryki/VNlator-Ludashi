@@ -1,0 +1,21 @@
+# picture	kind	words the player needs (| separated)	other text that should be read (| separated). A word counts as found when its normalize() form is part of a read line's.
+artemis_title	title-vertical	はじめから|つづきから|オプション|おしまい	
+artemis_x_t0054-b	title-vertical	はじめから|つづきから|オプション|おしまい	
+artemis_x_t0062	title-vertical	はじめから|つづきから|オプション|おしまい	
+denchi	dialog		ソフト電池名称|ソフト電池を選択してください
+yuris_menu1	choice	β4機能紹介|各種フラグセット|タイトルへ戻る|終了する	E-mote機能紹介
+yuris_menu2	choice	演出機能|画像表示関連機能|サウンド機能|開発補助機能|戻る	基本的な命令のサンプル
+yuris_menu3	choice	β4機能紹介|各種フラグセット|タイトルへ戻る|終了する	E-mote機能紹介
+nsc_title	title-stylised	Start|Load|End	体験版
+jp_window	text		日本語テキスト ABC abc
+jp_window_big	text		日本語テキスト ABC abc
+jp_titled	text		日本語テキスト ABC abc
+notepad_ja	text-small		このたびは体験版をお選びいただき|操作方法
+is_prereq	dialog	インストール|キャンセル	Microsoft Visual C++
+is_prepare	dialog	キャンセル	インストールの準備をしています
+is_welcome	dialog	次へ|キャンセル	InstallShield
+is_license	dialog	戻る|次へ|キャンセル	使用許諾契約|同意します
+is_error	dialog	OK	登録に失敗しました
+neg_artemis	none		
+neg_nsc_art	none		
+neg_nsc_black	none		

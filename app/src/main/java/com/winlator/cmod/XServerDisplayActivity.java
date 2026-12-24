@@ -216,6 +216,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private final float[] xform = XForm.getInstance();
     private ContentsManager contentsManager;
     private boolean navigationFocused = false;
+    /** Set when this game is one start of a compatibility test run; null for every normal start. */
+    private com.winlator.cmod.testlab.TestSession testSession;
     private MidiHandler midiHandler;
     private String midiSoundFont = "";
     private String lc_all = "";
@@ -446,6 +448,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         playtimePrefs = getSharedPreferences("playtime_stats", MODE_PRIVATE);
+        testSession = com.winlator.cmod.testlab.TestSession.attach(this, getIntent());
         shortcutName = getIntent().getStringExtra("shortcut_name");
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
@@ -465,12 +468,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (container == null) {
             Log.e("XServerDisplayActivity", "Failed to retrieve container with ID: " + containerId);
+            if (testSession != null) testSession.abort("the container of the shortcut is gone");
             finish();
             return;
         }
 
         if (!com.winlator.cmod.core.ContainerSessionGate.start(container.id)) {
             android.widget.Toast.makeText(this, "This container is busy applying components.", android.widget.Toast.LENGTH_LONG).show();
+            if (testSession != null) testSession.abort("the container is busy applying components");
             finish(); return;
         }
         ownsPrefixLease = true;
@@ -480,7 +485,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             shortcut = new Shortcut(container, new File(shortcutPath));
             final Shortcut launchedShortcut = shortcut;
             final android.content.Context appContext = getApplicationContext();
-            new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
+            if (testSession == null) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
 
         taskAffinityMask = ProcessHelper.getAffinityMask(container.getCPUList(true));
@@ -519,6 +524,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         ProcessHelper.removeAllDebugCallbacks();
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
         startDDrawWatch();
+        if (testSession != null) testSession.start();
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
@@ -767,6 +773,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         Log.e("OpenGLDriver", "Driver startup failed", error);
                         runOnUiThread(() -> {
                             android.widget.Toast.makeText(this, error.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                            if (testSession != null) testSession.startFailed("graphics driver: " + error.getMessage());
                             exit();
                         });
                         return;
@@ -783,6 +790,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         Log.e("LudashiX11", "Display startup failed", e);
                         runOnUiThread(() -> {
                             android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                            if (testSession != null) testSession.startFailed("display: " + e.getMessage());
                             exit();
                         });
                     }
@@ -987,6 +995,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void savePlaytimeData() {
+        if (testSession != null) return;
         long endTime = System.currentTimeMillis();
         long playtime = endTime - startTime;
 
@@ -1006,6 +1015,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void incrementPlayCount() {
+        if (testSession != null) return;
         SharedPreferences.Editor editor = playtimePrefs.edit();
         String playCountKey = shortcutName + "_play_count";
         int playCount = playtimePrefs.getInt(playCountKey, 0) + 1;
@@ -1015,6 +1025,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void showMissingFonts(java.util.List<String> names) {
         if (exiting.get() || names.isEmpty()) return;
+        if (testSession != null) testSession.problem("missing fonts: " + String.join(", ", names));
         android.widget.Toast.makeText(this, getString(R.string.vn_missing_fonts, String.join(", ", names)),
                 android.widget.Toast.LENGTH_LONG).show();
     }
@@ -1040,7 +1051,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             @Override public void onFailure(com.winlator.cmod.core.DDrawWatch.Reason reason) {
                 runOnUiThread(() -> {
                     ddrawFailed = true;
-                    suggestDDrawWrapper(getString(ddrawReason(reason), gameName()));
+                    if (testSession != null) testSession.ddrawFailure(getString(ddrawReason(reason), gameName()));
+                    else suggestDDrawWrapper(getString(ddrawReason(reason), gameName()));
                 });
             }
         }, !com.winlator.cmod.core.DDrawAdvisor.NONE.equals(com.winlator.cmod.core.DDrawAdvisor.currentWrapper(shortcut)));
@@ -1084,6 +1096,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void suggestScreen(String screen, com.winlator.cmod.core.ScreenAdvisor.Kind kind) {
         if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
         if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
+        if (testSession != null) { testSession.screenTooSmall(screen, kind); return; }
         boolean framed = kind == com.winlator.cmod.core.ScreenAdvisor.Kind.FRAMED;
         boolean fits = fitWindowMode() == com.winlator.cmod.widget.XServerRendererView.FIT_WINDOW;
         if (framed && fits && isSidebarFitWindowSupported()) return; // already shown without its frame
@@ -1113,6 +1126,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void showMissingRuntime(com.winlator.cmod.core.MissingRuntime.Suggestion s) {
         if (isFinishing() || isDestroyed() || container == null || exiting.get()) return;
+        if (testSession != null) testSession.problem("missing runtime: " + s.getLabel() + " (" + s.getDll() + ") needed by " + s.getNeededBy());
         if (com.winlator.cmod.core.MissingRuntime.alreadyInstalled(this, container, s.getComponent())) {
             // Installing it again would not help; say so instead of leaving a game that just does not start.
             android.widget.Toast.makeText(this, getString(R.string.vn_runtime_still_missing, s.getNeededBy(), s.getDll(), s.getLabel()),
@@ -1130,6 +1144,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** The game (or everything in the container) ended by itself. */
     private void onGuestExited() {
+        if (testSession != null) { testSession.guestExited(); return; }
         if (!exiting.get() && shortcut != null) {
             com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
                     android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
@@ -1154,7 +1169,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     /** A game that hangs before its first window: offer the next thing to try instead of an endless black screen. */
     private void checkGameWindow() {
-        if (gameWindowSeen || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
+        // A test run has its own limits and next steps.
+        if (testSession != null || gameWindowSeen || shortcut == null || exiting.get() || isFinishing() || isDestroyed()) return;
         if (isPaused || guestSuspended) {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
@@ -1221,8 +1237,20 @@ public class XServerDisplayActivity extends AppCompatActivity {
             });
     }
 
+    // For the compatibility test mode.
+    public boolean isTestGameWindowSeen() { return gameWindowSeen; }
+
+    /** The game is on screen and running: pictures of it say something. */
+    public boolean isTestWatchable() {
+        return !isPaused && !guestSuspended && !exiting.get() && !isInPictureInPictureMode()
+                && (drawerLayout == null || !drawerLayout.isDrawerVisible(GravityCompat.START));
+    }
+
+    public void testEnd() { exit(); }
+
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
+        if (testSession != null) testSession.onExit();
         if (gameWindowSeen && android.os.SystemClock.elapsedRealtime() - guestStartedAt > 120_000)
             com.winlator.cmod.core.StartHelp.worked(shortcut);
         saveSidebarGraphicsState();
@@ -1299,7 +1327,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
             stopWineProcesses();
             if (shortcut != null) GameSaveManager.rememberSessionSaves(shortcut, sessionStartMillis);
-            if (shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
+            // A test run puts the saves back; its own must not push the user's out of the backups.
+            if (testSession == null && shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {
                     Log.i("GameSaveManager", "Auto backup completed: " + saveResult.fileCount + " files");
@@ -1319,7 +1348,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 && "android-app".equals(referrer.getScheme())
                 && referrer.getHost() != null
                 && !getPackageName().equals(referrer.getHost());
-        if (isTaskRoot()) {
+        if (testSession != null) {
+            AppUtils.restartApplication(getApplicationContext());
+        } else if (isTaskRoot()) {
             finishAndRemoveTask();
         } else if (externalLaunch) {
             // A singleTask launch can reuse a Ludashi task with MainActivity below it.
@@ -1338,6 +1369,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.VnPerfLog.stop();
         com.winlator.cmod.core.GuestScheduler.stop();
         if (ddrawWatch != null) ddrawWatch.stop();
+        if (testSession != null) testSession.dispose();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);
             winlatorLogcatLogger.stop();
@@ -1365,6 +1397,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     public void onBackPressed() {
         // The app's popups are part of this screen: Back closes the popup first.
         if (com.winlator.cmod.ui.ThemedAlertHost.dismissTop()) return;
+        if (testSession != null) { testSession.onBack(); return; }
         if (environment != null) {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START)) {
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -3806,6 +3839,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public boolean dispatchTouchEvent(MotionEvent event) {
+        if (testSession != null && testSession.handleTouch(event)) return true;
         if (isPaused && (drawerLayout == null || !drawerLayout.isDrawerOpen(GravityCompat.START))
                 && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
                 && (debugDialog == null || !debugDialog.isShowing())) return true;

@@ -1,0 +1,515 @@
+{
+ "schema": 1,
+ "games": [
+  {
+   "title": "Narcissu 2",
+   "aliases": [
+    "Narcissu -SIDE 2nd-",
+    "narcissu 2nd side"
+   ],
+   "vndb": "v70",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Works perfectly",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "Hoshi Ori Yume Mirai",
+   "aliases": [
+    "星織ユメミライ"
+   ],
+   "vndb": "v14265",
+   "status": "works",
+   "movies": "works",
+   "note": "Own movie path, log clean",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "Sabbat of the Witch",
+   "aliases": [
+    "Sanoba Witch",
+    "サノバウィッチ"
+   ],
+   "vndb": "v16044",
+   "status": "works",
+   "movies": "works",
+   "note": "KiriKiri movies play",
+   "build": "14",
+   "date": ""
+  },
+  {
+   "title": "White Album 2",
+   "aliases": [
+    "WHITE ALBUM2",
+    "WA2"
+   ],
+   "vndb": "v7771",
+   "status": "works",
+   "movies": "works",
+   "note": "Smooth, also movies",
+   "build": "21",
+   "date": ""
+  },
+  {
+   "title": "Senren * Banka",
+   "aliases": [
+    "Senren Banka",
+    "千恋＊万花",
+    "千恋万花"
+   ],
+   "vndb": "v19073",
+   "status": "works",
+   "movies": "works",
+   "note": "Opening movie plays",
+   "build": "16",
+   "date": ""
+  },
+  {
+   "title": "Grisaia no Kajitsu",
+   "aliases": [
+    "The Fruit of Grisaia",
+    "グリザイアの果実",
+    "Grisaia no Kajitsu -LE FRUIT DE LA GRISAIA-"
+   ],
+   "vndb": "v5154",
+   "status": "works",
+   "movies": "works",
+   "note": "Static pictures and movies fine with DXVK 2.7.1. The settings page is cut off.",
+   "build": "26",
+   "date": "2026-12-23"
+  },
+  {
+   "title": "Cyanotype Daydream",
+   "aliases": [
+    "Hakuchuumu no Aojashin",
+    "白昼夢の青写真"
+   ],
+   "vndb": "v26987",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "17",
+   "date": ""
+  },
+  {
+   "title": "Making * Lovers",
+   "aliases": [
+    "Making Lovers",
+    "Making＊Lovers"
+   ],
+   "vndb": "v21552",
+   "status": "works",
+   "movies": "works",
+   "note": "Works out of the box",
+   "build": "",
+   "date": "2026-12-02"
+  },
+  {
+   "title": "Majikoi",
+   "aliases": [
+    "Maji de Watashi ni Koi Shinasai!",
+    "真剣で私に恋しなさい！",
+    "Maji de Watashi ni Koishinasai!"
+   ],
+   "vndb": "v1143",
+   "status": "works",
+   "movies": "works",
+   "note": "Opening movie plays",
+   "build": "29",
+   "date": ""
+  },
+  {
+   "title": "Rance 7",
+   "aliases": [
+    "Sengoku Rance",
+    "戦国ランス",
+    "Rance VII"
+   ],
+   "vndb": "v487",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "School Days HQ",
+   "aliases": [
+    "School Days"
+   ],
+   "vndb": "v14",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Installed from the two disc images with the virtual CD drive",
+   "build": "",
+   "date": "2026-12-13"
+  },
+  {
+   "title": "Kanon",
+   "aliases": [],
+   "vndb": "v33",
+   "status": "works",
+   "movies": "unknown",
+   "note": "RealLive HD English release. Japanese text needs the Japanese locale.",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "Saya no Uta",
+   "aliases": [
+    "沙耶の唄",
+    "The Song of Saya"
+   ],
+   "vndb": "v97",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "ATRI -My Dear Moments-",
+   "aliases": [
+    "ATRI"
+   ],
+   "vndb": "v27448",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "Fureraba ~Friend to Lover~",
+   "aliases": [
+    "Fureraba",
+    "フレラバ"
+   ],
+   "vndb": "v11856",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "Summer Pockets",
+   "aliases": [],
+   "vndb": "v20424",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Steam release",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "Gotoubun no Hanayome: Kimi to Sugoshita Itsutsu no Omoide",
+   "aliases": [
+    "5-toubun",
+    "五等分の花嫁 君と過ごした五つの思い出"
+   ],
+   "vndb": "v33904",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Steam release",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "Kara no Shoujo",
+   "aliases": [
+    "殻ノ少女",
+    "The Shell Part 1"
+   ],
+   "vndb": "v810",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Works out of the box",
+   "build": "",
+   "date": "2026-12-23"
+  },
+  {
+   "title": "Futamata Ren'ai",
+   "aliases": [
+    "フタマタ恋愛"
+   ],
+   "vndb": "v32811",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "Find Love or Die Trying",
+   "aliases": [],
+   "vndb": "v31994",
+   "status": "works",
+   "movies": "unknown",
+   "note": "",
+   "build": "",
+   "date": "2026-12-03"
+  },
+  {
+   "title": "If My Heart Had Wings",
+   "aliases": [
+    "Kono Oozora ni, Tsubasa o Hirogete",
+    "この大空に、翼をひろげて"
+   ],
+   "vndb": "v9093",
+   "status": "works",
+   "movies": "works",
+   "note": "Steam English release runs with FEXCore (hangs at start on WoWBox64) and not with the Japanese locale. Looping movies hitch slightly.",
+   "build": "",
+   "date": "2026-12-14"
+  },
+  {
+   "title": "Fate/hollow ataraxia",
+   "aliases": [
+    "Fate hollow ataraxia"
+   ],
+   "vndb": "v50",
+   "status": "minor",
+   "movies": "unknown",
+   "note": "Runs, but only about 20 fps in gameplay (64-bit Steam release)",
+   "build": "",
+   "date": "2026-12-14"
+  },
+  {
+   "title": "Muv-Luv",
+   "aliases": [
+    "マブラヴ"
+   ],
+   "vndb": "v93",
+   "status": "works",
+   "movies": "works",
+   "note": "Needs the Visual C++ 2015-2022 runtime and the registry file of the game (Import .reg)",
+   "build": "",
+   "date": "2026-12-20"
+  },
+  {
+   "title": "Ever17 -the out of infinity-",
+   "aliases": [
+    "Ever17"
+   ],
+   "vndb": "v17",
+   "status": "works",
+   "movies": "works",
+   "note": "Screen larger than 800x600 plus Fit game window for borderless full screen",
+   "build": "",
+   "date": "2026-12-23"
+  },
+  {
+   "title": "Tsukihime",
+   "aliases": [
+    "月姫"
+   ],
+   "vndb": "v7",
+   "status": "works",
+   "movies": "unknown",
+   "note": "ONScripter build",
+   "build": "",
+   "date": "2026-12-07"
+  },
+  {
+   "title": "Hoshizora no Memoria",
+   "aliases": [
+    "Hoshizora no Memoria -Wish upon a Shooting Star-",
+    "星空のメモリア"
+   ],
+   "vndb": "v1474",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Nekopara Vol. 1",
+   "aliases": [
+    "Neko Para Vol.1",
+    "Nekopara",
+    "ネコぱら Vol.1"
+   ],
+   "vndb": "v15538",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Re;Lord ~Herford no Majo to Nuigurumi~",
+   "aliases": [
+    "ReLord",
+    "Re;Lord 1"
+   ],
+   "vndb": "v14520",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Re;Lord 2",
+   "aliases": [
+    "ReLord 2",
+    "Re;Lord 第二章"
+   ],
+   "vndb": "v16218",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Re;Lord 3",
+   "aliases": [
+    "ReLord 3",
+    "Re;Lord 第三章"
+   ],
+   "vndb": "v20854",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Amizone Revenger",
+   "aliases": [],
+   "vndb": "",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Baldr Sky Dive1 \"Lost Memory\"",
+   "aliases": [
+    "Baldr Sky",
+    "BALDR SKY Dive1"
+   ],
+   "vndb": "v1306",
+   "status": "works",
+   "movies": "works",
+   "note": "NeXAS engine release",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Dies irae",
+   "aliases": [
+    "Dies irae ~Acta est Fabula~"
+   ],
+   "vndb": "v548",
+   "status": "works",
+   "movies": "works",
+   "note": "",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Akatsuki no Goei Trinity",
+   "aliases": [
+    "Akatsuki no Goei Trinity Complete Edition",
+    "暁の護衛 トリニティ"
+   ],
+   "vndb": "",
+   "status": "works",
+   "movies": "works",
+   "note": "Needs the DirectDraw wrapper cnc-ddraw or dd7to9; hangs at the full screen switch without one",
+   "build": "",
+   "date": "2026-12-15"
+  },
+  {
+   "title": "Subarashiki Hibi ~Furenzoku Sonzai~",
+   "aliases": [
+    "Subahibi",
+    "素晴らしき日々"
+   ],
+   "vndb": "v3144",
+   "status": "works",
+   "movies": "works",
+   "note": "Retail copy",
+   "build": "",
+   "date": "2026-12-23"
+  },
+  {
+   "title": "Soukou Akki Muramasa",
+   "aliases": [
+    "Full Metal Daemon Muramasa",
+    "装甲悪鬼村正"
+   ],
+   "vndb": "v2016",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Worked some builds before the December 2026 sweep, not checked since",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "Doki Doki Literature Club Plus",
+   "aliases": [
+    "DDLC Plus"
+   ],
+   "vndb": "v21905",
+   "status": "works",
+   "movies": "unknown",
+   "note": "FEX Performance preset",
+   "build": "82",
+   "date": "2026-12-23"
+  },
+  {
+   "title": "Slow Damage",
+   "aliases": [
+    "スロウ・ダメージ"
+   ],
+   "vndb": "v19035",
+   "status": "works",
+   "movies": "unknown",
+   "note": "English release, 60 fps on WoWBox64",
+   "build": "82",
+   "date": ""
+  },
+  {
+   "title": "Kamidori Alchemy Meister",
+   "aliases": [
+    "神採りアルケミーマイスター"
+   ],
+   "vndb": "v5652",
+   "status": "untested",
+   "movies": "unknown",
+   "note": "Not started yet: run it from the installed game folder, not from the patch folder",
+   "build": "",
+   "date": ""
+  },
+  {
+   "title": "STEINS;GATE",
+   "aliases": [
+    "Steins Gate"
+   ],
+   "vndb": "v2002",
+   "status": "works",
+   "movies": "unknown",
+   "note": "Menu and launcher at 60 fps; long black screen at the start with full SMC checks",
+   "build": "80",
+   "date": ""
+  },
+  {
+   "title": "AIR",
+   "aliases": [],
+   "vndb": "v36",
+   "status": "works",
+   "movies": "works",
+   "note": "64-bit Steam release with the FEX Performance preset",
+   "build": "",
+   "date": "2026-12-03"
+  }
+ ]
+}

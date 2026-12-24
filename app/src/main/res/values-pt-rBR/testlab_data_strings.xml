@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="tlc_status_works">Funciona</string>
+    <string name="tlc_status_minor">Com problemas</string>
+    <string name="tlc_status_broken">Não funciona</string>
+    <string name="tlc_status_untested">Não testado</string>
+    <string name="tlc_movies_play">Vídeos tocam</string>
+    <string name="tlc_movies_fail">Vídeos falham</string>
+    <string name="tlc_movies_none">Sem vídeos</string>
+    <string name="tlc_movies_yes">Tem vídeos</string>
+    <string name="tlc_movies_probably">Vídeos prováveis</string>
+    <string name="tlc_movies_not_seen">Vídeos não verificados</string>
+    <string name="tlc_files_yes">Arquivos de vídeo encontrados</string>
+    <string name="tlc_files_probably">Provavelmente há vídeos em arquivos compactados</string>
+    <string name="tlc_files_none">Nenhum arquivo de vídeo encontrado</string>
+    <string name="tlc_files_unknown">Não foi possível procurar vídeos</string>
+    <string name="tlc_files_scanning">Procurando vídeos…</string>
+    <string name="tlc_mark">Marcar como testado…</string>
+    <string name="tlc_mark_title">Como ele roda?</string>
+    <string name="tlc_mark_movies">E os vídeos?</string>
+    <string name="tlc_mark_note">Observação (opcional)</string>
+    <string name="tlc_next">Avançar</string>
+    <string name="tlc_save">Salvar</string>
+    <string name="tlc_refresh">Atualizar resultados</string>
+    <string name="tlc_upload_title">Enviar resultados</string>
+    <string name="tlc_upload_text">Enviado: títulos dos jogos, ids do VNDB, resultados, modelo do celular, GPU e versão do app. Nenhum log, pasta ou nome seu. O repositório é público: qualquer pessoa pode ler.\n\nO navegador abre o GitHub com o arquivo preenchido; toque em \"Commit changes\". O GitHub pede login se você não estiver conectado.</string>
+    <string name="tlc_upload_part">Arquivo %1$d de %2$d. Volte aqui depois de confirmar para o próximo.</string>
+    <string name="tlc_upload_open">Abrir o GitHub</string>
+    <string name="tlc_upload_nothing">Nenhum jogo foi testado, então não há o que enviar.</string>
+    <string name="tlc_upload_no_browser">Nenhum navegador foi encontrado neste celular.</string>
+</resources>
