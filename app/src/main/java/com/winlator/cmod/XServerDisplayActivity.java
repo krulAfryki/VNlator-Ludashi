@@ -757,7 +757,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 synchronized (startupLock) {
                     if (exiting.get()) return;
                     // Copies tens of MB after an update: not on the UI thread. Before anything reads the runtime's DLLs.
-                    com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
+                    EnvVars overlayEnv = new EnvVars(container.getEnvVars());
+                    if (shortcut != null) overlayEnv.putAll(shortcut.getExtra("envVars"));
+                    com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo, "1".equals(overlayEnv.get("VN_UNIX_LIBS")));
                     String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
                     if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
                     setupWineSystemFiles();
