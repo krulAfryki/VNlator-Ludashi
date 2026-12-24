@@ -99,6 +99,10 @@ jobs:
       - name: Fetch the text recognition models
         timeout-minutes: 15
         run: bash .github/scripts/fetch-testlab-ocr.sh app/src/main/assets
+      # ONNX Runtime for the host: only OcrReaderTest needs it, so a failed download does not stop the other tests.
+      - name: Fetch ONNX Runtime for the text recognition test
+        timeout-minutes: 15
+        run: bash .github/scripts/fetch-testlab-ocr-jvm.sh || echo "::warning::OcrReaderTest will be skipped"
       - name: Unit tests
         # The runtime archives are only needed inside an APK.
         run: |

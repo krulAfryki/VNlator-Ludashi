@@ -28,3 +28,4 @@ app/src/main/assets/vn-patches-manifest.json
 __pycache__/
 app/src/main/assets/fonts/
 app/src/main/assets/testlab/
+app/testlab-jvm/

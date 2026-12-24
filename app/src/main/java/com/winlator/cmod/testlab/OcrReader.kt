@@ -32,7 +32,7 @@ class OcrReader(
         val maxBoxes: Int = 48,
         val threshold: Float = 0.3f,
         val boxThreshold: Float = 0.5f,
-        val unclip: Float = 1.6f,
+        val unclip: Float = 1.4f,
         /** Lines read with less confidence than this are dropped. */
         val minScore: Float = 0.5f,
     )
@@ -228,6 +228,9 @@ class OcrReader(
             fold("力口工夕二卜八", "カロエタニトハ")
             fold("へべぺりッ", "ヘベペリツ")
             put('0', 'o')
+            put('×', 'x')
+            // The multilingual recognizer sometimes answers Japanese kanji with the simplified Chinese one.
+            fold("适终续设读记录开闭变选项环话统进戏继结动画语这", "適終続設読記録開閉変選項環話統進戯継結動画語這")
         }
     }
 }

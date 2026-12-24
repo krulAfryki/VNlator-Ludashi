@@ -1109,7 +1109,7 @@ THE SOFTWARE.
 Text recognition of the compatibility test mode
 ============================================================================
 
-PP-OCRv5 mobile detection and recognition models, Copyright (c) PaddlePaddle
+PP-OCRv5 mobile detection and PP-OCRv6 small recognition models, Copyright (c) PaddlePaddle
 Authors (https://github.com/PaddlePaddle/PaddleOCR), converted to ONNX by
 RapidOCR (https://github.com/RapidAI/RapidOCR). Both Apache License 2.0; the
 licence text ships in the APK as assets/testlab/ocr/LICENSE-Apache-2.0.txt.
