@@ -1408,6 +1408,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             ownsPrefixLease = false;
         }
         if (environment != null && exiting.compareAndSet(false, true)) stopOrphanedSession();
+        com.winlator.cmod.core.VnTextCapture.stop();
         super.onDestroy();
     }
 
@@ -1663,6 +1664,13 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (wineInfo != null && "proton".equals(wineInfo.type)
                 && !envVars.has("WINE_OFFSCREEN_CHECK_MS")) {
             envVars.put("WINE_OFFSCREEN_CHECK_MS", "100");
+        }
+
+        if (shortcut != null && "1".equals(shortcut.getExtra(com.winlator.cmod.core.VnTextCapture.EXTRA))) {
+            envVars.put("WINE_VN_TEXT", com.winlator.cmod.core.VnTextCapture.GUEST_PATH);
+            com.winlator.cmod.core.VnTextCapture.start(container.getRootDir());
+            com.winlator.cmod.ui.VnTextUi.attach(this);
+            ProcessHelper.emitDebugLine("[text] capturing the game's text");
         }
 
         environment = new XEnvironment(this, imageFs);

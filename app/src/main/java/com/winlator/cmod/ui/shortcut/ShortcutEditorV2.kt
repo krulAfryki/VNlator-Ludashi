@@ -83,6 +83,7 @@ import com.winlator.cmod.XrActivity
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.box64.Box64PresetManager
 import com.winlator.cmod.container.Container
+import com.winlator.cmod.core.VnTextCapture
 import com.winlator.cmod.container.ContainerManager
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.container.ShortcutPresetManager
@@ -287,6 +288,7 @@ private class ShortcutEditorStateV2(val shortcut: Shortcut) {
     var syncCpu by mutableStateOf(shortcut.getExtra("syncCpuTopology", if (container.isSyncCpuTopology()) "1" else "0") == "1")
     // Off: the shortcut runs on its container's CPU affinity (the default for all shortcuts).
     var cpuOwn by mutableStateOf(Container.hasOwnCpuList(shortcut))
+    var captureText by mutableStateOf(shortcut.getExtra(VnTextCapture.EXTRA) == "1")
     val cpu = mutableStateListOf<Boolean>().apply {
         val count = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
         addAll(cpuSelection(if (cpuOwn) shortcut.getExtra("cpuList") else container.getCPUList(true), count))
@@ -1410,6 +1412,11 @@ private fun ShortcutCategoryV2(
                     if (s.cpuOwn) uiStr(R.string.processor_affinity) else uiStr(R.string.processor_affinity) + " (container)",
                     s.cpu
                 ) { index, checked -> s.cpu[index] = checked; s.cpuOwn = true; s.saveCpu() }
+            }
+            SettingsCard {
+                SettingToggle(uiStr(R.string.vn_text_capture), s.captureText) {
+                    s.captureText = it; s.extra(VnTextCapture.EXTRA, if (it) "1" else null)
+                }
             }
             com.winlator.cmod.ui.settings.CodecsSettings(s.builtinDecoder, s.softwareDecoding,
                 { s.builtinDecoder = it; s.extra("builtinDecoder", it) },

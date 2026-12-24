@@ -1,0 +1,152 @@
+diff --git a/dlls/gdi32/text.c b/dlls/gdi32/text.c
+--- a/dlls/gdi32/text.c
++++ b/dlls/gdi32/text.c
+@@ -1158,6 +1158,101 @@
+     return CreateFontIndirectW( &logfont );
+ }
+ 
++/* VNnlator: text capture for reading aids. With WINE_VN_TEXT=<file> in the environment, every string
++ * or glyph the program draws or measures is appended to that file as one tab separated UTF-8 line:
++ *   time pid tid kind dc height weight x y flags face text
++ * Kinds: P program (text = its name), E ExtTextOut, C GetCharacterPlacement, M GetTextExtent,
++ * G GetGlyphOutline (flags = format, 0x10000 = with a buffer). Glyph index calls carry no text and are
++ * skipped. Without the variable a call costs one pointer test. */
++static HANDLE vn_text_file;  /* NULL not looked up yet, INVALID_HANDLE_VALUE off */
++static LONG vn_text_bytes;
++
++#define VN_TEXT_MAX_CHARS 512
++#define VN_TEXT_MAX_BYTES (32 * 1024 * 1024)
++
++static void vn_text_write( HANDLE file, const char *line, int len )
++{
++    DWORD written;
++
++    if (InterlockedExchangeAdd( &vn_text_bytes, len ) < VN_TEXT_MAX_BYTES)
++        WriteFile( file, line, len, &written, NULL );
++}
++
++static HANDLE vn_text_open(void)
++{
++    WCHAR path[MAX_PATH], *name;
++    HANDLE file = INVALID_HANDLE_VALUE, prev;
++    char line[MAX_PATH * 3 + 64];
++    DWORD len, error = GetLastError();
++    int pos;
++
++    len = GetEnvironmentVariableW( L"WINE_VN_TEXT", path, ARRAY_SIZE(path) );
++    if (len && len < ARRAY_SIZE(path))
++        file = CreateFileW( path, FILE_APPEND_DATA, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
++                            NULL, OPEN_ALWAYS, 0, NULL );
++    if ((prev = InterlockedCompareExchangePointer( &vn_text_file, file, NULL )))
++    {
++        if (file != INVALID_HANDLE_VALUE) CloseHandle( file );
++        file = prev;
++    }
++    else if (file != INVALID_HANDLE_VALUE &&
++             (len = GetModuleFileNameW( NULL, path, ARRAY_SIZE(path) )) && len < ARRAY_SIZE(path))
++    {
++        name = wcsrchr( path, '\\' ) ? wcsrchr( path, '\\' ) + 1 : path;
++        pos = sprintf( line, "%lu\t%lu\t0\tP\t0\t0\t0\t0\t0\t0\t\t", GetTickCount(), GetCurrentProcessId() );
++        pos += WideCharToMultiByte( CP_UTF8, 0, name, -1, line + pos, sizeof(line) - pos - 2, NULL, NULL ) - 1;
++        line[pos++] = '\n';
++        vn_text_write( file, line, pos );
++    }
++    SetLastError( error );
++    return file;
++}
++
++/* control characters would break the line format */
++static int vn_text_utf8( const WCHAR *str, int count, char *out, int size )
++{
++    WCHAR buffer[VN_TEXT_MAX_CHARS];
++    int i;
++
++    if (count > VN_TEXT_MAX_CHARS) count = VN_TEXT_MAX_CHARS;
++    for (i = 0; i < count; i++) buffer[i] = str[i] < 0x20 ? ' ' : str[i];
++    return WideCharToMultiByte( CP_UTF8, 0, buffer, count, out, size, NULL, NULL );
++}
++
++static void vn_text_record( HDC hdc, char kind, int x, int y, UINT flags, const WCHAR *str, int count )
++{
++    char line[(VN_TEXT_MAX_CHARS + LF_FACESIZE) * 3 + 128];
++    HANDLE file = ReadPointerAcquire( &vn_text_file );
++    LOGFONTW lf;
++    DC_ATTR *dc_attr;
++    DWORD error;
++    int pos;
++
++    if (file == INVALID_HANDLE_VALUE) return;
++    if (!file && (file = vn_text_open()) == INVALID_HANDLE_VALUE) return;
++    if (!str || count <= 0) return;
++
++    error = GetLastError();
++    if (!(dc_attr = get_dc_attr( hdc ))) goto done;
++    if (kind == 'E' && (dc_attr->text_align & TA_UPDATECP))
++    {
++        x = dc_attr->cur_pos.x;
++        y = dc_attr->cur_pos.y;
++    }
++    memset( &lf, 0, sizeof(lf) );
++    GetObjectW( GetCurrentObject( hdc, OBJ_FONT ), sizeof(lf), &lf );
++    pos = sprintf( line, "%lu\t%lu\t%lu\t%c\t%x\t%ld\t%ld\t%d\t%d\t%x\t", GetTickCount(),
++                   GetCurrentProcessId(), GetCurrentThreadId(), kind, HandleToULong( hdc ),
++                   lf.lfHeight, lf.lfWeight, x, y, flags | (GetObjectType( hdc ) == OBJ_MEMDC ? 0x80000 : 0) );
++    pos += vn_text_utf8( lf.lfFaceName, lstrlenW( lf.lfFaceName ), line + pos, LF_FACESIZE * 3 );
++    line[pos++] = '\t';
++    pos += vn_text_utf8( str, count, line + pos, sizeof(line) - pos - 1 );
++    line[pos++] = '\n';
++    vn_text_write( file, line, pos );
++done:
++    SetLastError( error );
++}
++
+ /***********************************************************************
+  *           ExtTextOutW    (GDI32.@)
+  */
+@@ -1175,6 +1270,8 @@
+     if (dc_attr->emf && !EMFDC_ExtTextOut( dc_attr, x, y, flags, rect, str, count, dx ))
+         return FALSE;
+ 
++    if (!(flags & ETO_GLYPH_INDEX)) vn_text_record( hdc, 'E', x, y, flags, str, count );
++
+     if (!(flags & (ETO_GLYPH_INDEX | ETO_IGNORELANGUAGE)) && count > 0)
+     {
+         UINT bidi_flags;
+@@ -1382,6 +1479,8 @@
+     if (!count)
+         return 0;
+ 
++    vn_text_record( hdc, 'C', 0, 0, flags, str, count );
++
+     if (!result)
+         return GetTextExtentPoint32W( hdc, str, count, &size ) ? MAKELONG(size.cx, size.cy) : 0;
+ 
+@@ -1595,6 +1694,8 @@
+     UINT bidi_flags;
+     BOOL ret = TRUE;
+ 
++    vn_text_record( hdc, 'M', 0, 0, 0, str, count );
++
+     if (!(dc_attr = get_dc_attr( hdc ))) return FALSE;
+     if (count < 0) return FALSE;
+ 
+@@ -2154,6 +2255,19 @@
+ DWORD WINAPI GetGlyphOutlineW( HDC hdc, UINT ch, UINT format, GLYPHMETRICS *metrics,
+                                DWORD size, void *buffer, const MAT2 *mat2 )
+ {
++    if (!(format & GGO_GLYPH_INDEX) && ch)
++    {
++        WCHAR str[2] = { ch };
++        int len = 1;
++
++        if (ch > 0xffff)
++        {
++            str[0] = 0xd800 | ((ch - 0x10000) >> 10);
++            str[1] = 0xdc00 | (ch & 0x3ff);
++            len = 2;
++        }
++        vn_text_record( hdc, 'G', 0, 0, format | (buffer && size ? 0x10000 : 0), str, len );
++    }
+     return NtGdiGetGlyphOutline( hdc, ch, format, metrics, size, buffer, mat2, FALSE );
+ }
+ 

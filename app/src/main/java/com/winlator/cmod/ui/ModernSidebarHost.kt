@@ -70,7 +70,7 @@ class ModernSidebarController internal constructor(internal val activity: XServe
     }
     internal fun select(panel: Int) {
         selected = panel
-        if (panel == DISC_PANEL) {
+        if (panel == DISC_PANEL || panel == TEXT_PANEL) {
             activity.cancelSidebarRuntimeStatus()
             refresh()
             return
@@ -113,6 +113,7 @@ object ModernSidebarHost {
 
 /** Rail id of the virtual disc drive panel (no legacy view behind it). */
 internal const val DISC_PANEL = -320
+internal const val TEXT_PANEL = -330
 
 private data class Section(val id: Int, val icon: Int, val label: Int)
 private val sections = listOf(
@@ -130,7 +131,7 @@ private fun Sidebar(state: ModernSidebarController) {
         Row(Modifier.fillMaxSize()) {
             // Two independent tap buttons are always reachable; on short screens the rail scrolls.
             BoxWithConstraints(Modifier.width(58.dp).fillMaxHeight()) {
-            val cellSize = minOf(44.dp, (maxHeight - 45.dp) / 8).coerceAtLeast(36.dp)
+            val cellSize = minOf(44.dp, (maxHeight - 45.dp) / 9).coerceAtLeast(36.dp)
             Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 5.dp, vertical = 6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 sections.forEach { section ->
@@ -140,6 +141,9 @@ private fun Sidebar(state: ModernSidebarController) {
                 }
                 RailButton(state.selected == DISC_PANEL, { state.select(DISC_PANEL) }, cellSize) {
                     Icon(Icons.Outlined.Album, stringResource(R.string.ui_disc_drive), Modifier.size(23.dp))
+                }
+                RailButton(state.selected == TEXT_PANEL, { state.select(TEXT_PANEL) }, cellSize) {
+                    Icon(Icons.Outlined.Translate, stringResource(R.string.vn_text_title), Modifier.size(23.dp))
                 }
                 HorizontalDivider(Modifier.padding(vertical = 4.dp), color = dividerColor())
                 RailButton(false, state::pause, cellSize) {
@@ -166,6 +170,8 @@ private fun Sidebar(state: ModernSidebarController) {
                     val revision = state.revision
                     if (panel == DISC_PANEL) {
                         DiscPanel(state)
+                    } else if (panel == TEXT_PANEL) {
+                        TextPanel(state)
                     } else if (panel == R.id.LLSubTaskManager && source != null) {
                         TaskManagerPanel(source, true)
                     } else {

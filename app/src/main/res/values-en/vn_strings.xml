@@ -148,4 +148,22 @@
     <string name="vn_screenshot_failed">Screenshot failed: %1$s</string>
     <string name="vn_full_debug_title">VN full debug</string>
     <string name="vn_full_debug_desc">For a game that fails: turn on, run it once, then Share logs. Games run slower, so turn it off afterwards.</string>
+    <string name="vn_text_title">Game text</string>
+    <string name="vn_text_capture">Capture this game\'s text</string>
+    <string name="vn_text_capture_note">Experimental. Reads the text the game draws with Windows functions. Not every game does.</string>
+    <string name="vn_text_restart_on">Restart the game to start capturing.</string>
+    <string name="vn_text_restart_off">Capture stays on until the game restarts.</string>
+    <string name="vn_text_no_shortcut">Start a game from its shortcut to capture its text.</string>
+    <string name="vn_text_overlay">Show the last line over the game</string>
+    <string name="vn_text_japanese">Only Japanese text</string>
+    <string name="vn_text_incomplete">This game keeps drawn characters in memory, so lines miss characters.</string>
+    <string name="vn_text_empty">No text yet. Advance the story.</string>
+    <string name="vn_text_copy">Copy</string>
+    <string name="vn_text_look_up">Look up</string>
+    <string name="vn_text_share">Share</string>
+    <string name="vn_text_save">Save all</string>
+    <string name="vn_text_copied">Copied</string>
+    <string name="vn_text_no_app">No app on this device can open the text.</string>
+    <string name="vn_text_saved">Saved to %1$s</string>
+    <string name="vn_text_save_failed">Could not save the text: %1$s</string>
 </resources>
