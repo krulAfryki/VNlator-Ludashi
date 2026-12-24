@@ -514,7 +514,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
         wineInfo = WineInfo.fromIdentifier(this, contentsManager, wineVersion);
 
         imageFs.setWinePath(wineInfo.path);
-        com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();
@@ -545,8 +544,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             winlatorLogcatLogger.start();
             ProcessHelper.addDebugCallback(winlatorLogcatLogger);
         }
-        String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
-        if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
 
         graphicsDriver = container.getGraphicsDriver();
         String graphicsDriverConfig = container.getGraphicsDriverConfig();
@@ -759,6 +756,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
             Executors.newSingleThreadExecutor().execute(() -> {
                 synchronized (startupLock) {
                     if (exiting.get()) return;
+                    // Copies tens of MB after an update: not on the UI thread. Before anything reads the runtime's DLLs.
+                    com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
+                    String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
+                    if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
                     setupWineSystemFiles();
                     try {
                         extractGraphicsDriverFiles();
