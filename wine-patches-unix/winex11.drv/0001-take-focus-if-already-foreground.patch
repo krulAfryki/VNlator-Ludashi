@@ -1,0 +1,16 @@
+Upstream Wine 401f3678: "winex11: Take the X11 input focus if the window is already foreground." (backport to 11.9, test hunks left out).
+Wine bug 60952: a foreground window could be left without the keyboard.
+
+diff --git a/dlls/winex11.drv/event.c b/dlls/winex11.drv/event.c
+index bac8b4a4..09415b79 100644
+--- a/dlls/winex11.drv/event.c
++++ b/dlls/winex11.drv/event.c
+@@ -618,7 +618,7 @@ static void handle_wm_protocols( HWND hwnd, XClientMessageEvent *event )
+         }
+         SERVER_END_REQ;
+ 
+-        if (can_activate_window(hwnd))
++        if (hwnd == foreground || can_activate_window(hwnd))
+         {
+             set_focus( event->display, hwnd, event_time );
+             return;
