@@ -28,7 +28,7 @@ object PlayerWords {
 
     /** Menu entries that begin a new game, best first. */
     val NEW_GAME = list(
-        "はじめから", "最初から", "初めから", "はじめる", "NEW GAME", "NEWGAME", "ニューゲーム", "ゲームスタート", "GAME START",
+        "はじめから", "最初から", "初めから", "始めから", "はじめる", "NEW GAME", "NEWGAME", "ニューゲーム", "ゲームスタート", "GAME START",
         "ゲーム開始", "ゲームを始める", "ゲームを開始", "物語を始める", "START", "スタート", "BEGIN", "PROLOGUE", "プロローグ",
         "开始游戏", "開始遊戲", "从头开始", "從頭開始", "新的游戏", "新遊戲", "新游戏", "开始新游戏", "새 게임", "새로 시작", "처음부터", "PLAY"
     )
@@ -50,6 +50,9 @@ object PlayerWords {
     val AGREE = list("同意する", "同意します", "AGREE", "I AGREE", "ACCEPT", "18歳以上", "はい、18歳以上です", "I AM OVER 18")
     val SKIP = list("SKIP", "スキップ", "早送り", "快进", "跳过", "스킵")
     val BACK = list("戻る", "BACK", "RETURN", "閉じる", "CLOSE", "返回", "やめる", "CANCEL", "キャンセル")
+
+    /** Headings of the save and load screens. */
+    val SLOT_HEADING = list("ロード", "セーブ", "LOAD", "SAVE", "データロード", "データセーブ", "LOAD DATA", "SAVE DATA", "读取进度", "保存进度")
 
     val ASKS_NAME = list("名前", "NAME", "NOME", "姓名", "名字", "이름")
 

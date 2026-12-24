@@ -279,7 +279,8 @@ class AutoPlayer(
 
         // Save and load screens: leave them, never pick a slot.
         val slots = boxes.count { b -> PlayerWords.normalize(b.text).let { it.contains("NODATA") || it.contains("EMPTY") || it.startsWith(SLOT_NUMBER) || it.contains("データがありません") || it.contains("空き") } }
-        if (slots >= 3) return leave(boxes, "save or load screen left")
+        val heading = boxes.any { it.centerY < 0.2f && it.centerX < 0.5f && PlayerWords.matchAny(it.text, PlayerWords.SLOT_HEADING) == 2 }
+        if (slots >= 3 || heading) return leave(boxes, "save or load screen left")
 
         val newGame = best(boxes, PlayerWords.NEW_GAME)
         val menu = listOf(PlayerWords.LOAD, PlayerWords.CONFIG, PlayerWords.EXIT, PlayerWords.EXTRA).count { best(boxes, it) != null }
@@ -452,6 +453,8 @@ class AutoPlayer(
     private fun advanceIntro(): Step {
         introClicks++
         val act = when {
+            // Closes a load or settings screen that was opened by mistake.
+            introClicks % 6 == 5 -> Act.RightClick(0.5f, 0.5f)
             introClicks % 4 == 0 -> Act.Tap(Key.ENTER)
             else -> Act.Click(0.5f, 0.5f)
         }
