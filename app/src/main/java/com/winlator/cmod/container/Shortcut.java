@@ -212,7 +212,7 @@ public class Shortcut {
         boolean extraSection = false;
         ArrayList<String> lines = FileUtils.readLines(file);
         // Deleted or unreadable: writing now would leave an entry without its program line.
-        if (lines.isEmpty()) return;
+        if (!file.isFile() || lines.isEmpty() && file.length() > 0) return;
         for (String line : lines) {
             if (line.startsWith("container_id:")) {
                 if (containerIdLine == null) containerIdLine = line;
