@@ -112,6 +112,7 @@ object RunController {
                 for ((key, value) in original) shortcut.putExtra(key, value)
                 shortcut.saveData()
                 restoreSaves(shortcut, game)
+                noteNewSaves(context, state, shortcut, game)
             }
             game.original = null
         }
@@ -119,26 +120,48 @@ object RunController {
     }
 
     /** The settings of a game before its first start, its saves, and input settings the player can work with. */
-    fun prepare(context: Context, game: RunGame): Shortcut? {
+    fun prepare(context: Context, state: RunState, game: RunGame): Shortcut? {
         val shortcut = shortcut(context, game) ?: return null
         if (game.original == null) {
             game.original = EXTRAS.associateWith { shortcut.getExtra(it, null) }
             backupSaves(shortcut, game)
+            val list = savesList(context, state, game)
+            list.parentFile?.mkdirs()
+            list.writeText(GameSaveManager.saveFiles(shortcut).joinToString("\n"))
         }
         for (key in PLAYABLE) shortcut.putExtra(key, "0")
         shortcut.saveData()
         return shortcut
     }
 
+    /** The save files a game had before its first start. */
+    private fun savesList(context: Context, state: RunState, game: RunGame) = File(store(context).runDir(state.id),
+        "saves-before/${game.containerId}-${Integer.toHexString(game.shortcutPath.hashCode())}.txt")
+
+    private fun note(game: RunGame, text: String) { game.saveNote = listOf(game.saveNote, text).filter { it.isNotEmpty() }.joinToString(" ") }
+
+    /** Says which save files are new since [prepare]; they stay where they are. */
+    private fun noteNewSaves(context: Context, state: RunState, shortcut: Shortcut, game: RunGame) {
+        val list = savesList(context, state, game)
+        if (!list.isFile) return
+        val new = GameSaveManager.saveFiles(shortcut) - list.readText().split('\n').toSet()
+        if (new.isNotEmpty()) note(game, "The test left new save files (nothing was deleted): " + new.take(8).joinToString(", ") +
+            if (new.size > 8) " and ${new.size - 8} more." else ".")
+        list.delete()
+    }
+
     private fun backupSaves(shortcut: Shortcut, game: RunGame) {
         val result = GameSaveManager.backupBeforeTest(shortcut)
+        GameSaveManager.keptTestCopies(shortcut).firstOrNull()?.let {
+            note(game, "A copy of the saves from an earlier test that was never put back is kept: $it.")
+        }
         when {
             result.ok -> { game.saveState = SaveState.BACKED_UP; game.saveBackup = result.path }
             result.error == "No per-game save location detected" || result.error == "No save files to back up" ||
                 result.error == "Wine profile not found" -> game.saveState = SaveState.NOTHING_TO_SAVE
             else -> {
                 game.saveState = SaveState.BACKUP_FAILED
-                game.saveNote = "The saves could not be backed up (${result.error}); they were not restored after the test."
+                note(game, "The saves could not be backed up (${result.error}); they were not restored after the test.")
             }
         }
     }
@@ -152,7 +175,7 @@ object RunController {
             archive.delete()
         } else {
             game.saveState = SaveState.RESTORE_FAILED
-            game.saveNote = "The saves could not be restored (${result.error}). The copy from before the test is $archive."
+            note(game, "The saves could not be restored (${result.error}). The copy from before the test is $archive.")
             Log.e(TAG, game.saveNote)
         }
     }
@@ -183,7 +206,9 @@ object RunController {
 
     /** The result of a game whose app process died while it ran. */
     fun crashed(context: Context, game: RunGame): AttemptResult {
-        val report = emptyReport(context, game, Outcome.CRASHED, "the app itself stopped while the game ran")
+        val stalled = store(context).takeStalled()
+        val report = emptyReport(context, game, Outcome.CRASHED,
+            if (stalled) "the app stopped answering" else "the app itself stopped while the game ran")
         return AttemptResult(Outcome.CRASHED, report.reason, game.setup, report.copy(setup = game.setup).toJson())
     }
 
@@ -195,7 +220,8 @@ object RunController {
     fun report(context: Context, state: RunState): TestReport {
         val games = state.games.map { game ->
             val best = game.best
-            val report = best?.report?.let(GameReport::fromJson) ?: emptyReport(context, game, game.outcome, best?.reason.orEmpty())
+            val report = best?.report?.let(GameReport::fromJson) ?: emptyReport(context, game, game.outcome,
+                best?.reason ?: if (state.stopped) "the test was stopped before this game was tested" else "")
             val notes = ArrayList(report.problems)
             if (game.history.size > 1) notes.addAll(game.history)
             if (game.saveNote.isNotEmpty()) notes.add(game.saveNote)

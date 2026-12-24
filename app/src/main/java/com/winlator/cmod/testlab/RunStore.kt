@@ -54,6 +54,11 @@ class RunStore(val root: File) {
 
     fun lastBeat() = heartbeat.lastModified()
 
+    /** Written by the watchdog before it ends an app that no longer answers. */
+    fun markStalled() { root.mkdirs(); File(root, "stalled").writeText("1") }
+
+    fun takeStalled(): Boolean = File(root, "stalled").delete()
+
     fun requestStop() { root.mkdirs(); stopRequest.createNewFile() }
     fun stopRequested() = stopRequest.isFile
     fun clearStop() { stopRequest.delete() }

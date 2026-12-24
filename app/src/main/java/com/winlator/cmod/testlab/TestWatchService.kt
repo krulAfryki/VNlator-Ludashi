@@ -12,9 +12,14 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.Process
+import android.os.SystemClock
+import android.system.ErrnoException
+import android.system.Os
 import android.provider.Settings
 import android.util.Log
 import com.winlator.cmod.R
+import java.io.File
 
 /**
  * The watchdog of a test run, in its own process (":testwatch"): shows the progress with a Stop button and starts the
@@ -26,6 +31,8 @@ class TestWatchService : Service() {
     private lateinit var store: RunStore
     private var restarts = 0
     private var lastRestart = 0L
+    private var seenBeat = -1L
+    private var seenAt = 0L
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -59,7 +66,17 @@ class TestWatchService : Service() {
                 stopSelf()
                 return
             }
-            val dead = System.currentTimeMillis() - store.lastBeat() > STALE_MS && !appAlive()
+            // Measured in uptime: a sleeping phone is not a hanging app.
+            val beat = store.lastBeat()
+            if (beat != seenBeat) { seenBeat = beat; seenAt = SystemClock.uptimeMillis() }
+            val action = Watch.decide(SystemClock.uptimeMillis() - seenAt, appAlive())
+            if (action == Watch.Action.END_AND_START) {
+                Log.w("TestLab", "the app no longer answers during a test run, ending it")
+                store.markStalled()
+                endApp()
+                seenAt = SystemClock.uptimeMillis()
+            }
+            val dead = action != Watch.Action.NOTHING
             if (dead) restart()
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION, notification(state, dead))
             handler.postDelayed(this, INTERVAL_MS)
@@ -74,6 +91,15 @@ class TestWatchService : Service() {
         restarts++
         Log.w("TestLab", "the app is gone during a test run, starting it again")
         openIntent()?.let { startActivity(it) }
+    }
+
+    /** Every process of this app but this one: the app and the programs it started. */
+    private fun endApp() {
+        File("/proc").listFiles().orEmpty().forEach { dir ->
+            val pid = dir.name.toIntOrNull() ?: return@forEach
+            val uid = try { Os.stat(dir.path).st_uid } catch (e: ErrnoException) { return@forEach }
+            if (uid == Process.myUid() && pid != Process.myPid()) Process.killProcess(pid)
+        }
     }
 
     private fun openIntent(): Intent? =
@@ -110,7 +136,6 @@ class TestWatchService : Service() {
         private const val NOTIFICATION = 7301
         private const val ACTION_STOP = "com.winlator.cmod.testlab.STOP"
         private const val INTERVAL_MS = 30_000L
-        private const val STALE_MS = 90_000L
 
         fun start(context: Context) {
             val intent = Intent(context, TestWatchService::class.java)

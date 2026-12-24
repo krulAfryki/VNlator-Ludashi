@@ -59,6 +59,7 @@ public final class GameSaveManager {
     private static final long MAX_GAME_FOLDER_SAVES = 256L * 1024 * 1024;
     private static final String MAP_FILE = "save.json";
     private static final String TEST_FILE = "before-test.zip";
+    private static final String KEPT_TEST_PREFIX = "before-test-";
     private static final int KEEP_THRESHOLD = 50;
 
     private static final String[] SAVE_ROOTS = {
@@ -253,7 +254,8 @@ public final class GameSaveManager {
     }
 
     public static boolean isSafetyCopy(File backup) {
-        return backup.getName().equals(SAFETY_FILE) || backup.getName().equals(TEST_FILE);
+        return backup.getName().equals(SAFETY_FILE) || backup.getName().equals(TEST_FILE)
+                || backup.getName().startsWith(KEPT_TEST_PREFIX);
     }
 
     public static boolean isAutomatic(File backup) {
@@ -457,8 +459,60 @@ public final class GameSaveManager {
 
     /** The test mode's copy of the saves, taken before a game is started; named files are not rotated. */
     public static BackupResult backupBeforeTest(Shortcut shortcut) {
-        new File(getGameDir(shortcut), TEST_FILE).delete();
+        File dir = getGameDir(shortcut);
+        File old = new File(dir, TEST_FILE);
+        // A copy that is still here was never restored: it may be all that is left of those saves.
+        if (old.isFile()) {
+            String stamp = new java.text.SimpleDateFormat("yyyyMMdd-HHmmss", Locale.ROOT).format(new java.util.Date(old.lastModified()));
+            File kept = new File(dir, KEPT_TEST_PREFIX + stamp + ".zip");
+            for (int i = 2; kept.exists(); i++) kept = new File(dir, KEPT_TEST_PREFIX + stamp + "-" + i + ".zip");
+            if (!old.renameTo(kept)) {
+                return new BackupResult(false, null, 0, false, "An older copy of the saves could not be moved out of the way: " + old);
+            }
+        }
         return backup(shortcut, true, TEST_FILE);
+    }
+
+    /** Copies made before earlier tests that were never put back. */
+    public static List<File> keptTestCopies(Shortcut shortcut) {
+        List<File> kept = new ArrayList<>();
+        for (File file : listBackups(shortcut)) if (file.getName().startsWith(KEPT_TEST_PREFIX)) kept.add(file);
+        return kept;
+    }
+
+    /** The files in the places saves go to: the profile's save folders, the game folder's save entries, a chosen folder. */
+    public static Set<String> saveFiles(Shortcut shortcut) {
+        Set<String> found = new java.util.TreeSet<>();
+        try {
+            File custom = customSaveFolder(shortcut);
+            if (custom != null) listFiles(custom, custom, "save folder/", found);
+            File profile = profileDir(shortcut);
+            for (String root : new String[]{"Documents", "Saved Games", "AppData/Roaming", "AppData/Local", "AppData/LocalLow"})
+                listFiles(profile, new File(profile, root), "", found);
+            File folder = gameFolder(shortcut);
+            for (String rel : gameFolderSaves(folder)) listFiles(folder, new File(folder, rel), "game folder/", found);
+        } catch (Exception e) {
+            Log.w(TAG, "Could not list the save files", e);
+        }
+        return found;
+    }
+
+    private static void listFiles(File base, File start, String prefix, Set<String> out) {
+        ArrayDeque<File> stack = new ArrayDeque<>();
+        stack.add(start);
+        while (!stack.isEmpty() && out.size() < 50_000) {
+            File file = stack.removeLast();
+            if (!file.exists() || Files.isSymbolicLink(file.toPath())) continue;
+            if (file.isDirectory()) {
+                String name = file.getName().toLowerCase(Locale.ROOT);
+                if (name.equals("microsoft") || name.equals("temp") || name.equals("crashdumps")
+                        || name.equals("dxvk") || name.equals("cache")) continue;
+                File[] children = file.listFiles();
+                if (children != null) Collections.addAll(stack, children);
+            } else if (!file.getName().endsWith(".log")) {
+                out.add(prefix + relative(base, file));
+            }
+        }
     }
 
     /** Puts the saves back after a test; the files the test wrote are not worth a safety copy. */

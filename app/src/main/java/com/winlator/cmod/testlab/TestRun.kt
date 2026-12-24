@@ -147,6 +147,8 @@ object TestRun {
         game.best = result
         game.history.add("${result.outcome} (${result.reason})")
         game.state = GameState.DONE
+        // The app got as far as this game: not a restart loop.
+        state.resumes = 0
         checkFinished(state, now)
     }
 

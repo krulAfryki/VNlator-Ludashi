@@ -14,6 +14,7 @@ import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
+import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -65,6 +66,7 @@ class TestSession private constructor(
     @Volatile private var guestExit = false
     @Volatile private var pausedAt = 0L
     @Volatile private var ddrawHint: String? = null
+    @Volatile private var ddrawAtMs = -1L
     @Volatile private var screenHint: Pair<String, ScreenAdvisor.Kind>? = null
     private var thread: Thread? = null
     private var pixelThread: HandlerThread? = null
@@ -88,6 +90,8 @@ class TestSession private constructor(
     /** Registers for Wine's output and starts the player thread; after the activity's debug callbacks were reset. */
     fun start() {
         beganAt = SystemClock.elapsedRealtime()
+        store.beat()
+        activity.window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         ProcessHelper.addDebugCallback { line -> facts.onLine(line) }
         if (state.options.dimScreen) activity.window.attributes = activity.window.attributes.apply { screenBrightness = 0.05f }
         addOverlay()
@@ -105,6 +109,7 @@ class TestSession private constructor(
 
     fun ddrawFailure(reason: String) {
         ddrawHint = reason
+        if (ddrawAtMs < 0) ddrawAtMs = activeMs
         problem(reason)
     }
 
@@ -215,7 +220,9 @@ class TestSession private constructor(
     private fun play() {
         var player: AutoPlayer? = null
         try {
+            store.beat()
             prepareFacts()
+            store.beat()
             player = createPlayer()
             loop(player)
         } catch (e: InterruptedException) {
@@ -257,6 +264,8 @@ class TestSession private constructor(
         var last = SystemClock.elapsedRealtime()
         var beat = 0L
         var pictureSeen = false
+        var pictureAtMs = -1L
+        var screenWasOff = false
         var seenAlive = 0L
         var aliveAt = 0L
         var changedAt = 0L
@@ -278,8 +287,11 @@ class TestSession private constructor(
                 return
             }
             if (pausedAt != 0L && now - pausedAt > PAUSE_MS) resumePlay()
-            // Covered, in the background or paused: the clocks stand still.
-            if (pausedAt != 0L || !activity.isTestWatchable) {
+            // Covered (a call), in the background, locked or paused: the clocks stand still.
+            val off = TestLabActivity.screenOff(activity)
+            if (off && !screenWasOff) problem("the screen went off during the test; it waited until it was on again")
+            screenWasOff = off
+            if (off || pausedAt != 0L || !activity.isTestWatchable) {
                 last = now
                 changedAt = now
                 aliveAt = now
@@ -297,7 +309,7 @@ class TestSession private constructor(
             val sample = processes.sample(pids, now, facts.movieName(60_000))
             val frame = if (window) grab(SMALL_WIDTH) else null
             if (frame != null) {
-                if (!pictureSeen && DDrawWatch.blankPicture(frame.pixels, frame.width, frame.height) == null) pictureSeen = true
+                if (DDrawWatch.blankPicture(frame.pixels, frame.width, frame.height) == null) { pictureSeen = true; pictureAtMs = activeMs }
                 val h = coarseHash(frame)
                 if (h != hash) { hash = h; changedAt = now }
             }
@@ -323,20 +335,14 @@ class TestSession private constructor(
             act(step.acts)
 
             val seconds = activeMs / 1000.0
-            val why = when {
-                gone -> "the program ended"
-                step.stage == Stage.FINISHED -> "finished"
-                !window && activeMs > NO_WINDOW_MS -> "no window"
-                windowAtMs >= 0 && activeMs - windowAtMs > limitMs -> "time limit of ${state.options.minutes} minutes"
-                window && now - changedAt > STILL_IDLE_MS && sample.cpu in 0.0..IDLE_CPU -> "hung"
-                window && now - changedAt > STILL_MS -> "hung"
-                window && !pictureSeen && activeMs - windowAtMs > NO_PICTURE_MS -> "no picture"
-                else -> null
-            }
-            if (why != null) {
+            val end = EndRules.decide(EndRules.Now(activeMs, windowAtMs, gone, step.stage == Stage.FINISHED, now - changedAt,
+                sample.cpu, limitMs, pictureSeen, pictureAtMs, ddrawAtMs))
+            if (end != null) {
                 screenshot("end")
+                val why = if (!end.stuck) end.why else end.why + " (screen: " + stage.name.lowercase() +
+                    (facts.openDialog()?.let { ", a message is open: ${it.take(120)}" } ?: "") + ")"
                 event("end after ${seconds.toInt()} s: $why")
-                finish(player, why, pictureSeen, window, gone, why == "hung")
+                finish(player, why, pictureSeen, windowAtMs >= 0, gone, end.hung, end.stuck)
                 return
             }
             Thread.sleep(step.waitMs.coerceIn(20, 2000))
@@ -344,13 +350,14 @@ class TestSession private constructor(
     }
 
     private fun finish(player: AutoPlayer?, why: String, pictureSeen: Boolean, window: Boolean = windowAtMs >= 0,
-                       exited: Boolean = false, hung: Boolean = false) {
+                       exited: Boolean = false, hung: Boolean = false, stuck: Boolean = false) {
         if (!ended.compareAndSet(false, true)) return
         player?.finish(SystemClock.elapsedRealtime())
         val movies = player?.movies.orEmpty().toList()
         val seconds = activeMs / 1000.0
-        val (outcome, reason) = OutcomeRules.decide(Facts(window, pictureSeen, exited, hung, stage,
+        val (outcome, ruled) = OutcomeRules.decide(Facts(window, pictureSeen, exited, hung, stage,
             movies.any { it.stage == Stage.STORY }, seconds))
+        val reason = if (stuck && window && pictureSeen) why else ruled
         val dialogs = facts.messageBoxes
         dialogs.forEach { problem("message box: $it") }
         movies.filter { it.verdict != MovieVerdict.PLAYED }.forEach { problem("movie ${it.name}: ${it.verdict}") }
@@ -464,7 +471,7 @@ class TestSession private constructor(
     }
 
     private fun screenshot(label: String) {
-        if (shots >= MAX_SHOTS) return
+        if (shots >= MAX_SHOTS && label != "end") return
         val bitmap = bitmap(SHOT_WIDTH) ?: return
         shotDir.mkdirs()
         val name = String.format(java.util.Locale.ROOT, "%d-%02d_%s.jpg", game.attempts, shots++, label)
@@ -543,12 +550,7 @@ class TestSession private constructor(
         private const val MAX_SHOTS = 40
         /** A touch pauses the player; a stray one must not stall the run for good. */
         private const val PAUSE_MS = 3 * 60_000L
-        private const val NO_WINDOW_MS = 150_000L
-        private const val NO_PICTURE_MS = 90_000L
         private const val GONE_MS = 8_000L
-        private const val STILL_IDLE_MS = 90_000L
-        private const val STILL_MS = 240_000L
-        private const val IDLE_CPU = 2.0
 
         /** The session of this activity, when it was started by the run that is going on. */
         @JvmStatic

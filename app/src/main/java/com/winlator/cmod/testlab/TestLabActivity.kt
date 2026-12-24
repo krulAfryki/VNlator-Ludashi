@@ -1,6 +1,7 @@
 package com.winlator.cmod.testlab
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -12,6 +13,7 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.PowerManager
 import android.os.StatFs
 import android.provider.Settings
 import android.util.Log
@@ -58,6 +60,7 @@ class TestLabActivity : AppCompatActivity() {
     private var result by mutableStateOf<Result?>(null)
     private var shortcuts = emptyList<Shortcut>()
     private var runner: Job? = null
+    private var waiting: Pair<List<Shortcut>, RunOptions>? = null
     private val store by lazy { RunController.store(this) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -154,6 +157,11 @@ class TestLabActivity : AppCompatActivity() {
         store.save(state)
         TestWatchService.start(this)
         cool(::show)
+        // Somebody pressed the power button: a game started now would run behind the lock screen.
+        while (screenOff(this) && !store.stopRequested()) {
+            show(getString(R.string.testlab_screen_off))
+            delay(5000)
+        }
         for (seconds in COUNTDOWN downTo 1) {
             show(getString(R.string.testlab_starting_in, seconds))
             delay(1000)
@@ -162,7 +170,8 @@ class TestLabActivity : AppCompatActivity() {
         show(getString(R.string.testlab_preparing))
         val shortcut = withContext(Dispatchers.IO) {
             val shortcut = try {
-                RunController.prepare(this@TestLabActivity, game)
+                store.beat()
+                RunController.prepare(this@TestLabActivity, state, game)
             } catch (e: RuntimeException) {
                 Log.e(TAG, "cannot prepare ${game.name}", e)
                 null
@@ -285,7 +294,7 @@ class TestLabActivity : AppCompatActivity() {
                 .mapTo(HashSet()) { it.title }
             lifecycleScope.launch {
                 val again = withContext(Dispatchers.IO) { RunController.shortcuts(this@TestLabActivity).filter { it.name in failed } }
-                if (again.isNotEmpty()) start(again, shown.state?.options ?: options())
+                if (again.isNotEmpty()) askThenStart(again, shown.state?.options ?: options())
             }
         }
 
@@ -329,6 +338,38 @@ class TestLabActivity : AppCompatActivity() {
         val p = getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return RunOptions(p.getInt("minutes", 10), p.getInt("tries", TestRun.MAX_TRIES),
             if (p.getBoolean("goOn", false)) AfterMovie.GO_ON else AfterMovie.NEXT_GAME, p.getBoolean("dim", false))
+    }
+
+    private fun storageAllowed() = if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+        else ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+
+    /**
+     * Android must not have anything to ask once the run goes. Without access to the files nothing starts; a refused
+     * notification permission only hides the Stop button there.
+     */
+    private fun askThenStart(games: List<Shortcut>, options: RunOptions) {
+        if (!storageAllowed()) {
+            Toast.makeText(this, R.string.testlab_warn_files, Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= 30) {
+                startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            } else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), REQUEST_STORAGE)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this,
+                Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            waiting = games to options
+            ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQUEST_NOTIFICATIONS)
+            return
+        }
+        start(games, options)
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode != REQUEST_NOTIFICATIONS) return
+        val (games, options) = waiting ?: return
+        waiting = null
+        start(games, options)
     }
 
     private fun overlayAllowed() = Settings.canDrawOverlays(this)
@@ -378,11 +419,7 @@ class TestLabActivity : AppCompatActivity() {
         override fun start() {
             val model = setup ?: return
             val checked = model.games.orEmpty().filter { it.checked }.mapTo(HashSet()) { it.key }
-            // Without this the notification with Stop stays invisible on Android 13 and later.
-            if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this@TestLabActivity,
-                    Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)
-                ActivityCompat.requestPermissions(this@TestLabActivity, arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1)
-            start(shortcuts.filter { it.file.path in checked }, model.options)
+            askThenStart(shortcuts.filter { it.file.path in checked }, model.options)
         }
 
         override fun allowOverlay() {
@@ -405,6 +442,13 @@ class TestLabActivity : AppCompatActivity() {
 
     companion object {
         private const val TAG = "TestLab"
+        private const val REQUEST_STORAGE = 1
+        private const val REQUEST_NOTIFICATIONS = 2
+
+        /** Dark or locked: a game on screen cannot be seen. */
+        fun screenOff(context: Context): Boolean =
+            context.getSystemService(PowerManager::class.java)?.isInteractive == false ||
+                context.getSystemService(KeyguardManager::class.java)?.isKeyguardLocked == true
         private const val PREFS = "testlab_options"
         /** Time to stop the run between two games. */
         private const val COUNTDOWN = 8

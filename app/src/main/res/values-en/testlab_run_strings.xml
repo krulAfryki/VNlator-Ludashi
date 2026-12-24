@@ -69,4 +69,5 @@
     <string name="testlab_saved_download">Saved to Download: %1$s</string>
     <string name="testlab_export_failed">The log pack could not be written: %1$s</string>
     <string name="testlab_stopped">The test was stopped: %1$s</string>
+    <string name="testlab_screen_off">The screen is off or locked: unlock the phone.</string>
 </resources>
