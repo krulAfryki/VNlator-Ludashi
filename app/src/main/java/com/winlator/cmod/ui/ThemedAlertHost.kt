@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import com.winlator.cmod.ui.theme.ThemedDialogTitle
 import com.winlator.cmod.ui.theme.ThemedDialogScrollBody
 import android.view.ViewGroup
+import android.webkit.WebView
 import androidx.annotation.DrawableRes
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.animation.AnimatedVisibility
@@ -68,6 +69,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
 import com.winlator.cmod.ui.theme.ThemedDialogSurface
 import com.winlator.cmod.ui.theme.WinZOverlayTheme
 import com.winlator.cmod.ui.theme.controlAccentColor
@@ -481,6 +483,25 @@ object ThemedAlertHost {
     // does not throw away what was edited in it (Back still closes it).
     fun custom(activity: AppCompatActivity, dismissOnOutsideTap: Boolean, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) {
         showOverlay(activity, dismissOnOutsideTap, content)
+    }
+
+    /** A large card with a title, [view] (a document) and a close button. The view is destroyed with it. */
+    @JvmStatic
+    fun page(activity: AppCompatActivity, title: String, view: WebView, closeLabel: String) {
+        showOverlay(activity, false) { dismiss ->
+            ThemedDialogTitle(title)
+            AndroidView(
+                factory = { view },
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                onRelease = { it.destroy() }
+            )
+            Spacer(Modifier.height(10.dp))
+            Button(
+                onClick = dismiss,
+                modifier = Modifier.align(Alignment.End),
+                colors = ButtonDefaults.buttonColors(containerColor = controlAccentColor(), contentColor = MaterialTheme.colorScheme.onPrimary)
+            ) { Text(closeLabel) }
+        }
     }
 
     private fun showOverlay(activity: AppCompatActivity, content: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit) =

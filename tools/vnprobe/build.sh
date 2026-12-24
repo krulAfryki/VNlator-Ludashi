@@ -25,6 +25,10 @@ i686-w64-mingw32-strip "$out/vndisc.exe"
 i686-w64-mingw32-gcc -Os -municode -mwindows -static -Wall "$here"/vnclip/vnclip.c -o "$out/vnclip.exe" -lws2_32
 i686-w64-mingw32-strip "$out/vnclip.exe"
 
+# Documents Wine cannot show (GuestFiles.kt); installed next to vnclip.exe.
+i686-w64-mingw32-gcc -Os -municode -mwindows -static -Wall "$here"/vnopen/vnopen.c -o "$out/vnopen.exe" -lws2_32 -lshell32 -lshlwapi
+i686-w64-mingw32-strip "$out/vnopen.exe"
+
 # Test clips come from media.sh (needs ffmpeg); CI caches them. Skipped when already present
 # or with VNPROBE_NO_MEDIA=1 (compile check only).
 if [ "${VNPROBE_NO_MEDIA:-0}" != 1 ] && [ ! -f "$out/media/.complete" ]; then

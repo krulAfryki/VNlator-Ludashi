@@ -344,4 +344,10 @@
     <string name="vn_wallpaper_center">Center</string>
     <string name="vn_wallpaper_stretch">Stretch</string>
     <string name="vn_wallpaper_tile">Tile</string>
+    <string name="guest_open_title">Open file</string>
+    <string name="guest_open_file_message">The game wants to open “%1$s” in another app.</string>
+    <string name="guest_open_web_message">The game wants to open a web page:\n%1$s</string>
+    <string name="guest_open">Open</string>
+    <string name="guest_close">Close</string>
+    <string name="guest_open_failed">It could not be opened. No app for this kind of file may be installed.</string>
 </resources>
