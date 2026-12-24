@@ -226,7 +226,7 @@ class TestSession private constructor(
     }
 
     private fun createPlayer(): AutoPlayer = AutoPlayer(
-        null,
+        OcrReader.create(activity.applicationContext),
         PlayerOptions(stopAfterStoryMovie = state.options.afterMovie == AfterMovie.NEXT_GAME, engine = engine?.id),
         { grab(BIG_WIDTH) })
 
