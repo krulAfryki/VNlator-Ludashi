@@ -49,7 +49,6 @@ class TestScreensTest {
 
     private val resultActions = object : ResultActions {
         override fun export() {}
-        override fun upload() {}
         override fun retryFailed() {}
         override fun resume() {}
         override fun done() {}

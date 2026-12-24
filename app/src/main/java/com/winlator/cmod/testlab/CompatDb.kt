@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.preference.PreferenceManager
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.VnEngine
+import com.winlator.cmod.suite.CompatResult
 import com.winlator.cmod.ui.library.GameStatsLoader
 import com.winlator.cmod.vndb.VndbLinks
 import java.io.File
@@ -17,7 +18,7 @@ import java.util.concurrent.Executors
 
 /**
  * The compatibility results this phone knows: the public ones (CompatSync), its own runs and hand marks
- * (files/testlab/results.json). Reading is blocking: not on the UI thread.
+ * (files/testlab/results.json), which stay on this phone unless it is the list owner's (CompatOwner). Reading is blocking: not on the UI thread.
  */
 class CompatDb private constructor(private val context: Context) {
     companion object {
@@ -95,15 +96,40 @@ class CompatDb private constructor(private val context: Context) {
         val kept = local().filterNot { old ->
             added.any { it.source == old.source && CompatData.matches(GameRef(it.title, it.vndb), old) }
         }
+        write((added + kept).take(CompatData.MAX_ENTRIES))
+    }
+
+    private fun write(entries: List<CompatEntry>) {
         results.parentFile?.mkdirs()
         val temp = File(results.path + ".tmp")
-        temp.writeText(CompatData.writeTested((added + kept).take(CompatData.MAX_ENTRIES)))
+        temp.writeText(CompatData.writeTested(entries))
         temp.renameTo(results)
     }
 
     /** Keeps the results of a run of this phone. */
     fun recordRun(report: TestReport) {
         store(CompatData.entries(report, CompatEntry.Source.LOCAL))
+        changed()
+    }
+
+    /** Results a test run hands over (see SuiteHost.recordResults). */
+    fun record(results: List<CompatResult>) {
+        store(results.filter { it.title.isNotBlank() }.map {
+            CompatEntry(cleanText(it.title, 200), vndb = it.vndb, status = listStatus(it.status),
+                movies = enumOr(it.movies, MovieState.UNKNOWN), note = cleanText(it.note, 300), build = cleanText(it.build, 40),
+                date = it.date.take(30), source = CompatEntry.Source.LOCAL)
+        })
+        changed()
+    }
+
+    /** The owner wrote the public list: it is read at once, and this phone's own results for [games] give way to it. */
+    fun listWritten(text: String, games: List<GameRef>) {
+        sync.written(text.toByteArray())
+        synchronized(this) {
+            val old = local()
+            val kept = old.filterNot { entry -> games.any { CompatData.matches(it, entry) } }
+            if (kept.size != old.size) write(kept)
+        }
         changed()
     }
 

@@ -226,7 +226,6 @@ fun ProgressScreen(headline: String, message: String, finished: List<Pair<String
 
 interface ResultActions {
     fun export()
-    fun upload()
     fun retryFailed()
     fun resume()
     fun done()
@@ -309,7 +308,6 @@ private fun Buttons(canContinue: Boolean, busy: Boolean, anyFailed: Boolean, act
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         if (canContinue) Button(actions::resume) { Text(stringResource(R.string.testlab_continue)) }
         Button(actions::export, enabled = !busy) { Text(stringResource(R.string.testlab_export)) }
-        OutlinedButton(actions::upload, enabled = !busy) { Text(stringResource(R.string.testlab_upload)) }
         if (anyFailed) OutlinedButton(actions::retryFailed, enabled = !busy) { Text(stringResource(R.string.testlab_retry_failed)) }
         OutlinedButton(actions::done) { Text(stringResource(R.string.testlab_done)) }
     }

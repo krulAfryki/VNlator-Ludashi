@@ -951,6 +951,7 @@ private fun TestLabCard() {
             NavigationRow(Icons.Outlined.FactCheck, stringResource(R.string.testlab_open), stringResource(R.string.testlab_open_desc)) {
                 com.winlator.cmod.testlab.TestLabActivity.open(context)
             }
+            CompatListRow()
         }
     }
 }

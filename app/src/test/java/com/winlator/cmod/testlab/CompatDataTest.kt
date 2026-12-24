@@ -5,7 +5,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.IOException
-import java.net.URLDecoder
 import java.util.zip.ZipFile
 import java.io.File
 
@@ -98,7 +97,7 @@ class CompatDataTest {
         var online = true
         val good = report(game("Remote", Outcome.CRASHED)).toJson().toByteArray()
         val sync = CompatSync(folder.newFolder("compat"), { url, etag, _ ->
-            asked.add(url.substringAfter("VNlator-Ludashi") to etag)
+            asked.add(url.substringAfter("VNlator-Compatibility-list") to etag)
             when {
                 !online -> HttpAnswer(403)
                 url.endsWith("tested.json") -> if (etag == "t1") HttpAnswer(304)
@@ -112,7 +111,7 @@ class CompatDataTest {
         }, { now })
         assertEquals("Bundled", sync.entries("""{"schema":1,"games":[{"title":"Bundled"}]}""", "2099-01-01").single().title)
         assertTrue(sync.refresh())
-        assertEquals(listOf("/compat-data/tested.json" to "", "/contents/reports?ref=compat-data" to "", "/compat-data/reports/2026-12-24-a.json" to ""), asked)
+        assertEquals(listOf("/main/tested.json" to "", "/contents/reports?ref=main" to "", "/main/reports/2026-12-24-a.json" to ""), asked)
         assertEquals(listOf("Listed", "Remote"), sync.entries("", "2099-01-01").map { it.title })
         asked.clear()
         assertFalse(sync.refresh())
@@ -123,26 +122,16 @@ class CompatDataTest {
         assertThrows(IOException::class.java) { sync.refresh(force = true) }
         assertEquals(2, sync.entries("", "2099-01-01").size)
         assertFalse(sync.refresh())
-    }
-
-    @Test fun uploadFitsTheAddressAndHasNothingPersonal() {
-        val games = (1..30).map { game("Game number $it サノバウィッチ", if (it % 2 == 0) Outcome.CRASHED else Outcome.PLAYS, "v$it", listOf(movie, movie)) }
-        val report = report(*(games + game("Skipped", Outcome.NOT_TESTED)).toTypedArray())
-        val parts = Upload.parts(report)
-        assertTrue(parts.size > 1)
-        var count = 0
-        for (part in parts) {
-            assertTrue(part.url.length <= Upload.MAX_URL)
-            assertTrue(part.url.startsWith("https://github.com/krulAfryki/VNlator-Ludashi/new/compat-data/reports?filename=2026-12-24T130000-Phone-X-"))
-            val value = URLDecoder.decode(part.url.substringAfter("&value="), "UTF-8")
-            assertEquals(part.json, value)
-            for (private in listOf("Maria", "maria@", "/storage", "C:\\\\", "D:\\\\", "box", "timeline")) assertFalse(private, value.contains(private))
-            count += TestReport.fromJson(value)!!.games.size
-        }
-        assertEquals(30, count)
-        assertEquals(30, parts.map { it.fileName }.toSet().size.let { if (it == parts.size) 30 else 0 })
-        assertTrue(Upload.parts(report(game("x", Outcome.NOT_TESTED))).isEmpty())
-        assertEquals("crash in plugin.dll, mail <email>", Upload.scrub("crash in C:\\Users\\Maria\\My Games\\x\\plugin.dll, mail maria@example.com"))
+        // What the owner just wrote is the copy, and the address that still serves the old file is left alone.
+        online = true
+        sync.written("""{"schema":1,"games":[{"title":"Written","status":"broken"}]}""".toByteArray())
+        asked.clear()
+        assertTrue(sync.refresh(force = true))
+        assertFalse(asked.any { it.first.endsWith("tested.json") })
+        assertEquals("Written", sync.entries("", "2099-01-01").first().title)
+        now += 600_001
+        assertTrue(sync.refresh(force = true))
+        assertEquals("Listed", sync.entries("", "2099-01-01").first().title)
     }
 
     @Test fun zipIsRedactedAndLimited() {

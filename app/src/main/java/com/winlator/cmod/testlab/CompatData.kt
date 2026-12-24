@@ -21,6 +21,14 @@ data class CompatEntry(val title: String, val aliases: List<String> = emptyList(
 data class GameStatus(val status: TestStatus = TestStatus.NOT_TESTED, val movies: MovieState = MovieState.UNKNOWN,
                       val note: String = "", val date: String = "")
 
+/** "works", "minor", "broken"; everything else is not tested. */
+fun listStatus(word: String): TestStatus = when (word) {
+    "works" -> TestStatus.WORKS
+    "minor" -> TestStatus.MINOR
+    "broken" -> TestStatus.BROKEN
+    else -> TestStatus.NOT_TESTED
+}
+
 /** Parsing, matching and merging of compatibility results. All input from outside is untrusted. */
 object CompatData {
     const val MAX_ENTRIES = 3000
@@ -38,13 +46,7 @@ object CompatData {
         if (root.int("schema") != 1) return emptyList()
         return root.maps("games", MAX_ENTRIES).mapNotNull { g ->
             val title = g.str("title").ifEmpty { return@mapNotNull null }
-            val status = when (g.str("status", 12)) {
-                "works" -> TestStatus.WORKS
-                "minor" -> TestStatus.MINOR
-                "broken" -> TestStatus.BROKEN
-                else -> TestStatus.NOT_TESTED
-            }
-            CompatEntry(title, g.strings("aliases", 20), vndb(g.str("vndb", 12)), status,
+            CompatEntry(title, g.strings("aliases", 20), vndb(g.str("vndb", 12)), listStatus(g.str("status", 12)),
                 enumOr(g["movies"], MovieState.UNKNOWN), g.str("note", 300), g.str("build", 40), date(g.str("date", 30), latest),
                 enumOr(g["source"], CompatEntry.Source.SHARED))
         }

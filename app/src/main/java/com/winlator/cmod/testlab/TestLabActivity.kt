@@ -284,10 +284,6 @@ class TestLabActivity : AppCompatActivity() {
             ReportShare.share(this@TestLabActivity, zip)
         }
 
-        override fun upload() {
-            result?.let { ReportUpload.show(this@TestLabActivity, it.report) }
-        }
-
         override fun retryFailed() {
             val shown = result ?: return
             val failed = shown.report.games.filter { testStatus(it) == TestStatus.BROKEN || testStatus(it) == TestStatus.MINOR }
