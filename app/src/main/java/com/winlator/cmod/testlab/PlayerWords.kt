@@ -54,6 +54,10 @@ object PlayerWords {
     /** Headings of the save and load screens. */
     val SLOT_HEADING = list("ロード", "セーブ", "LOAD", "SAVE", "データロード", "データセーブ", "LOAD DATA", "SAVE DATA", "读取进度", "保存进度")
 
+    val ASKS_RIGHT_CLICK = list("右クリックでゲーム", "右クリックで戻", "右クリックで閉じ", "RIGHT CLICK TO", "RIGHTCLICK TO")
+    /** Entries only a menu inside the game has. */
+    val IN_GAME = list("SAVE", "セーブ", "QUICK SAVE", "Q.SAVE", "BACK LOG", "BACKLOG", "バックログ", "TITLE BACK", "タイトルに戻る", "タイトルへ戻る", "保存进度")
+
     val ASKS_NAME = list("名前", "NAME", "NOME", "姓名", "名字", "이름")
 
     /** Questions that must be answered with no. */
