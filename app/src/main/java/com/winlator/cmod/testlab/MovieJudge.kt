@@ -22,6 +22,7 @@ class MovieJudge {
         val gaps = ArrayList<Long>()
         var lastSignal = start
         var decided = false
+        var bigChanges = 0
     }
 
     private var watch: Watch? = null
@@ -90,6 +91,13 @@ class MovieJudge {
         if (signal != null) w.lastSignal = now
         val ended = if (w.source == "picture") now - lastBigMotion > 2500 else now - w.lastSignal > 1200
         if (thumb != null && !ended) sample(w, thumb, now)
+        if (w.source == "picture" && !w.decided && now - w.start > 15_000) {
+            // Long enough to know that it is not one.
+            watch = null
+            motionSince = -1
+            lastInput = now
+            return null
+        }
         if (w.decided) {
             if (ended) watch = null
             return null
@@ -139,6 +147,7 @@ class MovieJudge {
         val dt = now - last.t
         w.frameMs += dt
         w.intervals++
+        if (ScreenAnalysis.changed(last.thumb, thumb, 10) > 0.25) w.bigChanges++
         val moved = ScreenAnalysis.changed(last.thumb, thumb, 8) > 0.004 || ScreenAnalysis.meanDifference(last.thumb, thumb) > 0.8
         if (moved) {
             val gap = now - w.lastChange
@@ -156,6 +165,12 @@ class MovieJudge {
     /** A verdict, or null while more pictures are needed ([ended]: there are no more). */
     private fun decide(w: Watch, now: Long, ended: Boolean): MovieResult? {
         val age = now - w.start
+        // Without a signal there is only the picture: a movie is one that keeps moving as a whole. Anything else was
+        // a transition or an animation, and nothing is said about it.
+        if (w.source == "picture") {
+            val full = w.intervals > 0 && w.bigChanges >= w.intervals * 0.5
+            return if (full && w.movingMs >= (if (ended) 4000 else 7000)) record(w, now, MovieVerdict.PLAYED) else null
+        }
         if (w.samples == 0) return if (ended) record(w, now, MovieVerdict.UNCLEAR) else null
         val blank = w.black + w.white
         val mostlyBlack = w.black >= w.samples * 0.95

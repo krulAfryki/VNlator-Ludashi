@@ -15,7 +15,7 @@ class AutoPlayerTest {
         assertTrue("choice taken", game.choice >= 0)
         assertEquals(MovieVerdict.PLAYED, player.movies.single().verdict)
         assertEquals(Stage.STORY, player.movies.single().stage)
-        assertTrue("text screens ${player.textScreens}", player.textScreens >= 10)
+        assertTrue("text screens ${player.textScreens}", player.textScreens >= 3)
         assertTrue("took $time ms", time < 120_000)
     }
 

@@ -77,6 +77,7 @@ class AutoPlayer(
 
     // Story
     private var progressAt = 0L
+    private var countedAt = 0L
     private var progressThumb: Thumb? = null
     private var ladder = 0
     private var ctrlSince = 0L
@@ -126,7 +127,8 @@ class AutoPlayer(
         val verdict = judge.observe(t, signals, stage)
         if (verdict != null) {
             note(movieNote(verdict))
-            if (verdict.stage == Stage.STORY && options.stopAfterStoryMovie) done = true
+            // A movie known by the picture only is not proof enough to end the test there.
+            if (verdict.stage == Stage.STORY && verdict.source != "picture" && options.stopAfterStoryMovie) done = true
             // Skip it. A click in a free corner, not where a menu may be.
             movieSkip = 1
         }
@@ -521,7 +523,10 @@ class AutoPlayer(
 
         val before = progressThumb
         if (before == null || ScreenAnalysis.changed(before, t, 20) > 0.006) {
-            if (before != null && now - progressAt > 250) textScreens++
+            if (before != null && now - countedAt > 1000) {
+                textScreens++
+                countedAt = now
+            }
             progressThumb = t
             progressAt = now
             ladder = 0
@@ -650,7 +655,8 @@ class AutoPlayer(
         val entries = p.entries()
         if (p.aborted) return Step(stage, emptyList(), 300, takeNote())
         if (p.choicesOnly) {
-            if (entries.size in 1..6) return choose(t, entries.map { it.centerX to it.centerY }, "${entries.size} buttons")
+            if (entries.size in 2..6) return choose(t, entries.map { it.centerX to it.centerY }, "${entries.size} buttons")
+            if (entries.size == 1) return finishStep(listOf(Act.Click(entries[0].centerX, entries[0].centerY)), 1200)
             return Step(stage, emptyList(), 100, takeNote())
         }
         if (entries.isEmpty()) return advanceIntro()
