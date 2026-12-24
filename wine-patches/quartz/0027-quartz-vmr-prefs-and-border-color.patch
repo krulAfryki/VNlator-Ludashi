@@ -1,0 +1,128 @@
+quartz: VMR rendering preferences and VMR9 border colour.
+
+IVMRFilterConfig(9) rendering preferences, the VMR9 windowless border colour and
+DisplayModeChanged failed with E_NOTIMPL.
+
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index 2dee2c3..96bd06d 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -81,6 +81,7 @@ struct vmr7
+ 
+     VMR9AspectRatioMode aspect_mode;
+     COLORREF border_color;
++    DWORD rendering_prefs;
+     IVMRAspectRatioControl IVMRAspectRatioControl_iface;
+ };
+ 
+@@ -997,14 +998,25 @@ static HRESULT WINAPI filter_config_GetNumberOfStreams(IVMRFilterConfig *iface,
+ 
+ static HRESULT WINAPI filter_config_SetRenderingPrefs(IVMRFilterConfig *iface, DWORD flags)
+ {
+-    FIXME("iface %p, flags %#lx, stub!\n", iface, flags);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRFilterConfig(iface);
++
++    TRACE("filter %p, flags %#lx.\n", filter, flags);
++
++    /* The preferences are about overlays and offscreen surfaces we do not have. */
++    filter->rendering_prefs = flags;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI filter_config_GetRenderingPrefs(IVMRFilterConfig *iface, DWORD *flags)
+ {
+-    FIXME("iface %p, flags %p, stub!\n", iface, flags);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRFilterConfig(iface);
++
++    TRACE("filter %p, flags %p.\n", filter, flags);
++
++    if (!flags)
++        return E_POINTER;
++    *flags = filter->rendering_prefs;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI filter_config_SetRenderingMode(IVMRFilterConfig *iface, DWORD mode)
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index 54ab181..4146e55 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -116,6 +116,8 @@ struct quartz_vmr
+     HWND clipping_window;
+ 
+     VMR9AspectRatioMode aspect_mode;
++    DWORD rendering_prefs;
++    COLORREF border_color;
+ };
+ 
+ static const BITMAPINFOHEADER *get_filter_bitmap_header(const struct quartz_vmr *filter)
+@@ -1221,15 +1223,20 @@ static HRESULT WINAPI VMR9FilterConfig_SetRenderingPrefs(IVMRFilterConfig9 *ifac
+ 
+     TRACE("filter %p, flags %#lx.\n", filter, flags);
+ 
+-    return E_NOTIMPL;
++    filter->rendering_prefs = flags;
++    return S_OK;
+ }
+ 
+-static HRESULT WINAPI VMR9FilterConfig_GetRenderingPrefs(IVMRFilterConfig9 *iface, DWORD *renderflags)
++static HRESULT WINAPI VMR9FilterConfig_GetRenderingPrefs(IVMRFilterConfig9 *iface, DWORD *flags)
+ {
+-    struct quartz_vmr *This = impl_from_IVMRFilterConfig9(iface);
++    struct quartz_vmr *filter = impl_from_IVMRFilterConfig9(iface);
+ 
+-    FIXME("(%p/%p)->(%p) stub\n", iface, This, renderflags);
+-    return E_NOTIMPL;
++    TRACE("filter %p, flags %p.\n", filter, flags);
++
++    if (!flags)
++        return E_POINTER;
++    *flags = filter->rendering_prefs;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI VMR9FilterConfig_SetRenderingMode(IVMRFilterConfig9 *iface, DWORD mode)
+@@ -1484,10 +1491,8 @@ static HRESULT WINAPI VMR9WindowlessControl_RepaintVideo(IVMRWindowlessControl9
+ 
+ static HRESULT WINAPI VMR9WindowlessControl_DisplayModeChanged(IVMRWindowlessControl9 *iface)
+ {
+-    struct quartz_vmr *This = impl_from_IVMRWindowlessControl9(iface);
+-
+-    FIXME("(%p/%p)->(...) stub\n", iface, This);
+-    return E_NOTIMPL;
++    TRACE("iface %p.\n", iface);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI VMR9WindowlessControl_GetCurrentImage(IVMRWindowlessControl9 *iface, BYTE **dib)
+@@ -1508,18 +1513,22 @@ static HRESULT WINAPI VMR9WindowlessControl_GetCurrentImage(IVMRWindowlessContro
+ 
+ static HRESULT WINAPI VMR9WindowlessControl_SetBorderColor(IVMRWindowlessControl9 *iface, COLORREF color)
+ {
+-    struct quartz_vmr *This = impl_from_IVMRWindowlessControl9(iface);
++    struct quartz_vmr *filter = impl_from_IVMRWindowlessControl9(iface);
+ 
+-    FIXME("(%p/%p)->(...) stub\n", iface, This);
+-    return E_NOTIMPL;
++    TRACE("filter %p, color %#08lx.\n", filter, color);
++    filter->border_color = color;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI VMR9WindowlessControl_GetBorderColor(IVMRWindowlessControl9 *iface, COLORREF *color)
+ {
+-    struct quartz_vmr *This = impl_from_IVMRWindowlessControl9(iface);
++    struct quartz_vmr *filter = impl_from_IVMRWindowlessControl9(iface);
+ 
+-    FIXME("(%p/%p)->(...) stub\n", iface, This);
+-    return E_NOTIMPL;
++    TRACE("filter %p, color %p.\n", filter, color);
++    if (!color)
++        return E_POINTER;
++    *color = filter->border_color;
++    return S_OK;
+ }
+ 
+ static const IVMRWindowlessControl9Vtbl VMR9_WindowlessControl_Vtbl =

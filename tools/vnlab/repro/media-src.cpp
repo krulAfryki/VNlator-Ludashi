@@ -1,16 +1,20 @@
 // Movie playback as engines do it, from a file or from memory (archives): a source filter with an
 // IAsyncReader output pin, like the ones engines write for packed movies.
-//   media-src.exe <movie> <file|null|none|SUBTYPE> [default|vmr9wl|vmr7wl] [loops]
+//   media-src.exe <movie> <file|null|none|SUBTYPE> [default|vmr9wl|vmr7wl|evr] [loops]
 // With STRESS=n in the environment: n random Run/Pause/Stop/seek/window calls, then play to the end.
 // SUBTYPE: mpeg1 | avi | asf | wave. The movie must be red on top and blue at the bottom.
-//   i686-w64-mingw32-g++ -O1 -static -o media-src.exe media-src.cpp -lstrmiids -lole32 -loleaut32 -luuid -lgdi32
+//   i686-w64-mingw32-g++ -O1 -static -o media-src.exe media-src.cpp -lstrmiids -lmfuuid -lole32 -loleaut32 -luuid -lgdi32
 #include <windows.h>
 #define NO_DSHOW_STRSAFE
 #include <initguid.h>
 #include <dshow.h>
 #include <d3d9.h>
 #include <vmr9.h>
+#include <evr.h>
+#include <mfidl.h>
 #include <cstdio>
+
+DEFINE_GUID(CLSID_EVR_, 0xfa10746c, 0x9b63, 0x4b6c, 0xbc, 0x49, 0xfc, 0x30, 0x0e, 0xa5, 0xf2, 0x56);
 
 static BYTE *file_data;
 static LONG file_size;
@@ -286,7 +290,20 @@ int main(int argc, char **argv)
     CoInitialize(NULL);
     CoCreateInstance(CLSID_FilterGraph, NULL, CLSCTX_INPROC_SERVER, IID_IGraphBuilder, (void **)&g);
 
-    if (strcmp(renderer, "default"))
+    IMFVideoDisplayControl *evr_display = NULL;
+    if (!strcmp(renderer, "evr"))
+    {
+        HWND window = CreateWindowA("static", "movie", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 400, 300, 0, 0, 0, 0);
+        RECT r = {0, 0, 320, 240};
+        IMFGetService *service;
+        CoCreateInstance(CLSID_EVR_, NULL, CLSCTX_INPROC_SERVER, IID_IBaseFilter, (void **)&vmr);
+        g->AddFilter(vmr, L"EVR");
+        vmr->QueryInterface(IID_IMFGetService, (void **)&service);
+        service->GetService(MR_VIDEO_RENDER_SERVICE, IID_IMFVideoDisplayControl, (void **)&evr_display);
+        evr_display->SetVideoWindow(window);
+        evr_display->SetVideoPosition(NULL, &r);
+    }
+    else if (strcmp(renderer, "default"))
     {
         HWND window = movie_window = CreateWindowA("static", "movie", WS_OVERLAPPEDWINDOW | WS_VISIBLE, 0, 0, 400, 300, 0, 0, 0, 0);
         RECT r = {0, 0, 320, 240};
@@ -387,7 +404,24 @@ int main(int argc, char **argv)
     printf("paused %#lx:", hr);
     {
         BYTE *dib = NULL; LONG size = 0;
-        if (wl9) hr = wl9->GetCurrentImage(&dib);
+        if (evr_display)
+        {
+            /* twice: the second capture of a paused video has to work too */
+            for (int i = 0; i < 2; ++i)
+            {
+                static BITMAPINFOHEADER header;
+                BYTE *bits = NULL; DWORD bytes = 0; LONGLONG stamp;
+                header.biSize = sizeof(header);
+                hr = evr_display->GetCurrentImage(&header, &bits, &bytes, &stamp);
+                printf(" capture %d hr %#lx", i + 1, hr);
+                if (FAILED(hr)) break;
+                dib = (BYTE *)CoTaskMemAlloc(sizeof(header) + bytes);
+                memcpy(dib, &header, sizeof(header));
+                memcpy(dib + sizeof(header), bits, bytes);
+                CoTaskMemFree(bits);
+            }
+        }
+        else if (wl9) hr = wl9->GetCurrentImage(&dib);
         else if (wl7) hr = wl7->GetCurrentImage(&dib);
         else
         {

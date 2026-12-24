@@ -72,6 +72,8 @@ bundled runtime before launch (`WinePatchOverlay.java`).
 | `quartz/0024-…` | A movie that was skipped and then played again in the same graph often never started (still picture, no sound, no end event): a sample from the first playback stayed in the DirectSound renderer's queue. |
 | `quartz/0025-…` | Taking the current movie frame (`IBasicVideo::GetCurrentImage`, windowless `GetCurrentImage`: save thumbnails, fades after a movie) failed with the default renderer (VMR7) and returned an upside-down picture with VMR9; the size query failed everywhere. Windows passes. |
 | `quartz/0026-…` | VMR7 windowless (and windowed): `SetVideoPosition`/`SetDestinationPosition` were ignored (movie stretched over the whole window), `RepaintVideo`, aspect ratio mode, border colour and `DisplayModeChanged` failed. Test `tools/vnlab/repro/media-src.cpp` with `CHECK=1`. |
+| `quartz/0027-…` | VMR7/VMR9 rendering preferences, the VMR9 windowless border colour and `DisplayModeChanged` failed with E_NOTIMPL. |
+| `evr/0006-…` | `IMFVideoDisplayControl::GetCurrentImage` worked only once per frame: a second capture of a paused movie failed. Border colour and `GetFullscreen` no longer fail. Test `tools/vnlab/repro/media-src.cpp` with `evr`. |
 | `winegstreamer/0019-…` | DirectDraw streams (`IMultiMediaStream`) showed no picture for XviD/DivX/MJPEG AVI: the AVI splitter refused top-down RGB. |
 | `mf/0002-…`, `mf/0003-…`, `mfreadwrite/0004-…` | Upstream 04fc97d0, 37fd158b, 524d234d: audio type attributes that depend on the format are no longer copied to the next type (Wine bug 60481); crash on flush without an audio device. |
 | `mciavi32/0001-mciavi32-keep-window-size-when-put-has-no-size.patch` | wine-staging: MCI `put window at x y 0 0` collapsed the movie window. |
