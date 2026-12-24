@@ -37,6 +37,7 @@ class VnEngineTest {
         assertEquals("fvp", id("Memoria.exe", "graph.bin", "Memoria.hcb"))
         assertEquals("eushully", id("AGE.EXE", "SYS4INI.BIN", "DATA1.ALF"))
         assertEquals("mware", id("slow_damage_en.exe", "Mware.dll"))
+        assertEquals("flowers", id("Flowers.exe", "font/", "font/overlock_mod_font_installer.exe"))
         assertNull(id("game.exe", "readme.txt"))
     }
 
@@ -46,6 +47,7 @@ class VnEngineTest {
         assertEquals(listOf(VnEngine.Hint.BGI_SETUP), VnEngine.detect(listOf("BGI.exe", "Setup.exe"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.AGE_PATCH_FOLDER), VnEngine.detect(listOf("Kamidori English.exe", "agerc.dll"))!!.hints)
         assertEquals(emptyList<VnEngine.Hint>(), VnEngine.detect(listOf("agerc.dll", "SYS4INI.BIN"))!!.hints)
+        assertEquals(listOf(VnEngine.Hint.FLOWERS_FONT), VnEngine.detect(listOf("font/", "font/overlock_mod_font_installer.exe"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.QLIE_SCREEN_SIZE), VnEngine.detect(listOf("GameData/", "GameData/a.pack"))!!.hints)
     }
 
