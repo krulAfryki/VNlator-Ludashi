@@ -51,6 +51,8 @@ class MovieJudgeTest {
 
     @Test fun black() = assertEquals(MovieVerdict.BLACK, judge(20) { Canvas() }.verdict)
 
+    @Test fun blackInAWindowFrame() = assertEquals(MovieVerdict.BLACK, judge(20) { Canvas().fill(0f, 0f, 1f, 0.08f, 0x3080E0) }.verdict)
+
     @Test fun white() = assertEquals(MovieVerdict.WHITE, judge(20) { Canvas().fill(0f, 0f, 1f, 1f, 0xFFFFFF) }.verdict)
 
     @Test fun frozen() = assertEquals(MovieVerdict.FROZEN, judge(20) { Canvas().scenery(5) }.verdict)
