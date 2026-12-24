@@ -53,3 +53,5 @@ one when a screen comes back), until a movie of the story was judged, or the tim
 ## State
 - 13:40 UTC: contracts written, five agents work on the packages (tl-player, tl-ocr, tl-data, tl-run, integrator in /opt/wt/review). Next: merge lab/* into
   `ccr-abf9c2bb-2ys1tw`, review, push the branch `compat-data`, one CI build, tell the owner how to use it.
+- 14:40 UTC: branch `compat-data` pushed (41 games). tl-data finished (lab/tl-data). OCR 29.8 MB, so it is bundled. tl-run has the whole chain, fixes 6 review
+  points. tl-player: Artemis and QLIE engines play into the story by themselves; RealLive still stuck before the title. Not tried yet: upload page in a phone browser.
