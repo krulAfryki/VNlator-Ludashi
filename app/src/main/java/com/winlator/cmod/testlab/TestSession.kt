@@ -360,7 +360,7 @@ class TestSession private constructor(
         val reason = if (stuck && window && pictureSeen) why else ruled
         val dialogs = facts.messageBoxes
         dialogs.forEach { problem("message box: $it") }
-        movies.filter { it.verdict != MovieVerdict.PLAYED }.forEach { problem("movie ${it.name}: ${it.verdict}") }
+        movies.filter { it.verdict != MovieVerdict.PLAYED && it.verdict != MovieVerdict.UNCLEAR }.forEach { problem("movie ${it.name}: ${it.verdict}") }
         val report = GameReport(
             title = game.name,
             vndb = VndbLinks.linkedId(shortcut).orEmpty(),

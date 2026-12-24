@@ -259,8 +259,9 @@ object OutcomeRules {
         val after = "after ${f.seconds.toInt()} s"
         return when {
             !f.windowSeen -> Outcome.NO_START to if (f.exited) "closed $after without a window" else "no window $after"
-            // A game that ran into the story and then closed itself (end of a trial) worked until there.
-            f.exited -> Outcome.CRASHED to "the program ended $after (stage ${f.stage})"
+            // The end of a trial looks the same as a crash from here; the log tells.
+            f.exited -> Outcome.CRASHED to "the program ended $after (stage ${f.stage})" +
+                if (reached == Outcome.PLAYS) ": a crash, or the game closed itself (end of a trial?)" else ""
             !f.pictureSeen -> Outcome.NO_PICTURE to "a window, but never a picture"
             f.hung -> Outcome.HUNG to "no new picture and no activity (stage ${f.stage})"
             reached == Outcome.STARTS -> reached to "no title screen or story reached"
