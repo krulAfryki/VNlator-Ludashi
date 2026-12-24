@@ -1,0 +1,30 @@
+cmd: write redirected output in the console code page
+
+chcp 932 or 65001 followed by "echo ... > file" (or a pipe) wrote the text in the
+system's OEM code page, so Japanese became '?' on a non-Japanese locale and UTF-8
+files were wrong everywhere. Native Windows uses the code page set with chcp
+(tools/winref/forf.bat on Windows Server 2022/2025).
+
+--- a/programs/cmd/wcmdmain.c
++++ b/programs/cmd/wcmdmain.c
+@@ -497,13 +497,17 @@
+     if (WriteConsoleW(handle, message, len, &nOut, NULL)) return;
+     if (!unicodeOutput)
+     {
++        UINT code_page = GetConsoleOutputCP();
++        BOOL utf = code_page == CP_UTF8 || code_page == CP_UTF7;
++
+         if (!(buffer = get_file_buffer()))
+             return;
+ 
+-        /* Convert to OEM, then output */
+-        convertedChars = WideCharToMultiByte(GetOEMCP(), 0, message,
++        /* Convert to the code page set with chcp like native, then output */
++        if (!code_page) code_page = GetOEMCP();
++        convertedChars = WideCharToMultiByte(code_page, 0, message,
+                                              len, buffer, MAX_WRITECONSOLE_SIZE,
+-                                             "?", &usedDefaultChar);
++                                             utf ? NULL : "?", utf ? NULL : &usedDefaultChar);
+         WriteFile(handle, buffer, convertedChars, &nOut, FALSE);
+     }
+     else
