@@ -72,11 +72,10 @@ for attempt in 1 2 3; do
     echo "wine clone attempt $attempt failed, retrying"; sleep 15
 done
 
-mkdir -p "$work/build"
-cd "$work/build"
-# Relative source path: __FILE__ strings, and so the checked section sizes, do not depend on $work.
+# In the source tree, like the runtime: __FILE__ strings, and so the checked section sizes, are the same.
+cd "$work/wine"
 configure() {
-    ../wine/configure --enable-archs=arm64ec,aarch64 --disable-tests --enable-winegstreamer \
+    ./configure --enable-archs=arm64ec,aarch64 --disable-tests --enable-winegstreamer \
         --without-x --without-freetype --without-gstreamer --without-vulkan --without-alsa \
         --without-pulse --without-dbus --without-gnutls --without-fontconfig --without-cups \
         --without-sane --without-krb5 --without-usb --without-pcap --without-netapi \
