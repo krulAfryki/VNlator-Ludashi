@@ -28,10 +28,11 @@ for i in "${!MODULES[@]}"; do case "${MODULES[i]}" in *.exe) unset "MODULES[i]" 
 
 # file MODULE: programs carry their extension in MODULES. path MODULE: where the build tree has it
 # (and, without the leading directory, the runtime).
-file() { case "$1" in *.exe) echo "$1" ;; *) echo "$1.dll" ;; esac; }
+file() { case "$1" in *.exe|*.acm) echo "$1" ;; *) echo "$1.dll" ;; esac; }
 path() {
     case "$1" in
         *.exe) echo "programs/${1%.exe}/aarch64-windows/$1" ;;
+        *.acm) echo "dlls/$1/aarch64-windows/$1" ;;
         *) echo "dlls/$1/aarch64-windows/$1.dll" ;;
     esac
 }
