@@ -508,6 +508,9 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Test mode is being split up (owner, 2026-12-24).** New repositories: `krulAfryki/VNlator-Test-Suite` (the whole suite, built there, downloaded by the app) and
+      `krulAfryki/VNlator-Compatibility-list` (`tested.json`, `reports/`, `check.py`; the owner wants to update it from the app). Only the basics are set up. The owner names
+      changes to the suite first: **do not move or write suite code before that**. The app still uses `testlab/` and branch `compat-data`; keep both until it is switched over.
 - [ ] **Owner: check the night's patches** with `tools/vnlab/research/night/test-list.md` (10 short tests first). Most at risk: sound (new dsound/FAudio), movies (quartz), a 32-bit game that
       dislikes 4 GB addresses. The test mode can do most of it alone.
 - Paused night jobs, saved as branches in `project-management/wip/night-2026-12-24.bundle` on `experimental`: DXVK shader cache build (`expdxvk`), real-Windows reference run on GitHub
