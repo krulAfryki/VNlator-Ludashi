@@ -51,12 +51,21 @@ winex11.drv, winepulse.drv, mmdevapi, dsound, quartz, mfplat, winegstreamer.dll,
 Side finding: the runtime's DLLs have no translated resources (no Japanese strings; built without po support), so MessageBox
 buttons and common dialogs are English even with ja_JP. Our CI-built DLLs have the same gap. [tested, string search]
 
-## Switching the rebuilt library on (not done yet)
-The overlay should take `assets/wine_unix/<runtime>/` only for a launch with `VN_UNIX_LIBS=1` in the container or shortcut
-environment, only if the installed file (or its backup) has the SHA-256 in `manifest.json`; without the variable the original
-is restored from `.vn_originals`. The APK workflow must run `build-wine-unix.sh` (about 5 minutes; needs
-`libgstreamer-plugins-base1.0-dev` on the runner).
+## How the rebuilt library is switched on
+`WinePatchOverlay` takes `assets/wine_unix/<runtime>/` only for a launch with `VN_UNIX_LIBS=1` in the container or shortcut
+environment, and only if the installed file (or its backup) has the SHA-256 in `manifest.json`. Without the variable the
+original comes back from `.vn_originals`. `build-apk.yml` builds it (`continue-on-error`, so an APK is never lost; the step
+has not run on GitHub yet). Kotlin/Java not compiled here; only `javac` symbol check of `WinePatchOverlay`.
 
 ## Owner should check on the phone
+- Experimental: add `VN_UNIX_LIBS=1` to a game with an MP4 opening; `[patches]` shows one more file; movie and sound still
+  play, sound no longer early. Remove the variable to go back.
 - A 32-bit game still starts; a big one that crashed with out-of-memory now survives (patch 2). Old games that crash only now:
   set `WINE_LARGE_ADDRESS_AWARE=0`.
+
+## Left
+- Ask GameNative for (or find) the 11.9 source; with it ntdll.so/wineserver/win32u/winex11 become buildable (mouse offset,
+  GetGlyphOutline size).
+- qemu load test recipe (for any unix library): Android 11 arm64 emulator image -> `super` partition at 3 MiB is the system
+  ext4; linker64 and libc are in `com.android.runtime.apex`; `qemu-aarch64-static -L root`, LD_LIBRARY_PATH = ImageFS
+  usr/lib + a stub libGL.so.1; a two-function fake ntdll.so (`repro/wg-unix-fake-ntdll.c`).

@@ -514,7 +514,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         wineInfo = WineInfo.fromIdentifier(this, contentsManager, wineVersion);
 
         imageFs.setWinePath(wineInfo.path);
-        com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
+        EnvVars overlayEnv = new EnvVars(container.getEnvVars());
+        if (shortcut != null) overlayEnv.putAll(shortcut.getExtra("envVars"));
+        com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo, overlayEnv.get("VN_UNIX_LIBS").equals("1"));
         com.winlator.cmod.core.VnProbeInstaller.install(this, container);
 
         ProcessHelper.removeAllDebugCallbacks();

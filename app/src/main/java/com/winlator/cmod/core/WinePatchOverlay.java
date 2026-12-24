@@ -29,6 +29,8 @@ public final class WinePatchOverlay {
     private static final String TAG = "WinePatchOverlay";
     private static final String ASSET_ROOT = "wine_patches";
     private static final String BINARY_PATCH_ROOT = "wine_binary_patches";
+    /** Experimental rebuilt unix libraries (.github/scripts/build-wine-unix.sh), used only on request. */
+    private static final String UNIX_ROOT = "wine_unix";
     private static final String MARKER = ".vn_patches";
     private static final String ORIGINALS = ".vn_originals";
 
@@ -41,7 +43,7 @@ public final class WinePatchOverlay {
         return status;
     }
 
-    public static void apply(Context context, WineInfo wineInfo) {
+    public static void apply(Context context, WineInfo wineInfo, boolean unixLibs) {
         status = null;
         if (wineInfo == null || wineInfo.path == null || wineInfo.path.isEmpty()) return;
         File runtimeDir = new File(wineInfo.path);
@@ -66,9 +68,29 @@ public final class WinePatchOverlay {
                 new File(originals, relative).delete();
                 it.remove();
             }
-            if (files.isEmpty() && binaryPatches == null && backedUp.isEmpty()) return;
+            // Rebuilt unix libraries replace exactly the build they were made for; otherwise (and when
+            // switched off) the "no longer in the set" step below gives the original back.
+            java.util.Map<String, String> unixFiles = new java.util.HashMap<>();
+            String unixRoot = UNIX_ROOT + "/" + wineInfo.identifier();
+            String unixManifest = unixLibs ? readAsset(assets, unixRoot + "/manifest.json") : null;
+            if (unixManifest != null) {
+                JSONArray entries = new JSONObject(unixManifest).getJSONArray("files");
+                for (int i = 0; i < entries.length(); i++) {
+                    JSONObject entry = entries.getJSONObject(i);
+                    String relative = entry.getString("file");
+                    File original = new File(originals, relative);
+                    if (!original.isFile()) original = new File(runtimeDir, relative);
+                    if (original.isFile() && sha256(java.nio.file.Files.readAllBytes(original.toPath()))
+                            .equalsIgnoreCase(entry.getString("sha256")))
+                        unixFiles.put(relative, entry.getString("sha256_new"));
+                }
+            }
+            if (files.isEmpty() && unixFiles.isEmpty() && binaryPatches == null && backedUp.isEmpty()) return;
 
             String fingerprint = fingerprint(source, base, files, binaryPatches);
+            if (!unixFiles.isEmpty()) fingerprint += "+unix" + new java.util.TreeMap<>(unixFiles).values();
+            files = new ArrayList<>(files);
+            files.addAll(unixFiles.keySet());
             File marker = new File(runtimeDir, MARKER);
             String applied = marker.isFile() ? FileUtils.readString(marker) : null;
             // Marker: the fingerprint, then one line per runtime file of an unknown build.
@@ -106,7 +128,8 @@ public final class WinePatchOverlay {
                     File backup = new File(originals, relative);
                     if (target.isFile() && !backup.exists()) backUp(target, backup);
                     File partial = new File(target.getPath() + ".part");
-                    try (InputStream in = source.open(base + "/" + relative);
+                    try (InputStream in = unixFiles.containsKey(relative) ? assets.open(unixRoot + "/" + relative)
+                                 : source.open(base + "/" + relative);
                          OutputStream out = new java.io.FileOutputStream(partial)) {
                         byte[] buffer = new byte[64 * 1024];
                         int read;

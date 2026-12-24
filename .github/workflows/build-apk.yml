@@ -149,6 +149,16 @@ jobs:
         timeout-minutes: 15
         run: bash .github/scripts/fetch-jp-fonts.sh app/src/main/assets
 
+      # Experimental: winegstreamer.so rebuilt from source, used only with VN_UNIX_LIBS=1.
+      # A failure here does not fail the APK.
+      - name: Build rebuilt unix libraries (experimental)
+        continue-on-error: true
+        timeout-minutes: 25
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends \
+            gcc-mingw-w64-i686 gcc-mingw-w64-x86-64 flex bison libglib2.0-dev libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
+          bash .github/scripts/build-wine-unix.sh
+
       - name: Strip debug info from the bundled Wine runtime and ImageFS
         timeout-minutes: 25
         run: bash .github/scripts/slim-runtime-assets.sh
