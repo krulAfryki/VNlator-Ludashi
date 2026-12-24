@@ -103,10 +103,10 @@ public final class OrientationOverflowView extends AppCompatImageButton {
                 }
         ));
 
-        if (com.winlator.cmod.testlab.RunController.isEnabled(getContext())) {
+        if (com.winlator.cmod.suite.SuiteLoader.isEnabled(getContext())) {
             View test = createRow(getContext().getString(R.string.testlab_open), false, false, v -> {
                 popup.dismiss();
-                com.winlator.cmod.testlab.TestLabActivity.open(activity);
+                com.winlator.cmod.suite.SuiteActivity.open(activity);
             });
             ((ViewGroup) test).getChildAt(1).setVisibility(View.INVISIBLE);
             content.addView(test);

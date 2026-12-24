@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="testsuite_mb">%1$d MB</string>
+    <string name="testsuite_download">Download test suite</string>
+    <string name="testsuite_download_size">Download test suite (%1$s)</string>
+    <string name="testsuite_download_desc">Fetched from GitHub when you tap</string>
+    <string name="testsuite_download_confirm">Download version %1$s of the test suite (%2$s)?</string>
+    <string name="testsuite_download_yes">Download</string>
+    <string name="testsuite_checking">Looking for the test suite…</string>
+    <string name="testsuite_downloading">Downloading the test suite…</string>
+    <string name="testsuite_downloaded">The test suite is installed.</string>
+    <string name="testsuite_up_to_date">The test suite is up to date.</string>
+    <string name="testsuite_check">Check for update</string>
+    <string name="testsuite_installed">Installed: version %1$s (%2$s)</string>
+    <string name="testsuite_remove">Remove test suite</string>
+    <string name="testsuite_remove_confirm">Remove the downloaded test suite? Earlier runs and reports are kept.</string>
+    <string name="testsuite_remove_yes">Remove</string>
+    <string name="testsuite_removed">The test suite is removed.</string>
+    <string name="testsuite_restart">%1$s The app restarts now.</string>
+    <string name="testsuite_run_active">A test run is going on. Stop it first.</string>
+    <string name="testsuite_missing">The test suite is not installed. Download it in Settings.</string>
+    <string name="testsuite_failed">The test suite failed: %1$s</string>
+    <string name="testsuite_not_published">No test suite has been published yet.</string>
+    <string name="testsuite_network">Download failed: %1$s</string>
+    <string name="testsuite_corrupt">The download is damaged (%1$s). Try again.</string>
+    <string name="testsuite_app_too_old">The test suite needs a newer app. Update the app first.</string>
+    <string name="testsuite_suite_too_old">The test suite is not ready for this app yet. Try again later.</string>
+    <string name="testsuite_storage">The test suite could not be saved: %1$s</string>
+</resources>

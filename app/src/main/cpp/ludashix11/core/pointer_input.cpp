@@ -38,6 +38,12 @@ void PointerInput::SetRawInputEnabled(bool enabled) {
     rawAnchor.reset();
 }
 
+void PointerInput::Position(int32_t& x, int32_t& y) {
+    auto guard = display.Lock();
+    x = position.x;
+    y = position.y;
+}
+
 void PointerInput::WarpTo(int16_t nextX, int16_t nextY) {
     auto guard = display.Lock();
     UpdatePosition(nextX, nextY);

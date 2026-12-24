@@ -139,8 +139,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         }
 
         // A compatibility test run restarts the app after every game: back to it, before anything asks a question.
-        if (savedInstanceState == null && com.winlator.cmod.testlab.RunController.needsScreen(this)) {
-            com.winlator.cmod.testlab.TestLabActivity.resume(this);
+        if (savedInstanceState == null && com.winlator.cmod.suite.SuiteLoader.needsScreen(this)) {
+            com.winlator.cmod.suite.SuiteActivity.open(this);
             finish();
             return;
         }

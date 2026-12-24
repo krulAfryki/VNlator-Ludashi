@@ -355,6 +355,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     public synchronized void warpPointer(int x, int y) {
         if (handle != 0) nativeInput(handle, 4, x, y);
     }
+    /** Where the X server has the pointer (screen pixels), also after the game moved it; null without a server. */
+    public synchronized int[] getPointerPosition() {
+        int[] out = new int[2];
+        return !destroyed && handle != 0 && nativePointer(handle, out) ? out : null;
+    }
     public synchronized void setRawInputEnabled(boolean enabled) {
         if (handle != 0) nativeInput(handle, 5, enabled ? 1 : 0, 0);
     }
@@ -585,6 +590,7 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
     private static native void nativeFrameTimeline(long handle, long id);
     private static native void nativeOptions(long handle, boolean fullscreen, boolean cursor, int fps, float refresh);
     private static native void nativeMagnifierZoom(long handle, float zoom);
+    private static native boolean nativePointer(long handle, int[] out);
     private static native void nativeFitWindow(long handle, int mode);
     private static native boolean nativeFitRect(long handle, int[] out);
     private static native void nativeRefreshRates(long handle, int[] rates);

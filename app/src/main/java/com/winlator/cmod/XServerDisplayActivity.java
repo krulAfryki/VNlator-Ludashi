@@ -217,7 +217,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private ContentsManager contentsManager;
     private boolean navigationFocused = false;
     /** Set when this game is one start of a compatibility test run; null for every normal start. */
-    private com.winlator.cmod.testlab.TestSession testSession;
+    private com.winlator.cmod.suite.GameSession testSession;
     private MidiHandler midiHandler;
     private String midiSoundFont = "";
     private String lc_all = "";
@@ -462,7 +462,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         playtimePrefs = getSharedPreferences("playtime_stats", MODE_PRIVATE);
-        testSession = com.winlator.cmod.testlab.TestSession.attach(this, getIntent());
+        testSession = com.winlator.cmod.suite.GameSession.attach(this, getIntent());
         shortcutName = getIntent().getStringExtra("shortcut_name");
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
@@ -497,6 +497,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (shortcutPath != null && !shortcutPath.isEmpty()) {
             shortcut = new Shortcut(container, new File(shortcutPath));
+            if (testSession != null) testSession.bind(shortcut);
             final Shortcut launchedShortcut = shortcut;
             final android.content.Context appContext = getApplicationContext();
             if (testSession == null && !isHelperRun()) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
@@ -1117,7 +1118,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private void suggestScreen(String screen, com.winlator.cmod.core.ScreenAdvisor.Kind kind) {
         if (shortcut == null || isFinishing() || isDestroyed() || exiting.get()) return;
         if (screen.equals(currentScreen()) || !com.winlator.cmod.core.ScreenAdvisor.shouldAsk(shortcut, screen)) return;
-        if (testSession != null) { testSession.screenTooSmall(screen, kind); return; }
+        if (testSession != null) { testSession.screenTooSmall(screen, kind.name()); return; }
         boolean framed = kind == com.winlator.cmod.core.ScreenAdvisor.Kind.FRAMED;
         boolean fits = fitWindowMode() == com.winlator.cmod.widget.XServerRendererView.FIT_WINDOW;
         if (framed && fits && isSidebarFitWindowSupported()) return; // already shown without its frame
@@ -1164,8 +1165,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private String missingRuntimeLabel;
 
     /** The game (or everything in the container) ended by itself. */
-    private void onGuestExited() {
-        if (testSession != null) { testSession.guestExited(); return; }
+    private void onGuestExited(int status) {
+        if (testSession != null) { testSession.guestExited(status); return; }
         if (!exiting.get() && shortcut != null) {
             if (!isHelperRun()) com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
                     android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
@@ -1261,16 +1262,16 @@ public class XServerDisplayActivity extends AppCompatActivity {
             });
     }
 
-    // For the compatibility test mode.
-    public boolean isTestGameWindowSeen() { return gameWindowSeen; }
+    // For the compatibility test suite.
+    public boolean isSuiteGameWindowSeen() { return gameWindowSeen; }
 
     /** The game is on screen and running: pictures of it say something. */
-    public boolean isTestWatchable() {
+    public boolean isSuiteWatchable() {
         return !isPaused && !guestSuspended && !exiting.get() && !isInPictureInPictureMode()
                 && (drawerLayout == null || !drawerLayout.isDrawerVisible(GravityCompat.START));
     }
 
-    public void testEnd() { exit(); }
+    public void suiteEnd() { exit(); }
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
@@ -1702,7 +1703,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         guestProgramLauncherComponent.setEnvVars(envVars);
         guestProgramLauncherComponent.setTerminationCallback((status) -> {
             com.winlator.cmod.core.VnLogSession.guestExited(status);
-            runOnUiThread(this::onGuestExited);
+            runOnUiThread(() -> onGuestExited(status));
         });
 
         environment.addComponent(guestProgramLauncherComponent);

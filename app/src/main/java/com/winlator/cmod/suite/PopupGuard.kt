@@ -1,4 +1,4 @@
-package com.winlator.cmod.testlab
+package com.winlator.cmod.suite
 
 /**
  * During a test run nobody is there to answer a popup: while [sink] is set, [com.winlator.cmod.ui.ThemedAlertHost]
