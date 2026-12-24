@@ -14,7 +14,10 @@ data class EngineSkip(
 ) {
     companion object {
         private val DEFAULT = EngineSkip()
-        private val TABLE = mapOf<String, EngineSkip>()
+        private val TABLE = mapOf(
+            // ONScripter (PONScripter trial of Umineko): the Ctrl that skips text also ends the movie.
+            "nscripter" to EngineSkip(ctrl = false)
+        )
 
         fun of(engine: String?) = TABLE[engine] ?: DEFAULT
     }
