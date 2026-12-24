@@ -20,6 +20,7 @@ import android.widget.TextView
 import com.winlator.cmod.R
 import com.winlator.cmod.XServerDisplayActivity
 import com.winlator.cmod.container.Shortcut
+import com.winlator.cmod.core.AppUtils
 import com.winlator.cmod.core.DDrawAdvisor
 import com.winlator.cmod.core.DDrawWatch
 import com.winlator.cmod.core.ExeFile
@@ -114,6 +115,22 @@ class TestSession private constructor(
 
     /** The program in the container ended. */
     fun guestExited() { guestExit = true }
+
+    /** The activity cannot start the game and will close through its normal exit. */
+    fun startFailed(reason: String) {
+        if (!ended.compareAndSet(false, true)) return
+        running = false
+        val report = RunController.emptyReport(activity, game, Outcome.NO_START, reason).copy(starts = game.attempts)
+        store.update { TestRun.finishAttempt(it, index, AttemptResult(Outcome.NO_START, reason, "", report.toJson()), null,
+            System.currentTimeMillis()) }
+    }
+
+    /** The activity gives up before the game has anything to close: the app restarts and the run goes on. */
+    fun abort(reason: String) {
+        startFailed(reason)
+        dispose()
+        AppUtils.restartApplication(activity.applicationContext)
+    }
 
     /** The activity is closing. When the session did not ask for it, the user did: the run stops. */
     fun onExit() {

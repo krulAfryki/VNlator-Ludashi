@@ -468,12 +468,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (container == null) {
             Log.e("XServerDisplayActivity", "Failed to retrieve container with ID: " + containerId);
+            if (testSession != null) testSession.abort("the container of the shortcut is gone");
             finish();
             return;
         }
 
         if (!com.winlator.cmod.core.ContainerSessionGate.start(container.id)) {
             android.widget.Toast.makeText(this, "This container is busy applying components.", android.widget.Toast.LENGTH_LONG).show();
+            if (testSession != null) testSession.abort("the container is busy applying components");
             finish(); return;
         }
         ownsPrefixLease = true;
@@ -771,6 +773,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         Log.e("OpenGLDriver", "Driver startup failed", error);
                         runOnUiThread(() -> {
                             android.widget.Toast.makeText(this, error.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                            if (testSession != null) testSession.startFailed("graphics driver: " + error.getMessage());
                             exit();
                         });
                         return;
@@ -787,6 +790,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         Log.e("LudashiX11", "Display startup failed", e);
                         runOnUiThread(() -> {
                             android.widget.Toast.makeText(this, e.getMessage(), android.widget.Toast.LENGTH_LONG).show();
+                            if (testSession != null) testSession.startFailed("display: " + e.getMessage());
                             exit();
                         });
                     }
