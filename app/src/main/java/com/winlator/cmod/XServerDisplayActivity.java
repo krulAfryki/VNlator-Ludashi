@@ -3900,7 +3900,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this, "dxwrapper/" + dxvkWrapper + ".tzst",
                         windowsDir, onExtractFileListener);
 
-                if (compareVersion(dxvkWrapper, "2.4") < 0) {
+                // DXVK 1.x is for GPUs which cannot run DXVK 2; d8vk needs what DXVK 2 needs,
+                // and the 1.10.3 archive has its own d3d8.
+                if (compareVersion(dxvkWrapper, "2.0") >= 0 && compareVersion(dxvkWrapper, "2.4") < 0) {
                     Log.d(TAG, "Extracting d8vk as part of DXVK version " + dxvkWrapper);
                     TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, this,
                             "dxwrapper/d8vk-" + DefaultVersion.D8VK + ".tzst", windowsDir, onExtractFileListener);
