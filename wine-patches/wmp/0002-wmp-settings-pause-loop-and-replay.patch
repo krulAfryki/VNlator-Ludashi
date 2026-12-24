@@ -1,0 +1,314 @@
+wmp: pause, loop and play count, mute, balance, rate; replay after the end.
+
+pause, setMode("loop"), playCount, mute and balance were stubs, and the filter
+graph stayed running at its end after EC_COMPLETE, so play() could not restart
+the movie.
+
+diff --git a/dlls/wmp/player.c b/dlls/wmp/player.c
+index 12e1bfa..75d0cdf 100644
+--- a/dlls/wmp/player.c
++++ b/dlls/wmp/player.c
+@@ -795,6 +795,32 @@ static IWMPPlayer4Vtbl WMPPlayer4Vtbl = {
+     WMPPlayer4_openPlayer
+ };
+ 
++/* IBasicAudio takes [-10000, 0], WMP [0, 100]. */
++static HRESULT apply_audio_settings(WindowsMediaPlayer *wmp)
++{
++    if (!wmp->basic_audio)
++        return S_FALSE;
++
++    IBasicAudio_put_Balance(wmp->basic_audio, wmp->balance * 100);
++    return IBasicAudio_put_Volume(wmp->basic_audio,
++            wmp->mute ? -10000 : 10000 * wmp->volume / 100 - 10000);
++}
++
++static VARIANT_BOOL *find_mode(WindowsMediaPlayer *wmp, const WCHAR *mode)
++{
++    if (!mode)
++        return NULL;
++    if (!wcsicmp(mode, L"autoRewind"))
++        return &wmp->auto_rewind;
++    if (!wcsicmp(mode, L"loop"))
++        return &wmp->loop;
++    if (!wcsicmp(mode, L"showFrame"))
++        return &wmp->show_frame;
++    if (!wcsicmp(mode, L"shuffle"))
++        return &wmp->shuffle;
++    return NULL;
++}
++
+ static inline WindowsMediaPlayer *impl_from_IWMPSettings(IWMPSettings *iface)
+ {
+     return CONTAINING_RECORD(iface, WindowsMediaPlayer, IWMPSettings_iface);
+@@ -928,57 +954,99 @@ static HRESULT WINAPI WMPSettings_put_invokeURLs(IWMPSettings *iface, VARIANT_BO
+ static HRESULT WINAPI WMPSettings_get_mute(IWMPSettings *iface, VARIANT_BOOL *p)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%p)\n", This, p);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%p)\n", This, p);
++
++    if (!p)
++        return E_POINTER;
++    *p = This->mute;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_put_mute(IWMPSettings *iface, VARIANT_BOOL v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%x)\n", This, v);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%x)\n", This, v);
++
++    This->mute = v;
++    apply_audio_settings(This);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_get_playCount(IWMPSettings *iface, LONG *p)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%p)\n", This, p);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%p)\n", This, p);
++
++    if (!p)
++        return E_POINTER;
++    *p = This->play_count;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_put_playCount(IWMPSettings *iface, LONG v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%ld)\n", This, v);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%ld)\n", This, v);
++
++    if (v < 1)
++        return E_INVALIDARG;
++    This->play_count = This->plays_left = v;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_get_rate(IWMPSettings *iface, double *p)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%p)\n", This, p);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%p)\n", This, p);
++
++    if (!p)
++        return E_POINTER;
++    *p = This->rate;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_put_rate(IWMPSettings *iface, double v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%lf)\n", This, v);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%lf)\n", This, v);
++
++    if (v <= 0.0)
++        return E_NOTIMPL;
++    This->rate = v;
++    if (This->media_seeking)
++        IMediaSeeking_SetRate(This->media_seeking, v);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_get_balance(IWMPSettings *iface, LONG *p)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%p)\n", This, p);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%p)\n", This, p);
++
++    if (!p)
++        return E_POINTER;
++    *p = This->balance;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_put_balance(IWMPSettings *iface, LONG v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%ld)\n", This, v);
+-    return E_NOTIMPL;
++
++    TRACE("(%p)->(%ld)\n", This, v);
++
++    if (v < -100 || v > 100)
++        return E_INVALIDARG;
++    This->balance = v;
++    apply_audio_settings(This);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_get_volume(IWMPSettings *iface, LONG *p)
+@@ -994,31 +1062,46 @@ static HRESULT WINAPI WMPSettings_get_volume(IWMPSettings *iface, LONG *p)
+ static HRESULT WINAPI WMPSettings_put_volume(IWMPSettings *iface, LONG v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
++
+     TRACE("(%p)->(%ld)\n", This, v);
++
+     This->volume = v;
+     if (!This->filter_graph)
+         return S_OK;
+-
+-    /* IBasicAudio -   [-10000, 0], wmp - [0, 100] */
+-    v = 10000 * v / 100 - 10000;
+     if (!This->basic_audio)
+         return S_FALSE;
+ 
+-    return IBasicAudio_put_Volume(This->basic_audio, v);
++    return apply_audio_settings(This);
+ }
+ 
+ static HRESULT WINAPI WMPSettings_getMode(IWMPSettings *iface, BSTR mode, VARIANT_BOOL *p)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%s %p)\n", This, debugstr_w(mode), p);
+-    return E_NOTIMPL;
++
++    VARIANT_BOOL *value;
++
++    TRACE("(%p)->(%s %p)\n", This, debugstr_w(mode), p);
++
++    if (!p)
++        return E_POINTER;
++    if (!(value = find_mode(This, mode)))
++        return E_INVALIDARG;
++    *p = *value;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_setMode(IWMPSettings *iface, BSTR mode, VARIANT_BOOL v)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPSettings(iface);
+-    FIXME("(%p)->(%s %x)\n", This, debugstr_w(mode), v);
+-    return E_NOTIMPL;
++
++    VARIANT_BOOL *value;
++
++    TRACE("(%p)->(%s %x)\n", This, debugstr_w(mode), v);
++
++    if (!(value = find_mode(This, mode)))
++        return E_INVALIDARG;
++    *value = v;
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPSettings_get_enableErrorDialogs(IWMPSettings *iface, VARIANT_BOOL *p)
+@@ -1483,6 +1566,7 @@ static HRESULT WINAPI WMPControls_play(IWMPControls *iface)
+     }
+ 
+     if (!This->filter_graph) {
++        This->plays_left = This->play_count;
+         hres = CoCreateInstance(&CLSID_FilterGraph,
+                 NULL,
+                 CLSCTX_INPROC_SERVER,
+@@ -1520,6 +1604,8 @@ static HRESULT WINAPI WMPControls_play(IWMPControls *iface)
+             hres = IGraphBuilder_QueryInterface(This->filter_graph, &IID_IBasicAudio, (void**)&This->basic_audio);
+         if (SUCCEEDED(hres))
+             hres = IWMPSettings_put_volume(&This->IWMPSettings_iface, This->volume);
++        if (SUCCEEDED(hres) && This->rate != 1.0)
++            IMediaSeeking_SetRate(This->media_seeking, This->rate);
+ 
+         if (FAILED(hres))
+         {
+@@ -1608,8 +1694,17 @@ static HRESULT WINAPI WMPControls_stop(IWMPControls *iface)
+ static HRESULT WINAPI WMPControls_pause(IWMPControls *iface)
+ {
+     WindowsMediaPlayer *This = impl_from_IWMPControls(iface);
+-    FIXME("(%p)\n", This);
+-    return E_NOTIMPL;
++    HRESULT hr;
++
++    TRACE("(%p)\n", This);
++
++    if (!This->media_control || This->play_state != wmppsPlaying)
++        return NS_S_WMPCORE_COMMAND_NOT_AVAILABLE;
++
++    if (FAILED(hr = IMediaControl_Pause(This->media_control)))
++        return hr;
++    update_state(This, DISPID_WMPCOREEVENT_PLAYSTATECHANGE, wmppsPaused);
++    return S_OK;
+ }
+ 
+ static HRESULT WINAPI WMPControls_fastForward(IWMPControls *iface)
+@@ -2221,12 +2316,29 @@ static LRESULT WINAPI player_wnd_proc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM
+                     IMediaEvent_FreeEventParams(wmp->media_event, event_code, p1, p2);
+                     /* For now we only handle EC_COMPLETE */
+                     if (event_code == EC_COMPLETE) {
++                        LONGLONG start = 0;
++                        BOOL again = wmp->loop || wmp->plays_left > 1;
++
++                        if (!wmp->loop && wmp->plays_left > 0)
++                            wmp->plays_left--;
++
++                        /* A graph left running at its end cannot be played again. */
++                        IMediaControl_Stop(wmp->media_control);
++                        IMediaSeeking_SetPositions(wmp->media_seeking, &start,
++                                AM_SEEKING_AbsolutePositioning, NULL, AM_SEEKING_NoPositioning);
++                        if (again) {
++                            IMediaControl_Run(wmp->media_control);
++                            continue;
++                        }
++                        wmp->plays_left = wmp->play_count;
++
+                         update_state(wmp, DISPID_WMPCOREEVENT_PLAYSTATECHANGE, wmppsMediaEnded);
+                         update_state(wmp, DISPID_WMPCOREEVENT_PLAYSTATECHANGE, wmppsTransitioning);
+                         update_state(wmp, DISPID_WMPCOREEVENT_PLAYSTATECHANGE, wmppsStopped);
+                     }
+                 }
+-            } while (hr == S_OK);
++            /* An event sink may stop the player. */
++            } while (hr == S_OK && wmp->media_event);
+         } else {
+             FIXME("Got event from quartz when interfaces are already released\n");
+         }
+@@ -2285,6 +2397,9 @@ BOOL init_player(WindowsMediaPlayer *wmp)
+     wmp->invoke_urls = VARIANT_TRUE;
+     wmp->auto_start = VARIANT_TRUE;
+     wmp->volume = 100;
++    wmp->play_count = 1;
++    wmp->rate = 1.0;
++    wmp->auto_rewind = VARIANT_TRUE;
+     return TRUE;
+ }
+ 
+diff --git a/dlls/wmp/wmp_private.h b/dlls/wmp/wmp_private.h
+index 715f1ed..174235f 100644
+--- a/dlls/wmp/wmp_private.h
++++ b/dlls/wmp/wmp_private.h
+@@ -94,6 +94,17 @@ struct WindowsMediaPlayer {
+     VARIANT_BOOL invoke_urls;
+     VARIANT_BOOL enable_error_dialogs;
+     LONG volume;
++    LONG balance;
++    LONG play_count;
++    double rate;
++    VARIANT_BOOL mute;
++    VARIANT_BOOL auto_rewind;
++    VARIANT_BOOL loop;
++    VARIANT_BOOL show_frame;
++    VARIANT_BOOL shuffle;
++
++    /* Times the current media still has to be played, the running one included. */
++    LONG plays_left;
+ 
+     ConnectionPoint *wmpocx;
+ 

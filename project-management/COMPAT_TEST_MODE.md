@@ -1,0 +1,55 @@
+# Compatibility test mode ("Test lab")
+
+Owner's order (2026-12-24, verbatim in short): a toggle for a compatibility testing mode. Every novel shows whether it was tested
+(updateable from any phone, hosted in this repo) and whether it contains movies. A start button runs every shortcut by itself with the
+debug log on, skips through text, makes choices, gets to a movie as soon as possible, checks that it plays, saves the logs, goes on with
+the next game. At the end a popup says what works and what does not, with an export button for one pack of logs. Not in the APK if it
+adds more than 40 MB: then a download from this repo. Goal: another phone with 10-15 games runs unattended and gives a log pack.
+
+## Decisions
+- App code: package `com.winlator.cmod.testlab`, contracts in `TestLabApi.kt`. Everything except the Android glue is plain Kotlin and
+  runs in the lab against real trials. Switch: Settings, "Compatibility test mode", off by default (pref `test_lab`).
+- **Tested status, updateable from any phone**: public data branch `compat-data` of this repo: `tested.json` (kept by the maintainers) and
+  `reports/<utc>-<device>.json` (one per upload). The app reads both without a login. Upload: the app opens GitHub's "new file" page
+  (`https://github.com/<repo>/new/compat-data/reports?filename=...&value=...`) in the browser with everything filled in, and the owner taps
+  Commit. **No token or key in the app** (the repo and APK are public). Uploaded: game title, VNDB id, results, phone model, GPU, app build.
+  Nothing is sent without that tap. Newest report per game wins; the user can also mark a game by hand.
+- **Movies**: `MovieScan` looks for movie files in the game folder by name and by file signature, and for movie names/signatures inside
+  archives with a small reading limit. Answer: yes (list), probably (inside archives), none found. During a test the truth is added.
+- **Reading the screen**: PP-OCR mobile models (Apache 2.0) with ONNX Runtime, for title menus ("はじめから", "NEW GAME"), choices, dialogs. Bundled if all
+  of it stays below 40 MB, fetched in CI with fixed checksums, never committed. The player also works without it (hover and keys).
+- **The run**: the app restarts itself after every session, so the state is a file (`files/testlab/run.json`); `MainActivity` continues the run.
+  Popups never wait for a person during a run: their content is recorded, and for a failed start the next StartHelp step or DirectDraw wrapper is tried
+  automatically (at most 3 starts per game). The settings a game had before come back afterwards; the setting that worked is in the report.
+- Safety: the game's save folder is backed up before the first start of a run and restored after it; never clicks save/delete/overwrite; pause above a battery temperature
+  limit; screen stays on; a run can be stopped any time (notification, Back) and continued later.
+- **A game's own protection or login is never worked around**: recorded as the reason and skipped.
+
+## Order inside one game
+start, wait for window and picture, brand movies (judged, then skipped with a click), title, new game, skip (Ctrl held, Enter/click), choices (first one, another
+one when a screen comes back), until a movie of the story was judged, or the time limit (default 10 minutes, 5/10/20/30) is over. Then screenshots, log, next.
+
+## Report pack (`VNlator-test-<date>.zip`, shared through Android, also saved to Download)
+`report.json`, `report.txt` (table), per game: log (full debug, repeats filtered), Winlator log, summary, timeline, screenshots (start, title, story, every movie), settings.
+
+`report.json`:
+```
+{"schema":1,"device":{"model":"","soc":"","gpu":"","android":""},"app":{"build":"","commit":"","patches":""},"started":"ISO","ended":"ISO",
+ "games":[{"title":"","vndb":"v123","engine":"","exe":"","container":"","outcome":"PLAYS","reason":"","setup":"FEXCore, ...","starts":1,"seconds":0,
+   "stage":"STORY","choices":0,"textScreens":0,"moviesInFiles":"YES","movies":[{"name":"","format":"","source":"","verdict":"PLAYED","seconds":0,"changesPerSecond":0,"stage":"INTRO","atMs":0}],
+   "fps":{"avg":0,"min":0},"problems":[""],"timeline":[{"t":0,"text":""}]}]}
+```
+`tested.json`: `{"schema":1,"games":[{"title":"","aliases":[""],"vndb":"","status":"works|minor|broken|untested","movies":"works|broken|none|unknown","note":"","build":"","date":""}]}`
+
+## Work packages (branches `lab/<name>`, worktrees /opt/wt/<name>)
+| Name | What |
+|---|---|
+| tl-player | `AutoPlayer`, `ScreenAnalysis`, `MovieJudge`, lab harness on real trials |
+| tl-ocr | `OcrReader`, models, fetch script, size check |
+| tl-data | `MovieScan`, `CompatDb`, `TestReport`, branch `compat-data`, library badges |
+| tl-run | `TestRun` (state, order, retries), `TestSession` (screen, input, signals), watchdog, screens and popups |
+| night/review | finishes and merges the open night branches, so that one APK holds everything |
+
+## State
+- 13:40 UTC: contracts written, five agents work on the packages (tl-player, tl-ocr, tl-data, tl-run, integrator in /opt/wt/review). Next: merge lab/* into
+  `ccr-abf9c2bb-2ys1tw`, review, push the branch `compat-data`, one CI build, tell the owner how to use it.

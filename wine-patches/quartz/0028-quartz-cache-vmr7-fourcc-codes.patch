@@ -1,0 +1,111 @@
+quartz: read the DirectDraw FOURCC list once in the VMR7 QueryAccept.
+
+VMR7 QueryAccept created a DirectDraw object (a new OpenGL context) for every
+non-RGB media type a decoder proposed. One RenderFile of a WMV movie did this
+ten times at 250-450 ms each on llvmpipe (4 s before the movie started).
+
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index 96bd06d..262cc60 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -348,43 +348,61 @@ static HRESULT vmr_render(struct strmbase_renderer *iface, IMediaSample *sample)
+     return IVMRImagePresenter_PresentImage(filter->presenter, filter->cookie, &info);
+ }
+ 
+-static BOOL fourcc_is_supported(IDirectDraw7 *ddraw, DWORD fourcc)
++/* The FOURCC list is a property of the display adapter. Creating a DirectDraw
++ * object to read it takes a new OpenGL context, and this is asked for every type
++ * a decoder proposes, so ask only once. */
++static DWORD *fourcc_codes, fourcc_count;
++
++static BOOL WINAPI init_fourcc_codes(INIT_ONCE *once, void *context, void **out)
+ {
+-    DWORD *codes, count, i;
++    IDirectDraw7 *ddraw;
++    DWORD count, *codes;
+     HRESULT hr;
+ 
+-    if (FAILED(hr = IDirectDraw7_GetFourCCCodes(ddraw, &count, NULL)))
++    if (FAILED(hr = DirectDrawCreateEx(NULL, (void **)&ddraw, &IID_IDirectDraw7, NULL)))
+     {
+-        ERR("Failed to get FOURCC code count, hr %#lx.\n", hr);
++        WARN("Failed to create DirectDraw, hr %#lx.\n", hr);
+         return FALSE;
+     }
+ 
+-    if (!count || !(codes = calloc(count, sizeof(*codes))))
+-        return FALSE;
+-
+-    if (FAILED(hr = IDirectDraw7_GetFourCCCodes(ddraw, &count, codes)))
++    if (SUCCEEDED(hr = IDirectDraw7_GetFourCCCodes(ddraw, &count, NULL)) && count
++            && (codes = calloc(count, sizeof(*codes))))
+     {
++        if (SUCCEEDED(hr = IDirectDraw7_GetFourCCCodes(ddraw, &count, codes)))
++        {
++            fourcc_codes = codes;
++            fourcc_count = count;
++        }
++        else
++            free(codes);
++    }
++    if (FAILED(hr))
+         ERR("Failed to get FOURCC codes, hr %#lx.\n", hr);
+-        free(codes);
++
++    IDirectDraw7_Release(ddraw);
++    return !!fourcc_count;
++}
++
++static BOOL fourcc_is_supported(DWORD fourcc)
++{
++    static INIT_ONCE once = INIT_ONCE_STATIC_INIT;
++    DWORD i;
++
++    if (!InitOnceExecuteOnce(&once, init_fourcc_codes, NULL, NULL))
+         return FALSE;
+-    }
+ 
+-    for (i = 0; i < count; ++i)
++    for (i = 0; i < fourcc_count; ++i)
+     {
+-        if (codes[i] == fourcc)
+-            break;
++        if (fourcc_codes[i] == fourcc)
++            return TRUE;
+     }
+-    free(codes);
+ 
+-    return i < count;
++    return FALSE;
+ }
+ 
+ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_TYPE *mt)
+ {
+-    struct vmr7 *filter = impl_from_IBaseFilter(&iface->filter.IBaseFilter_iface);
+     const BITMAPINFOHEADER *bitmap_header = get_bitmap_header(mt);
+-    IDirectDraw7 *ddraw = filter->ddraw;
+-    HRESULT hr = S_OK;
+ 
+     if (!IsEqualIID(&mt->majortype, &MEDIATYPE_Video) || !mt->pbFormat)
+         return S_FALSE;
+@@ -396,19 +414,7 @@ static HRESULT vmr_query_accept(struct strmbase_renderer *iface, const AM_MEDIA_
+     if (bitmap_header->biCompression == BI_RGB || bitmap_header->biCompression == BI_BITFIELDS)
+         return S_OK;
+ 
+-    if (!ddraw)
+-    {
+-        if (FAILED(DirectDrawCreateEx(NULL, (void **)&ddraw, &IID_IDirectDraw7, NULL)))
+-            return S_FALSE;
+-    }
+-
+-    if (!fourcc_is_supported(ddraw, bitmap_header->biCompression))
+-        hr = S_FALSE;
+-
+-    if (ddraw != filter->ddraw)
+-        IDirectDraw7_Release(ddraw);
+-
+-    return hr;
++    return fourcc_is_supported(bitmap_header->biCompression) ? S_OK : S_FALSE;
+ }
+ 
+ static BOOL is_rgb32(const AM_MEDIA_TYPE *mt)
