@@ -59,6 +59,22 @@ class MovieJudgeTest {
 
     @Test fun stutter() = assertEquals(MovieVerdict.STUTTER, judge(25) { Canvas().scenery(it / 6) }.verdict)
 
+    /** PONScripter reads the whole file and closes it before the first picture. */
+    private fun loadedIntoMemory(picture: (Int) -> Canvas): MovieResult? {
+        val judge = MovieJudge()
+        val file = MovieSignal("file", "op.mpg", "mpg")
+        for (i in 0 until 120) {
+            val now = i * 200L
+            judge.observe(Thumb.of(picture(i).frame()), Signals(now, true, true, if (now < 1200) file else null), Stage.STORY)?.let { return it }
+        }
+        return judge.finish(24_000)
+    }
+
+    @Test fun playedFromMemory() =
+        assertEquals(MovieVerdict.PLAYED, loadedIntoMemory { if (it < 15) Canvas() else Canvas().scenery(it) }?.verdict)
+
+    @Test fun fileOnlyTouched() = assertEquals(MovieVerdict.UNCLEAR, loadedIntoMemory { Canvas().scenery(5) }?.verdict)
+
     @Test fun crashed() {
         val judge = MovieJudge()
         for (i in 0 until 20) judge.observe(Thumb.of(Canvas().scenery(i).frame()), Signals(1000L + i * 100, true, true, signal), Stage.INTRO)

@@ -23,6 +23,9 @@ class MovieJudge {
         var lastSignal = start
         var decided = false
         var bigChanges = 0
+
+        /** The file was only open for a moment: the engine may have read all of it into memory and still play it. */
+        val loaded get() = source == "file" && lastSignal - start < 4000
     }
 
     private var watch: Watch? = null
@@ -89,7 +92,8 @@ class MovieJudge {
 
         if (!signals.alive) return finish(now, crashed = true)
         if (signal != null) w.lastSignal = now
-        val ended = if (w.source == "picture") now - lastBigMotion > 2500 else now - w.lastSignal > 1200
+        val ended = if (w.source == "picture") now - lastBigMotion > 2500 
+        else now - w.lastSignal > (if (w.loaded) 6000 else 1200) && !(w.loaded && now - w.lastChange < 2500)
         if (thumb != null && !ended) sample(w, thumb, now)
         if (w.source == "picture" && !w.decided && now - w.start > 17_000) {
             // Long enough to know that it is not one.
@@ -172,6 +176,13 @@ class MovieJudge {
             val full = w.intervals > 0 && w.bigChanges >= w.intervals * 0.5
             if (!ended && age < 15_500) return null
             return if (full && w.movingMs >= 4000) record(w, now, MovieVerdict.PLAYED) else null
+        }
+        // Its end is not known, only the picture is left: again never a failure.
+        if (w.loaded && now - w.lastSignal > 1200) {
+            val full = w.intervals > 0 && w.bigChanges >= 5
+            if (full && w.movingMs >= 5000) return record(w, now, MovieVerdict.PLAYED)
+            if (!ended && age < 20_000) return null
+            return record(w, now, if (full && w.movingMs >= 1500) MovieVerdict.PLAYED else MovieVerdict.UNCLEAR)
         }
         if (w.samples == 0) return if (ended) record(w, now, MovieVerdict.UNCLEAR) else null
         val blank = w.black + w.white

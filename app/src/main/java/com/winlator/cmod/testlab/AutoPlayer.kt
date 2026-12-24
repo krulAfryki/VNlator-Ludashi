@@ -147,7 +147,7 @@ class AutoPlayer(
             // A movie that was gone at once says nothing: our own skip key may have ended it.
             val proof = if (verdict.source != "picture") verdict.verdict != MovieVerdict.UNCLEAR
             else verdict.verdict == MovieVerdict.PLAYED && verdict.seconds >= 15
-            if (verdict.verdict == MovieVerdict.UNCLEAR && verdict.seconds < 3 && movieCutByCtrl) {
+            if (verdict.verdict == MovieVerdict.UNCLEAR && verdict.seconds < 9 && movieCutByCtrl) {
                 useCtrl = false
                 note("the skip key ended the movie: clicking through the story from here")
             }
@@ -406,7 +406,7 @@ class AutoPlayer(
     }
 
     /** Lines that look like the choices of a story: a few short, centred lines above the text window. */
-    private fun choiceBoxes(boxes: List<TextBox>): List<TextBox> {
+    internal fun choiceBoxes(boxes: List<TextBox>): List<TextBox> {
         val centred = boxes.filter {
             abs(it.centerX - 0.5f) < 0.12f && it.centerY in 0.08f..0.68f && it.right - it.left < 0.8f &&
                 PlayerWords.normalize(it.text).length in 1..40
@@ -417,6 +417,10 @@ class AutoPlayer(
             val gap = centred[i].top - centred[i - 1].bottom
             if (gap < (centred[i].bottom - centred[i].top) * 0.3f) return emptyList()
         }
+        // The same for the short last line of a paragraph, which is not centred (full-screen text).
+        if (centred.any { c ->
+                boxes.any { it !== c && it.left < c.right && it.right > c.left && it.top > c.centerY && it.top - c.bottom < (c.bottom - c.top) * 0.3f }
+            }) return emptyList()
         return centred
     }
 

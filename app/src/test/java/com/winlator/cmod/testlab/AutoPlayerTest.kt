@@ -51,4 +51,14 @@ class AutoPlayerTest {
         assertTrue(PlayerWords.match("NEW GAHE", PlayerWords.normalize("NEW GAME")) > 0)
         assertEquals(0, PlayerWords.match("Let us start again tomorrow, she said", PlayerWords.normalize("START")))
     }
+
+    /** Umineko: two paragraphs over the whole screen, the last line of one is short. */
+    @Test fun fullScreenTextIsNoChoice() {
+        fun line(text: String, left: Float, top: Float, right: Float) = TextBox(text, left, top, right, top + 0.045f, 0.95f)
+        val player = AutoPlayer()
+        val first = line("聴診器を外しながら、年輩の医師は溜め息を漏らす。", 0.22f, 0.09f, 0.80f)
+        val second = line("埃と甘ったるい異臭の入り混じった薄暗い書斎に、年", 0.22f, 0.17f, 0.80f)
+        assertEquals(emptyList<TextBox>(), player.choiceBoxes(listOf(first, second, line("輩の男たちの姿はあった。", 0.19f, 0.225f, 0.48f))))
+        assertEquals("two buttons", 2, player.choiceBoxes(listOf(line("行く", 0.45f, 0.3f, 0.55f), line("行かない", 0.43f, 0.45f, 0.57f))).size)
+    }
 }
