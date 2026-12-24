@@ -1,0 +1,15 @@
+mfplat: upstream 14ce5342, the async write callback of a byte stream used the wrong struct offset.
+
+diff --git a/dlls/mfplat/main.c b/dlls/mfplat/main.c
+index ebc39c3..8a41497 100644
+--- a/dlls/mfplat/main.c
++++ b/dlls/mfplat/main.c
+@@ -4437,7 +4437,7 @@ static HRESULT WINAPI bytestream_read_callback_Invoke(IRtwqAsyncCallback *iface,
+ 
+ static HRESULT WINAPI bytestream_write_callback_Invoke(IRtwqAsyncCallback *iface, IRtwqAsyncResult *result)
+ {
+-    struct bytestream *stream = impl_from_read_callback_IRtwqAsyncCallback(iface);
++    struct bytestream *stream = impl_from_write_callback_IRtwqAsyncCallback(iface);
+     struct async_stream_op *op;
+     IUnknown *object;
+     HRESULT hr;
