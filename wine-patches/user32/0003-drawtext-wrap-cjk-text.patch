@@ -1,0 +1,64 @@
+VNnlator: DrawText word wrapping between CJK characters.
+
+Japanese and Chinese text has no spaces. When the first character that did not fit was one that may not start a line
+(。、」, small kana), TEXT_WordBreak walked back to the last white space only, found none and did not wrap at all: the
+text was cut off at the right edge of static controls, message boxes and buttons. Stop at any line breaking
+opportunity next to a CJK character, as Windows does.
+--- a/dlls/user32/text.c	2026-12-24 03:22:07.894210979 +0000
++++ b/dlls/user32/text.c	2026-12-24 03:22:07.932038167 +0000
+@@ -287,6 +287,20 @@
+     }
+ }
+ 
++/* Scripts written without spaces between words: a line may be broken at any line breaking opportunity
++ * next to such a character, not only at white space. Hangul is not included, Korean separates words. */
++static BOOL is_cjk_char( WCHAR ch )
++{
++    return (ch >= 0x2e80 && ch <= 0x9fff) || (ch >= 0xd840 && ch <= 0xd87f) || /* CJK, kana, ideographs */
++           (ch >= 0xf900 && ch <= 0xfaff) || (ch >= 0xfe30 && ch <= 0xfe4f) || (ch >= 0xff00 && ch <= 0xff9f);
++}
++
++/* whether a line may end before str[pos] because of CJK text */
++static BOOL is_cjk_break( const WCHAR *str, const SCRIPT_LOGATTR *sla, int pos )
++{
++    return sla[pos].fSoftBreak && (is_cjk_char( str[pos - 1] ) || is_cjk_char( str[pos] ));
++}
++
+ /*********************************************************************
+  *                      TEXT_WordBreak (static)
+  *
+@@ -369,7 +383,8 @@
+     ScriptBreak(str, *len_str, &sa, sla);
+ 
+     /* Work back from the last character that did fit to either a space or the
+-     * last character of a word, whichever is met first.
++     * last character of a word, whichever is met first. CJK text has no spaces:
++     * any line breaking opportunity (following the kinsoku rules) ends a word there.
+      */
+     p = str + chars_fit; /* The character that doesn't fit */
+     i = chars_fit;
+@@ -383,9 +398,9 @@
+     }
+     else
+     {
+-        while (i > 0 && !sla[(--i)+1].fWhiteSpace) p--;
++        while (i > 0 && !sla[(--i)+1].fWhiteSpace && !is_cjk_break(str, sla, i+1)) p--;
+         p--;
+-        word_fits = (i != 0 || sla[i+1].fWhiteSpace );
++        word_fits = (i != 0 || sla[i+1].fWhiteSpace || (chars_fit > 1 && is_cjk_break(str, sla, 1)));
+     }
+ 
+     /* If there was one. */
+@@ -426,10 +441,10 @@
+             /* discard any trailing space. */
+             const WCHAR *e = str + *len_str;
+             p = str + chars_fit;
+-            while (p < e && *p != SPACE)
++            while (p < e && *p != SPACE && !(p > str + chars_fit && is_cjk_break(str, sla, p - str)))
+                 p++;
+             *chars_used = p - str;
+-            if (p < e) /* i.e. loop failed because *p == SPACE */
++            if (p < e && *p == SPACE)
+                 (*chars_used)++;
+ 
+             /* include the whole word; it may be ellipsified later */
