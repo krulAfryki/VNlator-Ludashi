@@ -188,6 +188,8 @@ private fun Sidebar(state: ModernSidebarController) {
                         }
                         if (panel == R.id.LLSubInput) {
                             DirectTouchToggle(state)
+                            ReadingToggle(state, R.string.reading_gestures, { isSidebarReadingGestures }) { setSidebarReadingGestures(it) }
+                            ReadingToggle(state, R.string.reading_quick_bar, { isSidebarQuickBar }) { setSidebarQuickBar(it) }
                             OutlinedButton(state.activity::showTypeText, Modifier.fillMaxWidth(), shape = WinZShapes.Medium) {
                                 Text(uiStr(R.string.vn_type_text))
                             }
@@ -350,6 +352,21 @@ private fun DirectTouchToggle(state: ModernSidebarController) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(direct, null)
+        }
+    }
+}
+
+/** A reading control switch for this game. */
+@Composable
+private fun ReadingToggle(state: ModernSidebarController, label: Int, read: XServerDisplayActivity.() -> Boolean,
+                          write: XServerDisplayActivity.(Boolean) -> Unit) {
+    val checked = remember(state.revision) { state.activity.read() }
+    Surface(shape = WinZShapes.Medium, color = MaterialTheme.colorScheme.surfaceVariant) {
+        Row(Modifier.fillMaxWidth()
+            .toggleable(checked, role = Role.Switch, onValueChange = { state.activity.write(it); state.refresh() })
+            .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(uiStr(label), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+            Switch(checked, null)
         }
     }
 }

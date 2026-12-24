@@ -388,6 +388,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         drawerLayout.addDrawerListener(new DrawerLayout.SimpleDrawerListener() {
             @Override
             public void onDrawerOpened(View drawerView) {
+                // Ctrl must not stay down behind the sidebar.
+                if (readingInput != null) readingInput.releaseAll();
                 // A captured mouse cannot reach the sidebar's buttons.
                 if (touchpadView != null) touchpadView.releasePointerCapture();
                 if (modernSidebar != null) modernSidebar.onOpened(isPaused);
@@ -1006,6 +1008,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig);
         if (xServerView == null) return;
         xServerView.setPipMode(isInPictureInPictureMode);
+        if (quickBar != null) quickBar.setVisible(!isInPictureInPictureMode);
         if (!isInPictureInPictureMode) {
             xServerView.post(() -> {
                 if (xServerView == null) return;
@@ -1415,6 +1418,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     @Override
     protected void onStop() {
         super.onStop();
+        if (readingInput != null) readingInput.releaseAll();
         // Picture-in-picture closed or the screen went off: onPause left the game running.
         if (!exiting.get()) suspendGuest();
         savePlaytimeData(false);
@@ -1947,6 +1951,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         touchpadView = new TouchpadView(this, xServer, timeoutHandler, hideControlsRunnable);
         touchpadView.setSensitivity(globalCursorSpeed);
         touchpadView.setMouseEnabled(!isMouseDisabled);
+        readingInput = new com.winlator.cmod.reading.ReadingInput(xServer);
         touchpadView.setFourFingersTapCallback(() -> {
             if (!drawerLayout.isDrawerOpen(GravityCompat.START))
                 drawerLayout.openDrawer(GravityCompat.START);
@@ -2034,6 +2039,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
 
         AppUtils.observeSoftKeyboardVisibility(drawerLayout, renderer::setScreenOffsetYRelativeToCursor);
+
+        // After the other views over the game, so the quick bar lies on top of them.
+        applyReadingControls();
 
         setupSidebarHudControls();
         setupSidebarGraphicsControls();
@@ -2412,6 +2420,82 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.ui.ThemedAlertHost.prompt(this, getString(R.string.vn_type_text), "",
                 getString(R.string.vn_type_text_send),
                 text -> com.winlator.cmod.core.TextInput.type(xServer, xServerView, text));
+    }
+
+    private com.winlator.cmod.reading.ReadingInput readingInput;
+    private String readingEngine;
+    private boolean readingEngineKnown;
+
+    /** Applies the reading controls of the app and this game; the engine's default keys arrive a moment later. */
+    private void applyReadingControls() {
+        if (readingInput == null || touchpadView == null) return;
+        readingInput.setConfig(com.winlator.cmod.reading.ReadingConfig.Companion.load(this, shortcut, readingEngine));
+        touchpadView.setReadingGestures(readingInput);
+        applyQuickBar();
+        if (readingEngineKnown || shortcut == null) return;
+        readingEngineKnown = true;
+        new Thread(() -> {
+            String engine = com.winlator.cmod.reading.ReadingConfig.Companion.engineOf(shortcut);
+            if (engine == null) return;
+            runOnUiThread(() -> {
+                readingEngine = engine;
+                if (!isFinishing() && !isDestroyed()) applyReadingControls();
+            });
+        }, "vn-reading").start();
+    }
+
+    private com.winlator.cmod.reading.QuickBar quickBar;
+
+    private void applyQuickBar() {
+        FrameLayout rootView = findViewById(R.id.FLXServerDisplay);
+        if (!readingInput.getConfig().getQuickBar() || rootView == null) {
+            if (quickBar != null) quickBar.remove();
+            quickBar = null;
+            return;
+        }
+        if (quickBar != null) {
+            quickBar.update();
+            return;
+        }
+        final String key = "quickBarState";
+        String state = shortcut != null ? shortcut.getExtra(key) : preferences.getString(key, null);
+        quickBar = new com.winlator.cmod.reading.QuickBar(this, rootView, readingInput, this::takeScreenshot, state, value -> {
+            if (shortcut != null) {
+                shortcut.putExtra(key, value);
+                shortcut.saveData();
+            }
+            else preferences.edit().putString(key, value).apply();
+            return kotlin.Unit.INSTANCE;
+        });
+        quickBar.setVisible(!isInPictureInPictureMode());
+    }
+
+    public boolean isSidebarQuickBar() {
+        return readingInput != null && readingInput.getConfig().getQuickBar();
+    }
+
+    public void setSidebarQuickBar(boolean enabled) {
+        setReadingSwitch(com.winlator.cmod.reading.ReadingConfig.PREF_QUICK_BAR,
+                com.winlator.cmod.reading.ReadingConfig.EXTRA_QUICK_BAR, enabled);
+    }
+
+    public boolean isSidebarReadingGestures() {
+        return readingInput != null && readingInput.getConfig().getGestures();
+    }
+
+    public void setSidebarReadingGestures(boolean enabled) {
+        setReadingSwitch(com.winlator.cmod.reading.ReadingConfig.PREF_GESTURES,
+                com.winlator.cmod.reading.ReadingConfig.EXTRA_GESTURES, enabled);
+    }
+
+    /** A switch in the sidebar is for this game; without a shortcut it is the app's. */
+    private void setReadingSwitch(String preference, String extra, boolean enabled) {
+        if (shortcut != null) {
+            shortcut.putExtra(extra, enabled ? "1" : "0");
+            shortcut.saveData();
+        }
+        else preferences.edit().putBoolean(preference, enabled).apply();
+        applyReadingControls();
     }
 
     public void takeScreenshot() {
@@ -3949,6 +4033,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         // A text box of ours (Type text) gets its own keys.
         if (com.winlator.cmod.ui.ThemedAlertHost.isShowing()) return super.dispatchKeyEvent(event);
+        // Volume keys advance and go back while the reading gestures are on; with the sidebar open they set the volume.
+        if (readingInput != null && !ExternalController.isControllerKeyEvent(event)
+                && (event.getAction() == KeyEvent.ACTION_UP || !drawerLayout.isDrawerOpen(GravityCompat.START))
+                && readingInput.onVolumeKey(event)) return true;
         // Text from an on-screen keyboard that has no key events (kana, emoji).
         if (event.getAction() == KeyEvent.ACTION_MULTIPLE && event.getCharacters() != null) {
             com.winlator.cmod.core.TextInput.type(xServer, xServerView, event.getCharacters());

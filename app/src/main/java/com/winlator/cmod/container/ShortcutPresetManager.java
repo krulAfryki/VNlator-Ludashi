@@ -33,7 +33,8 @@ public final class ShortcutPresetManager {
          "frameGenTargetRate","frameGenFlowScale","sharpnessEffect","sharpnessLevel",
          "sharpnessDenoise"},
         {"controlsProfile","inputType","exclusiveXInput","disableXinput",
-         "enableRelativeMouse","disableMouse","hideCursor","simTouchScreen","syncCpuTopology","cpuList","cpuOwn"}
+         "enableRelativeMouse","disableMouse","hideCursor","simTouchScreen","syncCpuTopology","cpuList","cpuOwn",
+         "readingGestures","quickBar","readingActions"}
     };
 
     public static Map<String, String> readExtra(InputStream input) throws IOException {

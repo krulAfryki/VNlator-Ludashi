@@ -1382,6 +1382,7 @@ private fun ShortcutCategoryV2(
                 SettingsDivider()
                 SettingToggle(uiStr(R.string.ui_simulated_touchscreen), s.simulatedTouch) { s.simulatedTouch = it; s.extra("simTouchScreen", if (it) "1" else "0") }
             }
+            com.winlator.cmod.reading.ReadingControlsSettings(s.shortcut)
         }
 
         "Environment" -> Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

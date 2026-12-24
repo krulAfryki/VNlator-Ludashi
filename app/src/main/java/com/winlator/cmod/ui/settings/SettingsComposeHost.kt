@@ -333,6 +333,9 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                 }
             }
 
+            item("reading-title") { SectionTitle(stringResource(R.string.reading_controls)) }
+            item("reading") { com.winlator.cmod.reading.ReadingControlsSettings(null) }
+
             item("logs-title") { SectionTitle(stringResource(R.string.logs)) }
             item("logs") {
                 GroupCard {

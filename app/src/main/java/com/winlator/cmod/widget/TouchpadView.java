@@ -18,6 +18,10 @@ import com.winlator.cmod.R;
 import com.winlator.cmod.core.AppUtils;
 import com.winlator.cmod.math.Mathf;
 import com.winlator.cmod.math.XForm;
+import com.winlator.cmod.reading.ReadingAction;
+import com.winlator.cmod.reading.ReadingGestures;
+import com.winlator.cmod.reading.ReadingInput;
+import com.winlator.cmod.reading.ReadingSlot;
 import com.winlator.cmod.renderer.ViewTransformation;
 import com.winlator.cmod.winhandler.MouseEventFlags;
 import com.winlator.cmod.winhandler.WinHandler;
@@ -150,6 +154,101 @@ public class TouchpadView extends View {
         } else
             XForm.makeScale(xform, (float) innerWidth / outerWidth, (float) innerHeight / outerHeight);
         if (crop != null) XForm.translate(xform, crop[0], crop[1]);
+    }
+
+    // Reading gestures (off unless the game or the app asks for them).
+    private ReadingGestures reading;
+    private ReadingInput readingInput;
+    /** Direct touch with gestures: the button goes down only once it is clear the touch is not a gesture. */
+    private boolean pressDeferred;
+    private float deferredViewX;
+    private float deferredViewY;
+    private long deferredDownTime;
+    private final Runnable longPressCheck = () -> {
+        if (reading == null) return;
+        if (reading.longPressDue(android.os.SystemClock.uptimeMillis())) {
+            cancelDeferredPress();
+            releasePointerButtons();
+        }
+        // No long press action: holding still is the start of a drag, as without gestures.
+        else if (pressDeferred && !reading.getClaimed() && !reading.getMoved()) pressDeferredNow();
+    };
+
+    /** Null input turns the gestures off. */
+    public void setReadingGestures(ReadingInput input) {
+        readingInput = input;
+        cancelDeferredPress();
+        removeCallbacks(longPressCheck);
+        if (reading != null) reading.cancel();
+        if (input == null || !input.getConfig().getGestures()) {
+            reading = null;
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        reading = new ReadingGestures(touchSlop, 48 * density, 32 * density, new ReadingGestures.Listener() {
+            @Override public boolean hasAction(ReadingSlot slot) { return action(slot) != ReadingAction.NONE; }
+            @Override public void gesture(ReadingSlot slot) { if (mouseEnabled) readingInput.perform(action(slot)); }
+            @Override public void hold(ReadingSlot slot) {
+                if (!mouseEnabled) return;
+                performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+                readingInput.start(slot, action(slot));
+            }
+            @Override public void release(ReadingSlot slot) { readingInput.stop(slot); }
+            private ReadingAction action(ReadingSlot slot) { return readingInput.getConfig().action(slot); }
+        }, ViewConfiguration.getLongPressTimeout() > 450 ? ViewConfiguration.getLongPressTimeout() : 450, 300, 350);
+    }
+
+    /** Feeds the gesture recogniser; returns whether a gesture owns the touch. */
+    private boolean handleReadingGestures(MotionEvent event) {
+        int actionIndex = event.getActionIndex();
+        int actionMasked = event.getActionMasked();
+        boolean wasClaimed = reading.getClaimed();
+        long time = event.getEventTime();
+        reading.setContinuous(simTouchScreen);
+        reading.setWidth(getWidth());
+        switch (actionMasked) {
+            case MotionEvent.ACTION_DOWN:
+            case MotionEvent.ACTION_POINTER_DOWN:
+                reading.down(event.getPointerId(actionIndex), event.getX(actionIndex), event.getY(actionIndex), time);
+                removeCallbacks(longPressCheck);
+                if (actionMasked == MotionEvent.ACTION_DOWN) postDelayed(longPressCheck, reading.getLongPressMs());
+                break;
+            case MotionEvent.ACTION_MOVE:
+                for (int i = 0; i < event.getPointerCount(); i++)
+                    reading.move(event.getPointerId(i), event.getX(i), event.getY(i), time);
+                break;
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_POINTER_UP:
+                removeCallbacks(longPressCheck);
+                reading.up(event.getPointerId(actionIndex), event.getX(actionIndex), event.getY(actionIndex), time);
+                break;
+        }
+        boolean claimed = reading.getClaimed();
+        if (claimed && !wasClaimed) {
+            cancelDeferredPress();
+            releasePointerButtons();
+        }
+        return claimed;
+    }
+
+    private void cancelDeferredPress() {
+        pressDeferred = false;
+    }
+
+    private void pressDeferredNow() {
+        pressDeferred = false;
+        long early = deferredDownTime + CLICK_DELAYED_TIME - android.os.SystemClock.uptimeMillis();
+        postDelayed(directPress, Math.max(0, early));
+    }
+
+    /** True when a touch may turn into a gesture that must not click first. */
+    private boolean mustDeferPress() {
+        if (reading == null) return false;
+        ReadingSlot[] slots = {ReadingSlot.SWIPE_UP, ReadingSlot.SWIPE_DOWN, ReadingSlot.EDGE_UP, ReadingSlot.EDGE_DOWN,
+                ReadingSlot.LONG_PRESS};
+        for (ReadingSlot slot : slots)
+            if (readingInput.getConfig().action(slot) != ReadingAction.NONE) return true;
+        return false;
     }
 
     // The delayed clicks are created before the constructor sets the field.
@@ -304,6 +403,7 @@ public class TouchpadView extends View {
 
     /** Ends any click or drag in progress (used when a gesture takes over the touch). */
     public void releasePointerButtons() {
+        cancelDeferredPress();
         continueClick = false;
         removeCallbacks(directPress);
         removeCallbacks(directRelease);
@@ -322,10 +422,13 @@ public class TouchpadView extends View {
             Arrays.fill(fingers, null);
             numFingers = 0;
             scrolling = false;
+            removeCallbacks(longPressCheck);
+            if (reading != null) reading.cancel();
             releasePointerButtons();
             return true;
         }
         if (pointerId >= MAX_FINGERS) return true;
+        boolean gesture = reading != null && !event.isFromSource(InputDevice.SOURCE_MOUSE) && handleReadingGestures(event);
 
         switch (actionMasked) {
             case MotionEvent.ACTION_DOWN:
@@ -342,7 +445,8 @@ public class TouchpadView extends View {
                             lastTouchedPosX = fingers[0].x;
                             lastTouchedPosY = fingers[0].y;
                         }
-                        beginDirectPress();
+                        if (mustDeferPress()) deferDirectPress(actionIndex, event);
+                        else beginDirectPress();
                     } else if (pointerId == 1) {
                         // When put a finger on InputControl, such as a button.
                         // The pointerId that TouchPadView got won't increase from 1, so map 1 as 0 here.
@@ -352,7 +456,8 @@ public class TouchpadView extends View {
                                 lastTouchedPosX = fingers[1].x;
                                 lastTouchedPosY = fingers[1].y;
                             }
-                            beginDirectPress();
+                            if (mustDeferPress()) deferDirectPress(actionIndex, event);
+                            else beginDirectPress();
                         } else
                             continueClick = System.currentTimeMillis() - fingers[0].touchTime > CLICK_DELAYED_TIME;
                     }
@@ -371,6 +476,8 @@ public class TouchpadView extends View {
                             int pointerIndex = event.findPointerIndex(i);
                             if (pointerIndex >= 0) {
                                 fingers[i].update(event.getX(pointerIndex), event.getY(pointerIndex));
+                                if (gesture) continue;
+                                if (pressDeferred && !startDeferredDrag(event.getX(pointerIndex), event.getY(pointerIndex))) continue;
                                 handleFingerMove(fingers[i]);
                             } else {
                                 handleFingerUp(fingers[i]);
@@ -385,7 +492,14 @@ public class TouchpadView extends View {
             case MotionEvent.ACTION_POINTER_UP:
                 if (fingers[pointerId] != null) {
                     fingers[pointerId].update(event.getX(actionIndex), event.getY(actionIndex));
-                    handleFingerUp(fingers[pointerId]);
+                    if (!gesture) {
+                        if (pressDeferred && numFingers == 1) {
+                            // A swipe that was too short or slow for a gesture does not click.
+                            if (fingers[pointerId].viewTravel < touchSlop) pressDeferredNow();
+                            else cancelDeferredPress();
+                        }
+                        handleFingerUp(fingers[pointerId]);
+                    }
                     fingers[pointerId] = null;
                     numFingers--;
                 }
@@ -395,12 +509,31 @@ public class TouchpadView extends View {
         return true;
     }
 
+    /** As [beginDirectPress], but the button waits for [pressDeferredNow]. */
+    private void deferDirectPress(int actionIndex, MotionEvent event) {
+        getXServer().injectPointerWarp(lastTouchedPosX > 0 ? lastTouchedPosX - 1 : 1, lastTouchedPosY);
+        pressDeferred = true;
+        deferredViewX = event.getX(actionIndex);
+        deferredViewY = event.getY(actionIndex);
+        deferredDownTime = event.getEventTime();
+    }
+
+    /** A sideways drag (a slider) presses as before; up and down is left to the swipe gestures. */
+    private boolean startDeferredDrag(float x, float y) {
+        float dx = Math.abs(x - deferredViewX);
+        float dy = Math.abs(y - deferredViewY);
+        if (dx < touchSlop || dx <= dy) return false;
+        pressDeferredNow();
+        return true;
+    }
+
     private void handleFingerUp(Finger finger1) {
         switch (numFingers) {
             case 1:
                 if (simTouchScreen) {
                     // Held long enough for engines that read the button once per frame.
-                    postDelayed(directRelease, DIRECT_CLICK_HOLD_TIME);
+                    long early = reading == null ? 0 : Math.max(0, deferredDownTime + CLICK_DELAYED_TIME - android.os.SystemClock.uptimeMillis());
+                    postDelayed(directRelease, mustDeferPress() ? early + DIRECT_CLICK_HOLD_TIME - CLICK_DELAYED_TIME : DIRECT_CLICK_HOLD_TIME);
                 }
                 else if (finger1.isTap()) pressPointerButtonLeft(finger1);
                 break;
