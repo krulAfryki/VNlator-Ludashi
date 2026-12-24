@@ -350,6 +350,10 @@ dependencies {
     implementation 'com.google.code.gson:gson:2.8.8'
     implementation 'androidx.core:core:1.0.1'
     implementation 'com.github.bumptech.glide:glide:4.11.0'
+    // Text recognition of the compatibility test mode (testlab/OcrReader). MIT. Kept at 1.20.0 on purpose: newer
+    // builds are much larger (1.32: 13.7 MB of the APK, 1.20: 6.3 MB). The JVM build of the same version runs the tests.
+    implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.20.0@aar'
+    testImplementation 'com.microsoft.onnxruntime:onnxruntime:1.20.0'
 }
 
 
@@ -357,6 +361,7 @@ dependencies {
 configurations.configureEach {
     if (name.endsWith('UnitTestRuntimeClasspath')) {
         exclude group: 'org.conscrypt', module: 'conscrypt-android'
+        exclude group: 'com.microsoft.onnxruntime', module: 'onnxruntime-android'
     }
 }
 
