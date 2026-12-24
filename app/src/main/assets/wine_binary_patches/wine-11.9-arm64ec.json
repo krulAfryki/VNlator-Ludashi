@@ -40,6 +40,19 @@
       ]
     },
     {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "08ce2be54ab837799ec28ca7752c22b111df4098c1c49e43b6510e254369980d",
+      "sha256_patched": "dbaa1654f8dc42b9c914cb03fb3c093e9507b97219b8815c20b69335f3b47a0f",
+      "reason": "Large address aware for every 32-bit program, as Proton does (WINE_LARGE_ADDRESS_AWARE): 4 GB of address space instead of 2 GB, so games whose exe lacks the flag do not run out of memory under DXVK. WINE_LARGE_ADDRESS_AWARE=0 gives Windows' behaviour back. virtual_set_large_address_space() rewritten in place (source: tools/vnlab/repro/laa-ntdll.s).",
+      "edits": [
+        {
+          "offset": 712736,
+          "from": "fd7bbfa9fd0300911ff2ff978002003501000014a90000902800a0d2281102f91f2003d528ce1310085d407968012836010000141f2003d588cd1310085d4079c800303601000014e0031faac1ffafd216000094010000140c0000141f2003d548cc13100a5940790900b0d22800c0d24a011b720811899a080500f18902009028ed03f901000014a8000090082542f9a9000090282102f9a9000090281502f9fd7bc1a8c0035fd6",
+          "to": "fd7bbfa9fd0300911ff2ff9780010035a90000902800a0d2281102f9c8cf131808050b121f01587141020054e0031faac1ffafd21d0000940e00001460020010f83c0094000100b4000040391fc00071a100005408ce1318680028370800b01202000014e87f40b28902009028ed03f9a8000090092542f9092102f9091502f9fd7bc1a8c0035fd657494e455f4c415247455f414444524553535f41574152450000000000000000"
+        }
+      ]
+    },
+    {
       "file": "lib/wine/aarch64-windows/ntdll.dll",
       "sha256": "d2e6e570f2b020dfd83063298d2ab81e753580b7340d0efd51c97332fe60fe32",
       "sha256_patched": "a80fd8fb3b5227025604c98f5e288f8a544de9aa0c3d4c02e781616adc404d3a",
