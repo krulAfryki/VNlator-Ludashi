@@ -210,7 +210,10 @@ public class Shortcut {
         StringBuilder content = new StringBuilder("[Desktop Entry]\n");
         String containerIdLine = null;
         boolean extraSection = false;
-        for (String line : FileUtils.readLines(file)) {
+        ArrayList<String> lines = FileUtils.readLines(file);
+        // Deleted or unreadable: writing now would leave an entry without its program line.
+        if (lines.isEmpty()) return;
+        for (String line : lines) {
             if (line.startsWith("container_id:")) {
                 if (containerIdLine == null) containerIdLine = line;
             } else if (line.contains("[Extra Data]")) {
