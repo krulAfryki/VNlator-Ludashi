@@ -1,0 +1,391 @@
+quartz: Implement GetCurrentImage for the VMR renderers and size queries.
+
+Games take the current movie frame with IBasicVideo::GetCurrentImage (size query
+first) or IVMRWindowlessControl(9)::GetCurrentImage, e.g. for thumbnails and fades.
+VMR7, the default renderer, failed with E_NOTIMPL; VMR9 returned an upside-down
+picture read from the back buffer and failed for the size query.
+
+diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
+index 0dc1c7f..bc3c7de 100644
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -77,6 +77,9 @@ extern void video_unregister_windowclass(void);
+ 
+ BOOL get_media_type(const WCHAR *filename, GUID *majortype, GUID *subtype, GUID *source_clsid);
+ 
++HRESULT video_surface_to_dib(const BYTE *src, unsigned int pitch, unsigned int surface_height,
++        DWORD format, unsigned int width, unsigned int height, DWORD *dst);
++
+ struct video_window
+ {
+     IVideoWindow IVideoWindow_iface;
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+index 760b95e..3341246 100644
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -636,10 +636,87 @@ static void vmr_get_default_rect(struct video_window *iface, RECT *rect)
+     SetRect(rect, 0, 0, bitmap_header->biWidth, bitmap_header->biHeight);
+ }
+ 
++static void vmr_get_image_header(struct vmr7 *filter, BITMAPINFOHEADER *header)
++{
++    *header = *get_filter_bitmap_header(filter);
++    header->biSize = sizeof(*header);
++    header->biHeight = abs(header->biHeight);
++    header->biPlanes = 1;
++    header->biBitCount = 32;
++    header->biCompression = BI_RGB;
++    header->biSizeImage = header->biWidth * header->biHeight * 4;
++}
++
++/* Returns the last frame as a packed 32-bit DIB. */
++static HRESULT vmr_alloc_image(struct vmr7 *filter, BYTE **image)
++{
++    DDSURFACEDESC2 desc = {.dwSize = sizeof(desc)};
++    IDirectDrawSurface7 *surface;
++    BITMAPINFOHEADER header;
++    DWORD format;
++    BYTE *data;
++    HRESULT hr;
++
++    if (!filter->surface_count)
++        return VFW_E_NOT_CONNECTED;
++    surface = filter->surfaces[filter->surface_index % filter->surface_count];
++
++    vmr_get_image_header(filter, &header);
++    if (!(data = CoTaskMemAlloc(sizeof(header) + header.biSizeImage)))
++        return E_OUTOFMEMORY;
++    memcpy(data, &header, sizeof(header));
++
++    if (FAILED(hr = IDirectDrawSurface7_Lock(surface, NULL, &desc, DDLOCK_READONLY | DDLOCK_WAIT, NULL)))
++        goto fail;
++
++    if (desc.ddpfPixelFormat.dwFlags & DDPF_FOURCC)
++        format = desc.ddpfPixelFormat.dwFourCC;
++    else if (desc.ddpfPixelFormat.dwRGBBitCount == 16 && desc.ddpfPixelFormat.dwGBitMask == 0x3e0)
++        format = 15;
++    else
++        format = desc.ddpfPixelFormat.dwRGBBitCount;
++
++    if (header.biWidth > desc.dwWidth || header.biHeight > desc.dwHeight)
++        hr = E_FAIL;
++    else
++        hr = video_surface_to_dib(desc.lpSurface, desc.lPitch, desc.dwHeight, format,
++                header.biWidth, header.biHeight, (DWORD *)(data + sizeof(header)));
++    IDirectDrawSurface7_Unlock(surface, NULL);
++    if (FAILED(hr))
++        goto fail;
++
++    *image = data;
++    return S_OK;
++
++fail:
++    CoTaskMemFree(data);
++    return hr;
++}
++
+ static HRESULT vmr_get_current_image(struct video_window *iface, LONG *size, LONG *image)
+ {
+-    FIXME("stub!\n");
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_video_window(iface);
++    BYTE *data;
++    HRESULT hr;
++
++    EnterCriticalSection(&filter->renderer.filter.stream_cs);
++
++    if (!image)
++    {
++        BITMAPINFOHEADER header;
++
++        vmr_get_image_header(filter, &header);
++        *size = sizeof(header) + header.biSizeImage;
++        hr = S_OK;
++    }
++    else if (SUCCEEDED(hr = vmr_alloc_image(filter, &data)))
++    {
++        memcpy(image, data, min(*size, sizeof(BITMAPINFOHEADER) + ((BITMAPINFOHEADER *)data)->biSizeImage));
++        CoTaskMemFree(data);
++    }
++
++    LeaveCriticalSection(&filter->renderer.filter.stream_cs);
++    return hr;
+ }
+ 
+ static const struct video_window_ops window_ops =
+@@ -1269,8 +1346,18 @@ static HRESULT WINAPI windowless_control_DisplayModeChanged(IVMRWindowlessContro
+ 
+ static HRESULT WINAPI windowless_control_GetCurrentImage(IVMRWindowlessControl *iface, BYTE **image)
+ {
+-    FIXME("iface %p, image %p, stub!\n", iface, image);
+-    return E_NOTIMPL;
++    struct vmr7 *filter = impl_from_IVMRWindowlessControl(iface);
++    HRESULT hr;
++
++    TRACE("filter %p, image %p.\n", filter, image);
++
++    if (!image)
++        return E_POINTER;
++
++    EnterCriticalSection(&filter->renderer.filter.stream_cs);
++    hr = vmr_alloc_image(filter, image);
++    LeaveCriticalSection(&filter->renderer.filter.stream_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI windowless_control_SetBorderColor(IVMRWindowlessControl *iface, COLORREF color)
+diff --git a/dlls/quartz/vmr9.c b/dlls/quartz/vmr9.c
+index 9345d8c..54ab181 100644
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -726,63 +726,93 @@ static void vmr_get_default_rect(struct video_window *iface, RECT *rect)
+     SetRect(rect, 0, 0, bitmap_header->biWidth, bitmap_header->biHeight);
+ }
+ 
+-static HRESULT vmr_get_current_image(struct video_window *iface, LONG *size, LONG *image)
++/* Returns the last frame as a packed 32-bit DIB; "image" is allocated by the caller. */
++static HRESULT vmr_copy_image(struct quartz_vmr *filter, BITMAPINFOHEADER *header, DWORD *bits)
+ {
+-    struct quartz_vmr *filter = impl_from_video_window(iface);
+-    IDirect3DSurface9 *rt = NULL, *surface = NULL;
+     D3DLOCKED_RECT locked_rect;
+-    IDirect3DDevice9 *device;
+-    unsigned int row_size;
+-    BITMAPINFOHEADER bih;
+-    LONG i, size_left;
+-    char *dst;
++    IDirect3DSurface9 *surface;
++    D3DSURFACE_DESC desc;
++    DWORD format;
+     HRESULT hr;
+ 
+-    EnterCriticalSection(&filter->renderer.filter.stream_cs);
+-    device = filter->allocator_d3d9_dev;
+-
+-    bih = *get_filter_bitmap_header(filter);
+-    bih.biSizeImage = bih.biWidth * bih.biHeight * bih.biBitCount / 8;
++    if (!filter->num_surfaces)
++        return VFW_E_NOT_CONNECTED;
++    surface = filter->surfaces[filter->cur_surface % filter->num_surfaces];
+ 
+-    if (!image)
++    if (FAILED(hr = IDirect3DSurface9_GetDesc(surface, &desc)))
++        return hr;
++    if (header->biWidth > desc.Width || header->biHeight > desc.Height)
++        return E_FAIL;
++    switch (desc.Format)
+     {
+-        *size = sizeof(BITMAPINFOHEADER) + bih.biSizeImage;
+-        LeaveCriticalSection(&filter->renderer.filter.stream_cs);
+-        return S_OK;
++        case D3DFMT_X8R8G8B8:
++        case D3DFMT_A8R8G8B8: format = 32; break;
++        case D3DFMT_R8G8B8: format = 24; break;
++        case D3DFMT_R5G6B5: format = 16; break;
++        case D3DFMT_X1R5G5B5: format = 15; break;
++        default: format = desc.Format; break;
+     }
+ 
+-    if (FAILED(hr = IDirect3DDevice9_GetRenderTarget(device, 0, &rt)))
+-        goto out;
++    if (FAILED(hr = IDirect3DSurface9_LockRect(surface, &locked_rect, NULL, D3DLOCK_READONLY)))
++        return hr;
++    hr = video_surface_to_dib(locked_rect.pBits, locked_rect.Pitch, desc.Height,
++            format, header->biWidth, header->biHeight, bits);
++    IDirect3DSurface9_UnlockRect(surface);
++    return hr;
++}
+ 
+-    if (FAILED(hr = IDirect3DDevice9_CreateOffscreenPlainSurface(device, bih.biWidth,
+-            bih.biHeight, D3DFMT_X8R8G8B8, D3DPOOL_SYSTEMMEM, &surface, NULL)))
+-        goto out;
++static void vmr_get_image_header(struct quartz_vmr *filter, BITMAPINFOHEADER *header)
++{
++    *header = *get_filter_bitmap_header(filter);
++    header->biSize = sizeof(*header);
++    header->biHeight = abs(header->biHeight);
++    header->biPlanes = 1;
++    header->biBitCount = 32;
++    header->biCompression = BI_RGB;
++    header->biSizeImage = header->biWidth * header->biHeight * 4;
++}
+ 
+-    if (FAILED(hr = IDirect3DDevice9_GetRenderTargetData(device, rt, surface)))
+-        goto out;
++static HRESULT vmr_alloc_image(struct quartz_vmr *filter, BYTE **image)
++{
++    BITMAPINFOHEADER header;
++    BYTE *data;
++    HRESULT hr;
+ 
+-    if (FAILED(hr = IDirect3DSurface9_LockRect(surface, &locked_rect, NULL, D3DLOCK_READONLY)))
+-        goto out;
++    vmr_get_image_header(filter, &header);
++    if (!(data = CoTaskMemAlloc(sizeof(header) + header.biSizeImage)))
++        return E_OUTOFMEMORY;
++    memcpy(data, &header, sizeof(header));
++    if (FAILED(hr = vmr_copy_image(filter, &header, (DWORD *)(data + sizeof(header)))))
++    {
++        CoTaskMemFree(data);
++        return hr;
++    }
++    *image = data;
++    return S_OK;
++}
+ 
+-    size_left = *size;
+-    memcpy(image, &bih, min(size_left, sizeof(BITMAPINFOHEADER)));
+-    size_left -= sizeof(BITMAPINFOHEADER);
++static HRESULT vmr_get_current_image(struct video_window *iface, LONG *size, LONG *image)
++{
++    struct quartz_vmr *filter = impl_from_video_window(iface);
++    BYTE *data;
++    HRESULT hr;
+ 
+-    dst = (char *)image + sizeof(BITMAPINFOHEADER);
+-    row_size = bih.biWidth * bih.biBitCount / 8;
++    EnterCriticalSection(&filter->renderer.filter.stream_cs);
+ 
+-    for (i = 0; i < bih.biHeight && size_left > 0; ++i)
++    if (!image)
+     {
+-        memcpy(dst, (char *)locked_rect.pBits + (i * locked_rect.Pitch), min(row_size, size_left));
+-        dst += row_size;
+-        size_left -= row_size;
+-    }
++        BITMAPINFOHEADER header;
+ 
+-    IDirect3DSurface9_UnlockRect(surface);
++        vmr_get_image_header(filter, &header);
++        *size = sizeof(header) + header.biSizeImage;
++        hr = S_OK;
++    }
++    else if (SUCCEEDED(hr = vmr_alloc_image(filter, &data)))
++    {
++        memcpy(image, data, min(*size, sizeof(BITMAPINFOHEADER) + ((BITMAPINFOHEADER *)data)->biSizeImage));
++        CoTaskMemFree(data);
++    }
+ 
+-out:
+-    if (surface) IDirect3DSurface9_Release(surface);
+-    if (rt) IDirect3DSurface9_Release(rt);
+     LeaveCriticalSection(&filter->renderer.filter.stream_cs);
+     return hr;
+ }
+@@ -1463,9 +1493,17 @@ static HRESULT WINAPI VMR9WindowlessControl_DisplayModeChanged(IVMRWindowlessCon
+ static HRESULT WINAPI VMR9WindowlessControl_GetCurrentImage(IVMRWindowlessControl9 *iface, BYTE **dib)
+ {
+     struct quartz_vmr *This = impl_from_IVMRWindowlessControl9(iface);
++    HRESULT hr;
+ 
+-    FIXME("(%p/%p)->(...) stub\n", iface, This);
+-    return E_NOTIMPL;
++    TRACE("filter %p, dib %p.\n", This, dib);
++
++    if (!dib)
++        return E_POINTER;
++
++    EnterCriticalSection(&This->renderer.filter.stream_cs);
++    hr = vmr_alloc_image(This, dib);
++    LeaveCriticalSection(&This->renderer.filter.stream_cs);
++    return hr;
+ }
+ 
+ static HRESULT WINAPI VMR9WindowlessControl_SetBorderColor(IVMRWindowlessControl9 *iface, COLORREF color)
+diff --git a/dlls/quartz/window.c b/dlls/quartz/window.c
+index f30d99e..32a440d 100644
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -1473,13 +1473,91 @@ static HRESULT WINAPI basic_video_GetVideoPaletteEntries(IBasicVideo *iface,
+     return VFW_E_NO_PALETTE_AVAILABLE;
+ }
+ 
++static BYTE clamp_byte(int v)
++{
++    return v < 0 ? 0 : v > 255 ? 255 : v;
++}
++
++static DWORD yuv_to_rgb(int y, int u, int v, BOOL hd)
++{
++    int c = 298 * (y - 16) + 128, d = u - 128, e = v - 128;
++    BYTE r, g, b;
++
++    r = clamp_byte((c + (hd ? 459 : 409) * e) >> 8);
++    g = clamp_byte((c - (hd ? 55 : 100) * d - (hd ? 136 : 208) * e) >> 8);
++    b = clamp_byte((c + (hd ? 541 : 516) * d) >> 8);
++    return (r << 16) | (g << 8) | b;
++}
++
++/* Copy a locked video surface into a bottom-up 32-bit DIB. "format" is a FOURCC
++ * or the RGB bit count. */
++HRESULT video_surface_to_dib(const BYTE *src, unsigned int pitch, unsigned int surface_height,
++        DWORD format, unsigned int width, unsigned int height, DWORD *dst)
++{
++    BOOL hd = height > 576;
++    unsigned int x, y;
++
++    for (y = 0; y < height; ++y)
++    {
++        const BYTE *row = src + y * pitch, *u, *v;
++        DWORD *out = dst + (height - 1 - y) * width;
++
++        for (x = 0; x < width; ++x)
++        {
++            switch (format)
++            {
++                case 32:
++                    out[x] = ((const DWORD *)row)[x];
++                    break;
++                case 24:
++                    out[x] = row[3 * x] | (row[3 * x + 1] << 8) | (row[3 * x + 2] << 16);
++                    break;
++                case 16:
++                case 15:
++                {
++                    WORD p = ((const WORD *)row)[x];
++                    unsigned int r = (p >> (format == 16 ? 11 : 10)) & 0x1f;
++                    unsigned int g = (p >> 5) & (format == 16 ? 0x3f : 0x1f);
++                    unsigned int b = p & 0x1f;
++
++                    g = format == 16 ? (g << 2) | (g >> 4) : (g << 3) | (g >> 2);
++                    out[x] = (((r << 3) | (r >> 2)) << 16) | (g << 8) | (b << 3) | (b >> 2);
++                    break;
++                }
++                case MAKEFOURCC('Y','U','Y','2'):
++                    u = row + (x & ~1) * 2;
++                    out[x] = yuv_to_rgb(row[x * 2], u[1], u[3], hd);
++                    break;
++                case MAKEFOURCC('U','Y','V','Y'):
++                    u = row + (x & ~1) * 2;
++                    out[x] = yuv_to_rgb(row[x * 2 + 1], u[0], u[2], hd);
++                    break;
++                case MAKEFOURCC('N','V','1','2'):
++                    u = src + surface_height * pitch + (y / 2) * pitch + (x & ~1);
++                    out[x] = yuv_to_rgb(row[x], u[0], u[1], hd);
++                    break;
++                case MAKEFOURCC('Y','V','1','2'):
++                    v = src + surface_height * pitch + (y / 2) * (pitch / 2) + x / 2;
++                    u = v + (surface_height / 2) * (pitch / 2);
++                    out[x] = yuv_to_rgb(row[x], *u, *v, hd);
++                    break;
++                default:
++                    FIXME("Unsupported surface format %#lx.\n", format);
++                    return E_NOTIMPL;
++            }
++        }
++    }
++
++    return S_OK;
++}
++
+ static HRESULT WINAPI basic_video_GetCurrentImage(IBasicVideo *iface, LONG *size, LONG *image)
+ {
+     struct video_window *window = impl_from_IBasicVideo(iface);
+ 
+     TRACE("window %p, size %p, image %p.\n", window, size, image);
+ 
+-    if (!size || !image)
++    if (!size)
+         return E_POINTER;
+ 
+     return window->ops->get_current_image(window, size, image);
