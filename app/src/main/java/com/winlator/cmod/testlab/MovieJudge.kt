@@ -91,7 +91,7 @@ class MovieJudge {
         if (signal != null) w.lastSignal = now
         val ended = if (w.source == "picture") now - lastBigMotion > 2500 else now - w.lastSignal > 1200
         if (thumb != null && !ended) sample(w, thumb, now)
-        if (w.source == "picture" && !w.decided && now - w.start > 15_000) {
+        if (w.source == "picture" && !w.decided && now - w.start > 17_000) {
             // Long enough to know that it is not one.
             watch = null
             motionSince = -1
@@ -167,9 +167,11 @@ class MovieJudge {
         val age = now - w.start
         // Without a signal there is only the picture: a movie is one that keeps moving as a whole. Anything else was
         // a transition or an animation, and nothing is said about it.
+        // Never a failure: the picture alone cannot tell a broken movie from a still screen.
         if (w.source == "picture") {
             val full = w.intervals > 0 && w.bigChanges >= w.intervals * 0.5
-            return if (full && w.movingMs >= (if (ended) 4000 else 7000)) record(w, now, MovieVerdict.PLAYED) else null
+            if (!ended && age < 15_500) return null
+            return if (full && w.movingMs >= 4000) record(w, now, MovieVerdict.PLAYED) else null
         }
         if (w.samples == 0) return if (ended) record(w, now, MovieVerdict.UNCLEAR) else null
         val blank = w.black + w.white
@@ -182,8 +184,9 @@ class MovieJudge {
         if (w.movingMs >= 5000 && blank < w.samples * 0.9) return record(w, now, if (stutter) MovieVerdict.STUTTER else MovieVerdict.PLAYED)
         if (ended) {
             return record(w, now, when {
-                mostlyBlack && age >= 2500 -> MovieVerdict.BLACK
-                mostlyWhite && age >= 2500 -> MovieVerdict.WHITE
+                // A failure is only said of a movie that was there for a while.
+                mostlyBlack && age >= 5000 -> MovieVerdict.BLACK
+                mostlyWhite && age >= 5000 -> MovieVerdict.WHITE
                 w.movingMs >= 1500 && w.movingMs >= (w.lastChange - w.start) / 2 -> if (stutter) MovieVerdict.STUTTER else MovieVerdict.PLAYED
                 age >= 5000 && w.changes <= 2 -> MovieVerdict.FROZEN
                 else -> MovieVerdict.UNCLEAR

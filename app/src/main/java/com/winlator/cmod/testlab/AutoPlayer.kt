@@ -133,7 +133,8 @@ class AutoPlayer(
         if (verdict != null) {
             note(movieNote(verdict))
             // A movie known by the picture only is not proof enough to end the test there.
-            if (verdict.stage == Stage.STORY && verdict.source != "picture" && options.stopAfterStoryMovie) done = true
+            val proof = verdict.source != "picture" || verdict.verdict == MovieVerdict.PLAYED && verdict.seconds >= 15
+            if (verdict.stage == Stage.STORY && proof && options.stopAfterStoryMovie) done = true
             // Skip it. A click in a free corner, not where a menu may be.
             movieSkip = 1
         }
