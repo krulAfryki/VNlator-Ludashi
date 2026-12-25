@@ -18,7 +18,23 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # "[micro]" in the commit message: only this job. GitHub hands out different ARM processors, so ask for several.
+  micro:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          lscpu | grep -E "Model name|Vendor|BogoMIPS" || true
+          grep -m3 -E "implementer|part|variant" /proc/cpuinfo
+          gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro && ./micro && ./micro
+
   dll:
+    if: "!contains(github.event.head_commit.message, '[micro]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
