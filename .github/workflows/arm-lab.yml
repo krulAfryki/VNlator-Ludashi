@@ -157,7 +157,7 @@ jobs:
   smc:
     needs: smcdll
     runs-on: ubuntu-24.04-arm
-    # about 9 minutes; the margin is for a Wine build that is no longer in the cache
+    # takes about 9 minutes; the margin is for a Wine build that is no longer in the cache
     timeout-minutes: 30
     strategy:
       fail-fast: false
