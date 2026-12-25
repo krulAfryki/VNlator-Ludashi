@@ -1,0 +1,21 @@
+Report XCHG and LOCK faults on a page without any access as writes
+
+ARM's atomic swap on such a page reports the read; x86 reports these instructions as a write.
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 128d35c2..6028c494 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -664,6 +664,12 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             if (x64pc) {
+                 if (rec->NumberParameters == 2 && rec->ExceptionInformation[0] == 1) adjustregs(emu, (void*)ctx->Pc);
+                 adjust_arch(db, emu, ctx, x64pc);
++                // ARM's atomic swap on a page that allows nothing reports the read; x86 calls XCHG and LOCK a write
++                const uint8_t* op = (const uint8_t*)x64pc;
++                while (*op == 0x66 || *op == 0x64 || *op == 0x3e) ++op;
++                if (rec->NumberParameters == 2 && !rec->ExceptionInformation[0]
++                    && (*op == 0xf0 || ((*op & 0xfe) == 0x86 && op[1] < 0xc0)))
++                    rec->ExceptionInformation[0] = 1;
+             }
+             rec->ExceptionAddress = ULongToPtr(R_EIP);
+             WowBox64_RaiseGuestException(emu, rec);

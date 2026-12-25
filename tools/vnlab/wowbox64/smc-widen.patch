@@ -1,0 +1,13 @@
+diff --git a/src/dynarec/dynablock.c b/src/dynarec/dynablock.c
+index 744b6809..1ffbb0e1 100644
+--- a/src/dynarec/dynablock.c
++++ b/src/dynarec/dynablock.c
+@@ -494,6 +494,8 @@ static dynablock_t* internalDBGetBlock_impl(x64emu_t* emu, uintptr_t addr, int c
+     if(!block) {
+         dynarec_log(LOG_DEBUG, "Fillblock of block %p for %p returned an error\n", block, (void*)addr);
+     }
++    // test only: widen the time between the block being built and it going into the jump table
++    for(volatile int wait = 0; wait < 100000; ++wait);
+     // check size
+     if(block) {
+         // fill-in jumptable

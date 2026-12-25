@@ -19,6 +19,9 @@
   300 ends at once with exit code 1 under qemu, with and without 0008/0009: a mode then says `cannot start, error 731`.
 - `smcthreads.c` / `smcthreads.sh`: threads that run and rewrite the same code pages, and exceptions in just-written
   code. `MODES`, `SECONDS_PER_MODE`, `SMC_THREADS` (8, up to 32). Passes under x86 Wine.
+  Mode `block` found patch 0014's bug on real ARM only; `smc-widen.patch` (test builds only) widens that gap so that
+  it shows under qemu too. `ONLY=block arm-run.sh ...` runs just this mode (`BLOCK_SECONDS`, `RUNS`).
+  `arm-run.sh` prints free memory per phase and ends the Windows processes below 1 GB free (`LOW MEMORY`).
 - `faultregs.c`: registers and flags an exception shows. Passes under x86 Wine.
 - **qemu's SVE must be off** (`QEMU_CPU=max,sve=off,sme=off`, set by `smcthreads.sh`): with it a continued fault loses the
   XMM registers. Set it for `run.sh` and `game.sh` too.
