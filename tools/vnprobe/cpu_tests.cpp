@@ -454,10 +454,57 @@ static Result unaligned() {
     return res(ST_PASS, "%u reads and writes at every address", checks);
 }
 
+// New code run at once by four threads on unaligned data: the translator repairs such code while others run it.
+struct SharedCode {
+    unsigned char* code;
+    volatile LONG ready, bad;
+};
+const int SHARED_FUNCTIONS = 400;
+
+static DWORD WINAPI sharedCodeThread(void* arg) {
+    SharedCode* sc = (SharedCode*)arg;
+    unsigned char buf[256];
+    uint32_t v = GetCurrentThreadId() * 2654435761u;
+    for (int f = 0; f < SHARED_FUNCTIONS; f++) {
+        // meet the others before each function, so that all of them run it for the first time together
+        InterlockedIncrement(&sc->ready);
+        while (sc->ready < (f + 1) * 4) YieldProcessor();
+        typedef uint32_t(__cdecl * Copy)(unsigned char*);
+        Copy copy = (Copy)(sc->code + f * 16);
+        for (int i = 0; i < 64; i++) {
+            unsigned char* p = buf + 16 + i;
+            uint32_t w = 0;
+            v += 0x9e3779b9;
+            memcpy(p, &v, 4);
+            uint32_t got = copy(p);
+            memcpy(&w, p + 100, 4);
+            if (got != v || w != v) InterlockedIncrement(&sc->bad);
+        }
+    }
+    return 0;
+}
+
+static Result unalignedThreads() {
+    // mov eax,[esp+4]; mov ecx,[eax]; mov [eax+100],ecx; mov eax,ecx; ret
+    static const unsigned char fn[] = {0x8b, 0x44, 0x24, 0x04, 0x8b, 0x08, 0x89, 0x48, 0x64, 0x89, 0xc8, 0xc3};
+    SharedCode sc = {};
+    sc.code = (unsigned char*)VirtualAlloc(nullptr, SHARED_FUNCTIONS * 16, MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+    for (int f = 0; f < SHARED_FUNCTIONS; f++) memcpy(sc.code + f * 16, fn, sizeof fn);
+    FlushInstructionCache(GetCurrentProcess(), sc.code, SHARED_FUNCTIONS * 16);
+    HANDLE th[4];
+    for (HANDLE& h : th) h = CreateThread(nullptr, 0, sharedCodeThread, &sc, 0, nullptr);
+    if (WaitForMultipleObjects(4, th, TRUE, 20000) != WAIT_OBJECT_0) return res(ST_FAIL, "threads did not finish");
+    for (HANDLE h : th) CloseHandle(h);
+    VirtualFree(sc.code, 0, MEM_RELEASE);
+    if (sc.bad) return res(ST_FAIL, "%ld wrong copies", (long)sc.bad);
+    return res(ST_PASS, "%d new functions run by 4 threads at once", SHARED_FUNCTIONS);
+}
+
 }  // namespace
 
 void registerCpuTests() {
     addTest("cpu.unaligned", "unpackers and 24-bit blitters", 10000, unaligned);
+    addTest("cpu.unaligned_threads", "decoder threads", 30000, unalignedThreads);
     registerX87Tests();
     addTest("seh.write_fault", "crash handlers, write traps of packers", 10000, writeFault);
     addTest("seh.read_fault", "crash handlers", 10000, readFault);
