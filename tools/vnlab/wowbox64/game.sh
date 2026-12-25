@@ -43,7 +43,8 @@ while [ $# -gt 0 ]; do
 done
 [ $# -gt 0 ] || { sed -n '2,6p' "$0"; exit 2; }
 
-export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu
+# -cpu max: the features of a current phone core (LRCPC2 among them), which newer builds use.
+export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu QEMU_CPU="${QEMU_CPU:-max}"
 mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
 grep -v '^#' /usr/lib/binfmt.d/qemu-aarch64.conf | head -1 > /proc/sys/fs/binfmt_misc/register
 
@@ -54,6 +55,7 @@ pfx="$VNLAB_TMP/prefixes/$prefix"
 tmp="$(mktemp -d)"; trap 'rm -rf -- "$tmp"' EXIT
 stock="$repo/app/src/main/assets/wowbox64/wowbox64-0.4.4.tzst"
 unpack() { mkdir -p "$tmp/$2"; tar --no-same-owner --zstd -xf "$1" -C "$tmp/$2"; find "$tmp/$2" -name wowbox64.dll | head -1; }
+given="$(basename -- "${dll:-}")"
 dll="${dll:-$stock}"
 if [[ "$dll" == *.tzst ]]; then dll="$(unpack "$dll" run)"; fi
 
@@ -72,16 +74,18 @@ fi
 
 cp --remove-destination "$dll" "$pfx/drive_c/windows/system32/xtajit.dll"
 
-# Box64PresetManager + WowBox64Env (numbers end with a dot) + addBox64EnvVars.
+# Box64PresetManager + WowBox64Env (numbers end with a dot) + addBox64EnvVars. The app keeps
+# "Performance (TSO)" without barriers on builds before 0.4.5 (told apart by the file name here).
+case "$given" in ""|*0.4.[0-4]*) tso=0 ;; *) tso=1 ;; esac
 declare -A e
 case "$preset" in
     tso|perf) e=([SAFEFLAGS]=1 [FASTNAN]=1 [FASTROUND]=1 [X87DOUBLE]=1 [BIGBLOCK]=3 [FORWARD]=512 [CALLRET]=0 [WAIT]=1)
-              e[STRONGMEM]=$([ "$preset" = tso ] && echo 1 || echo 0) ;;
+              e[STRONGMEM]=$([ "$preset" = tso ] && echo $tso || echo 0) ;;
     compat) e=([SAFEFLAGS]=2 [FASTNAN]=0 [FASTROUND]=0 [X87DOUBLE]=1 [BIGBLOCK]=0 [STRONGMEM]=1 [FORWARD]=128 [CALLRET]=0 [WAIT]=1) ;;
     none) ;;
     *) echo "unknown preset $preset" >&2; exit 2 ;;
 esac
-envs=(BOX64_NOBANNER=$((1 - boxlog)). BOX64_DYNAREC=1. BOX64_X11GLX=1. BOX64_NORCFILES=1.)
+envs=(BOX64_NOBANNER=$((1 - boxlog)). BOX64_DYNAREC=1. BOX64_X11GLX=1. BOX64_NORCFILES=1. BOX64_DYNAREC_ALIGNMENT=0.)
 if [ "$preset" != none ]; then
     for k in "${!e[@]}"; do envs+=("BOX64_DYNAREC_$k=${e[$k]}."); done
     envs+=(BOX64_AVX=0. BOX64_MMAP32=1.)
