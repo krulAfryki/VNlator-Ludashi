@@ -17,14 +17,11 @@
   child that a parent watches (DEADLOCK after 20 s without progress). `MODES`, `RUNS`, `SECONDS_PER_MODE`. Every mode
   passes under the host's x86 Wine. Wine needs the `qemu-write-fault.patch` here too. About 1 start of a 32-bit process in
   300 ends at once with exit code 1 under qemu, with and without 0008/0009: a mode then says `cannot start, error 731`.
-<<<<<<< HEAD
-=======
 - `smcthreads.c` / `smcthreads.sh`: threads that run and rewrite the same code pages, and exceptions in just-written
   code. `MODES`, `SECONDS_PER_MODE`, `SMC_THREADS` (8, up to 32). Passes under x86 Wine.
 - `faultregs.c`: registers and flags an exception shows. Passes under x86 Wine.
 - **qemu's SVE must be off** (`QEMU_CPU=max,sve=off,sme=off`, set by `smcthreads.sh`): with it a continued fault loses the
   XMM registers. Set it for `run.sh` and `game.sh` too.
->>>>>>> fix/box-smc
 - `bench.c`: speed loops (blit, MMX blend, x87, decode, calls, interpreter). Ratios only; memory
   barriers (`STRONGMEM`) cost almost nothing under qemu on x86.
 - Truth for a test: run the same `cpu.exe` with the host's x86 Wine.

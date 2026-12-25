@@ -56,8 +56,6 @@ for dll in "$@"; do
   mode none
   for i in 1 2 3; do run 600 suspend.exe 10 | sed "s/^/suspend $name round=$i /"; done
 done
-<<<<<<< HEAD
-=======
 # Threads that run and rewrite the same code pages (smcthreads.c), and the state exceptions show (faultregs.c).
 for dll in "$@"; do
   name=$(basename "$dll" .dll)
@@ -66,7 +64,6 @@ for dll in "$@"; do
   run 900 smcthreads.exe 5 | sed "s/^/smc $name /"
   run 60 faultregs.exe | grep -E "WRONG|faultregs" | sed "s/^/faultregs $name /"
 done
->>>>>>> fix/box-smc
 for dll in "$@"; do
   name=$(basename "$dll" .dll)
   cp "$dll" "$c/windows/system32/xtajit.dll"
