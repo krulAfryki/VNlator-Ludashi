@@ -1,0 +1,175 @@
+Keep a page the program made read-only read-only, also when it holds code.
+
+Nothing in the Windows build tracked the program's own protections. A page with code that had run
+was taken for writable: after VirtualProtect to PAGE_READONLY, EXECUTE_READ or NOACCESS a write to
+it was silently carried out instead of raising an access violation, and changes to non-execute
+protections were not noticed at all (smcthreads readonly, restart).
+
+
+ src/custommem.c         | 56 +++++++++++++++++++++++++++++++++++++++++++++++--
+ src/include/custommem.h |  5 +++++
+ src/os/os_wine.c        | 14 +++++++++++++
+ wine/wow64/wowbox64.c   | 12 +++++++++--
+ 4 files changed, 83 insertions(+), 4 deletions(-)
+
+diff --git a/src/custommem.c b/src/custommem.c
+index 0128be09..6fbadfca 100644
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -2401,8 +2401,10 @@ static int applyDBHostPageProtection_locked(uintptr_t cur, uintptr_t bend, uint3
+             mprotect((void*)hostpage_start, hostpage_end - hostpage_start, base_prot & ~PROT_WRITE);
+         prot = base_prot | PROT_DYNAREC;
+     } else {
++#if !defined(_WIN32) || defined(BOX64EC)    // there the page already is as the program set it
+         if (!(dyn & PROT_DYNAREC_R) || (dyn & PROT_NEVERCLEAN_MIXED))
+             mprotect((void*)hostpage_start, hostpage_end - hostpage_start, base_prot);
++#endif
+         prot = base_prot | PROT_DYNAREC_R;
+     }
+ 
+@@ -2418,6 +2420,29 @@ static int applyDBHostPageProtection_locked(uintptr_t cur, uintptr_t bend, uint3
+     return 0;
+ }
+ 
++#if defined(_WIN32) && !defined(BOX64EC)
++// Nothing here keeps the protections the program sets. Without asking, a page it made read-only was taken for writable,
++// and once code on it had run, a write to it went through. Returns 0 for a page that must be left as it is.
++static int withGuestProtection(uintptr_t cur, uintptr_t* bend, uint32_t* prot)
++{
++    if (*prot & (PROT_DYNAREC | PROT_DYNAREC_R))    // taken over already, with what it was then
++        return 1;
++    uintptr_t end;
++    int guest = guestProtection(cur, &end);
++    if (guest < 0)
++        return 1;
++    if (end < *bend)
++        *bend = end;
++    if (!guest)
++        return 0;
++    // code may run from any readable page of a 32-bit program, so EXEC stays as it always was
++    *prot = (*prot & PROT_CUSTOM) | PROT_READ | PROT_EXEC | (guest & PROT_WRITE);
++    return 1;
++}
++#else
++#define withGuestProtection(cur, bend, prot) 1
++#endif
++
+ // Remove the Write flag from an adress range, so DB can be executed safely
+ void protectDBJumpTable(uintptr_t addr, size_t size, void* jump, void* ref)
+ {
+@@ -2435,7 +2460,8 @@ void protectDBJumpTable(uintptr_t addr, size_t size, void* jump, void* ref)
+         rb_get_end(memprot, cur, &prot, &bend);
+         if(bend>end)
+             bend = end;
+-        if (applyDBHostPageProtection_locked(cur, bend, prot, addr, addr + size, 1)) {
++        if (withGuestProtection(cur, &bend, &prot)
++            && applyDBHostPageProtection_locked(cur, bend, prot, addr, addr + size, 1)) {
+             rebuild = 1;
+             cleanDBFromAddressRange(cur, bend - cur, 2);
+         }
+@@ -2462,13 +2488,39 @@ void protectDB(uintptr_t addr, uintptr_t size)
+         rb_get_end(memprot, cur, &prot, &bend);
+         if(bend>end)
+             bend = end;
+-        if (applyDBHostPageProtection_locked(cur, bend, prot, addr, addr + size, 1))
++        if (withGuestProtection(cur, &bend, &prot)
++            && applyDBHostPageProtection_locked(cur, bend, prot, addr, addr + size, 1))
+             cleanDBFromAddressRange(cur, bend - cur, 2);
+         cur = bend;
+     }
+     UNLOCK_PROT();
+ }
+ 
++#if defined(_WIN32) && !defined(BOX64EC)
++// The program has set these pages to something without write access: our protection is gone with that, so their code
++// has to be checked again. The host protection is not touched.
++void releaseDB(uintptr_t addr, size_t size)
++{
++    uintptr_t cur = ALIGN_DOWN(addr);
++    uintptr_t end = ALIGN(addr+size);
++
++    LOCK_PROT();
++    while(cur<end) {
++        uint32_t prot = 0;
++        uintptr_t bend = 0;
++        rb_get_end(memprot, cur, &prot, &bend);
++        if(bend>end)
++            bend = end;
++        if((prot&(PROT_DYNAREC|PROT_DYNAREC_R)) && !(prot&PROT_NEVERPROT)) {
++            cleanDBFromAddressRange(cur, bend-cur, 0);
++            rb_set(memprot, cur, bend, prot & ~PROT_CUSTOM);
++        }
++        cur = bend;
++    }
++    UNLOCK_PROT();
++}
++#endif
++
+ #ifdef BOX64EC
+ // bumped each time guest code loses its write protection, see DBGetBlock
+ static uint32_t unprotect_generation;
+diff --git a/src/include/custommem.h b/src/include/custommem.h
+index 58c882ae..2459142d 100644
+--- a/src/include/custommem.h
++++ b/src/include/custommem.h
+@@ -140,6 +140,11 @@ void refreshProtection(uintptr_t addr);
+ void updateDBHostProtectionForGuestRange(uintptr_t addr, size_t size);
+ uint32_t getProtection(uintptr_t addr);
+ uint32_t getProtection_fast(uintptr_t addr);
++#if defined(_WIN32) && !defined(BOX64EC)
++// the program's protection of the page (PROT_*, -1: no committed page) and where the pages with it end
++int guestProtection(uintptr_t addr, uintptr_t* end);
++void releaseDB(uintptr_t addr, size_t size);
++#endif
+ int checkProtectionLocked(uintptr_t addr, int (*check)(uintptr_t addr, uint32_t prot));
+ int getMmapped(uintptr_t addr);
+ int isGuestHeap(uintptr_t addr);
+diff --git a/src/os/os_wine.c b/src/os/os_wine.c
+index 003f5fad..faa056d7 100644
+--- a/src/os/os_wine.c
++++ b/src/os/os_wine.c
+@@ -245,6 +245,20 @@ int mprotect(void* addr, size_t len, int prot)
+     return 0;
+ }
+ 
++#ifndef BOX64EC
++int guestProtection(uintptr_t addr, uintptr_t* end)
++{
++    MEMORY_BASIC_INFORMATION info;
++    if (!NT_SUCCESS(NtQueryVirtualMemory(NtCurrentProcess(), (void*)addr, MemoryBasicInformation, &info, sizeof(info), NULL))
++        || info.State != MEM_COMMIT)
++        return -1;
++    *end = (uintptr_t)info.BaseAddress + info.RegionSize;
++    if (info.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
++        return PROT_READ | PROT_WRITE;
++    return (info.Protect & PAGE_NOACCESS) ? 0 : PROT_READ;
++}
++#endif
++
+ void* mmap(void* addr, size_t length, int prot, int flags, int fd, off_t offset)
+ {
+     NTSTATUS ntstatus;
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 09ad7044..128d35c2 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -276,9 +276,17 @@ void WINAPI BTCpuNotifyMemoryProtect(PVOID addr, SIZE_T size, DWORD new_protect
+     unprotectDB((uintptr_t)addr, size, 1);
+ #else
+     printf_log(LOG_DEBUG, "BTCpuNotifyMemoryProtect(%p, %zu, %08x)\n", addr, size, new_protect);
+-    if (!(new_protect & (PAGE_EXECUTE | PAGE_EXECUTE_READ | PAGE_EXECUTE_READWRITE)))
++    // Called before and after the change. Any change replaces our write protection, also to a protection without
++    // execute access.
++    if (!addr || !size)
+         return;
+-    unprotectDB((uintptr_t)addr, size, 1);
++    MEMORY_BASIC_INFORMATION info;
++    if (!(new_protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY))
++        && NT_SUCCESS(NtQueryVirtualMemory(NtCurrentProcess(), addr, MemoryBasicInformation, &info, sizeof(info), NULL))
++        && info.Protect == new_protect)
++        releaseDB((uintptr_t)addr, size);    // lifting our protection would give write access back
++    else
++        unprotectDB((uintptr_t)addr, size, 1);
+ #endif
+ }
+ 
