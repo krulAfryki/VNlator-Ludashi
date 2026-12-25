@@ -35,38 +35,31 @@ export BOX64_DYNAREC_SAFEFLAGS=1. BOX64_DYNAREC_FASTNAN=1. BOX64_DYNAREC_FASTROU
 cp "$1" "$c/windows/system32/xtajit.dll"
 for dll in "$@"; do cp "$dll" "$c/windows/system32/xtajit.dll"; echo "log $(basename "$dll" .dll)"; BOX64_LOG=1. BOX64_NOBANNER=0. timeout 60 "$W/loader/wine" 'C:\t\cpu.exe' cpu.unaligned 2>&1 | tr -d '\r' | head -40; done
 lscpu | grep -E "Model name|^CPU\(s\)" || true
-for round in 1 2 3; do
+grep -m1 "CPU part" /proc/cpuinfo || true
+
+# Memory order: none, stores only, loads and stores (what the app sends, box64/WowBox64Env.java), and the barriers of stock builds.
+modes() { case $1 in stock*) echo none barriers;; *) echo none stores full;; esac; }
+mode() {
+  export BOX64_DYNAREC_ALIGNMENT=0. BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_LDORDER=1.
+  case $1 in none) BOX64_DYNAREC_STRONGMEM=0.;; stores) BOX64_DYNAREC_LDORDER=0.;; esac
+}
+for round in 1 2; do
   for dll in "$@"; do
     cp "$dll" "$c/windows/system32/xtajit.dll"
-    for s in 0 1 2 3 1a0; do
-      export BOX64_DYNAREC_STRONGMEM=${s%a0}. BOX64_DYNAREC_ALIGNMENT=1.; case $s in *a0) export BOX64_DYNAREC_ALIGNMENT=0.;; esac
-      echo "bench $(basename "$dll" .dll) strongmem=$s round=$round $(run 200 bench.exe | tr '\n' ' ')"
-    done
+    for m in $(modes "$(basename "$dll")"); do mode "$m"; echo "bench $(basename "$dll" .dll) $m round=$round $(run 200 bench.exe | tr '\n' ' ')"; done
   done
 done
 for dll in "$@"; do
+  name=$(basename "$dll" .dll)
   cp "$dll" "$c/windows/system32/xtajit.dll"
-  for s in 0 1 2 3 1a0; do
-    export BOX64_DYNAREC_STRONGMEM=${s%a0}. BOX64_DYNAREC_ALIGNMENT=1.; case $s in *a0) export BOX64_DYNAREC_ALIGNMENT=0.;; esac
-    echo "order $(basename "$dll" .dll) strongmem=$s $(run 60 litmus.exe 8 | tr '\n' ' ')"
-  done
-  # ALIGNMENT=0 is what the app sends; 1 has blocks rebuilt after a misaligned ordered access.
-  for a in 0 1; do
-    export BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_ALIGNMENT=$a.
+  for m in $(modes "$name"); do
+    mode "$m"
+    echo "order $name $m $(run 60 litmus.exe 8 | tr '\n' ' ')"
     for t in $(run 60 cpu.exe); do
       out=$(run 60 cpu.exe "$t" | grep '^\[[PWFIS]' || true)
-      echo "cpu $(basename "$dll" .dll) alignment=$a ${out:-[CRASH/HANG] $t}"
+      echo "cpu $name $m ${out:-[CRASH/HANG] $t}"
     done
-    ok=0; for i in $(seq 20); do run 60 cpu.exe cpu.unaligned_threads | grep -q PASS && ok=$((ok + 1)); done
-    echo "cpu $(basename "$dll" .dll) alignment=$a cpu.unaligned_threads passed $ok of 20"
+    ok=0; for i in 1 2 3 4 5; do run 60 cpu.exe cpu.unaligned_threads | grep -q PASS && ok=$((ok + 1)); done
+    echo "cpu $name $m cpu.unaligned_threads passed $ok of 5"
   done
-done
-
-# What single settings cost or save, and which CPU tests they change (last DLL only).
-export BOX64_DYNAREC_ALIGNMENT=0.
-base=$(for t in $(run 60 cpu.exe); do run 60 cpu.exe "$t" | grep '^\[[PWFIS]' | cut -d' ' -f1,2; done)
-for set in NONE=0 X87DOUBLE=2 FASTROUND=0 FASTROUND=2 FASTNAN=0 SAFEFLAGS=0 SAFEFLAGS=2 CALLRET=1 CALLRET=2 BIGBLOCK=2 FORWARD=1024 WEAKBARRIER=0 NATIVEFLAGS=0; do
-  for round in 1 2; do echo "set $set round=$round $(export "BOX64_DYNAREC_$set."; run 200 bench.exe | tr '\n' ' ')"; done
-  now=$(export "BOX64_DYNAREC_$set."; for t in $(run 60 cpu.exe); do o=$(run 60 cpu.exe "$t" | grep '^\[[PWFIS]' | cut -d' ' -f1,2); echo "${o:-[CRASH] $t}"; done)
-  diff <(echo "$base") <(echo "$now") | sed -n "s/^> /change $set /p" || true
 done
