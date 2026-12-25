@@ -62,7 +62,8 @@ for dll in "$@"; do
   cp "$dll" "$c/windows/system32/xtajit.dll"
   mode full
   run 900 smcthreads.exe 5 | sed "s/^/smc $name /"
-  run 60 faultregs.exe | grep -E "WRONG|faultregs" | sed "s/^/faultregs $name /"
+  # stock builds may hang in it and say nothing
+  { run 60 faultregs.exe | grep -E "WRONG|faultregs" || echo "no answer"; } | sed "s/^/faultregs $name /"
 done
 for dll in "$@"; do
   name=$(basename "$dll" .dll)
