@@ -17,6 +17,7 @@ on:
       - "**.md"
       - ".github/workflows/wine-patches.yml"
       - ".github/workflows/vnprobe.yml"
+      - ".github/workflows/arm-lab.yml"
       - ".github/workflows/build.yml"
       - ".github/workflows/steam-port.yml"
       - ".github/workflows/native-x11-test.yml"
