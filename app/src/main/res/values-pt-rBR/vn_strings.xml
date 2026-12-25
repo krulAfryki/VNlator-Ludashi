@@ -68,6 +68,8 @@
     <string name="vn_start_again">Definido para este jogo. Inicie-o de novo.</string>
     <string name="vn_start_no_window_title">Ainda sem janela do jogo</string>
     <string name="vn_start_no_window">%1$s está rodando há um tempo sem abrir uma janela. Pode ter travado. O próximo teste é a configuração de emulador “%2$s”.</string>
+    <string name="vn_start_hang_title">O jogo travou</string>
+    <string name="vn_start_hang">%1$s está calculando sem pausa há um tempo e a imagem está parada, então provavelmente travou. O próximo teste é a configuração de emulador “%2$s”.</string>
     <string name="vn_start_keep_waiting">Continuar esperando</string>
     <string name="vn_protect_steam">Esta cópia é protegida com %1$s e provavelmente precisa do cliente Steam, que não roda aqui. Uma edição sem a proteção do Steam (por exemplo do GOG, JAST ou DLsite) pode funcionar.</string>
     <string name="vn_protect_softdenchi">Esta cópia parece usar %1$s. O componente dela ainda não funciona no Wine, então o jogo provavelmente não vai abrir. Uma edição sem essa proteção pode funcionar.</string>

@@ -140,7 +140,7 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
                 val cpu = if (before.isEmpty()) 100.0 else used * 1000.0 / (now - beforeTime) * 100 / TICKS
                 before = ticks
                 beforeTime = now
-                val pixels = picture(small, handler)
+                val pixels = picture(host, small, handler)
                 // Asked again: a picture taken while the game was being covered or closed says nothing.
                 if (pixels == null || !host.isWatchable()) { judge.interrupted(); lastPixels = null; continue }
                 val changed = lastPixels?.let { !it.contentEquals(pixels) } == true
@@ -156,24 +156,6 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         }
     }
 
-    private fun picture(into: Bitmap, handler: Handler): IntArray? {
-        val view = host.rendererView() ?: return null
-        if (view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) return null
-        val shown = Screenshot.gameArea(view, host.isLetterboxed())
-        // PixelCopy takes the source rectangle in the surface's buffer, which X++ makes smaller than the view.
-        val frame = view.holder.surfaceFrame
-        val area = PictureMapping.viewToBuffer(intArrayOf(shown.left, shown.top, shown.right, shown.bottom), view.width, view.height,
-            frame.width().takeIf { it > 0 } ?: view.width, frame.height().takeIf { it > 0 } ?: view.height)
-            .let { Rect(it[0], it[1], it[2], it[3]) }
-        val ready = CountDownLatch(1)
-        var ok = false
-        try {
-            PixelCopy.request(view, area, into, { result -> ok = result == PixelCopy.SUCCESS; ready.countDown() }, handler)
-        } catch (e: IllegalArgumentException) { return null }
-        if (!ready.await(2, TimeUnit.SECONDS) || !ok) return null
-        return IntArray(into.width * into.height).also { into.getPixels(it, 0, into.width, 0, 0, into.width, into.height) }
-    }
-
     companion object {
         private const val COLUMNS = 40
         private const val ROWS = 24
@@ -186,6 +168,25 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         const val ANSWER_MS = 3_000L
 
         private val GRAPHICS = Regex("""/(ddraw|d3d8|d3d9|d3d10core|d3d11)\.dll$""", RegexOption.IGNORE_CASE)
+
+        /** A small copy of the game's picture, or null. */
+        fun picture(host: Host, into: Bitmap, handler: Handler): IntArray? {
+            val view = host.rendererView() ?: return null
+            if (view.width <= 0 || view.height <= 0 || !view.holder.surface.isValid) return null
+            val shown = Screenshot.gameArea(view, host.isLetterboxed())
+            // PixelCopy takes the source rectangle in the surface's buffer, which X++ makes smaller than the view.
+            val frame = view.holder.surfaceFrame
+            val area = PictureMapping.viewToBuffer(intArrayOf(shown.left, shown.top, shown.right, shown.bottom), view.width, view.height,
+                frame.width().takeIf { it > 0 } ?: view.width, frame.height().takeIf { it > 0 } ?: view.height)
+                .let { Rect(it[0], it[1], it[2], it[3]) }
+            val ready = CountDownLatch(1)
+            var ok = false
+            try {
+                PixelCopy.request(view, area, into, { result -> ok = result == PixelCopy.SUCCESS; ready.countDown() }, handler)
+            } catch (e: IllegalArgumentException) { return null }
+            if (!ready.await(2, TimeUnit.SECONDS) || !ok) return null
+            return IntArray(into.width * into.height).also { into.getPixels(it, 0, into.width, 0, 0, into.width, into.height) }
+        }
 
         /** Which graphics DLLs a process has loaded, from its memory map. */
         fun loadedGraphics(maps: File): Set<String> = try {
