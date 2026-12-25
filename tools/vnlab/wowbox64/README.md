@@ -32,3 +32,8 @@ tools/vnlab/run.sh --prefix t-x86 --locale ja ... game.exe                     #
 * One prefix is about 800 MB. Set `VNLAB_VAR` to keep prefixes and results out of the shared lab.
 * Under qemu everything is many times slower than on a phone: give long timeouts and waits, and
   never judge speed by it. `wine.log` has WoWBox64's banner, so the build in use can be checked.
+
+Notes for runs:
+- RealLive games need `TZ=Asia/Tokyo`.
+- qemu uses `-cpu max`; `QEMU_CPU=neoverse-n1` hides LRCPC2 (see `../research/n25-boxlab.md`).
+- `seh-first.c`: small guest exception check.
