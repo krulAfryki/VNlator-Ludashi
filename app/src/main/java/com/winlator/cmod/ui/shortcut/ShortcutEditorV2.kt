@@ -1591,19 +1591,7 @@ private fun renameShortcutV2(context: android.content.Context, shortcut: Shortcu
         shortcut.saveData()
         return
     }
-    val parent = shortcut.file.parentFile
-    val oldName = shortcut.name
-    val ext = shortcut.file.extension.takeIf { it.isNotBlank() } ?: "desktop"
-    val target = File(parent, "$clean.$ext")
-    val saves = com.winlator.cmod.core.GameRename.saveFolders(shortcut)
-    if (target.exists() || !shortcut.file.renameTo(target)) return
-    com.winlator.cmod.core.GameRename.move(context, shortcut, saves, target)
-
-    val oldLink = File(parent, "$oldName.lnk")
-    if (oldLink.isFile) {
-        val newLink = File(parent, "$clean.lnk")
-        if (!newLink.exists()) oldLink.renameTo(newLink)
-    }
+    com.winlator.cmod.core.GameRename.rename(context, shortcut, clean)
 }
 
 /** Text size for games that draw text with Windows fonts (see VnFontSettings). */

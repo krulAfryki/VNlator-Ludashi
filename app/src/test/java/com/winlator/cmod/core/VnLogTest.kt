@@ -141,20 +141,64 @@ class VnLogTest {
         assertEquals(listOf(file.name), temporary.root.list()!!.toList())
     }
 
-    @Test fun sharePicksTheNewestSessionAndThePreviousRun() {
+    private fun log(dir: File, name: String, size: Int = 10) = File(dir, name).apply { writeBytes(ByteArray(size) { 'x'.code.toByte() }) }
+
+    @Test fun shareListsGamesByTheirLastSession() {
+        val game = temporary.newFolder("Game_A")
+        val other = temporary.newFolder("ゲーム")
+        log(other, "x_2026-01-01_00-00-00.txt")
+        val old = log(game, "g_2025-12-01_00-00-00.txt")
+        // The Winlator log is made a moment later: still the same run.
+        val run = listOf(log(game, "g_2026-01-02_00-00-59.txt"), log(game, "g_2026-01-02_00-00-59.tail1.txt"),
+            log(game, "g_2026-01-02_00-00-59.summary.txt"), log(game, "g_winlator_2026-01-02_00-01-00.txt"))
+        log(game, "notes.txt")
+        log(temporary.newFolder("Empty"), "e_2026-02-01_00-00-00.txt", 0)
+        val games = LogShare.games(temporary.root.walkTopDown().filter { it.isFile }.toList())
+        assertEquals(listOf(game, other), games.map { it.folder })
+        assertEquals(2, games[0].sessions.size)
+        assertEquals(run.toSet(), games[0].sessions[0].files.toSet())
+        assertEquals(listOf(old), games[0].sessions[1].files)
+        assertEquals(50L, games[0].bytes)
+    }
+
+    @Test fun shareKeepsTheNewestSessionAndCutsOlderOnes() {
         val game = temporary.newFolder("Game")
-        val other = temporary.newFolder("Other")
-        fun log(dir: File, name: String, time: Long) = File(dir, name).apply { writeText(name); setLastModified(time) }
-        log(other, "x_2026-01-01_00-00-00.txt", 1_000)
-        val previous = log(game, "g_2026-01-01_00-00-00.txt", 2_000)
-        log(game, "g_2025-12-01_00-00-00.txt", 1_500)
-        val newest = log(game, "g_2026-01-02_00-00-00.txt", 9_000)
-        val tail = log(game, "g_2026-01-02_00-00-00.tail1.txt", 9_100)
-        val summary = log(game, "g_2026-01-02_00-00-00.summary.txt", 9_200)
-        val winlator = log(game, "g_winlator_2026-01-02_00-00-00.txt", 9_300)
-        val picked = LogShare.pick(temporary.root.walkTopDown().filter { it.isFile }.toList())
-        assertEquals(setOf(newest, tail, summary, winlator, previous), picked.map { it.file }.toSet())
-        assertEquals(listOf(previous), picked.filter { it.previous }.map { it.file })
+        val newest = log(game, "g_2026-01-09_00-00-00.txt", 600_000)
+        val middle = log(game, "g_2026-01-08_00-00-00.txt", 600_000)
+        val summary = log(game, "g_2026-01-08_00-00-00.summary.txt", 100)
+        val older = log(game, "g_2026-01-07_00-00-00.txt", 600_000)
+        log(game, "g_2025-12-01_00-00-00.txt")
+        val sessions = LogShare.games(game.listFiles()!!.toList()).single().sessions
+
+        val all = LogShare.plan(sessions)
+        assertEquals(listOf(newest, summary, middle, older), all.entries.map { it.file })
+        assertTrue(all.notes.single().startsWith("1 older session(s)"))
+
+        val tight = LogShare.plan(sessions, budget = 1_000_000)
+        assertEquals(listOf(newest, summary, middle), tight.entries.map { it.file })
+        assertEquals(399_900L, tight.entries.last().tail)
+        assertTrue(tight.notes.any { it.startsWith("cut") && middle.name in it })
+        assertTrue(tight.notes.any { it.startsWith("left out") && older.name in it })
+        // The newest session is never cut to fit.
+        assertEquals(600_000L, LogShare.plan(sessions, budget = 10).entries.single().tail)
+    }
+
+    @Test fun shareFindsTheShortcutOfAFolder() {
+        val plain = LogShare.known("My Game.desktop", "[Desktop Entry]\nName=other\n[Extra Data]\nlastRunAt=5\n")
+        assertEquals("My Game", plain.names.first())
+        val later = LogShare.known("My  Game.desktop", "[Extra Data]\nlastRunAt=9\n")
+        assertEquals(later, LogShare.match("My_Game", listOf(plain, later)))
+        assertEquals(plain, LogShare.match("other", listOf(plain, later)))
+        assertNull(LogShare.match("cs2", listOf(plain, later)))
+        val store = LogShare.known("123.desktop", "Name=夏の日\nludashiStore=x\n")
+        assertEquals(store, LogShare.match("夏の日", listOf(plain, store)))
+    }
+
+    @Test fun shareNamesTheZipAfterTheGame() {
+        assertEquals("vnlator-logs-Ever17_the_out.zip", LogShare.zipName("Ever17: the out?"))
+        assertEquals("vnlator-logs-素晴らしき日々.zip", LogShare.zipName("素晴らしき日々"))
+        assertEquals("vnlator-logs.zip", LogShare.zipName("★ / ★"))
+        assertTrue(LogShare.zipName("あ".repeat(200)).toByteArray().size < 200)
     }
 
     @Test fun sniffsMovieHeaders() {

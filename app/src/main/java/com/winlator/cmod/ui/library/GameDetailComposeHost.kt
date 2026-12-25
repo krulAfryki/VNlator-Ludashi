@@ -201,6 +201,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                         LandscapeAction(Icons.Outlined.Home, stringResource(R.string.ui_home), Modifier.weight(1f), callbacks::onHome)
                         LandscapeAction(Icons.Outlined.DeleteOutline, if (LocalSteamDetail.current || LocalStoreDetail.current) stringResource(R.string.steam_ui_uninstall) else stringResource(R.string.remove), Modifier.weight(1f), callbacks::onRemove, true)
                     }
+                    ShareLogsAction { click, label -> LandscapeAction(Icons.Outlined.Share, label, Modifier.fillMaxWidth(), click) }
                     } else LocalStoreInstallOptions.current()
                 }
             }
@@ -249,12 +250,31 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
                 DetailAction(Icons.Outlined.Dns, stringResource(R.string.ui_enter_container), callbacks::onArguments)
                 DetailAction(Icons.Outlined.Backup, savesLabel(), callbacks::onSaves)
                 DetailAction(Icons.Outlined.Home, stringResource(R.string.ui_add_to_home), callbacks::onHome)
+                ShareLogsAction { click, label -> DetailAction(Icons.Outlined.Share, label, click) }
                 DetailAction(Icons.Outlined.DeleteOutline, if (LocalSteamDetail.current || LocalStoreDetail.current) stringResource(R.string.steam_ui_uninstall) else stringResource(R.string.remove), callbacks::onRemove, true)
             } else LocalStoreInstallOptions.current()
             LocalStoreInformation.current()
             Spacer(Modifier.height(12.dp))
         }
     }
+}
+
+/** Shown only for a game that has logs; asked again when the page comes back from a session. */
+@Composable
+private fun ShareLogsAction(button: @Composable (() -> Unit, String) -> Unit) {
+    val shortcut = LocalCompatShortcut.current ?: return
+    val context = LocalContext.current
+    val activity = context as? android.app.Activity ?: return
+    var has by remember { mutableStateOf(false) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner, shortcut) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            if (event == androidx.lifecycle.Lifecycle.Event.ON_RESUME) has = com.winlator.cmod.core.LogShare.hasLogs(context, shortcut.name)
+        }
+        owner.lifecycle.addObserver(observer)
+        onDispose { owner.lifecycle.removeObserver(observer) }
+    }
+    if (has) button({ com.winlator.cmod.ui.LogShareUi.share(activity, shortcut.name, shortcut.file) }, stringResource(R.string.vn_share_logs))
 }
 
 // The detected engine and what is known to help it. Advice only: no setting is changed.

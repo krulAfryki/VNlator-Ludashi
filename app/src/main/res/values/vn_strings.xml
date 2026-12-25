@@ -49,7 +49,10 @@
     <string name="vn_notification_running">VNlator is running</string>
     <string name="vn_notification_game">%1$s is running. Do not swipe the app away.</string>
     <string name="vn_share_logs">Share logs</string>
-    <string name="vn_share_logs_note">One small zip of the last game session: log, summary, settings, and the end of the run before it.</string>
+    <string name="vn_share_logs_note">Pick a game: its logs of the last days are packed into one zip</string>
+    <string name="vn_share_logs_loose">Logs without a game</string>
+    <string name="vn_share_logs_crashes">App crashes only</string>
+    <string name="vn_share_logs_sessions">Sessions: %1$d</string>
     <string name="vn_share_logs_none">No logs yet. Turn on a log above and start a game.</string>
     <string name="vn_back">Back</string>
     <string name="vn_manual_runtime">Cannot be installed from here. Download Microsoft\'s \"vbrun60sp6.exe\" and run it once inside this container.</string>
@@ -79,4 +82,17 @@
     <string name="vn_text_saved">Saved to %1$s</string>
     <string name="vn_text_save_failed">Could not save the text: %1$s</string>
     <string name="vn_shader_cache">Keep compiled shaders (faster starts after the first one)</string>
+    <string name="vn_crash_title">The game crashed</string>
+    <string name="vn_crash_locale">%1$s stopped with an error that English versions of some games cause when they run with the Japanese language setting.\n\nThe next thing to try is the English setting for this game.</string>
+    <string name="vn_crash_message">%1$s crashed %2$s: %3$s.</string>
+    <string name="vn_crash_seconds">after %1$d seconds</string>
+    <string name="vn_crash_minutes">after %1$d minutes</string>
+    <string name="vn_crash_memory">it used memory that does not belong to it</string>
+    <string name="vn_crash_parameter">it passed on a value that is not allowed</string>
+    <string name="vn_crash_instruction">it ran an instruction that is not allowed</string>
+    <string name="vn_crash_stack">it ran out of stack memory</string>
+    <string name="vn_crash_other">an unexpected error</string>
+    <string name="vn_crash_first">This can happen once. If it happens again at the same place, turn on the debug log first and send it with “Share logs”.</string>
+    <string name="vn_crash_again">This was not the first time. The next thing to try is the emulator setting “%1$s”.</string>
+    <string name="vn_crash_keep">Keep my settings</string>
 </resources>
