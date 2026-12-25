@@ -25,13 +25,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8]
+        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
     steps:
       - uses: actions/checkout@v4
       - run: |
           lscpu | grep -E "Model name|Vendor|BogoMIPS" || true
           grep -m3 -E "implementer|part|variant" /proc/cpuinfo
-          gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro && ./micro && ./micro
+          gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro && ./micro
+          gcc -O2 -DORDER_COST_MAIN app/src/main/cpp/winlator/memory_order_cost.c -o cost -lpthread && ./cost && ./cost
+
 
   dll:
     if: "!contains(github.event.head_commit.message, '[micro]')"
@@ -107,6 +109,8 @@ jobs:
           tar --zstd -xf app/src/main/assets/wowbox64/wowbox64-0.4.4.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,stock044.dll,'
           tar --zstd -xf vn.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,vn045.dll,'
           ls -l dlls
+          gcc -O2 -DORDER_COST_MAIN app/src/main/cpp/winlator/memory_order_cost.c -o cost -lpthread && ./cost && ./cost
+          gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro && ./micro
           tools/vnlab/wowbox64/arm-run.sh lab/wine exes "$PWD/run" dlls/stock044.dll dlls/vn045.dll | tee result.txt
       - uses: actions/upload-artifact@v4
         if: always()
