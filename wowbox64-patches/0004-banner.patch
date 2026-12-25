@@ -11,7 +11,7 @@ index bd7e14a4..d0b12129 100644
          box64_sysinfo.frequency = tsc << box64_rdtsc_shift;
  
      if (!BOX64ENV(nobanner)) PrintBox64Version(1);
-+    if (!BOX64ENV(nobanner)) printf_log(LOG_NONE, "[BOX64] VNnlator patches: exception delivery and RDTSC (0.4.5-vn)\n");
++    if (!BOX64ENV(nobanner)) printf_log(LOG_NONE, "[BOX64] VNnlator patches: exceptions, RDTSC, stopping threads (0.4.5-vn)\n");
      if (DetectHostCpuFeatures())
          PrintHostCpuFeatures();
      else {

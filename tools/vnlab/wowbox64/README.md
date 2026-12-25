@@ -13,6 +13,10 @@
   fail on every build.
 - **qemu 8.2 (Ubuntu 24.04) is wrong for builds with patch 0006**: STLUR with a negative offset writes to a wrong address, every
   program dies at start. `ldapur-check.c` tells; qemu 10 is right: `QEMU_A64=/path/to/qemu-aarch64` for `run.sh` and `game.sh`.
+- `suspend.c` / `suspend.sh`: threads that stop each other (patches 0008, 0009), modes `gc nest ctx fault term wake`, each in a
+  child that a parent watches (DEADLOCK after 20 s without progress). `MODES`, `RUNS`, `SECONDS_PER_MODE`. Every mode
+  passes under the host's x86 Wine. Wine needs the `qemu-write-fault.patch` here too. About 1 start of a 32-bit process in
+  300 ends at once with exit code 1 under qemu, with and without 0008/0009: a mode then says `cannot start, error 731`.
 - `bench.c`: speed loops (blit, MMX blend, x87, decode, calls, interpreter). Ratios only; memory
   barriers (`STRONGMEM`) cost almost nothing under qemu on x86.
 - Truth for a test: run the same `cpu.exe` with the host's x86 Wine.
@@ -38,4 +42,6 @@ tools/vnlab/run.sh --prefix t-x86 --locale ja ... game.exe                     #
 Notes for runs:
 - RealLive games need `TZ=Asia/Tokyo`.
 - qemu uses `-cpu max`; `QEMU_CPU=neoverse-n1` hides LRCPC2 (see `../research/n25-boxlab.md`).
+- Set `QEMU_CPU=max,sve=off,sme=off` for tests that continue after a fault: with SVE qemu loses the XMM registers
+  (`suspend.sh` does).
 - `seh-first.c`: small guest exception check.

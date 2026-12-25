@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Speed loops, thread order and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
+# Speed loops, thread order, threads that stop each other and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
 # Usage: arm-run.sh <wine build dir> <dir with the exes> <work dir> <wowbox64.dll> ...
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 [ "$(uname -m)" = aarch64 ] || { echo "needs an ARM64 machine" >&2; exit 1; }
 W=$(cd "$1" && pwd)
-exes=$(cd "$2" && pwd)                  # bench.exe, litmus.exe, cpu.exe from build-exes.sh
+exes=$(cd "$2" && pwd)                  # from build-exes.sh
 work=$(mkdir -p "$3" && cd "$3" && pwd); shift 3
 export WINEDEBUG=-all WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d"
 c="$WINEPREFIX/drive_c"
@@ -48,6 +48,13 @@ for round in 1 2; do
     cp "$dll" "$c/windows/system32/xtajit.dll"
     for m in $(modes "$(basename "$dll")"); do mode "$m"; echo "bench $(basename "$dll" .dll) $m round=$round $(run 200 bench.exe | tr '\n' ' ')"; done
   done
+done
+# Threads that stop each other (suspend.c): a build without patches 0008 and 0009 says DEADLOCK or FAIL.
+for dll in "$@"; do
+  name=$(basename "$dll" .dll)
+  cp "$dll" "$c/windows/system32/xtajit.dll"
+  mode none
+  for i in 1 2 3; do run 600 suspend.exe 10 | sed "s/^/suspend $name round=$i /"; done
 done
 for dll in "$@"; do
   name=$(basename "$dll" .dll)

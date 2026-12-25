@@ -45,13 +45,18 @@ object WineFontManager {
     private const val SERIF_FAMILY = "Noto Serif CJK JP"
 
     // The MS Japanese fonts by their English and Japanese names (games ask for either).
-    // Also the half-width "MS ゴシック" spelling some English patches use (If My Heart Had Wings, AdvHD).
-    private val MS_GOTHIC = listOf("MS Gothic", "\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF", "MS \u30B4\u30B7\u30C3\u30AF") // ＭＳ ゴシック
-    private val MS_PGOTHIC = listOf("MS PGothic", "\uFF2D\uFF33 \uFF30\u30B4\u30B7\u30C3\u30AF", "MS P\u30B4\u30B7\u30C3\u30AF") // ＭＳ Ｐゴシック
+    // Also the half-width "MS ゴシック" spelling some English patches use (If My Heart Had Wings, AdvHD), and "MS ????":
+    // that name after a conversion to the Western code page lost its kana (Bishoujo Mangekyou with an English locale).
+    /** Each name also with the ideographic (full-width) space some games write (Ambition: "ＭＳ　Ｐゴシック"). */
+    private fun spellings(vararg names: String): List<String> =
+        names.toList() + names.filter { ' ' in it }.map { it.replace(' ', '\u3000') }
+
+    private val MS_GOTHIC = spellings("MS Gothic", "\uFF2D\uFF33 \u30B4\u30B7\u30C3\u30AF", "MS \u30B4\u30B7\u30C3\u30AF", "MS ????") // ＭＳ ゴシック
+    private val MS_PGOTHIC = spellings("MS PGothic", "\uFF2D\uFF33 \uFF30\u30B4\u30B7\u30C3\u30AF", "MS P\u30B4\u30B7\u30C3\u30AF", "MS P????") // ＭＳ Ｐゴシック
     // Narrower kana than MS PGothic. Also what "MS Shell Dlg" means on a Japanese (932) locale (Wine's FontSubstitutes).
-    private val MS_UI_GOTHIC = listOf("MS UI Gothic")
-    private val MS_MINCHO = listOf("MS Mincho", "\uFF2D\uFF33 \u660E\u671D", "MS \u660E\u671D")             // ＭＳ 明朝
-    private val MS_PMINCHO = listOf("MS PMincho", "\uFF2D\uFF33 \uFF30\u660E\u671D", "MS P\u660E\u671D")   // ＭＳ Ｐ明朝
+    private val MS_UI_GOTHIC = spellings("MS UI Gothic")
+    private val MS_MINCHO = spellings("MS Mincho", "\uFF2D\uFF33 \u660E\u671D", "MS \u660E\u671D", "MS ??")             // ＭＳ 明朝
+    private val MS_PMINCHO = spellings("MS PMincho", "\uFF2D\uFF33 \uFF30\u660E\u671D", "MS P\u660E\u671D", "MS P??")  // ＭＳ Ｐ明朝
 
     // Fonts that are tall on Windows too (Meiryo ~1.5 em line height, Yu ~1.3), plus Chinese/Korean faces: Noto CJK.
     private val SANS_REPLACES = listOf(

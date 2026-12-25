@@ -1,0 +1,549 @@
+GetThreadContext of another thread gives the registers it really has.
+
+The answer came from the register block of the last system call. A thread stopped in translated code has its registers in
+ARM registers, and in C code of Box64 in its emulator state, so a conservative garbage collector missed what only they
+pointed to. The thread is stopped where the registers can be told apart, and read from the right place.
+
+ src/dynarec/arm64/arm64_epilog.S |   6 ++
+ src/dynarec/arm64/arm64_lock.S   |   4 +
+ src/dynarec/arm64/arm64_next.S   |  10 +-
+ wine/wow64/threads.c             | 210 ++++++++++++++++++++++++++++++++++++---
+ wine/wow64/threads.h             |  22 +++-
+ wine/wow64/wowbox64.c            |  34 ++++++-
+ 6 files changed, 262 insertions(+), 24 deletions(-)
+
+diff --git a/src/dynarec/arm64/arm64_epilog.S b/src/dynarec/arm64/arm64_epilog.S
+index 90f7f1fb..1162f629 100644
+--- a/src/dynarec/arm64/arm64_epilog.S
++++ b/src/dynarec/arm64/arm64_epilog.S
+@@ -10,6 +10,9 @@
+ .align 4
+ 
+ .global arm64_epilog
++#ifdef WOW64
++.global arm64_epilog_stored
++#endif
+ arm64_epilog:
+     //update register -> emu
+     stp     x10, x11, [x0, (8 *  0)]
+@@ -21,6 +24,9 @@ arm64_epilog:
+     stp     x22, x23, [x0, (8 * 12)]
+     stp     x24, x25, [x0, (8 * 14)]
+     stp     x26, x27, [x0, (8 * 16)] // put back reg value in emu, including EIP (so x27 must be EIP now)
++#ifdef WOW64
++arm64_epilog_stored:
++#endif
+     arm64_restore_rounding 2, 3
+     //restore all used register
+ #if defined(_WIN32) && !defined(WOA)
+diff --git a/src/dynarec/arm64/arm64_lock.S b/src/dynarec/arm64/arm64_lock.S
+index a95788de..35a4a7da 100644
+--- a/src/dynarec/arm64/arm64_lock.S
++++ b/src/dynarec/arm64/arm64_lock.S
+@@ -496,6 +496,10 @@ arm64_x31_hash:
+     bne     4b
+ 5:
+     ret
++#ifdef WOW64
++.global arm64_x31_hash_end
++arm64_x31_hash_end:
++#endif
+ 
+ #ifdef BOX64EC
+ .macro ec_sym_alias sym
+diff --git a/src/dynarec/arm64/arm64_next.S b/src/dynarec/arm64/arm64_next.S
+index 06cac239..fbc6b888 100644
+--- a/src/dynarec/arm64/arm64_next.S
++++ b/src/dynarec/arm64/arm64_next.S
+@@ -12,18 +12,23 @@
+ 
+ .global arm64_next
+ .global arm64_next_invalid
++#ifdef WOW64
++.global arm64_next_stored
++.global arm64_next_invalid_stored
++#endif
+ 
+     .8byte  0   // NULL pointer before arm64_next, for getDB
+ arm64_next:
+     // emu is r0
+     // IP address is r1
+ #ifdef WOW64
+-    // all of the guest registers: LinkNext translates, and a fault there is raised to the program from emu
++    // all of the guest registers: the thread may be stopped and looked at, or raise an exception, inside LinkNext
+     stp     x10, x11, [x0, #(8 * 0)]
+     stp     x12, x13, [x0, #(8 * 2)]
+     stp     x14, x15, [x0, #(8 * 4)]
+     stp     x16, x17, [x0, #(8 * 6)]
+     stp     x26, x27, [x0, #(8 * 16)]    // flags and RIP
++arm64_next_stored:
+ #else
+     str     x14, [x0, #(8 * 4)]   // RSP
+     str     x27, [x0, #(8 * 17)]  // RIP
+@@ -66,12 +71,13 @@ arm64_next_invalid:
+     // emu is r0
+     // IP address is r1
+ #ifdef WOW64
+-    // all of the guest registers: LinkNext translates, and a fault there is raised to the program from emu
++    // all of the guest registers: the thread may be stopped and looked at, or raise an exception, inside LinkNext
+     stp     x10, x11, [x0, #(8 * 0)]
+     stp     x12, x13, [x0, #(8 * 2)]
+     stp     x14, x15, [x0, #(8 * 4)]
+     stp     x16, x17, [x0, #(8 * 6)]
+     stp     x26, x27, [x0, #(8 * 16)]    // flags and RIP
++arm64_next_invalid_stored:
+ #else
+     str     x14, [x0, #(8 * 4)]   // RSP
+     str     x27, [x0, #(8 * 17)]  // RIP
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index 88971ca0..1ba75fae 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -4,6 +4,7 @@
+ // owns a Box64 lock: the thread that stops it first closes a gate, so that it takes no new lock, waits until it has
+ // none, stops it, looks again once it stands still, and opens the gate. Box64's locks are not critical sections because
+ // those go to a thread that waits, which may be the stopped one.
++// GetThreadContext on a stopped thread gives the registers it has, see below.
+ // Not covered: a thread stopped by another process (a debugger), which cannot see these locks.
+ #include <stddef.h>
+ #include <stdio.h>
+@@ -12,7 +13,11 @@
+ #include <winternl.h>
+ 
+ #include "debug.h"
++#include "box64context.h"
+ #include "box_mutex.h"
++#include "custommem.h"
++#include "dynablock.h"
++#include "dynarec/dynablock_private.h"
+ #include "wine/compiler.h"
+ #include "threads.h"
+ 
+@@ -102,12 +107,15 @@ static int try_take(box_mutex_t* m, uint32_t tid)
+ // Says whether it took the alert of this thread.
+ static int wait_for(box_mutex_t* m, uint32_t tid)
+ {
++    box_thread_t* thread = NtCurrentTeb()->TlsSlots[WOW64_TLS_EMU];
++    if (thread)
++        BOX_SET(thread->sleeping, 1);
+     LARGE_INTEGER time = {.QuadPart = -10000};    // 1 ms, in case no entry is free or a wake up is lost
+     int alerted = 0;
+     for (int i = 0; i < 64 && m->owner; ++i)
+         __asm__ __volatile__("yield");
+     if (!m->owner && !gate_closed(tid, NULL))
+-        return 0;
++        goto done;
+     int slot = -1;
+     for (int i = 0; i < BOX_MUTEX_WAITERS && slot < 0; ++i) {
+         uint32_t nobody = 0;
+@@ -122,6 +130,9 @@ static int wait_for(box_mutex_t* m, uint32_t tid)
+         __atomic_and_fetch(&m->waiting, ~(1u << slot), __ATOMIC_SEQ_CST);
+         __atomic_store_n(&m->waiter[slot], 0, __ATOMIC_SEQ_CST);
+     }
++done:
++    if (thread)
++        BOX_SET(thread->sleeping, 0);
+     return alerted;
+ }
+ 
+@@ -221,14 +232,134 @@ static void open_gate(void)
+     __atomic_store_n(&gate_thread, 0, __ATOMIC_SEQ_CST);
+ }
+ 
+-// Looks at a thread that was told to stop. False when it holds a lock (it stopped just after taking one, before it saw
+-// the gate) and must run on a little. A thread is only left stopped with none.
+-static int stopped_well(HANDLE thread, uint32_t tid)
++// ---- the registers of a stopped thread
++// GetThreadContext answers from the CPU area, which has the registers of the last system call. While a thread runs
++// translated code they are in ARM registers (x10-x17: eax ecx edx ebx esp ebp esi edi, x26: flags), while it runs C
++// code of Box64 they are in emu. A conservative garbage collector that does not see them frees memory still in use.
++
++typedef struct {
++    uint32_t gpr[8], eip, eflags;
++} guest_regs_t;
++
++enum {
++    IN_CPU_AREA,    // the answer of the system call is right
++    IN_REGISTERS,
++    IN_EMU,
++    UNCLEAR,        // between the two, or outside of Box64: let the thread run on and look again
++    RELOADING,      // about to load the registers from emu
++};
++
++extern IMAGE_DOS_HEADER __ImageBase;
++extern char arm64_next_stored[], arm64_next_invalid_stored[], arm64_epilog_stored[], arm64_x31_hash_end[];
++void arm64_next(void);
++void arm64_next_invalid(void);
++void arm64_epilog(void);
++void arm64_crc(void);
++NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS*);
++
++#define WITHIN(pc, from, to) ((pc) >= (uintptr_t)(from) && (pc) < (uintptr_t)(to))
++
++// Whether translated code is about to load guest registers from emu: after a call into C the results are there, not yet
++// in the ARM registers.
++static int reloads_ahead(const uint32_t* code, uintptr_t end)
++{
++    for (int i = 0; i < 40 && (uintptr_t)(code + i) < end; ++i) {
++        uint32_t op = code[i];
++        int target = op & 31, offset = -1;
++        if ((op & 0xffc003e0) == 0xa9400000)            // ldp x, x, [x0, #offset]
++            offset = ((int32_t)(op << 10) >> 25) * 8;
++        else if ((op & 0xffc003e0) == 0xf9400000)       // ldr x, [x0, #offset]
++            offset = ((op >> 10) & 0xfff) * 8;
++        if (target >= 10 && target <= 17 && offset >= 0 && offset < 64)
++            return 1;
++        if ((op & 0x7c000000) == 0x14000000 || (op & 0xfe000000) == 0xd6000000)     // b, bl, br, blr, ret
++            break;
++    }
++    return 0;
++}
++
++static int find_registers(box_thread_t* thread, const CONTEXT* c, guest_regs_t* regs)
++{
++    x64emu_t* emu = &thread->emu;
++    if (thread->in_box)
++        return IN_CPU_AREA;
++    if (thread->in_fault)
++        return UNCLEAR;
++
++    uintptr_t pc = c->Pc, eip = 0;
++    int from = UNCLEAR;
++    dynablock_t* db = NULL;
++    // the assembly that moves the registers from the ARM registers to emu: until it has stored them, the ARM ones count
++    if (WITHIN(pc, arm64_next, arm64_next_stored) || WITHIN(pc, arm64_next_invalid, arm64_next_invalid_stored)
++        || WITHIN(pc, arm64_epilog, arm64_epilog_stored)) {
++        if (c->X[0] == (uintptr_t)emu) {
++            from = IN_REGISTERS;
++            eip = c->X[27];
++        }
++    } else if (WITHIN(pc, arm64_crc, arm64_x31_hash_end)) {     // checksum of a block, the registers are untouched
++        db = FindDynablockFromNativeAddress((void*)c->Lr);
++        from = db ? IN_REGISTERS : IN_EMU;
++        pc = c->Lr;
++    } else if ((db = FindDynablockFromNativeAddress((void*)pc))) {
++        if (c->X[0] == (uintptr_t)emu)
++            from = reloads_ahead((const uint32_t*)pc, (uintptr_t)db->actual_block + db->size) ? RELOADING : IN_REGISTERS;
++    } else if (!WITHIN(pc, BTCpuResetToConsistentState, (char*)BTCpuResetToConsistentState + 128)) {
++        // (at its start the exception handler has not said yet that emu is behind)
++        uintptr_t image = (uintptr_t)&__ImageBase;
++        const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(image + __ImageBase.e_lfanew);
++        // C code of Box64: translated code stores the registers in emu before it calls it
++        if (thread->sleeping || WITHIN(pc, image, image + nt->OptionalHeader.SizeOfImage))
++            from = IN_EMU;
++    }
++
++    if (from == IN_REGISTERS || from == RELOADING) {
++        for (int i = 0; i < 8; ++i)
++            regs->gpr[i] = (uint32_t)c->X[10 + i];
++        regs->eflags = (uint32_t)c->X[26];
++        if (db)
++            eip = getX64Address(db, pc);
++        regs->eip = eip ? eip : emu->ip.dword[0];
++    } else {
++        for (int i = 0; i < 8; ++i)
++            regs->gpr[i] = emu->regs[i].dword[0];
++        regs->eflags = emu->eflags.x64;
++        regs->eip = emu->ip.dword[0];
++    }
++    return from;
++}
++
++typedef struct {
++    NTSTATUS exit_status;
++    TEB* teb;
++    HANDLE process, thread;
++    ULONG_PTR affinity;
++    LONG priority, base_priority;
++} thread_info_t;
++
++// Looks at a thread that was told to stop. False when it must run on a little: it holds a lock (it stopped just after
++// taking one, before it saw the gate) or its registers are on the way from one place to the other. A thread is only left
++// stopped where this is true, so what it is found to hold later is what it holds now.
++static int stopped_well(HANDLE thread, uint32_t tid, guest_regs_t* regs, int* from)
+ {
+     CONTEXT context;
+-    context.ContextFlags = CONTEXT_CONTROL;
++    context.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
++    *from = IN_CPU_AREA;
+     // Wine stops a thread some time after NtSuspendThread returns: this waits for it
+-    return NtGetContextThread(thread, &context) || !owns_lock(tid, NULL);
++    if (NtGetContextThread(thread, &context))
++        return 1;
++    if (owns_lock(tid, NULL))
++        return 0;
++    // Asked now that the thread stands: one that is just starting has no TEB yet, one that ends frees it
++    thread_info_t info;
++    if (NtQueryInformationThread(thread, ThreadBasicInformation, &info, sizeof(info), NULL) || !info.teb)
++        return 1;
++    box_thread_t* guest = info.teb->TlsSlots[WOW64_TLS_EMU];
++    if (!guest)     // runs no program code
++        return 1;
++    box_mutex_lock(&my_context->mutex_dyndump);     // translated blocks come and go under it
++    *from = find_registers(guest, &context, regs);
++    box_mutex_unlock(&my_context->mutex_dyndump);
++    return *from != UNCLEAR && *from != RELOADING;
+ }
+ 
+ // Time for a resumed thread to run: a yield does not give it any
+@@ -241,14 +372,6 @@ static void let_run(uint32_t tid, int attempt)
+ 
+ #define ATTEMPTS 100    // then the thread is taken as it is
+ 
+-typedef struct {
+-    NTSTATUS exit_status;
+-    TEB* teb;
+-    HANDLE process, thread;
+-    ULONG_PTR affinity;
+-    LONG priority, base_priority;
+-} thread_info_t;
+-
+ // A handle with the rights needed here for a thread of this process that is not the calling one, else NULL.
+ static HANDLE other_thread(UINT arg, thread_info_t* info)
+ {
+@@ -279,7 +402,9 @@ static NTSTATUS stop_thread(UINT id, UINT* args, int terminate)
+         status = terminate ? NtSuspendThread(thread, NULL) : Wow64SystemServiceEx(id, args);
+         if (!NT_SUCCESS(status))
+             break;
+-        if (stopped_well(thread, tid) || i == ATTEMPTS)
++        guest_regs_t regs;
++        int from;
++        if (stopped_well(thread, tid, &regs, &from) || i == ATTEMPTS)
+             break;
+         NtResumeThread(thread, NULL);
+         let_run(tid, i);
+@@ -319,14 +444,66 @@ static NTSTATUS end_other_threads(UINT id, UINT* args)
+     return status;
+ }
+ 
++static void put_registers(WOW64_CONTEXT* ctx, const guest_regs_t* regs)
++{
++    if ((ctx->ContextFlags & WOW64_CONTEXT_INTEGER) == WOW64_CONTEXT_INTEGER) {
++        ctx->Eax = regs->gpr[0];
++        ctx->Ecx = regs->gpr[1];
++        ctx->Edx = regs->gpr[2];
++        ctx->Ebx = regs->gpr[3];
++        ctx->Esi = regs->gpr[6];
++        ctx->Edi = regs->gpr[7];
++    }
++    if ((ctx->ContextFlags & WOW64_CONTEXT_CONTROL) == WOW64_CONTEXT_CONTROL) {
++        ctx->Esp = regs->gpr[4];
++        ctx->Ebp = regs->gpr[5];
++        ctx->Eip = regs->eip;
++        ctx->EFlags = regs->eflags;
++    }
++}
++
++// NtGetContextThread on another thread of this process.
++static NTSTATUS get_context(UINT id, UINT* args)
++{
++    thread_info_t info;
++    HANDLE thread = other_thread(args[0], &info);
++    if (!thread)
++        return Wow64SystemServiceEx(id, args);
++    uint32_t tid = (uint32_t)(uintptr_t)info.thread;
++    guest_regs_t regs;
++    int from = IN_CPU_AREA, stopped = 0;
++    box_mutex_lock(&stop_lock);
++    close_gate(tid);
++    // Stop it while it is read. A thread the program has stopped stands well already (stop_thread).
++    for (int i = 0;; ++i) {
++        stopped = NT_SUCCESS(NtSuspendThread(thread, NULL));
++        if (!stopped || stopped_well(thread, tid, &regs, &from) || i == ATTEMPTS)
++            break;
++        NtResumeThread(thread, NULL);
++        stopped = 0;
++        let_run(tid, i);
++    }
++    NTSTATUS status = Wow64SystemServiceEx(id, args);
++    if (NT_SUCCESS(status) && from != IN_CPU_AREA)
++        put_registers(ULongToPtr(args[1]), &regs);
++    if (stopped)
++        NtResumeThread(thread, NULL);
++    open_gate();
++    box_mutex_unlock(&stop_lock);
++    NtClose(thread);
++    return status;
++}
++
+ // ---- the system calls of the program
+ 
+-static UINT id_suspend = ~0u, id_terminate_thread = ~0u, id_terminate_process = ~0u;
++static UINT id_suspend = ~0u, id_get_context = ~0u, id_terminate_thread = ~0u, id_terminate_process = ~0u;
+ 
+ NTSTATUS box_system_service(UINT id, UINT* args)
+ {
+     if (id == id_suspend)
+         return stop_thread(id, args, 0);
++    if (id == id_get_context)
++        return get_context(id, args);
+     if (id == id_terminate_thread)
+         return stop_thread(id, args, 1);
+     if (id == id_terminate_process && !args[0])
+@@ -365,6 +542,7 @@ void box_threads_init(void)
+     }
+     HMODULE ntdll32 = (HMODULE)(uintptr_t)block->ntdll_handle;
+     id_suspend = syscall_id(ntdll32, "NtSuspendThread");
++    id_get_context = syscall_id(ntdll32, "NtGetContextThread");
+     id_terminate_thread = syscall_id(ntdll32, "NtTerminateThread");
+     id_terminate_process = syscall_id(ntdll32, "NtTerminateProcess");
+ }
+diff --git a/wine/wow64/threads.h b/wine/wow64/threads.h
+index b394edad..aacda648 100644
+--- a/wine/wow64/threads.h
++++ b/wine/wow64/threads.h
+@@ -3,9 +3,29 @@
+ #define __WOW64_THREADS_H_
+ 
+ #include <windows.h>
++#include "emu/x64emu_private.h"
++
++// TEB64 TLS slot with the emulator state of the thread
++#define WOW64_TLS_EMU (WOW64_TLS_MAX_NUMBER - 2)
++
++// The emulator state, with what GetThreadContext from another thread needs to know
++typedef struct {
++    x64emu_t emu;           // first: the TLS slot is used as a x64emu_t*
++    volatile int in_box;    // the CPU area has the registers: system call, exception, not running yet
++    volatile int sleeping;  // waits for a Box64 lock, so emu has the registers
++    volatile int in_fault;  // an exception is being handled and emu does not have the registers yet
++} box_thread_t;
++
++// Sets one of the flags above, with what is written before it in place and nothing after it moved before
++#define BOX_SET(flag, value)                        \
++    do {                                            \
++        __asm__ __volatile__("" ::: "memory");      \
++        (flag) = (value);                           \
++        __asm__ __volatile__("" ::: "memory");      \
++    } while (0)
+ 
+ void box_threads_init(void);
+-// Wow64SystemServiceEx, with the calls that stop or end another thread made safe
++// Wow64SystemServiceEx, with the calls that stop, look at or end another thread made safe
+ NTSTATUS box_system_service(UINT id, UINT* args);
+ 
+ #endif
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 3ddf4955..f4b4b4e2 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -91,7 +91,6 @@ static const UINT_PTR page_mask = 0xfff;
+ #define WOW64_TLS_MAX_NUMBER       19
+ */
+ #define WOW64_TLS_ENTRY_CONTEXT (WOW64_TLS_MAX_NUMBER - 1)
+-#define WOW64_TLS_EMU           (WOW64_TLS_MAX_NUMBER - 2)
+ 
+ int is_addr_unaligned(uintptr_t addr)
+ {
+@@ -471,6 +470,7 @@ static void raise_exception_from_emu(x64emu_t* emu, int code, EXCEPTION_RECORD*
+     WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
+     CONTEXT* entry_context = NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT];
+     save_guest_context((WOW64_CONTEXT*)(cpu + 1), emu);
++    BOX_SET(((box_thread_t*)emu)->in_box, 1);
+     printf_log(LOG_DEBUG, "WOWBox64 guest exception 0x%08lx at %p\n", rec->ExceptionCode, rec->ExceptionAddress);
+ 
+ #ifdef WOA
+@@ -563,6 +563,21 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+     EXCEPTION_RECORD* rec = ptrs->ExceptionRecord;
+     CONTEXT* ctx = ptrs->ContextRecord;
+ 
++    // A fault in translated code: put the guest registers into emu before anything else, a thread that stops this one
++    // and asks for its context looks there.
++    box_thread_t* thread = (box_thread_t*)emu;
++    BOX_SET(thread->in_fault, 1);
++    dynablock_t* faulted = FindDynablockFromNativeAddress((void*)ctx->Pc);
++    if (faulted) {
++        for (int i = 0; i < 8; i++)
++            emu->regs[i].q[0] = (uint32_t)ctx->X[10 + i];
++        emu->eflags.x64 = (uint32_t)ctx->X[26];
++        uintptr_t x64pc = getX64Address(faulted, ctx->Pc);
++        if (x64pc)
++            R_RIP = x64pc;
++    }
++    BOX_SET(thread->in_fault, 0);
++
+     int write_fault = rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && rec->NumberParameters == 2 && rec->ExceptionInformation[0] == 1;
+     int own_code = 0;
+     if (write_fault) {
+@@ -570,7 +585,7 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+         uint32_t prot = getProtection(addr);
+         if (prot & PROT_DYNAREC) {
+             // A block that writes into its own instructions must not run on: it is stale.
+-            dynablock_t* writer = FindDynablockFromNativeAddress((void*)ctx->Pc);
++            dynablock_t* writer = faulted;
+             own_code = writer && addr >= (uintptr_t)writer->x64_addr
+                 && addr < (uintptr_t)writer->x64_addr + writer->x64_size && getX64Address(writer, ctx->Pc);
+             unprotectDB(addr, 1, 1);
+@@ -587,7 +602,7 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+         }
+     }
+ 
+-    dynablock_t* db = FindDynablockFromNativeAddress((void*)ctx->Pc);
++    dynablock_t* db = faulted;
+     if (!db) {
+         if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+             recover_from_fault(emu, rec);
+@@ -613,6 +628,7 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             dynablock_leave_runtime(db);
+             Run(emu, 1);
+             save_guest_context(wctx, emu);
++            BOX_SET(thread->in_box, 1);
+             NtContinue(NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT], FALSE);
+         }
+         // A guard page hit leaves registers in the ARM state like any other fault.
+@@ -625,6 +641,7 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             WowBox64_RaiseGuestException(emu, rec);
+         }
+         save_guest_context(wctx, emu);
++        BOX_SET(thread->in_box, 1);
+     }
+ 
+     /* Replace the host context with one captured before JIT entry so host code can unwind */
+@@ -654,6 +671,8 @@ void WINAPI BTCpuSimulate(void)
+ 
+     RtlCaptureContext(&entry_context);
+     NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT] = &entry_context;
++    // also reached again from NtContinue, after an exception
++    BOX_SET(((box_thread_t*)emu)->in_box, 1);
+ 
+     R_EAX = ctx->Eax;
+     R_EBX = ctx->Ebx;
+@@ -680,6 +699,7 @@ void WINAPI BTCpuSimulate(void)
+     emu->win64_teb = (uint64_t)NtCurrentTeb();
+ 
+     fpu_to_box(ctx, emu);
++    BOX_SET(((box_thread_t*)emu)->in_box, 0);
+ 
+     if (box64env.dynarec)
+         DynaRun(emu);
+@@ -691,10 +711,12 @@ NTSTATUS WINAPI BTCpuThreadInit(void)
+ {
+     printf_log(LOG_DEBUG, "BTCpuThreadInit()\n");
+     WOW64_CONTEXT* ctx;
+-    x64emu_t* emu = WinCalloc(1, sizeof(*emu));    // Box64's heap, which BTCpuThreadTerm frees it from
++    box_thread_t* thread = WinCalloc(1, sizeof(*thread));
+ 
+-    if (!emu)
++    if (!thread)
+         return STATUS_NO_MEMORY;
++    thread->in_box = 1;
++    x64emu_t* emu = &thread->emu;
+     RtlWow64GetCurrentCpuArea(NULL, (void**)&ctx, NULL);
+     emu->context = &box64_context;
+ 
+@@ -766,6 +788,7 @@ void EmitInterruptionImpl(x64emu_t* emu, int code)
+         cpu->Flags = 0;
+ 
+         box_to_fpu(ctx, emu);
++        BOX_SET(((box_thread_t*)emu)->in_box, 1);
+ 
+ #ifdef WOA
+         if (wow64_process_pending_work)
+@@ -804,6 +827,7 @@ void EmitInterruptionImpl(x64emu_t* emu, int code)
+             RESET_FLAGS(emu);
+             load_debug_registers(emu, ctx);
+         }
++        BOX_SET(((box_thread_t*)emu)->in_box, 0);
+     } else {
+         printf_log(LOG_DEBUG, "x86 interrupt 0x%02x at %p\n", code, (void*)(uintptr_t)R_RIP);
+         // int3 and int 4 are traps (reported behind the instruction), the rest are faults

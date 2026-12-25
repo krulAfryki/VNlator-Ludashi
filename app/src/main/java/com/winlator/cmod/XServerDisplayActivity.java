@@ -1273,7 +1273,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (engine != null) ProcessHelper.emitDebugLine("[start] engine: " + engine.getName());
         // Unity's VideoPlayer shows nothing on DXVK with an Adreno GPU (no shared texture handle). Reporting an
         // AMD vendor makes Unity test sharing itself and fall back to software decoding. DXVK 2.x and later.
-        if (engine != null && "unity".equals(engine.getId()) && !"0".equals(shortcut.getExtra("unityVideoFix", "1"))) {
+        // Old Unity has no VideoPlayer (it came in 5.6).
+        if (engine != null && "unity".equals(engine.getId()) && !engine.getOld() && !"0".equals(shortcut.getExtra("unityVideoFix", "1"))) {
             String conf = envVars.get("DXVK_CONFIG");
             if (!conf.contains("dxgi.customVendorId")) {
                 envVars.put("DXVK_CONFIG", (conf.isEmpty() ? "" : conf + "; ") + "dxgi.customVendorId = 1002");

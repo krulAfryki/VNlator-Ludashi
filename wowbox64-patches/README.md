@@ -15,6 +15,45 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0005 leave self-modified block | A block that writes into itself does not run its old translation | `cpu.selfmod_same_page` |
 | 0006 LRCPC order | x86 memory order (STRONGMEM) through the CPU's ordered loads and stores (LDAPUR/STLUR) instead of barriers; an access that crosses 16 bytes is patched to the plain form | `litmus.c`, `bench.c`, `cpu.unaligned*` |
 | 0007 loads only | `BOX64_DYNAREC_ORDER=1`: order loads (LDAPUR), not stores | `litmus.c`, `bench.c` |
+| 0008 stop threads safely | `SuspendThread` / `TerminateThread` on a thread inside Box64 left its locks taken: the program froze for ever. A call through a bad pointer did the same | `suspend.exe gc nest term fault` |
+| 0009 guest context | `GetThreadContext` of another thread gave the registers of its last system call, not the ones it runs with | `suspend.exe ctx` |
+
+## Threads that stop each other (0008, 0009)
+
+Seen on a phone with a Unity 4.5 game (Mono): every 60 s `RtlpWaitForCriticalSection ... wait timed out` on two critical
+sections inside `wowbox64.dll` (RVA 0x7210F0 `mutex_prot`, 0x47D1E8 `mutex_dyndump` of the 0.4.5-vn of that time), both
+"blocked by" the main thread, 3 % CPU. Mono's collector stops every thread, reads its registers, and has code translated
+while they stand. `tools/vnlab/wowbox64/suspend.c` does the same and froze the old build in every run.
+
+- A thread is never left stopped while it owns a Box64 lock: `NtSuspendThread` of the program (its number is read from
+  the 32-bit ntdll) closes a gate for the target, waits until it has no lock, stops it, waits until it really stands
+  (`NtGetContextThread`) and looks again. Wine's `wow64.dll` and `ntdll.dll` are not changed.
+- Box64's locks are its own (`box_mutex.h`): a critical section is handed to a waiting thread, which may be the stopped
+  one. Its heap is its own too, so translating never waits for a stopped thread in the process heap.
+- A thread has one alert, and the program's `WaitOnAddress`, SRW locks, condition variables and critical sections sleep
+  on it (32-bit `ntdll`), like a wait for a Box64 lock. Translation comes between their queueing and their sleep, so a
+  wait here can take a wake-up meant for the program, which then waits for ever. Once the lock is taken the alert is
+  posted again; the program may see a wake-up too many, which all of these waits allow. Stock Box64 loses it the same way
+  (its critical sections sleep on the alert too).
+- `GetThreadContext` reads ARM registers in translated code and Box64's state in its C code; where the two are in
+  motion, the thread runs on for a moment first.
+- An access violation while Box64 reads code to translate releases the lock and reaches the program.
+- **Not covered**: a thread stopped by another process (a debugger) or by `NtSuspendProcess`; `SetThreadContext` on a
+  thread in translated code is still ignored; XMM and x87 registers in `GetThreadContext` are as before; a thread stopped
+  between the two halves of an emulated `xchg`/`lock` pair shows its scratch values.
+
+Tested under qemu 10 on x86 with ARM64 Wine 11.9 (`suspend.sh`; every mode also passes on x86 Wine):
+
+| `suspend.exe` mode | stock 0.4.4 and 0.4.5-vn before 0008 | with 0008 | with 0008 + 0009 |
+|---|---|---|---|
+| gc, nest, fault, term | DEADLOCK | pass (gc, nest: registers stale) | pass |
+| ctx (registers of a stopped thread) | every look stale | every look stale | pass |
+| wake (the program's own waits) | a pair waits for ever (3 of 3) | the same, also with 0009 (3 of 3) | pass with the alert given back (8 of 8) |
+
+15 runs of all modes and 30 more of `term`, 20 s each, all passed (before `wake` was added); 3 runs of all six
+modes passed with the alert given back. VNprobe `seh.*`/`cpu.*` (31) give the same results as
+the build before, with default settings and with the app's preset. No measurable change in the time to translate new
+code or to rewrite code. **Not tried**: real ARM hardware (the ARM lab runs `suspend.exe` once it is pushed) and the game.
 
 ## Patches of 0.4.4-vn that upstream made unnecessary
 

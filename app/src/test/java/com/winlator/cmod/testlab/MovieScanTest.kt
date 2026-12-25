@@ -164,6 +164,56 @@ class MovieScanTest {
         assertEquals(MoviesInFiles.YES, scan(MovieScan.Budget(maxBytes = 0)).state)
     }
 
+    /** A data file with [signature] far from both ends, where only reading it through finds it. */
+    private fun asset(name: String, signature: ByteArray, at: Int = 6 shl 20, size: Int = 10 shl 20) =
+        ByteArray(size).also { signature.copyInto(it, at) }.let { file(name, it) }
+
+    private val theora = join("OggS".toByteArray(), ByteArray(24), byteArrayOf(0x80.toByte()), "theora".toByteArray())
+
+    @Test fun moviesInsideUnityDataFiles() {
+        file("Game_Data/mainData", ByteArray(100))
+        asset("Game_Data/sharedassets0.assets", theora)
+        // A game's own archives without names besides Unity's files.
+        file("GameData/data.pac", ByteArray(100), 700_000)
+        var result = scan()
+        assertEquals(MoviesInFiles.PROBABLY, result.state)
+        assertEquals("Ogg Theora", result.movies.single().format)
+        assertEquals("Game_Data/sharedassets0.assets", result.movies.single().archive)
+
+        File(folder.root, "Game_Data/sharedassets0.assets").delete()
+        // A signature cut by the end of a piece that is read; a small file; later Unity's clips.
+        for ((name, signature, format) in listOf(
+            Triple("Game_Data/resources.assets", theora, "Ogg Theora"),
+            Triple("Game_Data/level3", theora, "Ogg Theora"),
+            Triple("Game_Data/sharedassets1.resource", join(be(32, 4), "ftypmp42".toByteArray()), "MP4"),
+            Triple("Game_Data/sharedassets1.assets.resS", join(be(0x1A45DFA3, 4), ByteArray(20), "webm".toByteArray()), "WebM/MKV"))) {
+            asset(name, signature, at = (1 shl 20) - 30, size = 2 shl 20)
+            result = scan()
+            assertEquals(name, MoviesInFiles.PROBABLY, result.state)
+            assertEquals(format, result.movies.single().format)
+            assertEquals(name, result.movies.single().archive)
+            File(folder.root, name).delete()
+        }
+        asset("Game_Data/sharedassets0.assets", ByteArray(0))
+        assertEquals(MoviesInFiles.NONE_FOUND, scan().state)
+    }
+
+    @Test fun unityFilesHaveTheirOwnBudget() {
+        file("Game_Data/globalgamemanagers", ByteArray(100))
+        asset("Game_Data/sharedassets0.assets", theora)
+        val none = MovieScan.Budget(unityBytes = 1 shl 20)
+        assertEquals(MoviesInFiles.UNKNOWN, scan(none).state)
+        assertTrue(scan(none).gaveUp)
+        // Reading them takes nothing from the budget of the other files.
+        assertEquals(MoviesInFiles.PROBABLY, scan(MovieScan.Budget(maxBytes = 1 shl 20)).state)
+    }
+
+    @Test fun onlyUnityFoldersAreReadThrough() {
+        asset("Some_Data/big.assets", theora)
+        asset("data/sharedassets0.assets", theora)
+        assertEquals(MoviesInFiles.NONE_FOUND, scan().state)
+    }
+
     @Test fun cachedUntilTheFolderChanges() {
         val cache = folder.newFolder("cache")
         val game = folder.newFolder("game")

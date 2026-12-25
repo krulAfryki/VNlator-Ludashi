@@ -28,6 +28,17 @@ public abstract class ProcessHelper {
      *  second and the extra logcat write per line cost noticeable CPU; the log file has them. */
     private static final boolean ECHO_GUEST_OUTPUT_TO_LOGCAT = false;
     private static final ArrayList<Callback<String>> debugCallbacks = new ArrayList<>();
+    /** Set while the log filters repeats: guest lines that no callback needs stop here. */
+    private static volatile LineGate lineGate;
+
+    public interface LineGate {
+        /** True when the line is counted and no callback has to see it. */
+        boolean drop(String line);
+    }
+
+    public static void setLineGate(LineGate gate) {
+        lineGate = gate;
+    }
     private static final byte SIGCONT = 18;
     private static final byte SIGSTOP = 19;
     private static final byte SIGTERM = 15;
@@ -142,7 +153,8 @@ public abstract class ProcessHelper {
                 while ((line = reader.readLine()) != null) {
                     if (ECHO_GUEST_OUTPUT_TO_LOGCAT) System.out.println(line);
                     synchronized (debugCallbacks) {
-                        if (!debugCallbacks.isEmpty()) {
+                        LineGate gate = lineGate;
+                        if (!debugCallbacks.isEmpty() && (gate == null || !gate.drop(line))) {
                             for (Callback<String> callback : debugCallbacks) callback.call(line);
                         }
                     }
@@ -185,6 +197,7 @@ public abstract class ProcessHelper {
     public static void removeAllDebugCallbacks() {
         synchronized (debugCallbacks) {
             debugCallbacks.clear();
+            lineGate = null;
             Log.d("ProcessHelper", "All debug callbacks removed");
         }
     }

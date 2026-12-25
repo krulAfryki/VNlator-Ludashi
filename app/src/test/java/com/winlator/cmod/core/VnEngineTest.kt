@@ -41,6 +41,22 @@ class VnEngineTest {
         assertNull(id("game.exe", "readme.txt"))
     }
 
+    @Test fun recognisesOldUnity() {
+        for (old in listOf(listOf("Novel.exe", "Novel_Data/", "Novel_Data/mainData", "Novel_Data/Managed/"),
+            listOf("Novel.exe", "Novel_Data/", "Novel_Data/resources.assets"),
+            listOf("Novel.exe", "Novel_Data/", "Novel_Data/sharedassets0.assets"),
+            listOf("Novel.exe", "Novel_Data/", "Novel_Data/Managed/"))) {
+            val found = VnEngine.detect(old)!!
+            assertEquals("unity", found.id)
+            assertEquals(true, found.old)
+        }
+        for (new in listOf(listOf("UnityPlayer.dll", "Novel_Data/", "Novel_Data/resources.assets", "Novel_Data/Managed/"),
+            listOf("Novel.exe", "Novel_Data/", "Novel_Data/globalgamemanagers", "Novel_Data/resources.assets"))) {
+            assertEquals(false, VnEngine.detect(new)!!.old)
+        }
+        assertNull(id("game.exe", "data/", "data/resources.assets", "Managed/"))
+    }
+
     @Test fun hintsOnlyWhereTheyApply() {
         assertEquals(emptyList<VnEngine.Hint>(), VnEngine.detect(listOf("AdvHD.exe"))!!.hints)
         assertEquals(listOf(VnEngine.Hint.ADVHD_STEAM), VnEngine.detect(listOf("AdvHD.exe", "steam_api.dll"))!!.hints)
