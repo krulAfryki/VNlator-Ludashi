@@ -91,17 +91,17 @@ class GameStartTest {
         val order = ArrayList<String>()
         while (true) {
             tried += now.key(false)
-            now = StartHelp.next(now, false, false, tried) ?: break
+            now = StartHelp.next(now, false, tried) ?: break
             order += now.key(false)
         }
-        assertEquals(listOf("FEXCore:INTERMEDIATE", "Box64:PERFORMANCE_TSO:0.4.5-vn", "FEXCore:COMPATIBILITY", "FEXCore:STABILITY",
+        assertEquals(listOf("Box64:PERFORMANCE_TSO:0.4.5-vn", "FEXCore:INTERMEDIATE", "FEXCore:COMPATIBILITY", "FEXCore:STABILITY",
             "Box64:STABILITY:0.4.5-vn"), order)
         // 64-bit programs only have FEXCore presets.
         assertEquals("FEXCore:COMPATIBILITY",
-            StartHelp.next(StartHelp.Setup("Box64", "INTERMEDIATE", "PERFORMANCE_TSO"), true, false, emptySet())!!.key(true))
+            StartHelp.next(StartHelp.Setup("Box64", "INTERMEDIATE", "PERFORMANCE_TSO"), true, emptySet())!!.key(true))
         // Someone who already uses FEXCore gets the other emulator first.
         assertEquals("Box64:PERFORMANCE_TSO:0.4.5-vn",
-            StartHelp.next(StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO"), false, false, emptySet())!!.key(false))
+            StartHelp.next(StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO"), false, emptySet())!!.key(false))
     }
 
     @Test fun missingWineAddons() {
@@ -185,11 +185,11 @@ class GameStartTest {
         // First step for a game that ships the Direct3D 12 files, then the usual ones with it still on.
         var now = StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO")
         val tried = mutableSetOf(now.key(true))
-        now = StartHelp.next(now, true, false, tried, true)!!
+        now = StartHelp.next(now, true, tried, true)!!
         assertTrue(now.d3d12)
         assertEquals("INTERMEDIATE", now.fexPreset)
         tried += now.key(true)
-        now = StartHelp.next(now, true, false, tried, true)!!
+        now = StartHelp.next(now, true, tried, true)!!
         assertTrue(now.d3d12)
         assertEquals("COMPATIBILITY", now.fexPreset)
     }

@@ -22,19 +22,16 @@ object StartHelp {
     private const val D3D12 = ":d3d12"
 
     /** The next setup to try after those in [tried] (keys), or null when all of them failed. */
-    fun next(current: Setup, is64Bit: Boolean, packed: Boolean, tried: Set<String>, mayNeedD3D12: Boolean = false): Setup? {
-        if (mayNeedD3D12 && !current.d3d12) return current.copy(d3d12 = true).takeIf { it.key(is64Bit) !in tried } ?: next(current, is64Bit, packed, tried)
+    fun next(current: Setup, is64Bit: Boolean, tried: Set<String>, mayNeedD3D12: Boolean = false): Setup? {
+        if (mayNeedD3D12 && !current.d3d12) return current.copy(d3d12 = true).takeIf { it.key(is64Bit) !in tried } ?: next(current, is64Bit, tried)
         val fex = current.copy(emulator = FEX)
         val box = current.copy(emulator = BOX)
         val safeFex = listOf(fex.copy(fexPreset = FEXCorePreset.COMPATIBILITY), fex.copy(fexPreset = FEXCorePreset.STABILITY))
         // Stock WoWBox64 0.4.4 hangs when the program itself causes and handles an exception; the patched build does not.
         val fixedBox = box.copy(boxVersion = DefaultVersion.WOWBOX64_VN)
         val safeBox = fixedBox.copy(boxPreset = Box64Preset.STABILITY)
-        val ladder = when {
-            is64Bit -> safeFex // 64-bit programs always run on FEXCore here
-            packed -> listOf(fex, fixedBox) + safeFex + safeBox
-            else -> listOf(if (current.usesFex) fixedBox else fex, fixedBox) + safeFex + safeBox
-        }
+        // 64-bit programs always run on FEXCore here. The others get the patched WoWBox64 first: it orders memory like a PC.
+        val ladder = if (is64Bit) safeFex else listOf(fixedBox, fex) + safeFex + safeBox
         return ladder.firstOrNull { it.key(is64Bit) !in tried && it.key(is64Bit) != current.key(is64Bit) }
     }
 
@@ -59,7 +56,7 @@ object StartHelp {
         if (!isArm64ec(shortcut)) // an x86_64 Wine runs completely in Box64
             return now.copy(boxPreset = Box64Preset.STABILITY).takeIf { it.key(false) !in tried(shortcut) && it.key(false) != now.key(false) }
         val is64Bit = exe?.kind == ExeFile.Kind.PE64
-        return next(now, is64Bit, exe?.packed == true, tried(shortcut).toSet() + now.key(is64Bit), mayNeedD3D12(shortcut))
+        return next(now, is64Bit, tried(shortcut).toSet() + now.key(is64Bit), mayNeedD3D12(shortcut))
     }
 
     /** [setup] in the words of the settings screen, e.g. "FEXCore, Compatibility". */
