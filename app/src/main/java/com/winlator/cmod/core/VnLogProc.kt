@@ -6,7 +6,7 @@ import java.util.Locale
 /** Reads the Wine processes and their threads from /proc (only our own are visible). No Android code. */
 class VnLogProc(private val root: File = File("/proc")) {
     data class Proc(val pid: Int, val name: String)
-    data class Thread(val tid: Int, val name: String, val state: Char, val ticks: Long, val wchan: String)
+    data class Thread(val tid: Int, val name: String, val state: Char, val ticks: Long, val wchan: String, val system: Long = 0)
 
     private fun read(file: File): String? = try { file.readText() } catch (e: Exception) { null }
 
@@ -35,8 +35,9 @@ class VnLogProc(private val root: File = File("/proc")) {
             val tid = stat.substring(0, open).trim().toIntOrNull() ?: return null
             val fields = stat.substring(close + 2).trim().split(' ')
             if (fields.size < 13) return null
-            val ticks = (fields[11].toLongOrNull() ?: return null) + (fields[12].toLongOrNull() ?: return null)
-            return Thread(tid, stat.substring(open + 1, close), fields[0].first(), ticks, if (wchan == "0") "" else wchan)
+            val system = fields[12].toLongOrNull() ?: return null
+            val ticks = (fields[11].toLongOrNull() ?: return null) + system
+            return Thread(tid, stat.substring(open + 1, close), fields[0].first(), ticks, if (wchan == "0") "" else wchan, system)
         }
 
         /**
