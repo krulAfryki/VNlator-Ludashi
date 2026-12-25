@@ -4,18 +4,12 @@ Setup: ARM64 Wine 11.9 under qemu-aarch64, `tools/vnlab/wowbox64/game.sh`. qemu 
 "Old 0.4.5-vn" is the build without patch 0006 (sha256 0b166c19...). "0006" is the test build with patch 0006
 (memory order through LDAPUR/STLUR, sha256 6dbcb9ca...).
 
-## Open fault: the 0006 build does not work under qemu with an LRCPC2 CPU
+## Not a fault: the 0006 build died at start because of qemu 8.2
 
-- With `BOX64_DYNAREC_STRONGMEM=1` or 2 every 32-bit program tried dies at start:
-  `Unhandled exception c0000005` in i386 ntdll (`lstrlenA`, a read that the program's handler should catch).
-- Also with `ALIGNMENT=1`, the compat preset, `BIGBLOCK=0`, `FORWARD=0`.
-- Works: `STRONGMEM=0`; `QEMU_CPU=cortex-a72` or `neoverse-n1` (no LRCPC2); the old 0.4.5-vn build with the same settings.
-- Fails: `QEMU_CPU=max`, `neoverse-v1`, `cortex-a710` (all have LRCPC2).
-- A second ARM64 Wine 11.9 build on the same machine (made by another lab) also failed with `STRONGMEM=1` and ran with 0.
-- Runs with `+seh` tracing did not end the same way: the same fault repeated and the program hung.
-- Cause not found. Not known if real hardware does this. `arm-run.sh` should be checked for a test that
-  faults on a read and continues. Check on a device or ARM runner with `seh-first.exe` before 0006 goes to users:
-  most phones of the last years have LRCPC2.
+With `BOX64_DYNAREC_STRONGMEM=1` every 32-bit program died at start under qemu 8.2.2 with an LRCPC2 CPU. That qemu
+writes STLUR with a negative offset to a wrong address (`ldapur-check.c`: 33 of 33 failures are such stores). With
+qemu 10.0.13 (Debian trixie `qemu-user`) the check, `seh-first.exe` and the VNprobe fault tests pass, and so did
+every run on real ARM64 machines. Use `QEMU_A64=<newer qemu-aarch64>` for builds with patch 0006.
 
 ## Titles
 
@@ -24,7 +18,7 @@ All runs: preset "Performance (TSO)" as the app sends it, Japanese locale.
 | Title (all ages) | Engine | 0.4.4 | old 0.4.5-vn | 0006 | native x86 | Cause |
 |---|---|---|---|---|---|---|
 | Midori no Uroko (freem 21737) | NScripter | story text (1) | story text (1) | not run | story text | - |
-| Heiwa na Nichijou (freem 9671) | RealLive | title menu | title menu | dies at start | title menu | open fault above |
+| Heiwa na Nichijou (freem 9671) | RealLive | title menu | title menu | dies at start | title menu | qemu 8.2, above |
 | UNLUCKY POTION (freem 16077) | YU-RIS | not run | title menu after about 140 s | not run | title menu | - |
 | Shizen-Tetsugaku Quest (freem 34013) | KiriKiri Z | not run | not run | not run | not run | 64-bit exe, not a WoWBox64 case |
 | Nukumori ni Shizumu (freem 34804) | Artemis | not run | not run | not run | not run | downloaded only |

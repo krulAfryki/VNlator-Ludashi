@@ -46,7 +46,8 @@ done
 # -cpu max: the features of a current phone core (LRCPC2 among them), which newer builds use.
 export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu QEMU_CPU="${QEMU_CPU:-max}"
 mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
-grep -v '^#' /usr/lib/binfmt.d/qemu-aarch64.conf | head -1 > /proc/sys/fs/binfmt_misc/register
+# QEMU_A64: another qemu-aarch64. qemu 8.2 writes STLUR with a negative offset to a wrong address (README.md).
+sed -n "/^:/{s,:/usr/[^:]*:,:${QEMU_A64:-/usr/libexec/qemu-binfmt/aarch64-binfmt-P}:,p;q}" /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register
 
 prefix="$prefix-a64"
 pfx="$VNLAB_TMP/prefixes/$prefix"
