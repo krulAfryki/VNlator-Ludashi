@@ -32,10 +32,16 @@ jobs:
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ninja-build
           .github/scripts/build-wowbox64.sh "$PWD/vn.tzst"
+      - name: Test programs
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q gcc-mingw-w64-i686 g++-mingw-w64-i686
+          tools/vnlab/wowbox64/build-exes.sh exes
       - uses: actions/upload-artifact@v4
         with:
           name: wowbox64-vn
-          path: vn.tzst
+          path: |
+            vn.tzst
+            exes
           retention-days: 3
 
   arm:
@@ -79,12 +85,13 @@ jobs:
           # only the build tree is cached; its nls folder links to the source tree
           cp -rL nls nls-files && rm -r nls && mv nls-files nls
       - name: Run
+        shell: bash
         run: |
           mkdir dlls
           tar --zstd -xf app/src/main/assets/wowbox64/wowbox64-0.4.4.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,stock044.dll,'
           tar --zstd -xf vn.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,vn045.dll,'
           ls -l dlls
-          tools/vnlab/wowbox64/arm-run.sh lab/wine "lab/tc/$LLVM/bin" "$PWD/run" dlls/stock044.dll dlls/vn045.dll | tee result.txt
+          tools/vnlab/wowbox64/arm-run.sh lab/wine exes "$PWD/run" dlls/stock044.dll dlls/vn045.dll | tee result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:

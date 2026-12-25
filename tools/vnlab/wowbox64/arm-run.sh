@@ -1,15 +1,12 @@
 #!/usr/bin/env bash
 # Speed loops, thread order and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
-# Usage: arm-run.sh <wine build dir> <llvm-mingw bin dir> <work dir> <wowbox64.dll> ...
+# Usage: arm-run.sh <wine build dir> <dir with the exes> <work dir> <wowbox64.dll> ...
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 [ "$(uname -m)" = aarch64 ] || { echo "needs an ARM64 machine" >&2; exit 1; }
-W=$(cd "$1" && pwd); cc="$2/i686-w64-mingw32"
+W=$(cd "$1" && pwd)
+exes=$(cd "$2" && pwd)                  # bench.exe, litmus.exe, cpu.exe from build-exes.sh
 work=$(mkdir -p "$3" && cd "$3" && pwd); shift 3
-"$cc-clang" -O2 -march=i686 -mmmx -mfpmath=387 -fno-vectorize -fno-slp-vectorize -static "$here/bench.c" -o "$work/bench.exe"
-"$cc-clang" -O2 -march=i686 -static "$here/litmus.c" -o "$work/litmus.exe"
-"$cc-clang++" -O2 -std=gnu++17 -D__USE_MINGW_ANSI_STDIO=1 -mconsole -static -I"$here/../../vnprobe" "$here/runner.cpp" \
-  "$here"/../../vnprobe/cpu_tests.cpp "$here"/../../vnprobe/cpu_x87_tests.cpp -o "$work/cpu.exe"
 export WINEDEBUG=-all WINEPREFIX="$work/pfx" WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d"
 c="$WINEPREFIX/drive_c"
 mkdir -p "$c/windows/system32" "$c/windows/syswow64" "$c/t" "$WINEPREFIX/dosdevices"
@@ -17,7 +14,7 @@ ln -sfn ../drive_c "$WINEPREFIX/dosdevices/c:"
 ln -sfn / "$WINEPREFIX/dosdevices/z:"
 for d in "$W"/dlls/*/aarch64-windows/*.dll; do cp "$d" "$c/windows/system32/"; done
 for d in "$W"/dlls/*/i386-windows/*.dll; do cp "$d" "$c/windows/syswow64/"; done
-cp "$work"/*.exe "$c/t/"
+cp "$exes"/*.exe "$c/t/"
 "$W/server/wineserver" -p60
 trap '"$W/server/wineserver" -k || true' EXIT
 run() { timeout -k 5 "$1" "$W/loader/wine" "C:\\t\\$2" ${3:-} 2>/dev/null | tr -d '\r' || true; }
