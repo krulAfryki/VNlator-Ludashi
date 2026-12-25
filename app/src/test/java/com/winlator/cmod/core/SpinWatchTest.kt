@@ -8,10 +8,10 @@ import java.io.File
 
 class SpinWatchTest {
     /** Seconds until a hang is seen, or -1. [cpu] in percent, [waits] in five seconds. */
-    private fun hang(cpu: Int, waits: Int, still: (Int) -> Boolean = { true }): Int {
+    private fun hang(cpu: Int, waits: Int, system: Int = 0, input: Long = 1000, still: (Int) -> Boolean = { true }): Int {
         val judge = SpinWatch.Judge()
         for (s in 0..200 step 5)
-            if (judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(cpu * s.toLong(), waits * s / 5L), 8 to SpinWatch.Use(s.toLong(), s * 60L)), still(s))) return s
+            if (judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(cpu * s.toLong(), waits * s / 5L, system * s.toLong()), 8 to SpinWatch.Use(s.toLong(), s * 60L)), still(s), input)) return s
         return -1
     }
 
@@ -26,15 +26,19 @@ class SpinWatchTest {
         assertEquals("asks for messages", -1, hang(95, 5))
         assertEquals("idle", -1, hang(1, 0))
         assertEquals("draws", -1, hang(99, 0) { it % 30 != 0 })
-        assertEquals("from the last new picture on", 80, hang(99, 0) { it > 40 })
+        assertEquals("from the last new picture on", 80, hang(99, 0, input = 45_000) { it > 40 })
+        assertEquals("asks for messages without a pause", -1, hang(99, 0, system = 23))
+        assertEquals("nobody touched it", -1, hang(99, 0, input = -1))
+        assertEquals("touched before the last new picture", -1, hang(99, 0, input = 20_000) { it > 40 })
+        assertEquals("gets time to answer", 60, hang(99, 0, input = 50_000))
     }
 
     @Test fun aPauseStartsAnew() {
         val judge = SpinWatch.Judge()
-        for (s in 0..35 step 5) assertFalse(judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(100L * s, 0)), true))
+        for (s in 0..35 step 5) assertFalse(judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(100L * s, 0)), true, 60_000))
         judge.interrupted()
-        for (s in 40..75 step 5) assertFalse(judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(100L * s, 0)), true))
-        assertTrue(judge.sample(80_000, mapOf(7 to SpinWatch.Use(8000, 0)), true))
+        for (s in 40..75 step 5) assertFalse(judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(100L * s, 0)), true, 60_000))
+        assertTrue(judge.sample(80_000, mapOf(7 to SpinWatch.Use(8000, 0)), true, 60_000))
     }
 
     @Test fun thePointerDoesNotCount() {

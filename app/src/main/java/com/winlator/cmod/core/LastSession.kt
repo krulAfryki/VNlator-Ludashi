@@ -27,6 +27,7 @@ object LastSession {
 
     /** How often a game crashed after it had started; from the second time on another emulator setting is offered. */
     private const val CRASHES = "crashes"
+    private const val LOCALE_ASKED = "localeAsked"
 
     @JvmStatic
     @JvmOverloads
@@ -70,6 +71,8 @@ object LastSession {
         // The game says why it closed: another emulator setting would not help.
         if (missing.isEmpty() && cause != null) return ThemedAlertHost.info(activity, activity.getString(R.string.vn_session_ended_title),
             activity.getString(R.string.vn_message_said, game, said) + "\n\n" + activity.getString(cause.advice))
+        // Only a garbled message, but the Japanese locale is on already or was declined: the session was fine.
+        if (missing.isEmpty() && entry.optString("crash").isEmpty() && entry.optLong("seconds") >= QUICK_EXIT_MS / 1000) return
         if (missing.isEmpty()) {
             val shortcut = findShortcut(activity, entry)
             if (shortcut != null) {
@@ -106,7 +109,9 @@ object LastSession {
 
     /** The game's Japanese messages came out as Western characters; [text] is what it said. */
     private fun offerJapaneseLocale(activity: AppCompatActivity, shortcut: Shortcut?, game: String, text: String, locale: String): Boolean {
-        if (shortcut == null || locale.startsWith("ja_")) return false
+        if (shortcut == null || locale.startsWith("ja_") || shortcut.getExtra(LOCALE_ASKED) == "1") return false
+        shortcut.putExtra(LOCALE_ASKED, "1") // once per game: a wrong label or two may be all there is
+        shortcut.saveData()
         ThemedAlertHost.confirm(activity, activity.getString(R.string.vn_locale_title), activity.getString(R.string.vn_locale_garbled, game, text),
             activity.getString(R.string.vn_start_try), {
                 shortcut.putExtra("lc_all", "ja_JP.UTF-8")
