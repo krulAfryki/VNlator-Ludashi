@@ -1,5 +1,5 @@
 // Replacement for the middle of find_file_in_dir() in the shipped ntdll.so (aarch64 0x525c0-0x52804: the VFAT ioctl code, which
-// Android never allows), the bytes of the last ntdll.so entry in assets/wine_binary_patches. Test: fuse-lookup-ntdll-test.c
+// Android never allows), the bytes of the "Second half of the FUSE entry" in assets/wine_binary_patches. Test: fuse-lookup-ntdll-test.c
 //   aarch64-linux-gnu-as fuse-lookup-ntdll.s -o t.o && aarch64-linux-gnu-ld -T fuse-lookup-ntdll.ld t.o -o t.elf
 // Locals: x29-8 root_fd, -16 unix_name, -20 pos, -32 name, -36 length; sp+0x288 struct stat, sp+795 is_name_8_dot_3.
 .section .hook,"ax"

@@ -1,0 +1,28 @@
+--- a/dlls/ntdll/unix/signal_arm64.c
++++ b/dlls/ntdll/unix/signal_arm64.c
+@@ -112,7 +112,24 @@
+ {
+     struct esr_context *esr = (struct esr_context *)get_extended_sigcontext( sigcontext, ESR_MAGIC );
+     if (esr) return esr->esr;
+-    return 0;
++    /* lab only: qemu-user gives no esr_context, so tell a write from a read by the instruction */
++    {
++        DWORD64 pc = sigcontext->uc_mcontext.pc;
++        ULONG i, write = 0;
++        if (!pc || (pc & 3) || pc == (DWORD64)sigcontext->uc_mcontext.fault_address) return (DWORD64)0x20 << 26;
++        i = *(const ULONG *)pc;
++        if ((i & 0xffffffe0) == 0xd50b7420) write = 1;                  /* dc zva */
++        else if ((i & 0x3a000000) == 0x28000000) write = !(i & (1u << 22));  /* pairs */
++        else if ((i & 0x3a000000) == 0x38000000)                        /* single register */
++        {
++            if ((i & 0x3f200c00) == 0x38200000) write = 1;              /* atomics */
++            else write = (i & (1u << 26)) ? !(i & (1u << 22)) : !((i >> 22) & 3);
++        }
++        else if ((i & 0x3f000000) == 0x19000000) write = !((i >> 22) & 3);   /* stlur */
++        else if ((i & 0x3f000000) == 0x08000000) write = !(i & (1u << 22)) || (i & 0x00a00000) == 0x00a00000;
++        else if ((i & 0xbe000000) == 0x0c000000) write = !(i & (1u << 22));  /* simd structures */
++        return ((DWORD64)0x24 << 26) | (write << 6);
++    }
+ }
+ 
+ #elif defined(__APPLE__)

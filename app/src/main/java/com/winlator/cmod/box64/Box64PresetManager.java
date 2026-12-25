@@ -86,7 +86,8 @@ public abstract class Box64PresetManager {
             envVars.put(ucPrefix+"_DYNAREC_SAFEFLAGS", "1");
             envVars.put(ucPrefix+"_DYNAREC_FASTNAN", "1");
             envVars.put(ucPrefix+"_DYNAREC_FASTROUND", "1");
-            envVars.put(ucPrefix+"_DYNAREC_X87DOUBLE", "0");
+            // 1, not 0: with float x87 a QLIE game spins forever in a float timer loop.
+            envVars.put(ucPrefix+"_DYNAREC_X87DOUBLE", "1");
             envVars.put(ucPrefix+"_DYNAREC_BIGBLOCK", "3");
             envVars.put(ucPrefix+"_DYNAREC_STRONGMEM", id.equals(Box64Preset.PERFORMANCE_TSO) ? "1" : "0");
             envVars.put(ucPrefix+"_DYNAREC_FORWARD", "512");

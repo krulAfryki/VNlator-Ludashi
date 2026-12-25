@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds wowbox64.dll (Box64's Windows-on-ARM WoW64 CPU for 32-bit programs) from the pinned
-# box64 release plus wowbox64-patches/*.patch, with a pinned llvm-mingw toolchain, and packs it
+# box64 commit plus wowbox64-patches/*.patch, with a pinned llvm-mingw toolchain, and packs it
 # like app/src/main/assets/wowbox64/wowbox64-0.4.4.tzst.
 #
 # Usage: build-wowbox64.sh <output.tzst> [--unpatched]
@@ -10,7 +10,7 @@
 set -euo pipefail
 
 BOX64_URL=https://github.com/ptitSeb/box64
-BOX64_COMMIT=2f130fab1d6e1a4ee8a71dc60cfdfcc839ad192a   # tag v0.4.4
+BOX64_COMMIT=37a6acf7ad84c411861ce776d7dd145f2c53784d   # main, "0.4.5"
 LLVM_MINGW=20260311                                     # the release box64's own CI uses
 SHA256_x86_64=7c091479d08b13d72aa75acce0ba85cadbc7e066f340afea42849eaf5a5a6cad
 
