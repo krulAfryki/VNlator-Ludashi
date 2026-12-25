@@ -19,11 +19,14 @@ data class MovieScanResult(val state: MoviesInFiles, val movies: List<MovieFile>
 /**
  * Does a game contain movies? Looks at the game folder (names and first bytes) and, within a strict reading budget,
  * into archives: their file lists where the format is known (XP3, Ren'Py), names at the start and end of the others,
- * and movie signatures at sampled places. Nothing is decrypted: games with encrypted file lists and unnamed movies
+ * and movie signatures at sampled places. Unity keeps movies without any name in its data files, so those are read
+ * through, with their own larger budget, until the first movie. Nothing is decrypted: games with encrypted file lists and unnamed movies
  * stay NONE_FOUND (an archive called "movie" or "video" gives PROBABLY). Blocking: call off the UI thread.
  */
 object MovieScan {
-    class Budget(val maxBytes: Long = 300L shl 20, val maxMillis: Long = 6000, val clock: () -> Long = System::currentTimeMillis)
+    /** [unityBytes] and [unityMillis] are for reading Unity's data files through, on top of the rest. */
+    class Budget(val maxBytes: Long = 300L shl 20, val maxMillis: Long = 6000, val clock: () -> Long = System::currentTimeMillis,
+                 val unityBytes: Long = 2L shl 30, val unityMillis: Long = 15_000)
 
     private const val MAX_FILES = 30_000
     private const val MAX_DEPTH = 8
@@ -33,6 +36,9 @@ object MovieScan {
     private const val TAIL = 2 shl 20
     private const val WINDOW = 64 * 1024
     private const val WINDOWS = 12
+    private const val CHUNK = 1 shl 20
+    /** Bytes of the chunk before that are searched again: more than a signature and what is looked at around it. */
+    private const val OVERLAP = 128
 
     private val MOVIE_EXT = setOf("wmv", "mpg", "mpeg", "mpv", "m1v", "m2v", "mp4", "m4v", "avi", "ogv", "ogm", "webm", "mkv",
         "mov", "asf", "bik", "bk2", "usm", "omv", "wm2", "flv", "swf", "smk", "amv")
@@ -40,13 +46,18 @@ object MovieScan {
     private val SKIP_EXT = setOf("exe", "dll", "sys", "png", "jpg", "jpeg", "bmp", "tga", "webp", "gif", "tlg", "wav", "mp3",
         "ogg", "opus", "m4a", "wma", "mid", "midi", "flac", "nwa", "owp", "at9", "ttf", "otf", "ttc", "txt", "ini", "log",
         "pdf", "chm", "htm", "html", "so", "pdb", "ico")
+    /** A file that makes "<name>_Data" a Unity data folder. */
+    private val UNITY_MARK = Regex("""^(.*_data/)(maindata|globalgamemanagers|resources\.assets|sharedassets0\.assets|managed/.*)$""")
+    /** Unity's own files, which hold movies without a file name; big ones may be cut in ".split" parts. */
+    private val UNITY_FILE = Regex("""(\.(assets|resource|ress)(\.split\d+)?|/(maindata|level\d+)(\.split\d+)?)$""")
+    private val MP4_BRANDS = setOf("isom", "mp41", "mp42", "avc1", "M4V ", "qt  ", "iso2")
     private val ARCHIVE_HINT = Regex("""(^|[^a-z])(movie|movies|video|videos|mov|mv|op|opening)([^a-z]|\d|$)""")
     private val NAME_EXT = listOf("wmv", "mpg", "mpeg", "mpv", "mp4", "m4v", "avi", "ogv", "webm", "mkv", "bik", "bk2", "usm", "omv")
 
     private class Found(val file: File, val rel: String, val length: Long, val modified: Long)
 
     private class Run(val budget: Budget) {
-        val start = budget.clock()
+        var start = budget.clock()
         var read = 0L
         var gaveUp = false
         fun exhausted(): Boolean {
@@ -107,10 +118,17 @@ object MovieScan {
             } else if (f.length >= BIG && ext !in SKIP_EXT) archives.add(f)
         }
         // Movies under another extension (.dat, .bin, .pak, .xp3 that is really a WMV...).
-        val others = ArrayList<Found>()
+        var others: MutableList<Found> = ArrayList()
         for (f in archives) {
             val movie = if (run.exhausted()) null else probe(run, f, null)
             if (movie != null) add(loose, movie) else others.add(f)
+        }
+        if (loose.isEmpty()) {
+            val started = budget.clock()
+            val searched = unity(run, files, inside)
+            // Its time is its own: the other archives keep theirs.
+            run.start += budget.clock() - started
+            others = others.filterTo(ArrayList()) { it.rel !in searched }
         }
         // Archives: the likely ones first (by name, then the big ones).
         others.sortWith(compareBy<Found>({ !hint(it.rel) }, { -it.length }))
@@ -134,6 +152,72 @@ object MovieScan {
 
     /** An archive called movie/video/op, or one in such a folder. */
     private fun hint(rel: String) = ARCHIVE_HINT.containsMatchIn(rel.lowercase(Locale.ROOT).substringBeforeLast('.'))
+
+    // ---- Unity ----
+
+    /**
+     * Reads Unity's data files through until the first movie (Unity 4: a MovieTexture is a bare Ogg Theora stream;
+     * later: a VideoClip is an MP4 or WebM file). Returns the files that need no other look.
+     */
+    private fun unity(run: Run, files: List<Found>, out: MutableList<MovieFile>): Set<String> {
+        val folders = files.mapNotNullTo(HashSet()) { UNITY_MARK.find(it.rel.lowercase(Locale.ROOT))?.groupValues?.get(1) }
+        if (folders.isEmpty()) return emptySet()
+        val data = files.filter { f ->
+            val rel = f.rel.lowercase(Locale.ROOT)
+            UNITY_FILE.containsMatchIn(rel) && folders.any { rel.startsWith(it) }
+        // Where a movie is likely first; the ".resS" files are mostly textures.
+        }.sortedWith(compareBy<Found>({ it.rel.lowercase(Locale.ROOT).contains(".ress") }, { -it.length }))
+        val searched = HashSet<String>()
+        val start = run.budget.clock()
+        var read = 0L
+        val buffer = ByteArray(OVERLAP + CHUNK)
+        for (f in data) {
+            try {
+                RandomAccessFile(f.file, "r").use { file ->
+                    var kept = 0
+                    while (true) {
+                        if (read >= run.budget.unityBytes || run.budget.clock() - start >= run.budget.unityMillis) {
+                            run.gaveUp = true
+                            return searched
+                        }
+                        val n = file.read(buffer, kept, CHUNK)
+                        if (n <= 0) break
+                        read += n
+                        val end = kept + n
+                        val format = movieIn(buffer, end)
+                        if (format != null) {
+                            add(out, MovieFile("", format, f.length, archive = f.rel))
+                            searched.add(f.rel)
+                            return searched
+                        }
+                        kept = minOf(OVERLAP, end)
+                        buffer.copyInto(buffer, 0, end - kept, end)
+                    }
+                    searched.add(f.rel)
+                }
+            } catch (e: IOException) {
+                // Unreadable: the sampled look may still say something.
+            }
+        }
+        return searched
+    }
+
+    /** The first Theora, MP4 or WebM header in the first [end] bytes of [b]. */
+    private fun movieIn(b: ByteArray, end: Int): String? {
+        for (i in 0 until end - 16) {
+            when (b[i]) {
+                // The first packet of a Theora stream.
+                0x80.toByte() -> if (b.at(i + 1, "theora")) return "Ogg Theora"
+                'f'.code.toByte() -> if (i >= 4 && b.at(i, "ftyp") && be32(b, i - 4) in 8..64 &&
+                    MP4_BRANDS.any { b.at(i + 4, it) }) return "MP4"
+                // An EBML header that names its kind of document.
+                0x1A.toByte() -> if (be32(b, i) == 0x1A45DFA3L) {
+                    for (j in i + 4 until minOf(end - 8, i + 64)) if (b.at(j, "webm") || b.at(j, "matroska")) return "WebM/MKV"
+                }
+            }
+        }
+        return null
+    }
 
     // ---- single files ----
 
@@ -375,7 +459,7 @@ object MovieScan {
         var at = b.indexOf("ftyp".toByteArray())
         while (at >= 4) {
             val brand = if (at + 8 <= b.size) String(b, at + 4, 4, Charsets.ISO_8859_1) else ""
-            if (brand in setOf("isom", "mp41", "mp42", "avc1", "M4V ", "qt  ", "iso2")) { out.add("MP4"); break }
+            if (brand in MP4_BRANDS) { out.add("MP4"); break }
             at = b.indexOf("ftyp".toByteArray(), at + 4)
         }
         val riff = b.indexOf("RIFF".toByteArray())
@@ -508,7 +592,10 @@ object MovieScan {
 
     private const val CACHE = "moviescan.json"
 
-    private fun stamp(files: List<Found>) = "${files.size}:${files.sumOf { it.length }}:${files.maxOfOrNull { it.modified } ?: 0}"
+    /** Counts up when the scan can find more: stored results of the scan before are then made again. */
+    private const val VERSION = 2
+
+    private fun stamp(files: List<Found>) = "$VERSION:${files.size}:${files.sumOf { it.length }}:${files.maxOfOrNull { it.modified } ?: 0}"
 
     private fun cacheMap(cacheDir: File): Map<*, *> = try {
         File(cacheDir, CACHE).takeIf { it.isFile && it.length() < (4 shl 20) }?.let { Json.parse(it.readText()) as? Map<*, *> }

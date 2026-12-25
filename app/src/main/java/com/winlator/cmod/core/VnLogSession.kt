@@ -26,6 +26,7 @@ class VnLogSession @Throws(IOException::class) constructor(private val context: 
 
     init {
         current = this
+        ProcessHelper.setLineGate(filter?.let { f -> ProcessHelper.LineGate(f::drop) })
         write(header(context))
         if (analyze) watcher = Thread(::watch, "VnLogWatch").apply { isDaemon = true; priority = Thread.MIN_PRIORITY; start() }
     }
@@ -65,6 +66,7 @@ class VnLogSession @Throws(IOException::class) constructor(private val context: 
             footer.addAll(summary.render(reason, filter))
         }
         closed = true
+        ProcessHelper.setLineGate(null)
         try {
             writer.close(footer)
             sidecar.delete()

@@ -5,43 +5,143 @@ object VnLogText {
     /** "[ts:][pid:tid:]class:channel:function message"; class/channel are null for other output. */
     data class Line(val time: Double?, val pid: String?, val level: String?, val channel: String?, val function: String?, val message: String)
 
-    private val WINE = Regex("""^(?:(\d+\.\d+):)?(?:([0-9a-f]{4}):[0-9a-f]{4}:)?(err|warn|fixme|trace):([a-z0-9_]+):([A-Za-z0-9_]+) ?""")
+    /**
+     * Where the parts of "[ts:][pid:tid:]class:channel:function message" are in a line. Reused for line after line:
+     * the log reader calls this millions of times, so it takes no regex and no allocation.
+     */
+    class Header {
+        /** [NONE] for output that is not a Wine message; the positions below are then undefined. */
+        var level = NONE
+            private set
+        /** End of the time stamp (it starts at 0), or 0. */
+        var timeEnd = 0
+            private set
+        /** Start of the four digit process id, or -1. */
+        var pidStart = -1
+            private set
+        var levelStart = 0
+            private set
+        var channelStart = 0
+            private set
+        var functionStart = 0
+            private set
+        var functionEnd = 0
+            private set
+        var message = 0
+            private set
+
+        fun scan(line: String): Boolean {
+            level = NONE
+            message = 0
+            var i = 0
+            timeEnd = 0
+            var j = digits(line, 0)
+            if (j > 0 && at(line, j, '.')) {
+                val k = digits(line, j + 1)
+                if (k > j + 1 && at(line, k, ':')) { timeEnd = k; i = k + 1 }
+            }
+            pidStart = -1
+            if (id(line, i) && id(line, i + 5)) { pidStart = i; i += 10 }
+            levelStart = i
+            val found = when {
+                line.startsWith("trace:", i) -> TRACE
+                line.startsWith("warn:", i) -> WARN
+                line.startsWith("fixme:", i) -> FIXME
+                line.startsWith("err:", i) -> ERR
+                else -> return false
+            }
+            channelStart = i + LEVELS[found]!!.length + 1
+            j = channelStart
+            while (j < line.length && line[j].let { it in 'a'..'z' || it in '0'..'9' || it == '_' }) j++
+            if (j == channelStart || !at(line, j, ':')) return false
+            functionStart = j + 1
+            j = functionStart
+            while (j < line.length && line[j].let { it in 'a'..'z' || it in 'A'..'Z' || it in '0'..'9' || it == '_' }) j++
+            if (j == functionStart) return false
+            functionEnd = j
+            message = if (at(line, j, ' ')) j + 1 else j
+            level = found
+            return true
+        }
+
+        fun channelIs(line: String, name: String) =
+            functionStart - 1 - channelStart == name.length && line.startsWith(name, channelStart)
+
+        fun functionIs(line: String, name: String) =
+            functionEnd - functionStart == name.length && line.startsWith(name, functionStart)
+
+        private fun at(line: String, i: Int, c: Char) = i < line.length && line[i] == c
+
+        private fun digits(line: String, from: Int): Int {
+            var i = from
+            while (i < line.length && line[i] in '0'..'9') i++
+            return i
+        }
+
+        private fun id(line: String, from: Int): Boolean {
+            if (!at(line, from + 4, ':')) return false
+            for (i in from until from + 4) if (line[i] !in '0'..'9' && line[i] !in 'a'..'f') return false
+            return true
+        }
+
+        companion object {
+            const val NONE = 0
+            const val ERR = 1
+            const val WARN = 2
+            const val FIXME = 3
+            const val TRACE = 4
+            val LEVELS = arrayOf(null, "err", "warn", "fixme", "trace")
+        }
+    }
 
     fun parse(line: String): Line {
-        // Cheap test first: most non-Wine lines have no "xxx:" class near the start.
-        val m = WINE.find(line) ?: return Line(null, null, null, null, null, line)
-        val g = m.groupValues
-        return Line(g[1].toDoubleOrNull(), g[2].ifEmpty { null }, g[3], g[4], g[5], line.substring(m.range.last + 1))
+        val h = Header()
+        if (!h.scan(line)) return Line(null, null, null, null, null, line)
+        return Line(if (h.timeEnd > 0) line.substring(0, h.timeEnd).toDoubleOrNull() else null,
+            if (h.pidStart >= 0) line.substring(h.pidStart, h.pidStart + 4) else null, Header.LEVELS[h.level],
+            line.substring(h.channelStart, h.functionStart - 1), line.substring(h.functionStart, h.functionEnd),
+            line.substring(h.message))
     }
 
     /** Same text with numbers and addresses replaced by '#'; quoted strings are kept. */
     fun template(text: String): String {
         val out = StringBuilder(minOf(text.length, 200))
-        var i = 0
+        templateChars(text, 0) { out.append(it) }
+        return out.toString()
+    }
+
+    /** Gives [emit] the characters of [template] of the text from [from] on, without building it. */
+    inline fun templateChars(text: String, from: Int, emit: (Char) -> Unit) {
+        var i = from
         var quoted = false
-        val n = minOf(text.length, 400)
+        val n = minOf(text.length, from + 400)
         while (i < n) {
             val c = text[i]
-            if (c == '"' && (i == 0 || text[i - 1] != '\\')) { quoted = !quoted; out.append(c); i++; continue }
+            if (c == '"' && (i == from || text[i - 1] != '\\')) { quoted = !quoted; emit(c); i++; continue }
             if (!quoted && isHex(c)) {
                 var j = i
                 var digits = false
                 while (j < n && (isHex(text[j]) || text[j] == 'x')) { if (text[j] in '0'..'9') digits = true; j++ }
-                val wordBefore = i > 0 && (text[i - 1].isLetter() || text[i - 1] == '_')
-                val wordAfter = j < n && (text[j].isLetter() || text[j] == '_')
+                val wordBefore = i > from && isWord(text[i - 1])
+                val wordAfter = j < n && isWord(text[j])
                 // "d3d9", "wmv3" are names; numbers start with a digit, addresses are long.
                 val number = digits && !wordBefore && !wordAfter && (c in '0'..'9' || j - i >= 8)
-                if (number) out.append('#') else out.append(text, i, j)
+                if (number) emit('#') else for (k in i until j) emit(text[k])
                 i = j
                 continue
             }
-            out.append(c)
+            emit(c)
             i++
         }
-        return out.toString()
     }
 
-    private fun isHex(c: Char) = c in '0'..'9' || c in 'a'..'f' || c in 'A'..'F'
+    @PublishedApi internal fun isHex(c: Char) = c.code < 128 && HEX[c.code]
+
+    /** A letter or "_"; the ASCII test first, as this runs for most log lines. */
+    @PublishedApi internal fun isWord(c: Char) =
+        if (c.code < 128) (c.code or 32) - 'a'.code in 0..25 || c == '_' else c.isLetter()
+
+    private val HEX = BooleanArray(128) { it.toChar() in '0'..'9' || it.toChar() in 'a'..'f' || it.toChar() in 'A'..'F' }
 
     /** Turns the escapes of Wine's debugstr_w back into characters (Japanese text is \xxxx there). */
     fun decodeWide(text: String): String {

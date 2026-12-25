@@ -71,6 +71,13 @@ class VnLogTest {
             assertTrue(debug, debug.endsWith(",err+module,err+ddraw,err+mscoree,err+mshtml,trace+msgbox"))
     }
 
+    @Test fun fullDebugTurnsRasterWarningsOffAfterAllWarnings() {
+        // Wine reads the list in order: "warn+all" after "warn-d3d" would switch them on again.
+        val channels = VnMediaDebug.wineDebug(false, null, false, true).split(',')
+        assertTrue(channels.indexOf("warn-d3d") > channels.indexOf("warn+all"))
+        assertFalse(channels.any { it == "err-d3d" || it == "fixme-d3d" })
+    }
+
     @Test fun summaryNamesTheProblem() {
         var now = 0L
         val s = VnLogSummary { now }

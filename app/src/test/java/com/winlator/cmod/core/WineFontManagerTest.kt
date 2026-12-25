@@ -88,6 +88,20 @@ class WineFontManagerTest {
     }
 
     @Test
+    fun msFontsAreFoundWithAnIdeographicSpaceAndLostKana() {
+        val mapping = WineFontManager.replacements(setOf("Ume Gothic", "Ume P Gothic", "Ume UI Gothic", "Ume Mincho", "Ume P Mincho"))
+        val space = "\u3000"
+        assertEquals("Ume P Gothic", mapping["\uFF2D\uFF33$space\uFF30\u30B4\u30B7\u30C3\u30AF"])
+        assertEquals("Ume Gothic", mapping["MS$space\u30B4\u30B7\u30C3\u30AF"])
+        assertEquals("Ume UI Gothic", mapping["MS${space}UI${space}Gothic"])
+        assertEquals("Ume Mincho", mapping["\uFF2D\uFF33$space\u660E\u671D"])
+        assertEquals("Ume P Mincho", mapping["MS${space}PMincho"])
+        assertEquals("Ume Gothic", mapping["MS ????"])
+        assertEquals("Ume P Gothic", mapping["MS P????"])
+        assertEquals("Ume Mincho", mapping["MS ??"])
+    }
+
+    @Test
     fun bundledIpaFilesAreRemoved() {
         val dir = temp.newFolder("Fonts")
         fun sized(name: String, size: Long) = File(dir, name).also { f -> RandomAccessFile(f, "rw").use { it.setLength(size) } }

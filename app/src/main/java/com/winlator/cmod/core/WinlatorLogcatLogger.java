@@ -118,16 +118,21 @@ public final class WinlatorLogcatLogger implements Callback<String> {
 
     @Override
     public void call(String line) {
-        if (running && line != null) writeLine("[process] " + line);
+        // No flush per guest line: the game waits while its output is handled. Logcat lines and close() flush.
+        if (running && line != null) writeLine("[process] " + line, false);
     }
 
     private void writeLine(String line) {
+        writeLine(line, true);
+    }
+
+    private void writeLine(String line, boolean flush) {
         synchronized (writerLock) {
             if (writer == null) return;
             try {
                 writer.write(line);
                 writer.newLine();
-                writer.flush();
+                if (flush) writer.flush();
             } catch (IOException e) {
                 Log.e(TAG, "Unable to append Winlator log line", e);
             }

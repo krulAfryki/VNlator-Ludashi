@@ -1,0 +1,91 @@
+--- a/libs/strmbase/filter.c
++++ b/libs/strmbase/filter.c
+@@ -205,13 +205,26 @@
+     return CONTAINING_RECORD(iface, struct strmbase_filter, IUnknown_inner);
+ }
+ 
++/* Games ask for the same missing interfaces over and over: warn about each only once. */
++static BOOL first_time_missing(REFIID iid)
++{
++    static GUID seen[64];
++    static LONG count;
++    LONG i, n = count;
++
++    for (i = 0; i < n && i < ARRAY_SIZE(seen); ++i)
++        if (IsEqualGUID(&seen[i], iid))
++            return FALSE;
++    if (n < ARRAY_SIZE(seen) && (i = InterlockedIncrement(&count) - 1) < ARRAY_SIZE(seen))
++        seen[i] = *iid;
++    return TRUE;
++}
++
+ static HRESULT WINAPI filter_inner_QueryInterface(IUnknown *iface, REFIID iid, void **out)
+ {
+     struct strmbase_filter *filter = impl_from_IUnknown(iface);
+     HRESULT hr;
+ 
+-    TRACE("filter %p %s, iid %s, out %p.\n", filter, debugstr_w(filter->name), debugstr_guid(iid), out);
+-
+     *out = NULL;
+ 
+     if (filter->ops->filter_query_interface
+@@ -230,7 +243,8 @@
+     }
+     else
+     {
+-        WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
++        if (first_time_missing(iid))
++            WARN("%s not implemented, returning E_NOINTERFACE.\n", debugstr_guid(iid));
+         return E_NOINTERFACE;
+     }
+ 
+@@ -243,8 +257,6 @@
+     struct strmbase_filter *filter = impl_from_IUnknown(iface);
+     ULONG refcount = InterlockedIncrement(&filter->refcount);
+ 
+-    TRACE("%p increasing refcount to %lu.\n", filter, refcount);
+-
+     return refcount;
+ }
+ 
+@@ -253,8 +265,6 @@
+     struct strmbase_filter *filter = impl_from_IUnknown(iface);
+     ULONG refcount = InterlockedDecrement(&filter->refcount);
+ 
+-    TRACE("%p decreasing refcount to %lu.\n", filter, refcount);
+-
+     if (!refcount)
+         filter->ops->filter_destroy(filter);
+ 
+--- a/libs/strmbase/pin.c
++++ b/libs/strmbase/pin.c
+@@ -272,8 +272,6 @@
+     struct strmbase_pin *pin = impl_from_IPin(iface);
+     HRESULT hr;
+ 
+-    TRACE("iface %p, iid %s, out %p.\n", iface, debugstr_guid(iid), out);
+-
+     *out = NULL;
+ 
+     if (pin->ops->pin_query_interface && SUCCEEDED(hr = pin->ops->pin_query_interface(pin, iid, out)))
+--- a/libs/strmbase/pospass.c
++++ b/libs/strmbase/pospass.c
+@@ -254,7 +254,6 @@
+     struct strmbase_passthrough *This = impl_from_IMediaSeeking(iface);
+     IMediaSeeking *seek;
+     HRESULT hr;
+-    TRACE("(%p/%p)->(%p)\n", iface, This, pStop);
+     hr = get_connected(This, &IID_IMediaSeeking, (LPVOID*)&seek);
+     if (SUCCEEDED(hr)) {
+         hr = IMediaSeeking_GetStopPosition(seek, pStop);
+--- a/libs/strmbase/seeking.c
++++ b/libs/strmbase/seeking.c
+@@ -163,8 +163,6 @@
+ {
+     SourceSeeking *This = impl_from_IMediaSeeking(iface);
+ 
+-    TRACE("(%p)\n", pStop);
+-
+     EnterCriticalSection(&This->cs);
+     *pStop = This->llStop;
+     LeaveCriticalSection(&This->cs);

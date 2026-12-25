@@ -48,7 +48,9 @@ public final class VnMediaDebug {
             // warn+all already covers loader, file, DirectDraw, Direct3D, window and audio warnings.
             // Not on purpose: +module (100k lines of section mapping), +ddraw, +d3d, +win, +relay
             // and the audio traces (they change timing).
-            "err+all", "warn+all", "fixme+all", "warn-d3d_perf",
+            // warn-d3d after warn+all, which wins otherwise: games poll the raster position and wined3d warns every
+            // time (291,000 lines in one run). err and fixme of d3d stay.
+            "err+all", "warn+all", "fixme+all", "warn-d3d_perf", "warn-d3d",
             // Exceptions and crashes (packers, anti-debug, emulator faults), DLL loads.
             "seh", "loaddll",
             // Registry lookups, process start with command line, dialog titles and texts.

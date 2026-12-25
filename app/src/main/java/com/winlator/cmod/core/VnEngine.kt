@@ -23,9 +23,11 @@ object VnEngine {
         FLOWERS_FONT(R.string.vnlib_hint_flowers_font)
     }
 
-    data class Detection(val id: String, val name: String, val hints: List<Hint> = emptyList())
+    /** [old]: an early version of the engine, which what helps the current one does not apply to. */
+    data class Detection(val id: String, val name: String, val hints: List<Hint> = emptyList(), val old: Boolean = false)
 
     private const val MAX_ENTRIES = 6000
+    private val OLD_UNITY = listOf("_data/maindata", "_data/resources.assets", "_data/sharedassets0.assets", "_data/managed/")
     private const val BINARY_DIRS = "|win64|win32|x64|x86|bin|bin32|bin64|binaries|shipping|retail|"
 
     /**
@@ -48,6 +50,8 @@ object VnEngine {
             has("renpy/") && has("game/") || anyExt(".rpa", ".rpyc") -> found("renpy", "Ren'Py")
             has("unityplayer.dll") || all.any { it.endsWith("_data/globalgamemanagers") || it.endsWith("_data/data.unity3d") } ->
                 found("unity", "Unity")
+            // Before 2017.2 there is no UnityPlayer.dll, and before 5.3 the game's data has other names.
+            all.any { path -> OLD_UNITY.any { path.endsWith(it) } } -> Detection("unity", "Unity 5.2 or older", old = true)
             topExt(".rgssad", ".rgss2a", ".rgss3a") || all.any { it.substringAfterLast('/').startsWith("rgss") && it.endsWith(".dll") } ||
                 has("js/rmmz_core.js", "js/rpg_core.js") || (has("www/js/") && has("nw.dll")) -> found("rpgmaker", "RPG Maker")
             has("tyrano/") -> found("tyrano", "TyranoScript")
