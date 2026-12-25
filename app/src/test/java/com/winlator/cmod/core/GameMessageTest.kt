@@ -31,6 +31,26 @@ class GameMessageTest {
         assertNull(GameMessage.kindOf("There is not enough disk space"))
     }
 
+    @Test fun findsJapaneseShownAsWesternCharacters() {
+        // What a program under code page 1252 makes of its Shift-JIS bytes; the five bytes without a character stay.
+        fun western(text: String) = text.toByteArray(charset("windows-31j")).map { b ->
+            val code = b.toInt() and 0xFF
+            if (code in listOf(0x81, 0x8D, 0x8F, 0x90, 0x9D)) code.toChar() else String(byteArrayOf(b), charset("windows-1252"))[0]
+        }.joinToString("")
+        val message = "ファイルが見つかりません。\nscene.dat"
+        assertTrue(western(message).startsWith("ƒtƒ@ƒCƒ‹"))
+        assertEquals(message, GameMessage.readable(western(message)))
+        assertEquals("ファイルが見つかりませ", GameMessage.readable(western("ファイルが見つかりません").dropLast(1)))
+        assertNull(GameMessage.kindOf(western(message)))
+        for (normal in listOf(message, "Cannot open the file", "Não foi possível abrir", "Größe ‚falsch‘", "f = ƒ(x)", ""))
+            assertNull(normal, GameMessage.readable(normal))
+        val watch = GameMessage { 0L }
+        watch.call("0024:trace:msgbox:MSGBOX_OnInit L\"\\0192t\\0192@\\0192C\\0192\\2039\"")
+        watch.call("0024:trace:msgbox:MSGBOX_OnInit L\"Quit?\"")
+        assertEquals("ƒtƒ@ƒCƒ‹", watch.garbled())
+        assertTrue(LastSession.isWorthTelling(3_600_000, null, null, watch.garbled()))
+    }
+
     @Test fun readsTheLastMessageOfAShortSession() {
         var now = 1_000L
         val watch = GameMessage { now }

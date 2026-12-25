@@ -31,7 +31,7 @@ object LastSession {
     @JvmStatic
     @JvmOverloads
     fun isWorthTelling(durationMs: Long, missing: String?, crash: CrashWatch.Kind? = null, message: String? = null): Boolean =
-        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty() || crash != null || message?.let { GameMessage.kindOf(it) } != null
+        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty() || crash != null || message?.let { GameMessage.kindOf(it) ?: GameMessage.readable(it) } != null
 
     /**
      * Called when the guest ended by itself, or the user left after a [crash]. [missing] names a runtime the game asked
@@ -66,6 +66,7 @@ object LastSession {
         val settings = PreferenceManager.getDefaultSharedPreferences(activity)
         val said = entry.optString("message")
         val cause = GameMessage.kindOf(said)
+        GameMessage.readable(said)?.let { if (offerJapaneseLocale(activity, findShortcut(activity, entry), game, it, entry.optString("locale"))) return }
         // The game says why it closed: another emulator setting would not help.
         if (missing.isEmpty() && cause != null) return ThemedAlertHost.info(activity, activity.getString(R.string.vn_session_ended_title),
             activity.getString(R.string.vn_message_said, game, said) + "\n\n" + activity.getString(cause.advice))
@@ -97,6 +98,18 @@ object LastSession {
         ThemedAlertHost.confirm(activity, activity.getString(R.string.vn_crash_title), activity.getString(R.string.vn_crash_locale, game),
             activity.getString(R.string.vn_start_try), {
                 shortcut.putExtra("lc_all", "en_US.UTF-8")
+                shortcut.saveData()
+                Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()
+            }, false, activity.getString(R.string.cancel))
+        return true
+    }
+
+    /** The game's Japanese messages came out as Western characters; [text] is what it said. */
+    private fun offerJapaneseLocale(activity: AppCompatActivity, shortcut: Shortcut?, game: String, text: String, locale: String): Boolean {
+        if (shortcut == null || locale.startsWith("ja_")) return false
+        ThemedAlertHost.confirm(activity, activity.getString(R.string.vn_locale_title), activity.getString(R.string.vn_locale_garbled, game, text),
+            activity.getString(R.string.vn_start_try), {
+                shortcut.putExtra("lc_all", "ja_JP.UTF-8")
                 shortcut.saveData()
                 Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()
             }, false, activity.getString(R.string.cancel))

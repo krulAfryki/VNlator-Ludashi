@@ -1,6 +1,10 @@
 package com.winlator.cmod.core
 
 import com.winlator.cmod.R
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CharacterCodingException
+import java.nio.charset.Charset
 
 /**
  * Remembers the last message box of a program: a game that says itself why it closes needs no other emulator setting.
@@ -17,6 +21,7 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
 
     private var text: String? = null
     private var at = 0L
+    private var garbled: String? = null
 
     override fun call(line: String) {
         if (!line.contains(":msgbox:")) return
@@ -24,8 +29,13 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
         synchronized(this) {
             text = said
             at = clock()
+            if (garbled == null) garbled = said.takeIf { readable(it) != null }
         }
     }
+
+    /** The first Japanese message that was shown as Western characters, at any time of the session. */
+    @Synchronized
+    fun garbled(): String? = garbled
 
     /** What the game said shortly before it ended after [durationMs]; later messages are about saving, quitting and the like. */
     @Synchronized
@@ -45,7 +55,33 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
         /** Graphics, sound and DLL troubles name files too, but the game's folder is not the reason. */
         private val SYSTEM = regex("""direct ?(x|3d|draw|sound|show|music)|\bd3d|ddraw|dsound|opengl|vulkan|\.dll\b|\.drv\b|codec|font|フォント""")
 
+        private val WESTERN = Charset.forName("windows-1252")
+        private val JAPANESE = Charset.forName("windows-31j")
+
+        /**
+         * The Japanese text behind [text] when a Shift-JIS message was read as Western characters ("ƒtƒ@ƒCƒ‹" is "ファイル"): the
+         * program needs the Japanese locale. Null for every other text.
+         */
+        fun readable(text: String): String? {
+            if (text.none { it == '\u0192' || it == '\u201A' }) return null // the first bytes of kana
+            val bytes = ByteArray(text.length)
+            val encoder = WESTERN.newEncoder()
+            for ((i, c) in text.withIndex()) bytes[i] = when {
+                // Windows leaves the five bytes without a character as they are.
+                c.code < 0x100 -> c.code.toByte()
+                encoder.canEncode(c) -> encoder.encode(CharBuffer.wrap(charArrayOf(c))).get()
+                else -> return null
+            }
+            // A long text is cut, maybe in the middle of a character.
+            for (length in listOf(bytes.size, bytes.size - 1)) try {
+                return JAPANESE.newDecoder().decode(ByteBuffer.wrap(bytes, 0, length)).toString()
+                    .takeIf { said -> said.count { it in '\u3041'..'\u30FE' } >= 2 }
+            } catch (e: CharacterCodingException) { continue }
+            return null
+        }
+
         fun kindOf(text: String): Kind? = when {
+            readable(text) != null -> null
             SYSTEM.containsMatchIn(text) -> null
             DISC.containsMatchIn(text) -> Kind.DISC
             INSTALL.containsMatchIn(text) -> Kind.INSTALL
