@@ -75,6 +75,7 @@ void addTest(const char* id, const char* usedBy, DWORD timeoutMs, std::function<
 
 void registerSystemTests();
 void registerCpuTests();   // cpu_tests.cpp: seh.*, cpu.*
+void registerX87Tests();   // cpu_x87_tests.cpp: cpu.x87_*, more cpu.* and seh.*
 void registerGraphicsTests();
 void registerD3D8Tests();
 void registerAudioTests();

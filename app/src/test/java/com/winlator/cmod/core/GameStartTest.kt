@@ -94,13 +94,13 @@ class GameStartTest {
             now = StartHelp.next(now, false, false, tried) ?: break
             order += now.key(false)
         }
-        assertEquals(listOf("FEXCore:INTERMEDIATE", "Box64:PERFORMANCE_TSO:0.4.4-vn", "FEXCore:COMPATIBILITY", "FEXCore:STABILITY",
-            "Box64:STABILITY:0.4.4-vn"), order)
+        assertEquals(listOf("FEXCore:INTERMEDIATE", "Box64:PERFORMANCE_TSO:0.4.5-vn", "FEXCore:COMPATIBILITY", "FEXCore:STABILITY",
+            "Box64:STABILITY:0.4.5-vn"), order)
         // 64-bit programs only have FEXCore presets.
         assertEquals("FEXCore:COMPATIBILITY",
             StartHelp.next(StartHelp.Setup("Box64", "INTERMEDIATE", "PERFORMANCE_TSO"), true, false, emptySet())!!.key(true))
         // Someone who already uses FEXCore gets the other emulator first.
-        assertEquals("Box64:PERFORMANCE_TSO:0.4.4-vn",
+        assertEquals("Box64:PERFORMANCE_TSO:0.4.5-vn",
             StartHelp.next(StartHelp.Setup("FEXCore", "INTERMEDIATE", "PERFORMANCE_TSO"), false, false, emptySet())!!.key(false))
     }
 

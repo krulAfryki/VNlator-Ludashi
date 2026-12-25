@@ -264,6 +264,44 @@ static Result guardPage() {
     return res(ST_PASS, "%s", dump(s).c_str());
 }
 
+// The guard page is first touched in the middle of a loop that keeps a sum in an XMM register,
+// another on the x87 stack and the loop counter's flags: the program must go on with all of them.
+__attribute__((target("sse2"))) static Result guardInLoop() {
+    char* g = page(PAGE_READWRITE, MEM_COMMIT | MEM_RESERVE, 0x20000) + 0x10000;
+    DWORD old;
+    VirtualProtect(g + 4096, 4096, PAGE_READWRITE | PAGE_GUARD, &old);
+    uint32_t xmm = 0; int32_t fpu = 0;
+    {
+        Armed a(0);
+        char* at = g;
+        int n = 2048;   // two pages of dwords
+        __asm__ volatile("pxor %%xmm1, %%xmm1\n\t"
+                         "movl $1, %%eax\n\t"
+                         "movd %%eax, %%xmm2\n\t"
+                         "fldz\n\t"
+                         "1:\n\t"
+                         "paddd %%xmm2, %%xmm1\n\t"
+                         "fld1\n\t"
+                         "faddp\n\t"
+                         "movl %1, (%0)\n\t"
+                         "addl $4, %0\n\t"
+                         "decl %1\n\t"
+                         "jnz 1b\n\t"
+                         "movd %%xmm1, %2\n\t"
+                         "fistpl %3\n\t"
+                         : "+r"(at), "+r"(n), "=&r"(xmm), "=m"(fpu) :: "eax", "memory", "cc", "xmm1", "xmm2", "st");
+    }
+    if (g_count != 1) return res(ST_FAIL, "%d exceptions, expected 1", g_count);
+    const Seen& s = g_seen[0];
+    if (s.code != (DWORD)STATUS_GUARD_PAGE_VIOLATION || s.info1 != (ULONG_PTR)(g + 4096)) return res(ST_FAIL, "got %s", dump(s).c_str());
+    if (s.address != s.eip) return res(ST_FAIL, "exception address %08x is not the instruction (eip %08lx)", s.address, s.eip);
+    int lost = 0;
+    for (int i = 0; i < 2048; i++) if (((uint32_t*)g)[i] != (uint32_t)(2048 - i)) lost++;
+    if (xmm != 2048 || fpu != 2048 || lost)
+        return res(ST_FAIL, "state lost after the handler: xmm=%u fpu=%d (both 2048), %d stores wrong", xmm, (int)fpu, lost);
+    return res(ST_PASS, "sums and stores intact");
+}
+
 // Old code and runtimes probe pointers; a hang here freezes the game at 100% CPU.
 static Result badPtr() {
     char* rw = page(PAGE_READWRITE);
@@ -301,6 +339,28 @@ static Result fildTest() {
     if (bad) return res(ST_FAIL, "FILD/FISTP copy changed %d of %d values, e.g. %016llx -> %016llx (x87 precision reduced)",
                         bad, n, (unsigned long long)src[first], (unsigned long long)dst[first]);
     return res(ST_PASS, "%d 64-bit values copied exactly", n);
+}
+
+// The write of a 64-bit FILD/FISTP copy (Delphi's Move) faults on a page the handler then opens:
+// the value waiting on the x87 stack must still be there.
+static char* g_closed;
+static void openPage(Seen&, CONTEXT*) { DWORD old; VirtualProtect(g_closed, 4096, PAGE_READWRITE, &old); }
+static Result faultInX87Copy() {
+    static uint64_t src[1024];
+    for (int i = 0; i < 1024; i++) src[i] = 0x123456789abcdef1ull + i * 0x100000001ull;
+    char* d = page(PAGE_READWRITE, MEM_COMMIT | MEM_RESERVE, 0x2000);
+    g_closed = d + 4096;
+    DWORD old;
+    VirtualProtect(g_closed, 4096, PAGE_READONLY, &old);
+    {
+        Armed a(0, openPage);
+        fildCopy(d, src, 1024);
+    }
+    if (g_count != 1) return res(ST_FAIL, "%d exceptions, expected 1%s%s", g_count, g_count ? "; first " : "", g_count ? dump(g_seen[0]).c_str() : "");
+    int bad = 0, first = -1;
+    for (int i = 0; i < 1024; i++) if (((uint64_t*)d)[i] != src[i]) { bad++; if (first < 0) first = i; }
+    if (bad) return res(ST_FAIL, "%d values wrong after the fault, first at %d: %016llx", bad, first, (unsigned long long)((uint64_t*)d)[first]);
+    return res(ST_PASS, "copy intact");
 }
 
 static uint64_t rdtsc() {
@@ -371,6 +431,7 @@ static Result selfModSamePage() {
 }  // namespace
 
 void registerCpuTests() {
+    registerX87Tests();
     addTest("seh.write_fault", "crash handlers, write traps of packers", 10000, writeFault);
     addTest("seh.read_fault", "crash handlers", 10000, readFault);
     addTest("seh.commit_on_write", "growing buffers that commit on fault", 10000, commitOnWrite);
@@ -380,6 +441,8 @@ void registerCpuTests() {
     addTest("seh.illegal", "CPU feature probes", 10000, illegal);
     addTest("seh.single_step", "protections that use the trap flag", 10000, singleStep);
     addTest("seh.guard_page", "packers, on-demand decryption", 10000, guardPage);
+    addTest("seh.guard_in_loop", "on-demand decryption, stack probes", 10000, guardInLoop);
+    addTest("seh.fault_in_x87_copy", "on-demand memory during Delphi Move", 10000, faultInX87Copy);
     addTest("seh.badptr", "IsBadWritePtr in old engines", 10000, badPtr);
     addTest("cpu.fild_copy", "old blitters and memory copies", 10000, fildTest);
     addTest("cpu.rdtsc_rate", "CPU speed checks, frame limiters", 10000, rdtscRate);
