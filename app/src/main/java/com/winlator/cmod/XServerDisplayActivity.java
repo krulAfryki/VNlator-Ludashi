@@ -539,6 +539,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }));
         // Fonts the game asked for that no installed font provides (gdi32 VN patch prints them once each).
         ProcessHelper.addDebugCallback(crashWatch);
+        ProcessHelper.addDebugCallback(gameMessage);
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingFonts.Detector(names -> {
             runOnUiThread(() -> showMissingFonts(names));
             return kotlin.Unit.INSTANCE;
@@ -1172,16 +1173,18 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private final com.winlator.cmod.core.CrashWatch crashWatch =
             new com.winlator.cmod.core.CrashWatch(android.os.SystemClock::elapsedRealtime);
+    private final com.winlator.cmod.core.GameMessage gameMessage =
+            new com.winlator.cmod.core.GameMessage(android.os.SystemClock::elapsedRealtime);
     private boolean sessionEndRecorded;
 
     private void recordSessionEnd() {
         if (sessionEndRecorded || shortcut == null || isHelperRun()) return;
         sessionEndRecorded = true;
-        com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut,
-                android.os.SystemClock.elapsedRealtime() - guestStartedAt, missingRuntimeLabel,
+        long duration = android.os.SystemClock.elapsedRealtime() - guestStartedAt;
+        com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut, duration, missingRuntimeLabel,
                 ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
                         : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "",
-                crashWatch.atEnd(), lc_all);
+                crashWatch.atEnd(), lc_all, gameMessage.atEnd(duration));
     }
 
     /** A window of a program other than Wine's own helpers has appeared. */
