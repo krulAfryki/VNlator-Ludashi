@@ -51,6 +51,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
     private EnvVars envVars;
     private WineInfo wineInfo;
     private String box64Preset = Box64Preset.PERFORMANCE_TSO;
+    private String wowbox64InUse;
     private String fexcorePreset = FEXCorePreset.INTERMEDIATE;
     private Callback<Integer> terminationCallback;
     private static final Object lock = new Object();
@@ -194,6 +195,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
                 Log.e("GuestProgramLauncherComponent", "Unable to apply WOWBox64 version " + wowbox64Version);
             }
         }
+        wowbox64InUse = container.getExtra("box64Version", wowbox64Version);
 
         ContentProfile fexcoreProfile = resolveInstalledRuntimeProfile(
                 ContentProfile.ContentType.CONTENT_TYPE_FEXCORE, fexcoreVersion);
@@ -592,7 +594,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
 
         envVars.putAll(Box64PresetManager.getEnvVars("box64", environment.getContext(), box64Preset));
-        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.builtinPreset(envVars, box64Preset);
+        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.preset(envVars, box64Preset, wowbox64InUse);
         envVars.put("BOX64_X11GLX", "1");
         envVars.put("BOX64_NORCFILES", "1");
     }

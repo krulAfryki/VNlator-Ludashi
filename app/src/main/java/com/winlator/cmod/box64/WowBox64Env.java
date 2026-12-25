@@ -24,14 +24,29 @@ public final class WowBox64Env {
     }
 
     /**
-     * What a built-in preset means for WoWBox64. Call return tracking stays off: 0.4.4 never
+     * What a preset means for WoWBox64 [version]. Call return tracking stays off: 0.4.4 never
      * read the preset's value, and upstream keeps it off in the Windows build. Unity detection
      * stays on: 0.4.4 did not read that variable at all, newer builds do.
+     *
+     * Memory order (STRONGMEM): up to 0.4.4 it means barriers, which more than double the time of
+     * copy and unpack loops (measured on ARM hardware) and never applied before
+     * {@link #terminateNumbers}, so "Performance (TSO)" keeps running without it there. Our build
+     * uses the CPU's own ordered loads and stores at almost no cost. ALIGNMENT=0 keeps that
+     * cheap for unaligned copies.
      */
-    public static void builtinPreset(EnvVars env, String presetId) {
+    public static void preset(EnvVars env, String presetId, String version) {
+        if (!env.has("BOX64_DYNAREC_ALIGNMENT")) env.put("BOX64_DYNAREC_ALIGNMENT", "0");
         if (presetId.startsWith(Box64Preset.CUSTOM)) return;
         env.put("BOX64_DYNAREC_CALLRET", "0");
         env.remove("BOX64_UNITYPLAYER");
+        if (presetId.equals(Box64Preset.PERFORMANCE_TSO) && isBefore045(version)) env.put("BOX64_DYNAREC_STRONGMEM", "0");
+    }
+
+    private static boolean isBefore045(String version) {
+        java.util.regex.Matcher m = Pattern.compile("^(\\d+)\\.(\\d+)\\.(\\d+)").matcher(version == null ? "" : version);
+        if (!m.find()) return false;
+        int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2)), patch = Integer.parseInt(m.group(3));
+        return major == 0 && (minor < 4 || minor == 4 && patch < 5);
     }
 
     public static void terminateNumbers(EnvVars env) {
