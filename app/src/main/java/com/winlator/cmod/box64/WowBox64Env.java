@@ -5,7 +5,7 @@ import com.winlator.cmod.core.EnvVars;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
@@ -29,27 +29,21 @@ public final class WowBox64Env {
      * read the preset's value, and upstream keeps it off in the Windows build. Unity detection
      * stays on: 0.4.4 did not read that variable at all, newer builds do.
      *
-     * Memory order (STRONGMEM): up to 0.4.4 it means barriers, which more than double the time of
-     * copy and unpack loops (measured on ARM hardware) and never applied before
-     * {@link #terminateNumbers}, so "Performance (TSO)" keeps running without it there. Newer
-     * builds use the CPU's own ordered loads and stores, which cost nothing on some CPUs and a
-     * multiple on others: only with [cheapOrder] ({@link MemoryOrder}). ALIGNMENT=0 keeps
-     * unaligned copies fast.
+     * Memory order (STRONGMEM): stock builds use barriers, which more than double the time of copy
+     * and unpack loops (measured on ARM hardware) and never applied before
+     * {@link #terminateNumbers}, so "Performance (TSO)" keeps running without it there. Our build
+     * uses the CPU's own ordered loads and stores, as much of it as is free here ([order],
+     * {@link MemoryOrder}). ALIGNMENT=0 keeps unaligned copies fast.
      */
-    public static void preset(EnvVars env, String presetId, String version, BooleanSupplier cheapOrder) {
+    public static void preset(EnvVars env, String presetId, String version, Supplier<MemoryOrder> order) {
         if (!env.has("BOX64_DYNAREC_ALIGNMENT")) env.put("BOX64_DYNAREC_ALIGNMENT", "0");
         if (presetId.startsWith(Box64Preset.CUSTOM)) return;
         env.put("BOX64_DYNAREC_CALLRET", "0");
         env.remove("BOX64_UNITYPLAYER");
-        if (presetId.equals(Box64Preset.PERFORMANCE_TSO) && (isBefore045(version) || !cheapOrder.getAsBoolean()))
-            env.put("BOX64_DYNAREC_STRONGMEM", "0");
-    }
-
-    private static boolean isBefore045(String version) {
-        java.util.regex.Matcher m = Pattern.compile("^(\\d+)\\.(\\d+)\\.(\\d+)").matcher(version == null ? "" : version);
-        if (!m.find()) return false;
-        int major = Integer.parseInt(m.group(1)), minor = Integer.parseInt(m.group(2)), patch = Integer.parseInt(m.group(3));
-        return major == 0 && (minor < 4 || minor == 4 && patch < 5);
+        if (!presetId.equals(Box64Preset.PERFORMANCE_TSO)) return;
+        MemoryOrder cheap = DefaultVersion.WOWBOX64_VN.equals(version) ? order.get() : MemoryOrder.NONE;
+        env.put("BOX64_DYNAREC_STRONGMEM", cheap == MemoryOrder.NONE ? "0" : "1");
+        env.put("BOX64_DYNAREC_LDORDER", cheap == MemoryOrder.STORES ? "0" : "1");
     }
 
     public static void terminateNumbers(EnvVars env) {
