@@ -531,13 +531,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       repo or a log). `suite/SuiteApi.kt` must be the same file in both repositories. Branch `compat-data` is only read by builds up to 86.
 - **Reference runs on real Windows** (GitHub runner, `.github/workflows/windows-reference.yml` and `tools/winref/`, only on `experimental`; pushes with `[probes]` run just the
       small probes): what Windows does, next to our patched Wine. Results and open differences: `tools/vnlab/research/night/windows-diff.md`. Check a doubtful patch there first.
-<<<<<<< HEAD
 - [ ] **Owner: Cartagra (Unity 4.5), which froze once in a test run** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
       collector stops threads; stock 0.4.4 has the same deadlock). Test `tools/vnlab/wowbox64/suspend.c`: 108 of 108 runs pass on real ARM machines (stock: none); not run on a phone.
-=======
-- [ ] **Owner: Unity 4.5 game that froze for ever** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
-      collector stops threads; stock 0.4.4 has the same deadlock). Proven with `tools/vnlab/wowbox64/suspend.c` under qemu only; not on a phone or real ARM.
->>>>>>> fix/box-smc
 - [ ] **Owner: WoWBox64 check (next APK).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
       memory on 0.4.5-vn only, and only when the phone does it cheaply: send a log, the line `x86 memory order:` tells. If My Heart Had Wings again on WoWBox64: its random start hang fits the missing ordering.
       0.4.5-vn becomes the default when that looks good.
