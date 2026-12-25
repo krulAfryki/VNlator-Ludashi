@@ -1,5 +1,6 @@
 package com.winlator.cmod.box64;
 
+import com.winlator.cmod.core.DefaultVersion;
 import com.winlator.cmod.core.EnvVars;
 
 import java.util.ArrayList;
@@ -16,6 +17,11 @@ public final class WowBox64Env {
     private static final Pattern NUMBER = Pattern.compile("-?[0-9]+");
 
     private WowBox64Env() {}
+
+    /** A saved version name, moved on from a patched build this app no longer carries. */
+    public static String currentVersion(String version) {
+        return "0.4.4-vn".equals(version) ? DefaultVersion.WOWBOX64_VN : version;
+    }
 
     /**
      * What a built-in preset means for WoWBox64. Call return tracking stays off: 0.4.4 never

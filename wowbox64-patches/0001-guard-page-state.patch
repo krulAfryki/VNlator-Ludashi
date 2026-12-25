@@ -1,0 +1,27 @@
+Give a guard page hit the same guest state as an access violation.
+
+Upstream writes back flags, x87, MMX and SSE registers from the ARM state for access violations
+only. A guard page touched in the middle of a loop (on-demand decryption, stack probes) resumed
+with stale SSE and x87 values and reported a host address as the exception address. Found with
+VNprobe seh.guard_in_loop; no upstream commit.
+
+ wine/wow64/wowbox64.c | 5 +++--
+ 1 file changed, 3 insertions(+), 2 deletions(-)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index a4e1131e..e4f5542d 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -496,9 +496,10 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             emu->regs[i].q[0] = (uint32_t)ctx->X[10 + i];
+         emu->eflags.x64 = (uint32_t)ctx->X[26];
+         R_RIP = x64pc ? x64pc : (uint32_t)ctx->X[27];
+-        if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION) {
++        // A guard page hit leaves registers in the ARM state like any other fault.
++        if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || rec->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION) {
+             if (x64pc) {
+-                if (write_fault) adjustregs(emu, (void*)ctx->Pc);
++                if (rec->NumberParameters == 2 && rec->ExceptionInformation[0] == 1) adjustregs(emu, (void*)ctx->Pc);
+                 adjust_arch(db, emu, ctx, x64pc);
+             }
+             rec->ExceptionAddress = ULongToPtr(R_EIP);

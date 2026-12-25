@@ -341,6 +341,28 @@ static Result fildTest() {
     return res(ST_PASS, "%d 64-bit values copied exactly", n);
 }
 
+// The write of a 64-bit FILD/FISTP copy (Delphi's Move) faults on a page the handler then opens:
+// the value waiting on the x87 stack must still be there.
+static char* g_closed;
+static void openPage(Seen&, CONTEXT*) { DWORD old; VirtualProtect(g_closed, 4096, PAGE_READWRITE, &old); }
+static Result faultInX87Copy() {
+    static uint64_t src[1024];
+    for (int i = 0; i < 1024; i++) src[i] = 0x123456789abcdef1ull + i * 0x100000001ull;
+    char* d = page(PAGE_READWRITE, MEM_COMMIT | MEM_RESERVE, 0x2000);
+    g_closed = d + 4096;
+    DWORD old;
+    VirtualProtect(g_closed, 4096, PAGE_READONLY, &old);
+    {
+        Armed a(0, openPage);
+        fildCopy(d, src, 1024);
+    }
+    if (g_count != 1) return res(ST_FAIL, "%d exceptions, expected 1%s%s", g_count, g_count ? "; first " : "", g_count ? dump(g_seen[0]).c_str() : "");
+    int bad = 0, first = -1;
+    for (int i = 0; i < 1024; i++) if (((uint64_t*)d)[i] != src[i]) { bad++; if (first < 0) first = i; }
+    if (bad) return res(ST_FAIL, "%d values wrong after the fault, first at %d: %016llx", bad, first, (unsigned long long)((uint64_t*)d)[first]);
+    return res(ST_PASS, "copy intact");
+}
+
 static uint64_t rdtsc() {
     uint32_t lo, hi;
     __asm__ volatile("rdtsc" : "=a"(lo), "=d"(hi));
@@ -420,6 +442,7 @@ void registerCpuTests() {
     addTest("seh.single_step", "protections that use the trap flag", 10000, singleStep);
     addTest("seh.guard_page", "packers, on-demand decryption", 10000, guardPage);
     addTest("seh.guard_in_loop", "on-demand decryption, stack probes", 10000, guardInLoop);
+    addTest("seh.fault_in_x87_copy", "on-demand memory during Delphi Move", 10000, faultInX87Copy);
     addTest("seh.badptr", "IsBadWritePtr in old engines", 10000, badPtr);
     addTest("cpu.fild_copy", "old blitters and memory copies", 10000, fildTest);
     addTest("cpu.rdtsc_rate", "CPU speed checks, frame limiters", 10000, rdtscRate);

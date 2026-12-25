@@ -1,83 +1,52 @@
 Raise CPU exceptions the way 32-bit Windows does.
 
-v0.4.4 raises privileged instructions as a non-continuable access violation, illegal
-instruction and divide by zero as non-continuable, ignores INT3, turns INT n into a status
-exception and the trap flag into an access violation, all with stale registers. All are now
-continuable, carry the live guest context and use the codes Windows uses (hlt c0000096,
-int3 80000003 with EIP left on the INT3, ud2 c000001d, div0 c0000094, trap flag 80000004). Delivery follows upstream
-main (WowBox64_RaiseGuestException: Wow64RaiseException + NtContinue). Divide-by-zero
-checks in the DynaRec are on by default (BOX64_DYNAREC_DIV0=0 turns them off).
+The non Windows-on-ARM wow64 build still raises a privileged instruction, INT3 and divide by zero
+through the host as non-continuable (or as an access violation), so the program's handler does not
+run or cannot continue. They now carry the live guest context and Windows codes (hlt c0000096,
+int3 80000003 with EIP on the INT3, div0 c0000094, icebp and trap flag 80000004), as do INT n
+instructions. Divide-by-zero checks are on by default. Found with VNprobe seh.priv, seh.int3 and
+seh.div0; upstream does this only for its Windows-on-ARM build.
 
- src/dynarec/arm64/dynarec_arm64_00.c |  15 +++++
- src/os/emit_signal_wine.c            | 104 +++++++++++++++++++++++++----------
- wine/include/wine/compiler.h         |   1 +
- wine/wow64/wowbox64.c                |  40 +++++++++++++-
- 4 files changed, 130 insertions(+), 30 deletions(-)
+ src/os/emit_signal_wine.c | 145 ++++++++++++++++++++++------------------------
+ wine/wow64/wowbox64.c     |  31 ++++++++--
+ 2 files changed, 95 insertions(+), 81 deletions(-)
 
-diff --git a/src/dynarec/arm64/dynarec_arm64_00.c b/src/dynarec/arm64/dynarec_arm64_00.c
-index ff29f064..3857c81a 100644
---- a/src/dynarec/arm64/dynarec_arm64_00.c
-+++ b/src/dynarec/arm64/dynarec_arm64_00.c
-@@ -3010,6 +3010,20 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
-                 }
-             } else {
-                 INST_NAME("INT 3");
-+                #ifdef _WIN32
-+                // Windows always raises a breakpoint; there is no registered handler to test
-+                if(!BOX64ENV(ignoreint3)) {
-+                    CHECK_DFNONE(0);
-+                    GETIP(addr);
-+                    STORE_XEMU_CALL(xRIP);
-+                    CALL_S(const_native_int3, -1);
-+                    LOAD_XEMU_CALL(xRIP);
-+                    jump_to_epilog(dyn, addr, 0, ninst);
-+                    *need_epilog = 0;
-+                    *ok = 0;
-+                }
-+                break;
-+                #else
-                 if(!BOX64ENV(ignoreint3)) {
-                     // check if TRAP signal is handled
-                     TABLE64C(x1, const_context);
-@@ -3030,6 +3044,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
-                     *ok = 0;
-                 }
-                 break;
-+                #endif
-             }
-             break;
-         case 0xCD:
 diff --git a/src/os/emit_signal_wine.c b/src/os/emit_signal_wine.c
-index 6f8ee126..84655432 100644
+index 0ae48a2a..5022170f 100644
 --- a/src/os/emit_signal_wine.c
 +++ b/src/os/emit_signal_wine.c
-@@ -9,31 +9,87 @@
- #include "x64emu.h"
- #include "debug.h"
- #include "custommem.h"
-+#include "emu/x64emu_private.h"
-+#include "regs.h"
-+#include <ntstatus.h>
- #include "wine/compiler.h"
+@@ -25,21 +25,46 @@
+ void WowBox64_RaiseGuestException(x64emu_t* emu, EXCEPTION_RECORD* rec);
+ #endif
  
--void EmitSignal(x64emu_t* emu, int sig, void* addr, int code)
-+// in wine/wow64/wowbox64.c: deliver an exception with the current guest registers
-+void WowBox64_RaiseGuestException(x64emu_t* emu, EXCEPTION_RECORD* rec);
-+
+-#if defined(WOA) && defined(WOW64)
+-static int is_port_io(const uint8_t* instruction)
++#ifndef BOX64EC
 +static void raise_guest(x64emu_t* emu, NTSTATUS code, void* addr, DWORD nparams, ULONG_PTR info0, ULONG_PTR info1)
  {
--    EXCEPTION_RECORD rec;
-+    EXCEPTION_RECORD rec = { 0 };
-+    rec.ExceptionCode = code;
-+    rec.ExceptionAddress = addr;
-+    rec.NumberParameters = nparams;
-+    rec.ExceptionInformation[0] = info0;
-+    rec.ExceptionInformation[1] = info1;
+-    for (unsigned length = 0; length < 15; ++length) {
+-        switch (instruction[length]) {
+-        case 0x26: case 0x2e: case 0x36: case 0x3e:
+-        case 0x64: case 0x65: case 0x66: case 0x67:
+-        case 0xf2: case 0xf3:
+-            continue;
+-        case 0x6c ... 0x6f:
+-        case 0xe4 ... 0xe7:
+-        case 0xec ... 0xef:
+-            return 1;
+-        default:
+-            return 0;
++    EXCEPTION_RECORD rec = {
++        .ExceptionCode = code,
++        .ExceptionAddress = addr,
++        .NumberParameters = nparams,
++        .ExceptionInformation = { info0, info1 },
++    };
 +    WowBox64_RaiseGuestException(emu, &rec);
 +}
 +
 +// Ring-3 instructions that Windows reports as STATUS_PRIVILEGED_INSTRUCTION
-+// (same list as Wine's is_privileged_instr). Returns the length up to the opcode.
++// (the list of Wine's is_privileged_instr).
 +static int is_privileged(const uint8_t* p)
 +{
 +    for (int i = 0; i < 14; ++i) {
@@ -104,35 +73,64 @@ index 6f8ee126..84655432 100644
 +                return 1;
 +            default:
 +                return 0;
-+        }
-+    }
-+    return 0;
-+}
- 
-+void EmitSignal(x64emu_t* emu, int sig, void* addr, int code)
-+{
+         }
+     }
+     return 0;
+@@ -88,50 +113,35 @@ void EmitSignal(x64emu_t* emu, int sig, void* addr, int code)
+     }
+     Box64EC_RaiseGuestException(&rec);
+ #else
+-    if (sig == X64_SIGTRAP && code == 1) {
+-        EXCEPTION_RECORD rec = {
+-            .ExceptionCode = STATUS_SINGLE_STEP,
+-            .ExceptionAddress = addr,
+-        };
+-        CLEAR_FLAG(F_TF);
+-        WowBox64_RaiseGuestException(emu, &rec);
+-        return;
+-    }
+-    if (sig == X64_SIGILL) {
+-        EXCEPTION_RECORD rec = {
+-            .ExceptionCode = STATUS_ILLEGAL_INSTRUCTION,
+-            .ExceptionAddress = addr,
+-        };
+-        WowBox64_RaiseGuestException(emu, &rec);
+-        return;
+-    }
+-#ifdef WOA
+-    if (sig == X64_SIGSEGV && code == 0xbad0 && addr && is_port_io(addr)) {
+-        EXCEPTION_RECORD rec = {
+-            .ExceptionCode = STATUS_PRIVILEGED_INSTRUCTION,
+-            .ExceptionAddress = addr,
+-        };
+-        WowBox64_RaiseGuestException(emu, &rec);
+-        return;
+-    }
+-#endif
+-    EXCEPTION_RECORD rec;
+-
      switch (sig) {
 +        case X64_SIGTRAP:
 +            if (code == 1) { // trap flag
 +                CLEAR_FLAG(F_TF);
 +                raise_guest(emu, STATUS_SINGLE_STEP, addr, 0, 0, 0);
-+            } else // int3, R_RIP is behind it
++            } else if (code == 4) // hardware breakpoint
++                raise_guest(emu, STATUS_SINGLE_STEP, addr, 0, 0, 0);
++            else // int3, R_RIP is behind it
 +                raise_guest(emu, STATUS_BREAKPOINT, (void*)(uintptr_t)(R_RIP - 1), 1, 0, 0);
 +            return;
-         case X64_SIGILL:
-             printf_log(LOG_DEBUG, "SIGILL at %p with code %d\n", addr, code);
--            rec.ExceptionCode = STATUS_ILLEGAL_INSTRUCTION;
--            break;
++        case X64_SIGILL:
++            printf_log(LOG_DEBUG, "SIGILL at %p with code %d\n", addr, code);
 +            raise_guest(emu, STATUS_ILLEGAL_INSTRUCTION, addr, 0, 0, 0);
 +            return;
          case X64_SIGSEGV:
              printf_log(LOG_DEBUG, "SIGSEGV at %p with code %d\n", addr, code);
 -            rec.ExceptionCode = STATUS_ACCESS_VIOLATION;
 -            break;
-+            if (*(const uint8_t*)addr == 0xf1) { // icebp: a single step behind the instruction
++            if (addr && *(const uint8_t*)addr == 0xf1) { // icebp: a single step behind the instruction
 +                R_RIP = (uintptr_t)addr + 1;
 +                raise_guest(emu, STATUS_SINGLE_STEP, (void*)(uintptr_t)R_RIP, 0, 0, 0);
-+            } else if (is_privileged(addr))
++            } else if (addr && is_privileged(addr))
 +                raise_guest(emu, STATUS_PRIVILEGED_INSTRUCTION, addr, 0, 0, 0);
 +            else
 +                raise_guest(emu, STATUS_ACCESS_VIOLATION, addr, 2, 0, 0xffffffff);
@@ -149,13 +147,24 @@ index 6f8ee126..84655432 100644
 -    rec.ExceptionAddress = addr;
 -    rec.NumberParameters = 0;
 -    RtlRaiseException(&rec);
+ #endif
  }
  
- void CheckExec(x64emu_t* emu, uintptr_t addr)
-@@ -42,23 +98,13 @@ void CheckExec(x64emu_t* emu, uintptr_t addr)
+@@ -153,22 +163,17 @@ void CheckExec(x64emu_t* emu, uintptr_t addr)
  
  void EmitDiv0(x64emu_t* emu, void* addr, int code)
  {
++    (void)code;
+ #ifdef BOX64EC
+     EXCEPTION_RECORD rec;
+-    (void)emu; (void)code;
++    (void)emu;
+     memset(&rec, 0, sizeof(rec));
+     printf_log(LOG_DEBUG, "box64ec DIV0 at %p\n", addr);
+     rec.ExceptionCode = EXCEPTION_INT_DIVIDE_BY_ZERO;
+     rec.ExceptionAddress = addr;
+     Box64EC_RaiseGuestException(&rec);
+ #else
 -    EXCEPTION_RECORD rec;
 -    rec.ExceptionCode = EXCEPTION_INT_DIVIDE_BY_ZERO;
 -    rec.ExceptionFlags = EXCEPTION_NONCONTINUABLE;
@@ -163,13 +172,23 @@ index 6f8ee126..84655432 100644
 -    rec.ExceptionAddress = addr;
 -    rec.NumberParameters = 0;
 -    RtlRaiseException(&rec);
-+    raise_guest(emu, STATUS_INTEGER_DIVIDE_BY_ZERO, addr, 0, 0, 0);
++    raise_guest(emu, EXCEPTION_INT_DIVIDE_BY_ZERO, addr, 0, 0, 0);
+ #endif
  }
  
--void EmuInt3(void* emu, void* addr)
-+// interpreter INT3: *addr is the address behind the instruction
-+void EmuInt3(void* emu_, void* addr)
- {
+@@ -186,22 +191,10 @@ void EmuInt3(void* opaque, void* addr)
+     rec.ExceptionAddress = (void*)(uintptr_t)R_RIP;
+     rec.NumberParameters = 1;
+     Box64EC_RaiseGuestException(&rec);
+-#elif defined(WOA)
+-    x64emu_t* emu = opaque;
+-    EXCEPTION_RECORD rec = {
+-        .ExceptionCode = STATUS_BREAKPOINT,
+-        .ExceptionAddress = (void*)(*(uintptr_t*)addr - 1),
+-        .NumberParameters = 1,
+-    };
+-    WowBox64_RaiseGuestException(emu, &rec);
+ #else
 -    EXCEPTION_RECORD rec;
 -
 -    rec.ExceptionCode = STATUS_BREAKPOINT;
@@ -178,27 +197,17 @@ index 6f8ee126..84655432 100644
 -    rec.ExceptionAddress = addr;
 -    rec.NumberParameters = 0;
 -    RtlRaiseException(&rec);
-+    x64emu_t* emu = emu_;
++    // *addr is behind the INT3
++    x64emu_t* emu = opaque;
 +    R_RIP = *(uintptr_t*)addr;
 +    raise_guest(emu, STATUS_BREAKPOINT, (void*)(uintptr_t)(R_RIP - 1), 1, 0, 0);
+ #endif
  }
-diff --git a/wine/include/wine/compiler.h b/wine/include/wine/compiler.h
-index b585d152..77a9f05f 100644
---- a/wine/include/wine/compiler.h
-+++ b/wine/include/wine/compiler.h
-@@ -92,6 +92,7 @@ typedef enum _KEY_VALUE_INFORMATION_CLASS {
- 
- NTSTATUS WINAPI RtlWow64GetCurrentCpuArea(USHORT*, void**, void**);
- NTSTATUS WINAPI Wow64SystemServiceEx(UINT, UINT*);
-+NTSTATUS WINAPI Wow64RaiseException(int, EXCEPTION_RECORD*);
- NTSYSAPI NTSTATUS WINAPI LdrGetDllHandle(LPCWSTR, ULONG, const UNICODE_STRING*, HMODULE*);
- NTSYSAPI NTSTATUS WINAPI LdrGetDllFullName(HMODULE, UNICODE_STRING*);
- NTSYSAPI NTSTATUS WINAPI NtContinue(PCONTEXT, BOOLEAN);
 diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
-index c299f597..82817104 100644
+index e4f5542d..81f695c8 100644
 --- a/wine/wow64/wowbox64.c
 +++ b/wine/wow64/wowbox64.c
-@@ -268,6 +268,9 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
+@@ -375,6 +375,9 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
          }
      }
  
@@ -207,16 +216,15 @@ index c299f597..82817104 100644
 +
      PrintEnvVariables(&box64env, LOG_INFO);
  
-     memset(bopcode, 0xc3, sizeof(bopcode));
-@@ -316,6 +319,33 @@ static void save_guest_context(WOW64_CONTEXT* ctx, x64emu_t* emu)
+ #ifdef WOA
+@@ -439,23 +442,36 @@ static void save_guest_context(WOW64_CONTEXT* ctx, x64emu_t* emu)
      box_to_fpu(ctx, emu);
  }
  
-+// Deliver a guest exception from emulator code: publish the registers, let wow64 queue the
-+// 32-bit dispatch and restart the simulation loop. code -1 uses rec, other codes are x86
-+// interrupt numbers for which wow64 builds the record.
+-void WowBox64_RaiseGuestException(x64emu_t* emu, EXCEPTION_RECORD* rec)
++// code -1 uses rec, other codes are x86 interrupt numbers for which wow64 builds the record.
 +static void raise_exception_from_emu(x64emu_t* emu, int code, EXCEPTION_RECORD* rec)
-+{
+ {
 +    // Windows leaves EIP on the INT3. wow64 steps back only when CpuFlags marks a software
 +    // CPU (WOW64INFO: ULONG page size, ULONG flags; bit 1), which plain Wine does not set.
 +    if (code == -1 && rec->ExceptionCode == STATUS_BREAKPOINT) {
@@ -224,39 +232,36 @@ index c299f597..82817104 100644
 +        if (!wow64info || !(wow64info[1] & 2 /* WOW64_CPUFLAGS_SOFTWARE */))
 +            R_RIP = (uintptr_t)rec->ExceptionAddress;
 +    }
-+    WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
-+    CONTEXT* entry_context = NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT];
-+    save_guest_context((WOW64_CONTEXT*)(cpu + 1), emu);
-+    printf_log(LOG_DEBUG, "guest exception 0x%08lx/%d at %p\n", rec->ExceptionCode, code, rec->ExceptionAddress);
+     WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
+     CONTEXT* entry_context = NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT];
+     save_guest_context((WOW64_CONTEXT*)(cpu + 1), emu);
+     printf_log(LOG_DEBUG, "WOWBox64 guest exception 0x%08lx at %p\n", rec->ExceptionCode, rec->ExceptionAddress);
+ 
+ #ifdef WOA
+-    NTSTATUS status = wow64_raise_exception(-1, rec);
++    NTSTATUS status = wow64_raise_exception(code, rec);
+ #else
+-    NTSTATUS status = Wow64RaiseException(-1, rec);
 +    NTSTATUS status = Wow64RaiseException(code, rec);
-+    if (NT_SUCCESS(status))
-+        status = NtContinue(entry_context, FALSE);
-+    RtlRaiseStatus(status);
-+}
-+
+ #endif
+     if (NT_SUCCESS(status))
+         status = NtContinue(entry_context, FALSE);
+     RtlRaiseStatus(status);
+ }
+ 
 +void WowBox64_RaiseGuestException(x64emu_t* emu, EXCEPTION_RECORD* rec)
 +{
 +    raise_exception_from_emu(emu, -1, rec);
 +}
 +
- // Undo what a faulting instruction had already done to the guest registers (32-bit cases of
- // box64's adjustregs: MOVS moved ESI, POP r/m moved ESP).
- static void adjust_partial_instruction(x64emu_t* emu, void* pc)
-@@ -433,6 +463,7 @@ void WINAPI BTCpuSimulate(void)
-     R_GS = ctx->SegGs & 0xffff;
-     R_SS = ctx->SegSs & 0xffff;
-     emu->eflags.x64 = ctx->EFlags;
-+    emu->flags.no_tf = (ctx->EFlags >> 8) & 1; // run one instruction before trapping
-     emu->segs_offs[_FS] = calculate_fs();
-     emu->win64_teb = (uint64_t)NtCurrentTeb();
- 
-@@ -518,9 +549,16 @@ void EmitInterruptionImpl(x64emu_t* emu, int code)
-             R_FS = ctx->SegFs & 0xffff;
-             emu->segs_offs[_FS] = calculate_fs();
-             emu->eflags.x64 = ctx->EFlags;
-+            emu->flags.no_tf = (ctx->EFlags >> 8) & 1;
+ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ {
+     printf_log(LOG_DEBUG, "BTCpuResetToConsistentState(%p)\n", ptrs);
+@@ -686,8 +702,13 @@ void EmitInterruptionImpl(x64emu_t* emu, int code)
+             load_debug_registers(emu, ctx);
          }
      } else {
+-        printf_log(LOG_DEBUG, "Unhandled x86 interrupt 0x%02x at %p\n", code, (void*)(uintptr_t)R_RIP);
 -        RtlRaiseStatus(STATUS_ACCESS_VIOLATION);
 +        printf_log(LOG_DEBUG, "x86 interrupt 0x%02x at %p\n", code, (void*)(uintptr_t)R_RIP);
 +        // int3 and int 4 are traps (reported behind the instruction), the rest are faults

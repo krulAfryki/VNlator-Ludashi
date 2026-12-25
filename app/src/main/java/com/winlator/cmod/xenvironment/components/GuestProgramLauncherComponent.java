@@ -164,6 +164,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             fexcoreVersion = shortcut.getExtra("fexcoreVersion", shortcut.container.getFEXCoreVersion());
         }
 
+        // A shortcut preset saved by an earlier app can still name the old patched build.
+        wowbox64Version = com.winlator.cmod.box64.WowBox64Env.currentVersion(wowbox64Version);
+
         Log.d("GuestProgramLauncherComponent", "box64Version in use: " + wowbox64Version);
         Log.d("GuestProgramLauncherComponent", "fexcoreVersion in use: " + fexcoreVersion);
 

@@ -766,6 +766,9 @@ public class Container {
 
     public static void checkObsoleteOrMissingProperties(JSONObject data) {
         try {
+            if (data.has("box64Version")) {
+                data.put("box64Version", com.winlator.cmod.box64.WowBox64Env.currentVersion(data.getString("box64Version")));
+            }
             if (data.has("dxcomponents")) {
                 data.put("wincomponents", data.getString("dxcomponents"));
                 data.remove("dxcomponents");

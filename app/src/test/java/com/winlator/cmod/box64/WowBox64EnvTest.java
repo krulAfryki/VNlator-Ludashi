@@ -48,4 +48,11 @@ public class WowBox64EnvTest {
         assertEquals("1", env.get("BOX64_DYNAREC_CALLRET"));
         assertEquals("0", env.get("BOX64_UNITYPLAYER"));
     }
+
+    @Test
+    public void savedPatchedVersionMovesOn() {
+        assertEquals("0.4.5-vn", WowBox64Env.currentVersion("0.4.4-vn"));
+        assertEquals("0.4.4", WowBox64Env.currentVersion("0.4.4"));
+        assertEquals("0.4.5", WowBox64Env.currentVersion("0.4.5"));
+    }
 }
