@@ -89,6 +89,29 @@
       ]
     },
     {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "0cec2ddea04320896a901a6153379d4afaeafc59763585e9ae0c7beb66eadf06",
+      "sha256_patched": "ed00e519c6282a70c66b16111fa6e24100681498387426c0ddb9b36a7b73c5cf",
+      "reason": "Third FUSE entry: FindFirstFile. Searching an exact name in a folder that ignores case listed the whole folder every time, also when there is no such file (a save screen asks for every slot). A missing name is now answered by one stat(), unless it contains \"~\" and may be one of Wine's short names. An existing name is still listed, for its real spelling. Same results in 525 lookups and searches, tools/vnlab/repro/fuse-lookup-ntdll-test.c.",
+      "edits": [
+        {
+          "offset": 318224,
+          "from": "01000014",
+          "to": "0f000014"
+        },
+        {
+          "offset": 318280,
+          "from": "01000014",
+          "to": "19000014"
+        },
+        {
+          "offset": 318284,
+          "from": "a803009008615f39a802183601000014e80b40f91f2003d5a9e33910e90300f9e91300f969008052e90f00b9e91f00b9000140f90fc9ff97e10340f9e40300aa",
+          "to": "e80b40f9080140f9091540383ff90171c0fdff54a9ffff35e80b40f9000140f9e1a3009138be019400fdff340ebe0194080040b91f09007181fcff5415000014"
+        }
+      ]
+    },
+    {
       "file": "lib/wine/aarch64-windows/ntdll.dll",
       "sha256": "d2e6e570f2b020dfd83063298d2ab81e753580b7340d0efd51c97332fe60fe32",
       "sha256_patched": "a80fd8fb3b5227025604c98f5e288f8a544de9aa0c3d4c02e781616adc404d3a",

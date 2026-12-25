@@ -470,6 +470,10 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 - **`FEX_SMCCHECKS=full` in the owner's preset CUSTOM-1** (left from the BGI packer test) was active in the DDLC Plus and Steins;Gate logs: one thread at 100% for
   most of the loading time. `[vnsummary]` now names it.
 
+- **Android's shared storage (FUSE) made Wine list whole folders (2026-12-25, Da Capo).** Every miss of a name of at most 8 characters without "~" listed the folder (taken for a possible
+  DOS short name), every other miss asked four times whether the folder ignores case, and `FindFirstFile` with an exact name always listed it. Three chained byte patches on `ntdll.so`
+  answer a missing name with one or two requests (`tools/vnlab/repro/fuse-*`, tested against the shipped code under qemu). Helps every game on D: that looks for many files or save slots.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
