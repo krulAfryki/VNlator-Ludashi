@@ -130,4 +130,8 @@
     <string name="vn_crash_first">Isso pode acontecer uma vez. Se acontecer de novo no mesmo lugar, ative antes o log de depuração e envie-o com “Compartilhar logs”.</string>
     <string name="vn_crash_again">Não foi a primeira vez. O próximo passo é a configuração de emulador “%1$s”.</string>
     <string name="vn_crash_keep">Manter minhas configurações</string>
+    <string name="vn_message_said">%1$s fechou depois desta mensagem:\n“%2$s”</string>
+    <string name="vn_message_file">Falta na pasta do jogo um arquivo de que ele precisa. Isso acontece quando se abre o exe de uma pasta de patch, ou quando o jogo não foi extraído ou instalado por completo. Abra o exe da pasta completa do jogo; os arquivos do patch devem ficar nela.</string>
+    <string name="vn_message_install">O jogo procura o que o instalador dele grava. Execute o instalador neste contêiner. Se o jogo veio com um arquivo .reg, importe-o nas configurações do jogo: aba avançada, “Import .reg file”.</string>
+    <string name="vn_message_disc">O jogo quer o disco dele. Adicione a imagem do disco na barra lateral, em “Unidade de disco”, com o jogo ou o contêiner aberto, e abra o jogo de novo.</string>
 </resources>

@@ -32,7 +32,7 @@ preset values were silently dropped (upstream fixed it in 8851be92). The app end
 
 ## If a game still misbehaves with threads (hangs, locks with no owner)
 
-Real ARM hardware (GitHub ARM runners, workflow "ARM lab" on `experimental`, 16 machines, 2026-12-25). Times in ms, lower is
+Real ARM hardware (GitHub ARM runners, workflow "ARM lab", runs on pushes to `experimental`, 16 machines, 2026-12-25). Times in ms, lower is
 faster; the last column is how many rounds of a message between two threads arrived in the wrong order (average).
 
 | Neoverse N2 (13 machines) | blit | unpack | ftol | interpreter | wrong order |

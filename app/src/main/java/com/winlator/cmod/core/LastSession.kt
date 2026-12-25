@@ -30,17 +30,17 @@ object LastSession {
 
     @JvmStatic
     @JvmOverloads
-    fun isWorthTelling(durationMs: Long, missing: String?, crash: CrashWatch.Kind? = null): Boolean =
-        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty() || crash != null
+    fun isWorthTelling(durationMs: Long, missing: String?, crash: CrashWatch.Kind? = null, message: String? = null): Boolean =
+        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty() || crash != null || message?.let { GameMessage.kindOf(it) } != null
 
     /**
      * Called when the guest ended by itself, or the user left after a [crash]. [missing] names a runtime the game asked
-     * for, or null; [locale] is the one the game ran with.
+     * for, or null; [locale] is the one the game ran with; [message] is what the game itself said before it closed.
      */
     @JvmStatic
     fun recordGuestExit(context: Context, game: String?, shortcut: Shortcut?, durationMs: Long, missing: String?, ddraw: String,
-                        crash: CrashWatch.Kind?, locale: String?) {
-        if (!isWorthTelling(durationMs, missing, crash)) return
+                        crash: CrashWatch.Kind?, locale: String?, message: String?) {
+        if (!isWorthTelling(durationMs, missing, crash, message)) return
         val entry = JSONObject()
             .put("game", game.orEmpty())
             .put("shortcut", shortcut?.file?.path.orEmpty())
@@ -50,6 +50,7 @@ object LastSession {
             .put("ddraw", ddraw)
             .put("crash", crash?.name.orEmpty())
             .put("locale", locale.orEmpty())
+            .put("message", message.orEmpty())
         // commit(): the process exits right after the session.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, entry.toString()).commit()
     }
@@ -63,6 +64,11 @@ object LastSession {
         val game = entry.optString("game").ifEmpty { activity.getString(R.string.vn_the_game) }
         val missing = entry.optString("missing")
         val settings = PreferenceManager.getDefaultSharedPreferences(activity)
+        val said = entry.optString("message")
+        val cause = GameMessage.kindOf(said)
+        // The game says why it closed: another emulator setting would not help.
+        if (missing.isEmpty() && cause != null) return ThemedAlertHost.info(activity, activity.getString(R.string.vn_session_ended_title),
+            activity.getString(R.string.vn_message_said, game, said) + "\n\n" + activity.getString(cause.advice))
         if (missing.isEmpty()) {
             val shortcut = findShortcut(activity, entry)
             if (shortcut != null) {
