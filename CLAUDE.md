@@ -508,6 +508,8 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Slow Damage (English) | Nitro+ Mware, D3D11 | Launches and runs at 60 fps on WoWBox64 (owner, build 82). The animations in the log are drawn by the engine; no movie was opened in Wine |
 | Kamidori Alchemy Meister | Eushully AGE | Not started yet: the owner ran the exe inside the patch folder `Kamidori 1_1 ENG`, which lacks `SYS4INI.BIN` ("cannot open the initialization file", same on FEX and Box64). Patch files belong into the installed game folder |
 | Steins;Gate (Steam + Committee of Zero patch) | MAGES., D3D9 | Launcher and menu animation work at 60 fps (owner, build 80). Black for ~75 s at the start: the game compiles its shaders with `d3dcompiler_43` on one thread, slowed by FEX CUSTOM-1 (full SMC checks) |
+| Bishoujo Mangekyou | QLIE | Hung in its first window on WoWBox64 0.4.4 and before, works with the owner's 0.4.5 build (2026-12-25). Likely cause: preset values never reached the emulator, x87 ran in float and a timer loop never ended. Fixed in the app and in 0.4.5-vn; not re-tested on the phone yet |
+| Aiyoku no Eustia | BGI | Does not start (owner, 2026-12-25, packed exe, only tried on FEX). Next: WoWBox64 0.4.5-vn |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -522,6 +524,9 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       repo or a log). `suite/SuiteApi.kt` must be the same file in both repositories. Branch `compat-data` is only read by builds up to 86.
 - **Reference runs on real Windows** (GitHub runner, `.github/workflows/windows-reference.yml` and `tools/winref/`, only on `experimental`; pushes with `[probes]` run just the
       small probes): what Windows does, next to our patched Wine. Results and open differences: `tools/vnlab/research/night/windows-diff.md`. Check a doubtful patch there first.
+- [ ] **Owner: WoWBox64 check (next APK).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
+      memory now, which may cost speed (unmeasured on a phone; way out: preset Performance). If My Heart Had Wings again on WoWBox64: its random start hang fits the missing ordering.
+      0.4.5-vn becomes the default when that looks good.
 - [ ] Owner: text of games that ask for a missing font (APK after 87) is now smaller and in another face than before in some games; tell us if one looks worse.
 - [ ] **HUD crash on build 86 (owner, 2026-12-24): cause not found.** No HUD Java/JNI code changed between builds 82 and 86, and switching it on/off with every preset
       does not fail in unit tests. HUD failures from Java now switch the HUD off and log `[hud]` with the stack trace. Two native suspects are defused: no second Vulkan instance during a game (`GPUInformation.getSystemRenderer`), and the KGSL load reader stays off
