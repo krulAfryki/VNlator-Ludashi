@@ -1,7 +1,7 @@
 # DXVK 2.3.1-vn
 
 `.github/scripts/build-dxvk-vn.sh` builds DXVK 2.3.1 plus these patches (upstream commits, `git format-patch` form) and the
-Direct3D 8 front end of DXVK 2.4.1 (`src/d3d8`, its bridge to d3d9 is the one 2.3.1 already has). It is a selectable version
+Direct3D 8 front end of DXVK 2.4.1 (`src/d3d8`, its bridge to d3d9 is the one 2.3.1 already has). With stock 2.3.1 the app uses the older, separate d8vk 1.0. It is a selectable version
 in the app; the default stays 2.3.1.
 
 | Patch | Upstream | What a game gets |
