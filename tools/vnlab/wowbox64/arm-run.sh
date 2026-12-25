@@ -37,11 +37,11 @@ for dll in "$@"; do cp "$dll" "$c/windows/system32/xtajit.dll"; echo "log $(base
 lscpu | grep -E "Model name|^CPU\(s\)" || true
 grep -m1 "CPU part" /proc/cpuinfo || true
 
-# Memory order: none, stores only, loads and stores (what the app sends, box64/WowBox64Env.java), and the barriers of stock builds.
-modes() { case $1 in stock*) echo none barriers;; *) echo none stores full;; esac; }
+# Memory order: none, loads only, stores only, loads and stores (what the app sends, box64/WowBox64Env.java), and the barriers of stock builds.
+modes() { case $1 in stock*) echo none barriers;; *) echo none loads stores full;; esac; }
 mode() {
-  export BOX64_DYNAREC_ALIGNMENT=0. BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_LDORDER=1.
-  case $1 in none) BOX64_DYNAREC_STRONGMEM=0.;; stores) BOX64_DYNAREC_LDORDER=0.;; esac
+  export BOX64_DYNAREC_ALIGNMENT=0. BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_ORDER=0.
+  case $1 in none) BOX64_DYNAREC_STRONGMEM=0.;; loads) BOX64_DYNAREC_ORDER=1.;; stores) BOX64_DYNAREC_ORDER=2.;; esac
 }
 for round in 1 2; do
   for dll in "$@"; do
@@ -54,7 +54,8 @@ for dll in "$@"; do
   cp "$dll" "$c/windows/system32/xtajit.dll"
   for m in $(modes "$name"); do
     mode "$m"
-    echo "order $name $m $(run 60 litmus.exe 8 | tr '\n' ' ')"
+    echo "cpu $name $m seh-first: $(run 60 seh-first.exe | grep -cE 'handler|round') of 6 lines"
+    for i in 1 2 3; do echo "order $name $m $(run 60 litmus.exe 8 | tr '\n' ' ')"; done
     for t in $(run 60 cpu.exe); do
       out=$(run 60 cpu.exe "$t" | grep '^\[[PWFIS]' || true)
       echo "cpu $name $m ${out:-[CRASH/HANG] $t}"

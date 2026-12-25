@@ -6,3 +6,4 @@ i686-w64-mingw32-gcc -O2 -march=i686 -mmmx -mfpmath=387 -fno-tree-vectorize -sta
 i686-w64-mingw32-gcc -O2 -march=i686 -static "$here/litmus.c" -o "$out/litmus.exe"
 i686-w64-mingw32-g++ -O2 -std=gnu++17 -D__USE_MINGW_ANSI_STDIO=1 -mconsole -static -I"$here/../../vnprobe" "$here/runner.cpp" \
   "$here"/../../vnprobe/cpu_tests.cpp "$here"/../../vnprobe/cpu_x87_tests.cpp -o "$out/cpu.exe"
+i686-w64-mingw32-gcc -O1 "$here/seh-first.c" -o "$out/seh-first.exe"
