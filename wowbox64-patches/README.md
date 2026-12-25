@@ -17,6 +17,13 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0007 loads only | `BOX64_DYNAREC_ORDER=1`: order loads (LDAPUR), not stores | `litmus.c`, `bench.c` |
 | 0008 stop threads safely | `SuspendThread` / `TerminateThread` on a thread inside Box64 left its locks taken: the program froze for ever. A call through a bad pointer did the same | `suspend.exe gc nest term fault` |
 | 0009 guest context | `GetThreadContext` of another thread gave the registers of its last system call, not the ones it runs with | `suspend.exe ctx` |
+<<<<<<< HEAD
+=======
+| 0010 write fault race | A legal write is no longer given to the program as an access violation when another thread changed the page's protection in between (also EXE pages, which report `PAGE_EXECUTE_WRITECOPY`) | `smcthreads.c` race, share, span, mixed |
+| 0011 exception EFLAGS | HLT, CLI, STI, IN, OUT, INT, UD2 and invalid opcodes show the flags as they were (they were not computed with `SAFEFLAGS<=1`) | `faultregs.c` |
+| 0012 interpreter fault context | A fault in an interpreted instruction shows that instruction and its registers, not those of the last system call. | `smcthreads.c` except |
+| 0013 keep program protection | A page made read-only (or no-access) stays so when it holds code that has run: the write raises an access violation instead of being carried out. Protection changes without execute access are noticed too | `smcthreads.c` readonly, restart |
+>>>>>>> fix/box-smc
 
 ## Threads that stop each other (0008, 0009)
 
@@ -114,6 +121,9 @@ slower, as environment variables of the shortcut:
 
 ## Still wrong in every build (rare)
 
+- A system call that writes into such a page fails (`smcthreads.c` output: `QueryPerformanceCounter`).
+- Divide by zero may show flags of a later state than x86; with `SAFEFLAGS=2` a faulting `add [mem]` shows the new flags
+  (`faultregs.c`).
 - `seh.guard_in_loop`: an x87 value held across loop turns is lost when the program handles a
   fault raised inside the loop.
 - `cpu.cvt`, `cpu.x87_tbyte` with `FASTROUND=1` (Performance presets): an out-of-range float to

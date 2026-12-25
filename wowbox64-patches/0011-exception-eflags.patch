@@ -1,0 +1,509 @@
+Keep EFLAGS for the exceptions translated code raises itself.
+
+With SAFEFLAGS <= 1 (the Performance presets) HLT, CLI, STI, IN, OUT, INT, UD2 and the invalid
+opcodes were marked "flags do not matter", so earlier instructions did not compute them and the
+program's handler saw other flags than on x86 (faultregs). Divide by zero is not changed: it
+would cost every DIV.
+
+ src/dynarec/arm64/dynarec_arm64_00.c | 171 ++++++-----------------------------
+ src/dynarec/arm64/dynarec_arm64_0f.c |  36 ++------
+ src/dynarec/arm64/dynarec_arm64_66.c |  12 +--
+ 3 files changed, 38 insertions(+), 181 deletions(-)
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_00.c b/src/dynarec/arm64/dynarec_arm64_00.c
+index 2a43bad0..2d103dba 100644
+--- a/src/dynarec/arm64/dynarec_arm64_00.c
++++ b/src/dynarec/arm64/dynarec_arm64_00.c
+@@ -114,11 +114,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 PUSH1_32(x1);
+             } else {
+                 INST_NAME("Illegal 06");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -133,11 +129,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 STRH_U12(x1, xEmu, offsetof(x64emu_t, segs[_ES]));
+             } else {
+                 INST_NAME("Illegal 07");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -231,11 +223,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 SMWRITE();
+             } else {
+                 INST_NAME("Illegal 0E");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -319,11 +307,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 SMWRITE();
+             } else {
+                 INST_NAME("Illegal 16");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -339,11 +323,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 STRH_U12(x1, xEmu, offsetof(x64emu_t, segs[_SS]));
+             } else {
+                 INST_NAME("Illegal 17");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -415,11 +395,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 SMWRITE();
+             } else {
+                 INST_NAME("Illegal 1E");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -435,11 +411,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 STRH_U12(x1, xEmu, offsetof(x64emu_t, segs[_DS]));
+             } else {
+                 INST_NAME("Illegal 1F");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -519,11 +491,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIz(xRAX, x1, 0, 8);
+             } else {
+                 INST_NAME("Illegal 27");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -595,11 +563,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIz(xRAX, x1, 0, 8);
+             } else {
+                 INST_NAME("Illegal 2F");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -700,11 +664,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIz(xRAX, x1, 0, 16);
+             } else {
+                 INST_NAME("Illegal 37");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -779,11 +739,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIx(xRAX, x1, 0, 16);
+             } else {
+                 INST_NAME("Illegal 3F");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -921,11 +877,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 SMWRITE();
+             } else {
+                 INST_NAME("Illegal 60");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -943,11 +895,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 POP2_32(xRCX, xRAX);
+             } else {
+                 INST_NAME("Illegal 61");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -966,11 +914,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                     addr = dynarec64_AVX(dyn, addr, ip, ninst, vex, ok, need_epilog);
+                 } else {
+                     INST_NAME("Illegal 62");
+-                    if(BOX64DRENV(dynarec_safeflags)>1) {
+-                        READFLAGS(X_PEND);
+-                    } else {
+-                        SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                    }
++                    READFLAGS(X_PEND);    // the exception shows the flags as they are
+                     GETIP(ip);
+                     UDF(0);
+                     *need_epilog = 1;
+@@ -996,11 +940,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 dyn->f = f_save;
+             } else {
+                 INST_NAME("Illegal 62");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 UDF(0);
+                 *need_epilog = 1;
+@@ -1162,11 +1102,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+         case 0x6C:
+         case 0x6D:
+             INST_NAME(opcode == 0x6C ? "INSB" : "INSD");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);
+@@ -1178,11 +1114,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+         case 0x6E:
+         case 0x6F:
+             INST_NAME(opcode == 0x6E ? "OUTSB" : "OUTSD");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);
+@@ -1792,11 +1724,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 DEFAULT;
+             } else {
+                 INST_NAME("Illegal 9A");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -3587,7 +3515,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             *ok = 0;
+             break;
+         case 0xCC:
+-            SETFLAGS(X_ALL, SF_SET_NODF);    // Hack, set all flags (to an unknown state...)
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             NOTEST(x1);
+             if (IsBridgeSignature(PK(0), PK(1))) {
+                 addr+=2;
+@@ -3654,6 +3582,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             u8 = F8;
+             NOTEST(x1);
+             #ifdef _WIN32
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             SMEND();
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+@@ -3704,11 +3633,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 jump_to_epilog(dyn, 0, xRIP, ninst);
+             } else if(u8==0x03) {
+                 INST_NAME("INT 3");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(addr);
+                 STORE_XEMU_CALL(xRIP);
+                 CALL_S(const_native_int3, -1);
+@@ -3718,11 +3643,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 *ok = 0;
+             } else {
+                 INST_NAME("INT n");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 if(rex.is32bits && u8==0x04) {
+                     GETIP(addr);
+                 } else {
+@@ -4249,11 +4170,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIz(xRAX, x1, 0, 16);
+             } else {
+                 INST_NAME("Illegal D4");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -4272,11 +4189,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 BFIz(xRAX, x1, 0, 16);
+             } else {
+                 INST_NAME("Illegal D5");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -4409,11 +4322,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             if (rex.is32bits && BOX64ENV(ignoreint3)) {
+                 F8;
+             } else {
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 u8 = F8;
+                 GETIP(ip);
+                 STORE_XEMU_CALL(xRIP);
+@@ -4606,11 +4515,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 DEFAULT;
+             } else {
+                 INST_NAME("Illegal EA");
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 BARRIER(BARRIER_FLOAT);
+                 UDF(0);
+@@ -4625,11 +4530,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             INST_NAME(opcode==0xEC?"IN AL, DX":(opcode==0xED?"IN EAX, DX":(opcode==0xEE?"OUT DX, AL":"OUT DX, EAX")));
+             if(rex.is32bits && BOX64ENV(ignoreint3))
+             {} else {
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 STORE_XEMU_CALL(xRIP);
+                 CALL_S(const_native_priv, -1);
+@@ -4642,11 +4543,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+ 
+             case 0xF1:
+             INST_NAME("INT1");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);  // is this a privileged opcode or an int 1?
+@@ -4664,11 +4561,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 MOV32w(x1, 1);
+                 STRw_U12(x1, xEmu, offsetof(x64emu_t, quit));
+             } else {
+-                if (BOX64DRENV(dynarec_safeflags) > 1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF); // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 STORE_XEMU_CALL(xRIP);
+                 CALL_S(const_native_priv, -1);
+@@ -5146,11 +5039,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             INST_NAME(opcode==0xFA?"CLI":"STI");
+             if(rex.is32bits && BOX64ENV(ignoreint3))
+             {} else {
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 GETIP(ip);
+                 STORE_XEMU_CALL(xRIP);
+                 CALL_S(const_native_priv, -1);
+diff --git a/src/dynarec/arm64/dynarec_arm64_0f.c b/src/dynarec/arm64/dynarec_arm64_0f.c
+index ca52f12e..3f19d4db 100644
+--- a/src/dynarec/arm64/dynarec_arm64_0f.c
++++ b/src/dynarec/arm64/dynarec_arm64_0f.c
+@@ -166,11 +166,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+         case 0x05:
+             INST_NAME("SYSCALL");
+             if (rex.is32bits) {
+-                if (BOX64DRENV(dynarec_safeflags) > 1) {
+-                    READFLAGS(X_PEND);
+-                } else {
+-                    SETFLAGS(X_ALL, SF_SET_NODF); // Hack to set flags in "don't care" state
+-                }
++                READFLAGS(X_PEND);    // the exception shows the flags as they are
+                 BARRIER(BARRIER_FLOAT);
+                 GETIP(ip);
+                 STORE_XEMU_CALL(xRIP);
+@@ -206,11 +202,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+ 
+         case 0x09:
+             INST_NAME("WBINVD");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);
+@@ -222,11 +214,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+ 
+         case 0x0B:
+             INST_NAME("UD2");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             BARRIER(BARRIER_FLOAT);
+             GETIP(ip);
+             #if defined(WOW64)
+@@ -266,11 +254,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             break;
+         case 0x0E:
+             INST_NAME("femms");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_ud, -1);
+@@ -442,11 +426,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+         case 0x21:                      /* MOV REG, drX */
+         case 0x22:                      /* MOV cxR, REG */
+         case 0x23:                      /* MOV drX, REG */
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             nextop = F8;
+             GETIP(ip);
+             u8 = (rex.r*8)+(nextop>>3&7);
+@@ -597,11 +577,7 @@ uintptr_t dynarec64_0F(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             break;
+         case 0x30:
+             INST_NAME("WRMSR");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);
+diff --git a/src/dynarec/arm64/dynarec_arm64_66.c b/src/dynarec/arm64/dynarec_arm64_66.c
+index f22ad913..f25ac1dd 100644
+--- a/src/dynarec/arm64/dynarec_arm64_66.c
++++ b/src/dynarec/arm64/dynarec_arm64_66.c
+@@ -474,11 +474,7 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             return dynarec64_00(dyn, addr-1, ip, ninst, rex, ok, need_epilog);
+         case 0x6D:
+             INST_NAME("INSW");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);
+@@ -489,11 +485,7 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             break;
+         case 0x6F:
+             INST_NAME("OUTSW");
+-            if(BOX64DRENV(dynarec_safeflags)>1) {
+-                READFLAGS(X_PEND);
+-            } else {
+-                SETFLAGS(X_ALL, SF_SET_NODF);    // Hack to set flags in "don't care" state
+-            }
++            READFLAGS(X_PEND);    // the exception shows the flags as they are
+             GETIP(ip);
+             STORE_XEMU_CALL(xRIP);
+             CALL_S(const_native_priv, -1);

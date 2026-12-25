@@ -1,0 +1,123 @@
+Give a fault in an interpreted instruction the registers of that instruction.
+
+The interpreter keeps the registers in emu, but a fault raised while it ran was delivered with the
+context of the last system call, so the program's handler saw an address inside a system DLL
+(smcthreads except: the interpreter runs when a block's translation is overtaken by a write).
+
+
+ src/dynarec/dynarec.c    | 15 +++++++++++++--
+ src/emu/x64emu_private.h |  1 +
+ wine/wow64/wowbox64.c    | 17 +++++++++++++++++
+ 3 files changed, 31 insertions(+), 2 deletions(-)
+
+diff --git a/src/dynarec/dynarec.c b/src/dynarec/dynarec.c
+index 7c56747f..10ffb0e8 100644
+--- a/src/dynarec/dynarec.c
++++ b/src/dynarec/dynarec.c
+@@ -224,6 +224,17 @@ static dynablock_t* getDBnoAlt(x64emu_t* emu, uintptr_t addr, int is32bits)
+ #endif
+ #endif
+ 
++static void interpret(x64emu_t* emu, int step)
++{
++#ifdef _WIN32
++    emu->interpreting = 1;
++    Run(emu, step);
++    emu->interpreting = 0;
++#else
++    Run(emu, step);
++#endif
++}
++
+ void EmuRun(x64emu_t* emu, int use_dynarec, int no_alt)
+ {
+     // prepare setjump for signal handling
+@@ -278,7 +289,7 @@ void EmuRun(x64emu_t* emu, int use_dynarec, int no_alt)
+             || Box64EC_IsDynamicCodeBlocked()
+         #endif
+         )
+-            Run(emu, 0);
++            interpret(emu, 0);
+         else {
+             int newis32bits = (emu->segs[_CS]==0x23);
+             if(newis32bits!=is32bits) {
+@@ -308,7 +319,7 @@ void EmuRun(x64emu_t* emu, int use_dynarec, int no_alt)
+                 skip = 0;
+                 if (BOX64ENV(dynarec_test))
+                     emu->test.clean = 0;
+-                Run(emu, 1);
++                interpret(emu, 1);
+             } else {
+                 dynarec_log(LOG_DEBUG, "%04d|Running DynaRec Block @%p (%p) of %d x64 insts (hash=0x%x) emu=%p\n", GetTID(), (void*)R_RIP, block->block, block->isize, block->hash, emu);
+                 if(!BOX64ENV(dynarec_df)) {
+diff --git a/src/emu/x64emu_private.h b/src/emu/x64emu_private.h
+index b3965382..065fd13f 100644
+--- a/src/emu/x64emu_private.h
++++ b/src/emu/x64emu_private.h
+@@ -139,6 +139,7 @@ typedef struct x64emu_s {
+ 
+     #ifdef _WIN32
+     uint64_t    win64_teb;
++    int         interpreting;   // the interpreter is running the program: a fault there is the program's
+     #endif
+     #ifdef BOX64EC
+     volatile uint32_t suspend_doorbell;  // set by Wine to suspend the thread, polled by the JIT
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index cf634308..09ad7044 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -467,6 +467,7 @@ static void raise_exception_from_emu(x64emu_t* emu, int code, EXCEPTION_RECORD*
+         if (!wow64info || !(wow64info[1] & 2 /* WOW64_CPUFLAGS_SOFTWARE */))
+             R_RIP = (uintptr_t)rec->ExceptionAddress;
+     }
++    emu->interpreting = 0;    // what follows is not the program's code
+     WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
+     CONTEXT* entry_context = NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT];
+     save_guest_context((WOW64_CONTEXT*)(cpu + 1), emu);
+@@ -615,6 +616,14 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+     if (!db) {
+         if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
+             recover_from_fault(emu, rec);
++        // The interpreter keeps the program's registers in emu. Without this the program's handler got the context of
++        // the last system call.
++        if (emu->interpreting
++            && (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION || rec->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION)) {
++            R_RIP = emu->old_ip;
++            rec->ExceptionAddress = ULongToPtr(R_EIP);
++            WowBox64_RaiseGuestException(emu, rec);
++        }
+         return STATUS_SUCCESS;
+     }
+     if (rec->ExceptionCode == STATUS_DATATYPE_MISALIGNMENT)
+@@ -635,7 +644,9 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             adjustregs(emu, (void*)ctx->Pc);
+             adjust_arch(db, emu, ctx, x64pc);
+             dynablock_leave_runtime(db);
++            emu->interpreting = 1;
+             Run(emu, 1);
++            emu->interpreting = 0;
+             save_guest_context(wctx, emu);
+             BOX_SET(thread->in_box, 1);
+             NtContinue(NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT], FALSE);
+@@ -713,7 +724,10 @@ void WINAPI BTCpuSimulate(void)
+     if (box64env.dynarec)
+         DynaRun(emu);
+     else
++    {
++        emu->interpreting = 1;
+         Run(emu, 0);
++    }
+ }
+ 
+ NTSTATUS WINAPI BTCpuThreadInit(void)
+@@ -866,7 +880,10 @@ static void __attribute__((naked)) SEHFrameTrampoline2Args(void* Arg0, int Arg1,
+ void EmitInterruption(x64emu_t* emu, int num, void* addr)
+ {
+     CONTEXT* entry_context = NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT];
++    int interpreting = emu->interpreting;    // a system service is Windows code, not the program's
++    emu->interpreting = 0;
+     SEHFrameTrampoline2Args(emu, num, (void*)EmitInterruptionImpl, entry_context->Sp, entry_context->Pc);
++    emu->interpreting = interpreting;
+     NtCurrentTeb()->TlsSlots[WOW64_TLS_ENTRY_CONTEXT] = entry_context;
+ }
+ 

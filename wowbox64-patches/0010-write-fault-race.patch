@@ -1,0 +1,88 @@
+Retry a write whose page another thread unprotected in between.
+
+A write fault on a page no longer marked as holding translated code was given to the program: the
+handler looked at the page's protection while other threads were changing it, and did not count
+PAGE_EXECUTE_WRITECOPY, which an EXE's pages report once Box64 has lifted its protection. A legal
+write then ended as an access violation (seen with smcthreads race, share, span, mixed). The look
+is now taken under the lock that protection changes hold.
+
+ src/custommem.c         |  9 +++++++++
+ src/include/custommem.h |  1 +
+ wine/wow64/wowbox64.c   | 25 +++++++++++++++++--------
+ 3 files changed, 27 insertions(+), 8 deletions(-)
+
+diff --git a/src/custommem.c b/src/custommem.c
+index 943fed16..0128be09 100644
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -3055,6 +3055,15 @@ uint32_t getProtection(uintptr_t addr)
+     return ret;
+ }
+ 
++// Runs check() while Box64 cannot change the protection of any page: it only does so under this lock.
++int checkProtectionLocked(uintptr_t addr, int (*check)(uintptr_t addr, uint32_t prot))
++{
++    LOCK_PROT_READ();
++    int ret = check(addr, rb_get(memprot, addr));
++    UNLOCK_PROT_READ();
++    return ret;
++}
++
+ uint32_t getProtection_fast(uintptr_t addr)
+ {
+     LOCK_PROT_FAST();
+diff --git a/src/include/custommem.h b/src/include/custommem.h
+index 42ba3945..58c882ae 100644
+--- a/src/include/custommem.h
++++ b/src/include/custommem.h
+@@ -140,6 +140,7 @@ void refreshProtection(uintptr_t addr);
+ void updateDBHostProtectionForGuestRange(uintptr_t addr, size_t size);
+ uint32_t getProtection(uintptr_t addr);
+ uint32_t getProtection_fast(uintptr_t addr);
++int checkProtectionLocked(uintptr_t addr, int (*check)(uintptr_t addr, uint32_t prot));
+ int getMmapped(uintptr_t addr);
+ int isGuestHeap(uintptr_t addr);
+ int getMAllocated(uintptr_t addr);
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index f4b4b4e2..cf634308 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -554,6 +554,21 @@ static void recover_from_fault(x64emu_t* emu, const EXCEPTION_RECORD* rec)
+     WowBox64_RaiseGuestException(emu, &fault);
+ }
+ 
++// A write faulted on a page that is not (or no longer) marked as holding translated code: another thread may have
++// lifted our protection in between, so try again if the page can be written now. An EXE's pages that had it lifted
++// report PAGE_EXECUTE_WRITECOPY, not PAGE_EXECUTE_READWRITE. Called with the protection locked, so that no thread
++// protects the page again between the two looks.
++static int is_writable_now(uintptr_t addr, uint32_t prot)
++{
++    MEMORY_BASIC_INFORMATION info;
++    if (prot & PROT_DYNAREC)
++        return 1;
++    return (prot & PROT_WRITE)
++        && NT_SUCCESS(NtQueryVirtualMemory(NtCurrentProcess(), (void*)addr, MemoryBasicInformation, &info, sizeof(info), NULL))
++        && info.State == MEM_COMMIT && !(info.Protect & PAGE_GUARD)
++        && (info.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
++}
++
+ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ {
+     printf_log(LOG_DEBUG, "BTCpuResetToConsistentState(%p)\n", ptrs);
+@@ -591,14 +606,8 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+             unprotectDB(addr, 1, 1);
+             if (!own_code)
+                 NtContinue(ctx, FALSE);
+-        } else if (prot & PROT_WRITE) {
+-            // Another writer may have lifted our protection before we got here.
+-            // The guest can also have made the page read-only since then.
+-            MEMORY_BASIC_INFORMATION info;
+-            if (NT_SUCCESS(NtQueryVirtualMemory(NtCurrentProcess(), (void*)addr, MemoryBasicInformation, &info, sizeof(info), NULL)) &&
+-                info.State == MEM_COMMIT && !(info.Protect & PAGE_GUARD) &&
+-                (info.Protect & (PAGE_READWRITE | PAGE_EXECUTE_READWRITE)))
+-                NtContinue(ctx, FALSE);
++        } else if (checkProtectionLocked(addr, is_writable_now)) {
++            NtContinue(ctx, FALSE);
+         }
+     }
+ 
