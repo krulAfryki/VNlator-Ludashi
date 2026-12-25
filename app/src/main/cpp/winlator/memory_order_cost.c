@@ -1,6 +1,6 @@
 // What x86 memory order costs on this phone. WoWBox64 0.4.5-vn gets it with the CPU's ordered loads and stores
 // (LDAPUR, STLUR): on some ARM CPUs they are as fast as plain ones, on others a copy loop takes many times longer, and
-// nothing but a measurement tells which. There ordered stores with plain loads can still be free. Also built by the ARM lab: gcc -O2 -DORDER_COST_MAIN memory_order_cost.c
+// nothing but a measurement tells which. Ordered loads with plain stores are free there too. Also built by the ARM lab: gcc -O2 -DORDER_COST_MAIN memory_order_cost.c
 #define _GNU_SOURCE
 #include <sched.h>
 #include <pthread.h>
@@ -31,8 +31,8 @@ static void orderedWords(const uint8_t *src, uint8_t *dst) { LOOP(LDAPUR, STLUR,
 static void plainBytes(const uint8_t *src, uint8_t *dst) { LOOP("ldrb w9, [x0]", "strb w9, [x1]", "1"); }
 static void orderedBytes(const uint8_t *src, uint8_t *dst) { LOOP(LDAPURB, STLURB, "1"); }
 
-static void storeWords(const uint8_t *src, uint8_t *dst) { LOOP("ldr w9, [x0]", STLUR, "4"); }
-static void storeBytes(const uint8_t *src, uint8_t *dst) { LOOP("ldrb w9, [x0]", STLURB, "1"); }
+static void loadWords(const uint8_t *src, uint8_t *dst) { LOOP(LDAPUR, "str w9, [x1]", "4"); }
+static void loadBytes(const uint8_t *src, uint8_t *dst) { LOOP(LDAPURB, "strb w9, [x1]", "1"); }
 
 static double now(void) {
     struct timespec t;
@@ -40,11 +40,11 @@ static double now(void) {
     return t.tv_sec * 1e9 + t.tv_nsec;
 }
 
-typedef struct { int cpu; double plain, stores, full; } Cost;
+typedef struct { int cpu; double plain, loads, full; } Cost;
 
 typedef void (*Copy)(const uint8_t *, uint8_t *);
 
-// ns per element: plain, ordered stores, ordered loads and stores. The clock of an idle core rises while this runs, so
+// ns per element: plain, ordered loads, ordered loads and stores. The clock of an idle core rises while this runs, so
 // they take turns and the fastest pass of each counts.
 static void compare(const Copy copy[3], const uint8_t *src, uint8_t *dst, double out[3]) {
     out[0] = out[1] = out[2] = 1e30;
@@ -65,7 +65,7 @@ static void *measure(void *arg) {
     if (sched_setaffinity(0, sizeof set, &set)) return NULL;
     memset(src, 1, sizeof src);
     memset(dst, 2, sizeof dst);
-    const Copy words[3] = {plainWords, storeWords, orderedWords}, bytes[3] = {plainBytes, storeBytes, orderedBytes};
+    const Copy words[3] = {plainWords, loadWords, orderedWords}, bytes[3] = {plainBytes, loadBytes, orderedBytes};
     double w[3], b[3];
     compare(words, src, dst, w);
     compare(bytes, dst, dst + DISTANCE, b);
@@ -73,12 +73,12 @@ static void *measure(void *arg) {
     c->plain = w[0];
     for (int i = 1; i < 3; i++) {
         double worst = w[i] / w[0] > b[i] / b[0] ? w[i] / w[0] : b[i] / b[0];
-        *(i == 1 ? &c->stores : &c->full) = worst * w[0];
+        *(i == 1 ? &c->loads : &c->full) = worst * w[0];
     }
     return NULL;
 }
 
-// Per CPU of the mask: ns per element plain, with ordered stores, with ordered loads and stores; 0 where it could not be measured.
+// Per CPU of the mask: ns per element plain, with ordered loads, with ordered loads and stores; 0 where it could not be measured.
 // Returns 0 when the CPU has no such instructions.
 int memoryOrderCost(unsigned mask, float out[96]) {
 #ifdef __aarch64__
@@ -92,7 +92,7 @@ int memoryOrderCost(unsigned mask, float out[96]) {
         if (pthread_create(&thread, NULL, measure, &c)) continue;
         pthread_join(thread, NULL);
         out[cpu * 3] = (float) c.plain;
-        out[cpu * 3 + 1] = (float) c.stores;
+        out[cpu * 3 + 1] = (float) c.loads;
         out[cpu * 3 + 2] = (float) c.full;
     }
     return 1;
@@ -109,7 +109,7 @@ int main(void) {
     if (!memoryOrderCost(15, t)) return puts("no LRCPC2"), 0;
     start = now() - start;
     for (int i = 0; i < 4; i++)
-        printf("order cost cpu%d plain %.2f stores %.2f full %.2f ns\n", i, t[i * 3], t[i * 3 + 1], t[i * 3 + 2]);
+        printf("order cost cpu%d plain %.2f loads %.2f full %.2f ns\n", i, t[i * 3], t[i * 3 + 1], t[i * 3 + 2]);
     printf("measured in %.1f ms\n", start / 1e6);
     return 0;
 }

@@ -60,18 +60,18 @@ public class WowBox64EnvTest {
         EnvVars env = new EnvVars("BOX64_DYNAREC_STRONGMEM=1");
         WowBox64Env.preset(env, preset, version, () -> cheapest);
         assertEquals("0", env.get("BOX64_DYNAREC_ALIGNMENT"));
-        return env.get("BOX64_DYNAREC_STRONGMEM") + "/" + env.get("BOX64_DYNAREC_LDORDER");
+        return env.get("BOX64_DYNAREC_STRONGMEM") + "/" + env.get("BOX64_DYNAREC_ORDER");
     }
 
     @Test
     public void memoryOrderOnlyWhereItIsCheap() {
         String tso = Box64Preset.PERFORMANCE_TSO;
-        assertEquals("1/1", order(tso, "0.4.5-vn", MemoryOrder.FULL));
-        assertEquals("1/0", order(tso, "0.4.5-vn", MemoryOrder.STORES));
-        assertEquals("0/1", order(tso, "0.4.5-vn", MemoryOrder.NONE));
+        assertEquals("1/0", order(tso, "0.4.5-vn", MemoryOrder.FULL));
+        assertEquals("1/1", order(tso, "0.4.5-vn", MemoryOrder.LOADS));
+        assertEquals("0/0", order(tso, "0.4.5-vn", MemoryOrder.NONE));
         // stock builds order with slow barriers
-        assertEquals("0/1", order(tso, "0.4.4", MemoryOrder.FULL));
-        assertEquals("0/1", order(tso, "0.4.5", MemoryOrder.FULL));
+        assertEquals("0/0", order(tso, "0.4.4", MemoryOrder.FULL));
+        assertEquals("0/0", order(tso, "0.4.5", MemoryOrder.FULL));
         // presets and values chosen for order keep it, whatever it costs
         assertEquals("1/", order(Box64Preset.STABILITY, "0.4.5-vn", MemoryOrder.NONE));
         assertEquals("1/", order(Box64Preset.COMPATIBILITY, "0.4.4", MemoryOrder.FULL));
@@ -86,15 +86,15 @@ public class WowBox64EnvTest {
         set(cost, 3, 0.3f, 0.3f, 0.31f);
         assertEquals(MemoryOrder.FULL, MemoryOrder.choose(cost));
         set(cost, 7, 0.32f, 0.32f, 6.4f); // one slow core is enough
-        assertEquals(MemoryOrder.STORES, MemoryOrder.choose(cost));
-        assertEquals("stores cpu3=0.30/0.30/0.31ns cpu7=0.32/0.32/6.40ns", MemoryOrder.describe(cost));
+        assertEquals(MemoryOrder.LOADS, MemoryOrder.choose(cost));
+        assertEquals("loads cpu3=0.30/0.30/0.31ns cpu7=0.32/0.32/6.40ns", MemoryOrder.describe(cost));
         set(cost, 5, 0.3f, 3f, 3f);
         assertEquals(MemoryOrder.NONE, MemoryOrder.choose(cost));
     }
 
-    private static void set(float[] cost, int cpu, float plain, float stores, float full) {
+    private static void set(float[] cost, int cpu, float plain, float loads, float full) {
         cost[cpu * 3] = plain;
-        cost[cpu * 3 + 1] = stores;
+        cost[cpu * 3 + 1] = loads;
         cost[cpu * 3 + 2] = full;
     }
 

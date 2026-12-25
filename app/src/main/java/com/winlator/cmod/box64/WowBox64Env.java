@@ -43,7 +43,7 @@ public final class WowBox64Env {
         if (!presetId.equals(Box64Preset.PERFORMANCE_TSO)) return;
         MemoryOrder cheap = DefaultVersion.WOWBOX64_VN.equals(version) ? order.get() : MemoryOrder.NONE;
         env.put("BOX64_DYNAREC_STRONGMEM", cheap == MemoryOrder.NONE ? "0" : "1");
-        env.put("BOX64_DYNAREC_LDORDER", cheap == MemoryOrder.STORES ? "0" : "1");
+        env.put("BOX64_DYNAREC_ORDER", cheap == MemoryOrder.LOADS ? "1" : "0"); // patch 0007
     }
 
     public static void terminateNumbers(EnvVars env) {
