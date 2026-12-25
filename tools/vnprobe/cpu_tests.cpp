@@ -371,6 +371,7 @@ static Result selfModSamePage() {
 }  // namespace
 
 void registerCpuTests() {
+    registerX87Tests();
     addTest("seh.write_fault", "crash handlers, write traps of packers", 10000, writeFault);
     addTest("seh.read_fault", "crash handlers", 10000, readFault);
     addTest("seh.commit_on_write", "growing buffers that commit on fault", 10000, commitOnWrite);
