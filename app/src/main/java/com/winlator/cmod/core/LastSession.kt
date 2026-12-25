@@ -25,14 +25,22 @@ object LastSession {
     const val DDRAW_USED = "used"
     const val DDRAW_NAMED = "named"
 
-    @JvmStatic
-    fun isWorthTelling(durationMs: Long, missing: String?): Boolean =
-        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty()
+    /** How often a game crashed after it had started; from the second time on another emulator setting is offered. */
+    private const val CRASHES = "crashes"
 
-    /** Called when the guest ended by itself. [missing] names a runtime the game asked for, or null. */
     @JvmStatic
-    fun recordGuestExit(context: Context, game: String?, shortcut: Shortcut?, durationMs: Long, missing: String?, ddraw: String) {
-        if (!isWorthTelling(durationMs, missing)) return
+    @JvmOverloads
+    fun isWorthTelling(durationMs: Long, missing: String?, crash: CrashWatch.Kind? = null): Boolean =
+        durationMs in 0 until QUICK_EXIT_MS || !missing.isNullOrEmpty() || crash != null
+
+    /**
+     * Called when the guest ended by itself, or the user left after a [crash]. [missing] names a runtime the game asked
+     * for, or null; [locale] is the one the game ran with.
+     */
+    @JvmStatic
+    fun recordGuestExit(context: Context, game: String?, shortcut: Shortcut?, durationMs: Long, missing: String?, ddraw: String,
+                        crash: CrashWatch.Kind?, locale: String?) {
+        if (!isWorthTelling(durationMs, missing, crash)) return
         val entry = JSONObject()
             .put("game", game.orEmpty())
             .put("shortcut", shortcut?.file?.path.orEmpty())
@@ -40,6 +48,8 @@ object LastSession {
             .put("seconds", durationMs / 1000)
             .put("missing", missing.orEmpty())
             .put("ddraw", ddraw)
+            .put("crash", crash?.name.orEmpty())
+            .put("locale", locale.orEmpty())
         // commit(): the process exits right after the session.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, entry.toString()).commit()
     }
@@ -58,6 +68,9 @@ object LastSession {
             if (shortcut != null) {
                 val seconds = entry.optLong("seconds")
                 val ddraw = entry.optString("ddraw")
+                val crash = CrashWatch.Kind.entries.firstOrNull { it.name == entry.optString("crash") }
+                if (crash == CrashWatch.Kind.INVALID_PARAMETER && offerWesternLocale(activity, shortcut, game, entry.optString("locale"))) return
+                if (crash != null && seconds >= QUICK_EXIT_MS / 1000) return tellCrash(activity, shortcut, game, seconds, crash)
                 if (ddraw == DDRAW_USED && offerDDrawWrapper(activity, shortcut, game, seconds)) return
                 if (offerNextSetup(activity, shortcut, game, seconds, ddraw == DDRAW_NAMED)) return
             }
@@ -67,6 +80,49 @@ object LastSession {
         val title = activity.getString(R.string.vn_session_ended_title)
         if (missing.isNotEmpty() || VnMediaDebug.isFullEnabled(settings)) return ThemedAlertHost.info(activity, title, message)
         ThemedAlertHost.confirm(activity, title, message, activity.getString(R.string.vn_session_enable_log), {
+            settings.edit().putBoolean(VnMediaDebug.FULL_PREF_KEY, true).apply()
+            Toast.makeText(activity, R.string.vn_session_log_enabled, Toast.LENGTH_LONG).show()
+        }, false, activity.getString(R.string.ok))
+    }
+
+    /** English versions of some games stop in the C library under the Japanese locale (seen with If My Heart Had Wings). */
+    private fun offerWesternLocale(activity: AppCompatActivity, shortcut: Shortcut, game: String, locale: String): Boolean {
+        if (!locale.startsWith("ja_")) return false
+        ThemedAlertHost.confirm(activity, activity.getString(R.string.vn_crash_title), activity.getString(R.string.vn_crash_locale, game),
+            activity.getString(R.string.vn_start_try), {
+                shortcut.putExtra("lc_all", "en_US.UTF-8")
+                shortcut.saveData()
+                Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()
+            }, false, activity.getString(R.string.cancel))
+        return true
+    }
+
+    /** The game had started and crashed later. One crash changes nothing; a second one offers another emulator setting. */
+    private fun tellCrash(activity: AppCompatActivity, shortcut: Shortcut, game: String, seconds: Long, crash: CrashWatch.Kind) {
+        val crashes = (shortcut.getExtra(CRASHES).toIntOrNull() ?: 0) + 1
+        shortcut.putExtra(CRASHES, crashes.toString())
+        shortcut.saveData()
+        val title = activity.getString(R.string.vn_crash_title)
+        val after = if (seconds < 120) activity.getString(R.string.vn_crash_seconds, seconds) else activity.getString(R.string.vn_crash_minutes, seconds / 60)
+        val message = activity.getString(R.string.vn_crash_message, game, after, activity.getString(when (crash) {
+            CrashWatch.Kind.MEMORY -> R.string.vn_crash_memory
+            CrashWatch.Kind.INVALID_PARAMETER -> R.string.vn_crash_parameter
+            CrashWatch.Kind.INSTRUCTION -> R.string.vn_crash_instruction
+            CrashWatch.Kind.STACK -> R.string.vn_crash_stack
+            CrashWatch.Kind.OTHER -> R.string.vn_crash_other
+        }))
+        val exe = ExeFile.read(com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut))
+        val next = if (crashes >= 2) StartHelp.suggest(shortcut, exe) else null
+        if (next != null) return ThemedAlertHost.confirm(activity, title,
+            message + "\n\n" + activity.getString(R.string.vn_crash_again, StartHelp.describe(activity, next, exe)),
+            activity.getString(R.string.vn_start_try), {
+                StartHelp.apply(shortcut, next, exe)
+                Toast.makeText(activity, R.string.vn_start_again, Toast.LENGTH_LONG).show()
+            }, false, activity.getString(R.string.vn_crash_keep))
+        val settings = PreferenceManager.getDefaultSharedPreferences(activity)
+        val hint = message + "\n\n" + activity.getString(R.string.vn_crash_first)
+        if (VnMediaDebug.isFullEnabled(settings)) return ThemedAlertHost.info(activity, title, hint)
+        ThemedAlertHost.confirm(activity, title, hint, activity.getString(R.string.vn_session_enable_log), {
             settings.edit().putBoolean(VnMediaDebug.FULL_PREF_KEY, true).apply()
             Toast.makeText(activity, R.string.vn_session_log_enabled, Toast.LENGTH_LONG).show()
         }, false, activity.getString(R.string.ok))

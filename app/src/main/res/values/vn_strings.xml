@@ -60,4 +60,17 @@
     <string name="vn_screenshot_failed">Screenshot failed: %1$s</string>
     <string name="vn_full_debug_title">VN full debug</string>
     <string name="vn_full_debug_desc">For a game that fails: turn on, run it once, then Share logs. Games run slower, so turn it off afterwards.</string>
+    <string name="vn_crash_title">The game crashed</string>
+    <string name="vn_crash_locale">%1$s stopped with an error that English versions of some games cause when they run with the Japanese language setting.\n\nThe next thing to try is the English setting for this game.</string>
+    <string name="vn_crash_message">%1$s crashed %2$s: %3$s.</string>
+    <string name="vn_crash_seconds">after %1$d seconds</string>
+    <string name="vn_crash_minutes">after %1$d minutes</string>
+    <string name="vn_crash_memory">it used memory that does not belong to it</string>
+    <string name="vn_crash_parameter">it passed on a value that is not allowed</string>
+    <string name="vn_crash_instruction">it ran an instruction that is not allowed</string>
+    <string name="vn_crash_stack">it ran out of stack memory</string>
+    <string name="vn_crash_other">an unexpected error</string>
+    <string name="vn_crash_first">This can happen once. If it happens again at the same place, turn on the debug log first and send it with “Share logs”.</string>
+    <string name="vn_crash_again">This was not the first time. The next thing to try is the emulator setting “%1$s”.</string>
+    <string name="vn_crash_keep">Keep my settings</string>
 </resources>

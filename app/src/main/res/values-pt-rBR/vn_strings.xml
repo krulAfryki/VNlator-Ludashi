@@ -93,4 +93,17 @@
     <string name="vn_screenshot_failed">Falha na captura: %1$s</string>
     <string name="vn_full_debug_title">Depuração completa de VN</string>
     <string name="vn_full_debug_desc">Para um jogo com problema: ligue, rode uma vez e use Compartilhar logs. O jogo fica mais lento, então desligue depois.</string>
+    <string name="vn_crash_title">O jogo travou</string>
+    <string name="vn_crash_locale">%1$s parou com um erro que versões em inglês de alguns jogos causam quando rodam com o idioma japonês.\n\nO próximo passo é usar a configuração em inglês para este jogo.</string>
+    <string name="vn_crash_message">%1$s travou %2$s: %3$s.</string>
+    <string name="vn_crash_seconds">após %1$d segundos</string>
+    <string name="vn_crash_minutes">após %1$d minutos</string>
+    <string name="vn_crash_memory">usou memória que não lhe pertence</string>
+    <string name="vn_crash_parameter">passou um valor não permitido</string>
+    <string name="vn_crash_instruction">executou uma instrução não permitida</string>
+    <string name="vn_crash_stack">ficou sem memória de pilha</string>
+    <string name="vn_crash_other">um erro inesperado</string>
+    <string name="vn_crash_first">Isso pode acontecer uma vez. Se acontecer de novo no mesmo lugar, ative antes o log de depuração e envie-o com “Compartilhar logs”.</string>
+    <string name="vn_crash_again">Não foi a primeira vez. O próximo passo é a configuração de emulador “%1$s”.</string>
+    <string name="vn_crash_keep">Manter minhas configurações</string>
 </resources>
