@@ -44,5 +44,19 @@
     <string name="vnlib_archive_empty">O arquivo está vazio</string>
     <string name="vnlib_archive_failed">Falha na extração: %1$s</string>
     <string name="vnlib_lookup_title">Buscar jogos novos no VNDB</string>
-    <string name="vnlib_lookup_summary">Quando um jogo é adicionado, o nome da pasta é enviado ao vndb.org para vincular o título e baixar a capa. Desativado por padrão.</string>
+    <string name="vnlib_lookup_summary">Ao adicionar um jogo, o nome presumido é enviado ao vndb.org e você escolhe a entrada que dá o título e a capa.</string>
+    <string name="vnfind_title">Que visual novel é esta?</string>
+    <string name="vnfind_search">Buscar</string>
+    <string name="vnfind_not_now">Agora não</string>
+    <string name="vnfind_nothing">Nada encontrado</string>
+    <string name="vnfind_linked">Vinculado: %1$s</string>
+    <string name="vnfind_no_cover">Vinculado: %1$s. Sem capa: %2$s</string>
+    <string name="vnfind_gone">O jogo não está mais na biblioteca</string>
+    <string name="vnfind_offline">Não foi possível acessar o VNDB. Você pode vincular o jogo depois pelo menu da biblioteca.</string>
+    <string name="vnfind_searching">Buscando no VNDB</string>
+    <string name="vnfind_linking">Vinculando jogos</string>
+    <string name="vnfind_list_title">Vincular ao VNDB</string>
+    <string name="vnfind_other">Escolher outra</string>
+    <string name="vnfind_link_count">Vincular (%1$d)</string>
+    <string name="vnfind_linked_count">Jogos vinculados: %1$d de %2$d</string>
 </resources>

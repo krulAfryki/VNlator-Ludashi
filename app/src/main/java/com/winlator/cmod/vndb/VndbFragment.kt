@@ -67,6 +67,7 @@ import androidx.fragment.app.Fragment
 import com.winlator.cmod.MainActivity
 import com.winlator.cmod.R
 import com.winlator.cmod.container.ContainerManager
+import com.winlator.cmod.testlab.CompatDb
 import com.winlator.cmod.ui.LandscapeMainNavigation
 import com.winlator.cmod.ui.applyAppFullscreen
 import com.winlator.cmod.ui.theme.WinZTheme
@@ -114,6 +115,8 @@ private fun VndbScreen() {
     var account by remember { mutableStateOf(VndbStore.account(context)) }
     var hideExplicit by remember { mutableStateOf(VndbStore.hideExplicitCovers(context)) }
     var tab by rememberSaveable { mutableStateOf(0) }
+    // New results of the public compatibility list, at most once an hour.
+    LaunchedEffect(Unit) { CompatDb.of(context).refresh(false) }
     val searchState = remember { SearchState() }
 
     Column(Modifier.fillMaxSize()) {

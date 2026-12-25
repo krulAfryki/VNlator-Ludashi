@@ -44,5 +44,19 @@
     <string name="vnlib_archive_empty">The archive has no files</string>
     <string name="vnlib_archive_failed">Extraction failed: %1$s</string>
     <string name="vnlib_lookup_title">Look up new games on VNDB</string>
-    <string name="vnlib_lookup_summary">When a game is added, its folder name is sent to vndb.org to link the title and download the cover. Off by default.</string>
+    <string name="vnlib_lookup_summary">When a game is added, its guessed name is sent to vndb.org and you pick the entry whose title and cover it gets.</string>
+    <string name="vnfind_title">Which visual novel is this?</string>
+    <string name="vnfind_search">Search</string>
+    <string name="vnfind_not_now">Not now</string>
+    <string name="vnfind_nothing">Nothing found</string>
+    <string name="vnfind_linked">Linked: %1$s</string>
+    <string name="vnfind_no_cover">Linked: %1$s. No cover: %2$s</string>
+    <string name="vnfind_gone">The game is no longer in the library</string>
+    <string name="vnfind_offline">VNDB cannot be reached. You can link the game later from the library menu.</string>
+    <string name="vnfind_searching">Searching VNDB</string>
+    <string name="vnfind_linking">Linking games</string>
+    <string name="vnfind_list_title">Link to VNDB</string>
+    <string name="vnfind_other">Choose another</string>
+    <string name="vnfind_link_count">Link (%1$d)</string>
+    <string name="vnfind_linked_count">Games linked: %1$d of %2$d</string>
 </resources>
