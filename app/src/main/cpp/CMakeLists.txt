@@ -43,6 +43,7 @@ add_library(winlator SHARED
         winlator/drawable.c
         winlator/gpu_image.c
         winlator/process_helper.c
+        winlator/memory_order_cost.c
         winlator/sysvshared_memory.c
         winlator/xinput_stream.c
         winlator/xoutput_stream.c

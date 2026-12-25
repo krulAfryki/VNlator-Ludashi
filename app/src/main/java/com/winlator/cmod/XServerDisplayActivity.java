@@ -1780,6 +1780,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     + " cpus=" + (com.winlator.cmod.container.Container.hasOwnCpuList(shortcut)
                             ? shortcut.getExtra("cpuList") + "(shortcut)"
                             : container == null ? "" : container.getCPUList(true) + "/" + container.getCPUListWoW64(true) + "(container)")
+                    + " memoryOrder=" + com.winlator.cmod.box64.MemoryOrder.report()
                     + " vnMediaDebug=" + com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences));
             com.winlator.cmod.core.VnPerfLog.start(isNativeX11Enabled()
                     ? (com.winlator.cmod.widget.NativeX11View) xServerView : null);

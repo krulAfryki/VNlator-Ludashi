@@ -5,6 +5,7 @@ import com.winlator.cmod.core.EnvVars;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 
 /**
@@ -30,16 +31,18 @@ public final class WowBox64Env {
      *
      * Memory order (STRONGMEM): up to 0.4.4 it means barriers, which more than double the time of
      * copy and unpack loops (measured on ARM hardware) and never applied before
-     * {@link #terminateNumbers}, so "Performance (TSO)" keeps running without it there. Our build
-     * uses the CPU's own ordered loads and stores at almost no cost. ALIGNMENT=0 keeps that
-     * cheap for unaligned copies.
+     * {@link #terminateNumbers}, so "Performance (TSO)" keeps running without it there. Newer
+     * builds use the CPU's own ordered loads and stores, which cost nothing on some CPUs and a
+     * multiple on others: only with [cheapOrder] ({@link MemoryOrder}). ALIGNMENT=0 keeps
+     * unaligned copies fast.
      */
-    public static void preset(EnvVars env, String presetId, String version) {
+    public static void preset(EnvVars env, String presetId, String version, BooleanSupplier cheapOrder) {
         if (!env.has("BOX64_DYNAREC_ALIGNMENT")) env.put("BOX64_DYNAREC_ALIGNMENT", "0");
         if (presetId.startsWith(Box64Preset.CUSTOM)) return;
         env.put("BOX64_DYNAREC_CALLRET", "0");
         env.remove("BOX64_UNITYPLAYER");
-        if (presetId.equals(Box64Preset.PERFORMANCE_TSO) && isBefore045(version)) env.put("BOX64_DYNAREC_STRONGMEM", "0");
+        if (presetId.equals(Box64Preset.PERFORMANCE_TSO) && (isBefore045(version) || !cheapOrder.getAsBoolean()))
+            env.put("BOX64_DYNAREC_STRONGMEM", "0");
     }
 
     private static boolean isBefore045(String version) {

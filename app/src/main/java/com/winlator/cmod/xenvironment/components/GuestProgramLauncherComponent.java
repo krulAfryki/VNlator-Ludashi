@@ -594,7 +594,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
 
         envVars.putAll(Box64PresetManager.getEnvVars("box64", environment.getContext(), box64Preset));
-        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.preset(envVars, box64Preset, wowbox64InUse);
+        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.preset(envVars, box64Preset, wowbox64InUse,
+                com.winlator.cmod.box64.MemoryOrder::isCheap);
         envVars.put("BOX64_X11GLX", "1");
         envVars.put("BOX64_NORCFILES", "1");
     }
