@@ -36,7 +36,7 @@ public class WowBox64EnvTest {
     @Test
     public void builtinPresetsKeepWhatTheOldBuildDid() {
         EnvVars env = new EnvVars("BOX64_DYNAREC_CALLRET=1 BOX64_UNITYPLAYER=0");
-        WowBox64Env.builtinPreset(env, Box64Preset.PERFORMANCE_TSO);
+        WowBox64Env.preset(env, Box64Preset.PERFORMANCE_TSO, "0.4.4");
         assertEquals("0", env.get("BOX64_DYNAREC_CALLRET"));
         assertEquals("", env.get("BOX64_UNITYPLAYER"));
     }
@@ -44,7 +44,7 @@ public class WowBox64EnvTest {
     @Test
     public void customPresetsAreLeftAlone() {
         EnvVars env = new EnvVars("BOX64_DYNAREC_CALLRET=1 BOX64_UNITYPLAYER=0");
-        WowBox64Env.builtinPreset(env, Box64Preset.CUSTOM + "-1");
+        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.4");
         assertEquals("1", env.get("BOX64_DYNAREC_CALLRET"));
         assertEquals("0", env.get("BOX64_UNITYPLAYER"));
     }
@@ -54,5 +54,30 @@ public class WowBox64EnvTest {
         assertEquals("0.4.5-vn", WowBox64Env.currentVersion("0.4.4-vn"));
         assertEquals("0.4.4", WowBox64Env.currentVersion("0.4.4"));
         assertEquals("0.4.5", WowBox64Env.currentVersion("0.4.5"));
+    }
+
+    private static String strongmem(String preset, String version) {
+        EnvVars env = new EnvVars("BOX64_DYNAREC_STRONGMEM=1");
+        WowBox64Env.preset(env, preset, version);
+        assertEquals("0", env.get("BOX64_DYNAREC_ALIGNMENT"));
+        return env.get("BOX64_DYNAREC_STRONGMEM");
+    }
+
+    @Test
+    public void memoryOrderOnlyWhereItIsCheap() {
+        assertEquals("0", strongmem(Box64Preset.PERFORMANCE_TSO, "0.4.4"));
+        assertEquals("0", strongmem(Box64Preset.PERFORMANCE_TSO, "0.4.2"));
+        assertEquals("1", strongmem(Box64Preset.PERFORMANCE_TSO, "0.4.5-vn"));
+        assertEquals("1", strongmem(Box64Preset.PERFORMANCE_TSO, "0.4.5"));
+        assertEquals("1", strongmem(Box64Preset.PERFORMANCE_TSO, "0.5.0"));
+        assertEquals("1", strongmem(Box64Preset.COMPATIBILITY, "0.4.4"));
+        assertEquals("1", strongmem(Box64Preset.CUSTOM + "-1", "0.4.4"));
+    }
+
+    @Test
+    public void ownAlignmentValueStays() {
+        EnvVars env = new EnvVars("BOX64_DYNAREC_ALIGNMENT=1");
+        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.5-vn");
+        assertEquals("1", env.get("BOX64_DYNAREC_ALIGNMENT"));
     }
 }

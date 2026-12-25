@@ -13,6 +13,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0003 RDTSC shift | RDTSC runs at 2 GHz or more instead of the raw ARM timer | `cpu.rdtsc_rate` |
 | 0004 banner | The log names the patched build | - |
 | 0005 leave self-modified block | A block that writes into itself does not run its old translation | `cpu.selfmod_same_page` |
+| 0006 LRCPC order | x86 memory order (STRONGMEM) through the CPU's ordered loads and stores (LDAPUR/STLUR) instead of barriers; an access that crosses 16 bytes is patched to the plain form | `litmus.c`, `bench.c`, `cpu.unaligned*` |
 
 ## Patches of 0.4.4-vn that upstream made unnecessary
 
@@ -30,7 +31,16 @@ preset values were silently dropped (upstream fixed it in 8851be92). The app end
 
 ## If a game still misbehaves with threads (hangs, locks with no owner)
 
-The default preset "Performance (TSO)" sets `BOX64_DYNAREC_STRONGMEM=1`. Next steps, each
+Speed on real ARM hardware (GitHub ARM runner, Neoverse-N2, workflow "ARM lab" on `experimental`; ms, lower is faster):
+
+| | blit | unpack | unaligned copy | interpreter | order violations |
+|---|---|---|---|---|---|
+| 0.4.4, STRONGMEM=0 | 12.0 | 10.4 | 1.9 | 6.2 | 53,528 |
+| 0.4.4, STRONGMEM=1 | 28.8 | 27.5 | 15.9 | 9.9 | 3,506 |
+| 0.4.5-vn, STRONGMEM=1, ALIGNMENT=0 | 13.1 | 10.4 | 1.9 | 7.7 | 0 |
+
+So "Performance (TSO)" sends `BOX64_DYNAREC_STRONGMEM=1` only to 0.4.5 and newer (`WowBox64Env.preset`); on 0.4.4 it
+runs without, as it always did. Not measured on a phone. A CPU without LRCPC2 falls back to barriers. Next steps, each
 slower, as environment variables of the shortcut:
 
 1. `BOX64_DYNAREC_STRONGMEM=2`, then `3` (both builds); `4` copies full x86 ordering (0.4.5-vn only).
