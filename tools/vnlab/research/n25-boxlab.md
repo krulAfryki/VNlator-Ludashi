@@ -35,3 +35,9 @@ No patch was made, so `bench.c` was not run.
   Old 0.4.5-vn runs both. Not narrowed down.
 - `BOX64_DYNAREC=0` ends with a stack overflow on the small fault tests (old and 0006 builds).
 - A run sometimes fails with "The explorer process failed to start" (black or no window). A rerun works.
+
+## Builds with patches 0006 and 0007, memory order on (2026-12-25, qemu 10)
+
+- Midori no Uroko: story text with full order and with loads-only order as it was then (stores got barriers).
+- Heiwa na Nichijou: title menu with full order.
+- No crash lines in the logs, all still running after 420 s. qemu on x86 shows nothing about speed or about ordering faults.
