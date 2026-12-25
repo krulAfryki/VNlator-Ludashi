@@ -6,53 +6,64 @@ import com.winlator.cmod.core.ProcessHelper;
 import java.util.Locale;
 
 /**
- * Whether this phone's CPU gives x86 memory order cheaply. The ordered loads and stores WoWBox64
- * 0.4.5-vn uses are free on some ARM CPUs and many times slower on others, so they are timed once
- * per app start (some milliseconds) on the cores games run on.
+ * How much of x86 memory order this phone's CPU gives away for free. The ordered loads and stores
+ * WoWBox64 0.4.5-vn uses cost nothing on some ARM CPUs and a multiple on others, where ordered
+ * stores alone can still be free. So they are timed once per app start (some milliseconds) on the
+ * cores games run on.
  */
-public final class MemoryOrder {
+public enum MemoryOrder {
+    /** As on a PC. */
+    FULL,
+    /** Locks and published pointers work; two independent loads can swap. */
+    STORES,
+    NONE;
+
     /** Ordered copies may take this many times as long as plain ones. */
     static final float LIMIT = 2f;
 
-    private static Boolean cheap;
-    private static String report = "not measured";
+    private static MemoryOrder cheap;
+    private static String report;
 
-    private MemoryOrder() {}
-
-    public static synchronized boolean isCheap() {
+    /** The strongest order that costs next to nothing here. */
+    public static synchronized MemoryOrder cheapest() {
         if (cheap == null) {
-            float[] cost = null;
             try {
                 System.loadLibrary("winlator");
-                cost = nativeCost(ProcessHelper.getAffinityMask(Container.getFallbackCPUList()));
+                float[] cost = nativeCost(ProcessHelper.getAffinityMask(Container.getFallbackCPUList()));
+                cheap = choose(cost);
                 report = describe(cost);
             } catch (Throwable e) {
+                cheap = NONE;
                 report = "failed: " + e;
             }
-            cheap = isCheap(cost);
         }
         return cheap;
     }
 
-    /** For the log: ns per copied element, plain and ordered, per core. */
+    /** For the log: ns per copied element, plain / ordered stores / ordered loads and stores, per core. */
     public static synchronized String report() {
-        isCheap();
+        cheapest();
         return report;
     }
 
-    /** [cost]: plain and ordered time per CPU number, 0 for a CPU that was not measured. */
-    static boolean isCheap(float[] cost) {
-        float worst = 0;
-        for (int i = 0; cost != null && i + 1 < cost.length; i += 2)
-            if (cost[i] > 0) worst = Math.max(worst, cost[i + 1] / cost[i]);
-        return worst > 0 && worst <= LIMIT;
+    /** [cost]: these three times per CPU number, 0 for a CPU that was not measured. */
+    static MemoryOrder choose(float[] cost) {
+        float stores = 0, full = 0;
+        for (int i = 0; cost != null && i + 2 < cost.length; i += 3) {
+            if (!(cost[i] > 0)) continue;
+            stores = Math.max(stores, cost[i + 1] / cost[i]);
+            full = Math.max(full, cost[i + 2] / cost[i]);
+        }
+        if (stores == 0) return NONE;
+        return full <= LIMIT ? FULL : stores <= LIMIT ? STORES : NONE;
     }
 
     static String describe(float[] cost) {
-        if (cost == null) return "CPU without LRCPC2";
-        StringBuilder text = new StringBuilder(isCheap(cost) ? "cheap" : "slow");
-        for (int i = 0; i + 1 < cost.length; i += 2)
-            if (cost[i] > 0) text.append(String.format(Locale.ENGLISH, " cpu%d=%.2f/%.2fns", i / 2, cost[i], cost[i + 1]));
+        if (cost == null) return "none, CPU without LRCPC2";
+        StringBuilder text = new StringBuilder(choose(cost).name().toLowerCase(Locale.ENGLISH));
+        for (int i = 0; i + 2 < cost.length; i += 3)
+            if (cost[i] > 0)
+                text.append(String.format(Locale.ENGLISH, " cpu%d=%.2f/%.2f/%.2fns", i / 3, cost[i], cost[i + 1], cost[i + 2]));
         return text.toString();
     }
 
