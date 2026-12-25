@@ -516,6 +516,7 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Evenicle, KoiChoco, Ambition | AliceSoft, Unity, various | Work, the first two incl. movie (owner's test run, 2026-12-25) |
 | Hanachirasu | Nitro+ | Title works (owner's test run, 2026-12-25), the test player did not get past START |
 | Aiyoku no Eustia | BGI 1.520, exe wrapped in Themida (says so in its debug output) | Does not start (owner, 2026-12-25): FEX fails right at the start; WoWBox64 0.4.5-vn (build of 23 Dec, before patches 0005-0007) runs busy for 110 s, then a legal write into its own code section is reported as an access violation. Suspected emulator race, tested with our own programs only (`fix/box-smc`); the protection itself is not touched |
+| Daitoshokan no Hitsujikai (copy with changed `BGI.exe` + `kDays.dll`) | BGI 1.566, wrapped exe | Does not start. Researched as a black box 2026-12-25: starts on x86 Wine; on ARM a general WoWBox64 bug (patch 0010) crashes it, and past that the protector asks for the original disc. Not pursued beyond that; an original disc or an edition without disc check is needed |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
