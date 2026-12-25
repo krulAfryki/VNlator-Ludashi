@@ -510,7 +510,7 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Kamidori Alchemy Meister | Eushully AGE | Not started yet: the owner ran the exe inside the patch folder `Kamidori 1_1 ENG`, which lacks `SYS4INI.BIN` ("cannot open the initialization file", same on FEX and Box64). Patch files belong into the installed game folder |
 | Steins;Gate (Steam + Committee of Zero patch) | MAGES., D3D9 | Launcher and menu animation work at 60 fps (owner, build 80). Black for ~75 s at the start: the game compiles its shaders with `d3dcompiler_43` on one thread, slowed by FEX CUSTOM-1 (full SMC checks) |
 | Bishoujo Mangekyou | QLIE | Hung in its first window on WoWBox64 0.4.4 and before, works with the owner's 0.4.5 build (2026-12-25). Likely cause: preset values never reached the emulator, x87 ran in float and a timer loop never ended. Fixed in the app and in 0.4.5-vn; not re-tested on the phone yet 2026-12-25: works on the owner's 0.4.5 build incl. movie. |
-| Cartagra | Unity 4.5 (Mono, 32-bit), own movie playback | Works without problems (owner, 2026-12-25). One freeze in a test mode run with VN full debug on: WoWBox64 can leave its own locks held by a suspended thread (reproduced with `tools/vnlab/wowbox64/suspend.c`; patch 0008 in work) |
+| Cartagra | Unity 4.5 (Mono, 32-bit), own movie playback | Works without problems (owner, 2026-12-25). One freeze in a test mode run with VN full debug on: WoWBox64 can leave its own locks held by a suspended thread (reproduced with `tools/vnlab/wowbox64/suspend.c`; fixed by patches 0008/0009 of 0.4.5-vn, not in a build yet) |
 | Tomoyo After | (Visual Art's) | Runs on FEXCore (owner, 2026-12-25) |
 | Chrono Clock (`cmvs64.exe`) | CMVS | Works on FEXCore up to the story (owner, 2026-12-25); the 32-bit exe crashes, see Open work |
 | Evenicle, KoiChoco, Ambition | AliceSoft, Unity, various | Work, the first two incl. movie (owner's test run, 2026-12-25) |
@@ -531,8 +531,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       repo or a log). `suite/SuiteApi.kt` must be the same file in both repositories. Branch `compat-data` is only read by builds up to 86.
 - **Reference runs on real Windows** (GitHub runner, `.github/workflows/windows-reference.yml` and `tools/winref/`, only on `experimental`; pushes with `[probes]` run just the
       small probes): what Windows does, next to our patched Wine. Results and open differences: `tools/vnlab/research/night/windows-diff.md`. Check a doubtful patch there first.
-- [ ] **Owner: Unity 4.5 game that froze for ever** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
-      collector stops threads; stock 0.4.4 has the same deadlock). Proven with `tools/vnlab/wowbox64/suspend.c` under qemu only; not on a phone or real ARM.
+- [ ] **Owner: Cartagra (Unity 4.5), which froze once in a test run** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
+      collector stops threads; stock 0.4.4 has the same deadlock). Test `tools/vnlab/wowbox64/suspend.c`: 108 of 108 runs pass on real ARM machines (stock: none); not run on a phone.
 - [ ] **Owner: WoWBox64 check (next APK).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
       memory on 0.4.5-vn only, and only when the phone does it cheaply: send a log, the line `x86 memory order:` tells. If My Heart Had Wings again on WoWBox64: its random start hang fits the missing ordering.
       0.4.5-vn becomes the default when that looks good.
