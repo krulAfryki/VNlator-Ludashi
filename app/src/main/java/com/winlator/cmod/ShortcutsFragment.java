@@ -807,6 +807,9 @@ public class ShortcutsFragment extends Fragment {
         else if (LibraryComposeHost.ACTION_EXPORT.equals(action)) {
             com.winlator.cmod.ui.library.ShortcutExporter.export(requireContext(), shortcut);
         }
+        else if (LibraryComposeHost.ACTION_SHARE_LOGS.equals(action)) {
+            com.winlator.cmod.ui.LogShareUi.share(requireActivity(), shortcut.name, shortcut.file);
+        }
         else if (LibraryComposeHost.ACTION_PLAYTIME.equals(action)) {
             com.winlator.cmod.ui.library.PlaytimeDialog.show(this, shortcut);
         }

@@ -82,7 +82,10 @@
     <string name="vn_notification_running">O VNlator está em execução</string>
     <string name="vn_notification_game">%1$s está em execução. Não feche o app pelos recentes.</string>
     <string name="vn_share_logs">Compartilhar logs</string>
-    <string name="vn_share_logs_note">Um zip pequeno da última sessão de jogo: log, resumo, configurações e o fim da execução anterior.</string>
+    <string name="vn_share_logs_note">Escolha um jogo: os logs dos últimos dias vão num único zip</string>
+    <string name="vn_share_logs_loose">Logs sem jogo</string>
+    <string name="vn_share_logs_crashes">Só falhas do app</string>
+    <string name="vn_share_logs_sessions">Sessões: %1$d</string>
     <string name="vn_share_logs_none">Ainda não há logs. Ligue um log acima e inicie um jogo.</string>
     <string name="vn_back">Voltar</string>
     <string name="vn_manual_runtime">Não pode ser instalado por aqui. Baixe o \"vbrun60sp6.exe\" da Microsoft e execute-o uma vez neste contêiner.</string>
