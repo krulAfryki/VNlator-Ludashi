@@ -3,11 +3,16 @@
 // the rounding mode or saturates on overflow gives other numbers than a PC, and a game's timer or
 // animation loop may then never end. Every expectation is what x86 does.
 #include "common.h"
+#ifdef __i386__
+#include <xmmintrin.h>
+#endif
 
 #ifdef __i386__
 #include <cstring>
 #include <cstdint>
 #include <cmath>
+
+#define MMX_MUL_HASH 0xdfab0fb6u   // computed on an x86 PC
 
 namespace {
 
@@ -513,6 +518,98 @@ static Result unwind() {
     return res(ST_PASS, "300 exceptions from 40 calls deep, returns intact");
 }
 
+// REP string instructions on overlapping regions copy element by element: decompressors use a
+// short distance to repeat a pattern, forwards and (STD) backwards.
+static void repMove(uint8_t* d, const uint8_t* s, uint32_t n, int width, bool down) {
+    if (down) {
+        d += (n - 1) * width; s += (n - 1) * width;
+        if (width == 1) __asm__ volatile("std; rep movsb; cld" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+        else if (width == 2) __asm__ volatile("std; rep movsw; cld" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+        else __asm__ volatile("std; rep movsl; cld" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+    } else {
+        if (width == 1) __asm__ volatile("rep movsb" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+        else if (width == 2) __asm__ volatile("rep movsw" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+        else __asm__ volatile("rep movsl" : "+D"(d), "+S"(s), "+c"(n) :: "memory");
+    }
+}
+// The same, one element at a time in C: what the processor has to produce.
+static void slowMove(uint8_t* d, const uint8_t* s, uint32_t n, int width, bool down) {
+    for (uint32_t k = 0; k < n; k++) {
+        uint32_t i = down ? n - 1 - k : k;
+        uint8_t t[4];
+        for (int b = 0; b < width; b++) t[b] = ((volatile const uint8_t*)s)[i * width + b];
+        for (int b = 0; b < width; b++) ((volatile uint8_t*)d)[i * width + b] = t[b];
+    }
+}
+static Result repOverlap() {
+    static uint8_t a[1024], b[1024];
+    static const uint32_t counts[] = {0, 1, 2, 3, 7, 16, 17, 63, 200};
+    int cases = 0;
+    for (int width = 1; width <= 4; width *= 2)
+        for (int down = 0; down < 2; down++)
+            for (int off = -17; off <= 17; off++)
+                for (uint32_t c : counts) {
+                    for (int i = 0; i < 1024; i++) a[i] = b[i] = (uint8_t)(i * 31 + 7);
+                    if (c) {
+                        repMove(a + 100 + off, a + 100, c, width, down);
+                        slowMove(b + 100 + off, b + 100, c, width, down);
+                    }
+                    cases++;
+                    if (memcmp(a, b, sizeof a))
+                        return res(ST_FAIL, "rep movs%c %s, count %u, destination %+d: wrong bytes", width == 1 ? 'b' : width == 2 ? 'w' : 'd', down ? "backwards" : "forwards", c, off);
+                }
+    // REP STOS and REPE CMPS / REPNE SCAS leave ECX, ESI/EDI and the flags of the last element.
+    for (int i = 0; i < 1024; i++) a[i] = b[i] = (uint8_t)(i >> 3);
+    b[300] ^= 1;
+    uint32_t n = 1000; const uint8_t* si = a; const uint8_t* di = b; uint8_t below;
+    __asm__ volatile("repe cmpsb; setb %3" : "+S"(si), "+D"(di), "+c"(n), "=q"(below) :: "memory", "cc");
+    uint32_t n2 = 1000; const uint8_t* di2 = a; uint8_t found;
+    __asm__ volatile("repne scasb; sete %2" : "+D"(di2), "+c"(n2), "=q"(found) : "a"(100) : "memory", "cc");
+    if (si - a != 301 || n != 699 || below != (a[300] < b[300]) || di2 - a != 801 || n2 != 199 || !found)
+        return res(ST_FAIL, "repe cmpsb stopped at %d (ecx %u, below %d), repne scasb at %d (ecx %u, found %d)", (int)(si - a), n, below, (int)(di2 - a), n2, found);
+    return res(ST_PASS, "%d overlapping copies and the compare/scan registers as on a PC", cases);
+}
+
+// MMX pixel arithmetic of software blitters (alpha blend, add/sub with saturation).
+static uint8_t clamp8(int v) { return v < 0 ? 0 : v > 255 ? 255 : (uint8_t)v; }
+__attribute__((target("mmx,sse"))) static Result mmxBlit() {
+    static uint8_t s[4096], d[4096], add[4096], sub[4096], blend[4096], mul[4096], avg[4096];
+    for (int i = 0; i < 4096; i++) { s[i] = (uint8_t)((i * 2654435761u) >> 11); d[i] = (uint8_t)((i * 40503u) >> 5); }
+    const int alpha = 77;
+    __m64 zero = _mm_setzero_si64(), wa = _mm_set1_pi16(alpha);
+    for (int i = 0; i < 4096; i += 8) {
+        __m64 ms = *(__m64*)(s + i), md = *(__m64*)(d + i);
+        *(__m64*)(add + i) = _mm_adds_pu8(ms, md);
+        *(__m64*)(sub + i) = _mm_subs_pu8(ms, md);
+        *(__m64*)(avg + i) = _mm_avg_pu8(ms, md);
+        __m64 lo = _mm_unpacklo_pi8(md, zero), hi = _mm_unpackhi_pi8(md, zero);
+        __m64 dlo = _mm_sub_pi16(_mm_unpacklo_pi8(ms, zero), lo), dhi = _mm_sub_pi16(_mm_unpackhi_pi8(ms, zero), hi);
+        lo = _mm_add_pi16(lo, _mm_srai_pi16(_mm_mullo_pi16(dlo, wa), 8));
+        hi = _mm_add_pi16(hi, _mm_srai_pi16(_mm_mullo_pi16(dhi, wa), 8));
+        *(__m64*)(blend + i) = _mm_packs_pu16(lo, hi);
+        __m64 ml = _mm_mulhi_pi16(_mm_unpacklo_pi8(ms, md), _mm_unpacklo_pi8(md, ms));
+        __m64 mh = _mm_madd_pi16(_mm_unpackhi_pi8(ms, zero), _mm_unpackhi_pi8(md, zero));
+        *(__m64*)(mul + i) = _mm_packs_pu16(ml, _mm_packs_pi32(mh, mh));
+    }
+    _mm_empty();
+    for (int i = 0; i < 4096; i++) {
+        int x = s[i], y = d[i];
+        const char* what = NULL;
+        if (add[i] != clamp8(x + y)) what = "paddusb";
+        else if (sub[i] != clamp8(x - y)) what = "psubusb";
+        else if (avg[i] != (x + y + 1) / 2) what = "pavgb";
+        else if (blend[i] != clamp8(y + (int)(int16_t)(uint16_t)((x - y) * alpha) / 256 - ((int16_t)(uint16_t)((x - y) * alpha) % 256 < 0))) what = "alpha blend";
+        if (what) return res(ST_FAIL, "%s of %d and %d is wrong", what, x, y);
+    }
+    uint32_t h = 2166136261u;           // the multiply results, against the value a PC computes
+    for (int i = 0; i < 4096; i++) h = (h ^ mul[i]) * 16777619u;
+    // The x87 stack must be usable again after EMMS.
+    volatile float one = 1.0f, two = 2.0f;
+    if (one + two != 3.0f) return res(ST_FAIL, "float math wrong after EMMS");
+    if (h != MMX_MUL_HASH) return res(ST_FAIL, "pmulhw/pmaddwd/pack results differ (hash %08x)", h);
+    return res(ST_PASS, "saturation, average, blend and multiply as on a PC");
+}
+
 }  // namespace
 
 void registerX87Tests() {
@@ -526,6 +623,8 @@ void registerX87Tests() {
     addTest("cpu.cvt", "SSE float to int", 10000, cvt);
     addTest("cpu.flags_call", "assembler runtime routines", 10000, flagsCall);
     addTest("cpu.ret_tricks", "packers, script engines", 10000, retTricks);
+    addTest("cpu.rep_overlap", "LZ decompressors", 20000, repOverlap);
+    addTest("cpu.mmx_blit", "software blitters and fades", 20000, mmxBlit);
     addTest("seh.unwind_deep", "exceptions used for control flow", 20000, unwind);
 }
 
