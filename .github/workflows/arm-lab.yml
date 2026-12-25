@@ -1,0 +1,92 @@
+name: ARM lab
+
+# WoWBox64 on GitHub's ARM64 machines: speed of the presets, thread order, CPU tests (tools/vnlab/wowbox64/arm-run.sh).
+# An x86 host with qemu cannot measure memory barriers or show a wrong thread order.
+on:
+  push:
+    branches:
+      - experimental
+    paths:
+      - "tools/vnlab/wowbox64/**"
+      - ".github/workflows/arm-lab.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: arm-lab
+  cancel-in-progress: true
+
+jobs:
+  dll:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: dll
+        with:
+          path: vn.tzst
+          key: arm-lab-wowbox64-${{ hashFiles('wowbox64-patches/*.patch', '.github/scripts/build-wowbox64.sh') }}
+      - if: steps.dll.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          .github/scripts/build-wowbox64.sh "$PWD/vn.tzst"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wowbox64-vn
+          path: vn.tzst
+          retention-days: 3
+
+  arm:
+    needs: dll
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      LLVM: llvm-mingw-20260311-ucrt-ubuntu-22.04-aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: wowbox64-vn
+      - name: Cache Wine and the compiler
+        uses: actions/cache@v4
+        id: wine
+        with:
+          path: |
+            lab/wine
+            lab/tc
+          key: arm-lab-wine-11.9-2
+      - name: Build the console part of Wine 11.9
+        if: steps.wine.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q flex bison
+          mkdir -p lab/tc lab/wine && cd lab
+          curl -fsSL --retry 3 -o tc.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260311/$LLVM.tar.xz"
+          echo "766a8454085539ed0b9d0843eb2cab808fc39d8d8d5601b59d57478f844a7c94  tc.tar.xz" | sha256sum -c -
+          tar -xf tc.tar.xz -C tc
+          export PATH="$PWD/tc/$LLVM/bin:$PATH"
+          git clone -q --depth 1 -b wine-11.9 https://github.com/wine-mirror/wine src
+          cd wine
+          ../src/configure --enable-archs=aarch64,i386 --disable-tests --without-x --without-freetype --without-gstreamer --without-vulkan \
+            --without-alsa --without-pulse --without-dbus --without-gnutls --without-fontconfig --without-cups --without-sane --without-krb5 \
+            --without-usb --without-pcap --without-netapi --without-unwind --without-wayland --without-ffmpeg --without-opengl --without-oss \
+            --without-gettext --without-sdl --without-udev --without-capi --without-gphoto --without-v4l2 --without-pcsclite > configure.log
+          t="server/wineserver loader/wine"
+          for d in ntdll wow64 wow64win win32u kernel32 kernelbase msvcrt ucrtbase advapi32 sechost rpcrt4 user32 gdi32 imm32 version; do t="$t dlls/$d/all"; done
+          make -j"$(nproc)" $t loader/all server/all nls/all > make.log 2>&1 || { grep -E -B3 -A8 "rror" make.log | tail -80; exit 1; }
+          rm -rf ../src/.git ../tc.tar.xz
+          # only the build tree is cached; its nls folder links to the source tree
+          cp -rL nls nls-files && rm -r nls && mv nls-files nls
+      - name: Run
+        run: |
+          mkdir dlls
+          tar --zstd -xf app/src/main/assets/wowbox64/wowbox64-0.4.4.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,stock044.dll,'
+          tar --zstd -xf vn.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,vn045.dll,'
+          ls -l dlls
+          tools/vnlab/wowbox64/arm-run.sh lab/wine "lab/tc/$LLVM/bin" "$PWD/run" dlls/stock044.dll dlls/vn045.dll | tee result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm-lab-result
+          path: result.txt
