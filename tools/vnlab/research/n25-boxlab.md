@@ -38,6 +38,6 @@ No patch was made, so `bench.c` was not run.
 
 ## Builds with patches 0006 and 0007, memory order on (2026-12-25, qemu 10)
 
-- Midori no Uroko: story text with full order and with loads-only order as it was then (stores got barriers).
+- Midori no Uroko: story text with full order and with ordered loads only (final patch 0007).
 - Heiwa na Nichijou: title menu with full order.
 - No crash lines in the logs, all still running after 420 s. qemu on x86 shows nothing about speed or about ordering faults.
