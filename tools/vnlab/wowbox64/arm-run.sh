@@ -61,3 +61,12 @@ for dll in "$@"; do
     echo "cpu $(basename "$dll" .dll) alignment=$a cpu.unaligned_threads passed $ok of 20"
   done
 done
+
+# What single settings cost or save, and which CPU tests they change (last DLL only).
+export BOX64_DYNAREC_ALIGNMENT=0.
+base=$(for t in $(run 60 cpu.exe); do run 60 cpu.exe "$t" | grep '^\[[PWFIS]' | cut -d' ' -f1,2; done)
+for set in NONE=0 X87DOUBLE=2 FASTROUND=0 FASTROUND=2 FASTNAN=0 SAFEFLAGS=0 SAFEFLAGS=2 CALLRET=1 CALLRET=2 BIGBLOCK=2 FORWARD=1024 WEAKBARRIER=0 NATIVEFLAGS=0; do
+  for round in 1 2; do echo "set $set round=$round $(export "BOX64_DYNAREC_$set."; run 200 bench.exe | tr '\n' ' ')"; done
+  now=$(export "BOX64_DYNAREC_$set."; for t in $(run 60 cpu.exe); do o=$(run 60 cpu.exe "$t" | grep '^\[[PWFIS]' | cut -d' ' -f1,2); echo "${o:-[CRASH] $t}"; done)
+  diff <(echo "$base") <(echo "$now") | sed -n "s/^> /change $set /p" || true
+done
