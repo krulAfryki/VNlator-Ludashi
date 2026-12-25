@@ -1,0 +1,155 @@
+Do not let a new block go unchecked over a page another thread has just unprotected
+
+FillBlock looks whether the page is still protected, and only afterwards is the block put into the jump table. A write
+fault of another thread on the same page in between lifts the protection and finds no block to mark, so the new block
+runs without a check although later writes to it do not fault: a thread ran its own function as it was one round
+before (smcthreads mode block, real ARM Neoverse N2). Count the lifted protections also in WoWBox64 (BOX64EC did),
+compare after publishing, and in DBGetBlock protect before hashing as BOX64EC does. tools/vnlab/wowbox64/smc-widen.patch
+widens the gap: without this patch mode block then fails within a few hundred rounds under qemu, with it not once.
+
+diff --git a/src/custommem.c b/src/custommem.c
+index 6fbadfca..a5e98d6d 100644
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -2496,6 +2496,23 @@ void protectDB(uintptr_t addr, uintptr_t size)
+     UNLOCK_PROT();
+ }
+ 
++#ifdef _WIN32
++// Bumped each time guest code loses its write protection: whoever makes a block usable without a check compares it
++// afterwards, as a block that was not in the jump table yet cannot be marked, see DBGetBlock. The fences order
++// "bump, then look for blocks" here against "publish a block, then look at the count" there.
++static uint32_t unprotect_generation;
++uint32_t getUnprotectGeneration(void)
++{
++    __atomic_thread_fence(__ATOMIC_SEQ_CST);
++    return __atomic_load_n(&unprotect_generation, __ATOMIC_ACQUIRE);
++}
++static void bumpUnprotectGeneration(void)
++{
++    __atomic_add_fetch(&unprotect_generation, 1, __ATOMIC_SEQ_CST);
++    __atomic_thread_fence(__ATOMIC_SEQ_CST);
++}
++#endif
++
+ #if defined(_WIN32) && !defined(BOX64EC)
+ // The program has set these pages to something without write access: our protection is gone with that, so their code
+ // has to be checked again. The host protection is not touched.
+@@ -2512,6 +2529,7 @@ void releaseDB(uintptr_t addr, size_t size)
+         if(bend>end)
+             bend = end;
+         if((prot&(PROT_DYNAREC|PROT_DYNAREC_R)) && !(prot&PROT_NEVERPROT)) {
++            bumpUnprotectGeneration();
+             cleanDBFromAddressRange(cur, bend-cur, 0);
+             rb_set(memprot, cur, bend, prot & ~PROT_CUSTOM);
+         }
+@@ -2521,14 +2539,6 @@ void releaseDB(uintptr_t addr, size_t size)
+ }
+ #endif
+ 
+-#ifdef BOX64EC
+-// bumped each time guest code loses its write protection, see DBGetBlock
+-static uint32_t unprotect_generation;
+-uint32_t getUnprotectGeneration(void)
+-{
+-    return __atomic_load_n(&unprotect_generation, __ATOMIC_ACQUIRE);
+-}
+-#endif
+ // Add the Write flag from an adress range, and mark all block as dirty
+ void unprotectDB(uintptr_t addr, size_t size, int mark)
+ {
+@@ -2555,16 +2565,16 @@ void unprotectDB(uintptr_t addr, size_t size, int mark)
+         if (!(prot & PROT_NEVERPROT) || (prot & PROT_NEVERCLEAN_MIXED)) {
+             if(prot&PROT_DYNAREC) {
+                 prot&=~PROT_DYN;
+-                #ifdef BOX64EC
+-                __atomic_add_fetch(&unprotect_generation, 1, __ATOMIC_RELEASE);
++                #ifdef _WIN32
++                bumpUnprotectGeneration();
+                 #endif
+                 if(mark)
+                     cleanDBFromAddressRange(cur, bend-cur, 0);
+                 liftWriteProtection_locked(cur, bend, prot);
+             } else if(prot&PROT_DYNAREC_R) {
+-                #ifdef BOX64EC
++                #ifdef _WIN32
+                 // a block hashed before this change must not be published clean afterwards
+-                __atomic_add_fetch(&unprotect_generation, 1, __ATOMIC_RELEASE);
++                bumpUnprotectGeneration();
+                 #endif
+                 if(mark)
+                     cleanDBFromAddressRange(cur, bend-cur, 0);
+@@ -2607,8 +2617,8 @@ void neverprotectDB(uintptr_t addr, size_t size, int mark)
+         if(!(prot&PROT_NEVERPROT)) {
+             if(prot&PROT_DYNAREC) {
+                 prot&=~PROT_DYN;
+-                #ifdef BOX64EC
+-                __atomic_add_fetch(&unprotect_generation, 1, __ATOMIC_RELEASE);
++                #ifdef _WIN32
++                bumpUnprotectGeneration();
+                 #endif
+                 if(mark)
+                     cleanDBFromAddressRange(cur, bend-cur, (mark==2)?2:0);
+diff --git a/src/dynarec/dynablock.c b/src/dynarec/dynablock.c
+index a00e185c..744b6809 100644
+--- a/src/dynarec/dynablock.c
++++ b/src/dynarec/dynablock.c
+@@ -482,6 +482,9 @@ static dynablock_t* internalDBGetBlock_impl(x64emu_t* emu, uintptr_t addr, int c
+             return block;
+         }
+     }
++    #ifdef _WIN32
++    uint32_t gen = getUnprotectGeneration();
++    #endif
+     #ifdef BOX64EC
+     // a fault while filling the block would leave mutex_dyndump locked, the interpreter raises it instead
+     block = Box64EC_IsExecutable(addr) ? FillBlock64(addr, is32bits, MAX_INSTS, is_new, 0) : NULL;
+@@ -509,6 +512,12 @@ static dynablock_t* internalDBGetBlock_impl(x64emu_t* emu, uintptr_t addr, int c
+                 block->done = 1;    // don't validate the block if the size is null, but keep the block
+                 rb_inc(my_context->db_sizes, block->x64_size, block->x64_size+1);
+             }
++            #ifdef _WIN32
++            // Another thread may have lifted the protection (its own write to the page) after FillBlock looked and
++            // before the block was in the jump table: it was not marked then, and later writes do not fault.
++            if(gen != getUnprotectGeneration())
++                MarkDynablock(block);
++            #endif
+         }
+     }
+     if(need_lock)
+@@ -579,7 +588,7 @@ static dynablock_t* DBGetBlock_impl(x64emu_t* emu, uintptr_t addr, int create, i
+     db = internalDBGetBlock(emu, addr, create, 1, is32bits, 1, db);
+     if(db && db->done && db->block && getNeedTest(addr)) {
+         //if (db->always_test) SchedYield(); // just calm down...
+-        #ifdef BOX64EC
++        #ifdef _WIN32
+         // protect the code before hashing it: a write that lands after the hash then faults and bumps the generation
+         uint32_t gen = getUnprotectGeneration();
+         if(!is_inhotpage && !db->always_test)
+@@ -620,11 +629,11 @@ static dynablock_t* DBGetBlock_impl(x64emu_t* emu, uintptr_t addr, int create, i
+                         ClearCache(db->block, db->size);
+                     }
+                     #endif
+-                    #ifdef BOX64EC
++                    #ifdef _WIN32
+                     if(gen == getUnprotectGeneration()) {   // else it stays tested at each entry
+                     #endif
+                     protectDBJumpTable((uintptr_t)db->x64_addr, db->x64_size, db->block, db->jmpnext);
+-                    #ifdef BOX64EC
++                    #ifdef _WIN32
+                         // a write fault right before the publication may have unlinked it already
+                         if(gen != getUnprotectGeneration())
+                             MarkDynablock(db);
+diff --git a/src/include/custommem.h b/src/include/custommem.h
+index 2459142d..9c28cc76 100644
+--- a/src/include/custommem.h
++++ b/src/include/custommem.h
+@@ -162,7 +162,7 @@ void protectDBJumpTable(uintptr_t addr, size_t size, void* jump, void* ref);
+ void unprotectDB(uintptr_t addr, size_t size, int mark);    // if mark==0, the blocks are not marked as potentially dirty
+ void neverprotectDB(uintptr_t addr, size_t size, int mark);
+ int isprotectedDB(uintptr_t addr, size_t size);
+-#ifdef BOX64EC
++#ifdef _WIN32
+ uint32_t getUnprotectGeneration(void);
+ #endif
+ #endif

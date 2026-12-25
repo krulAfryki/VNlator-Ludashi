@@ -21,6 +21,8 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0011 exception EFLAGS | HLT, CLI, STI, IN, OUT, INT, UD2 and invalid opcodes show the flags as they were (they were not computed with `SAFEFLAGS<=1`) | `faultregs.c` |
 | 0012 interpreter fault context | A fault in an interpreted instruction shows that instruction and its registers, not those of the last system call. | `smcthreads.c` except |
 | 0013 keep program protection | A page made read-only (or no-access) stays so when it holds code that has run: the write raises an access violation instead of being carried out. Protection changes without execute access are noticed too | `smcthreads.c` readonly, restart |
+| 0014 publish after unprotect | A new block is no longer used unchecked when another thread lifted its page's protection while it was built: a thread could run its own rewritten code as it was before | `smcthreads.c` block (real ARM; in qemu with `tools/vnlab/wowbox64/smc-widen.patch`) |
+| 0015 atomic fault is a write | XCHG and LOCK instructions on a no-access page report a write, as x86 does | `smcthreads.c` restart (real ARM only) |
 
 ## Threads that stop each other (0008, 0009)
 
