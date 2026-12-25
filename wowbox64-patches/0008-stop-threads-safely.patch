@@ -1,0 +1,731 @@
+Let a program stop its own threads: no thread is left stopped while it owns a Box64 lock.
+
+A garbage collector (Mono in Unity) stops every other thread with SuspendThread and then has code translated. A thread
+stopped inside Box64 kept its locks and the program froze for ever. Box64's locks were critical sections, which also go to
+a waiting thread that may be the stopped one. Now they are Box64's own locks, the heap Box64 uses is its own, and
+NtSuspendThread and NtTerminateThread of the program first wait until the other thread has no lock. An access violation
+while Box64 reads code to translate (a call through a bad pointer) releases the lock too and reaches the program.
+
+Waiting for such a lock sleeps on the alert of the thread, which the program's own WaitOnAddress, SRW locks, condition
+variables and critical sections sleep on too. An alert taken here is given back once the lock is taken: without that a
+wake-up for the program could be lost and the program waited for ever.
+
+ src/dynarec/arm64/arm64_next.S |  18 ++
+ src/include/box_mutex.h        |  25 +++
+ src/include/mypthread.h        |  13 +-
+ src/os/os_wine.c               |  47 +++++-
+ wine/common/crt.c              |   2 +-
+ wine/wow64/CMakeLists.txt      |   1 +
+ wine/wow64/threads.c           | 370 +++++++++++++++++++++++++++++++++++++++++
+ wine/wow64/threads.h           |  11 ++
+ wine/wow64/wowbox64.c          |  50 +++++-
+ 9 files changed, 518 insertions(+), 19 deletions(-)
+
+diff --git a/src/dynarec/arm64/arm64_next.S b/src/dynarec/arm64/arm64_next.S
+index 45d15ff8..06cac239 100644
+--- a/src/dynarec/arm64/arm64_next.S
++++ b/src/dynarec/arm64/arm64_next.S
+@@ -17,8 +17,17 @@
+ arm64_next:
+     // emu is r0
+     // IP address is r1
++#ifdef WOW64
++    // all of the guest registers: LinkNext translates, and a fault there is raised to the program from emu
++    stp     x10, x11, [x0, #(8 * 0)]
++    stp     x12, x13, [x0, #(8 * 2)]
++    stp     x14, x15, [x0, #(8 * 4)]
++    stp     x16, x17, [x0, #(8 * 6)]
++    stp     x26, x27, [x0, #(8 * 16)]    // flags and RIP
++#else
+     str     x14, [x0, #(8 * 4)]   // RSP
+     str     x27, [x0, #(8 * 17)]  // RIP
++#endif
+     sub     sp,  sp,  (8 * 12)
+     stp     x0,  x1,  [sp, (8 *  0)]
+     stp     x10, x11, [sp, (8 *  2)]
+@@ -56,8 +65,17 @@ arm64_next:
+ arm64_next_invalid:
+     // emu is r0
+     // IP address is r1
++#ifdef WOW64
++    // all of the guest registers: LinkNext translates, and a fault there is raised to the program from emu
++    stp     x10, x11, [x0, #(8 * 0)]
++    stp     x12, x13, [x0, #(8 * 2)]
++    stp     x14, x15, [x0, #(8 * 4)]
++    stp     x16, x17, [x0, #(8 * 6)]
++    stp     x26, x27, [x0, #(8 * 16)]    // flags and RIP
++#else
+     str     x14, [x0, #(8 * 4)]   // RSP
+     str     x27, [x0, #(8 * 17)]  // RIP
++#endif
+     sub     sp,  sp,  (8 * 12)
+     stp     x0,  x1,  [sp, (8 *  0)]
+     stp     x10, x11, [sp, (8 *  2)]
+diff --git a/src/include/box_mutex.h b/src/include/box_mutex.h
+new file mode 100644
+index 00000000..fb75cc58
+--- /dev/null
++++ b/src/include/box_mutex.h
+@@ -0,0 +1,25 @@
++// SPDX-License-Identifier: MIT
++#ifndef __BOX_MUTEX_H_
++#define __BOX_MUTEX_H_
++
++#include <stdint.h>
++
++// Box64's locks under WoW64, in place of RTL_CRITICAL_SECTION. A program may stop one of its threads at any moment
++// (SuspendThread, the garbage collector of Mono), so a lock is never handed to a waiting thread, which may be the
++// stopped one, and the thread that stops another can tell whether it owns a lock. See wine/wow64/threads.c.
++#define BOX_MUTEX_WAITERS 8
++
++typedef struct box_mutex_s {
++    volatile uint32_t owner;    // thread id, 0 when free
++    uint32_t count;             // times the owner took it
++    volatile uint32_t waiting;  // one bit per used entry of waiter
++    volatile uint32_t waiter[BOX_MUTEX_WAITERS];    // ids of sleeping threads, to wake them
++} box_mutex_t;
++
++void box_mutex_init(box_mutex_t* m);
++int box_mutex_lock(box_mutex_t* m);        // 0, as pthread's
++int box_mutex_trylock(box_mutex_t* m);    // 0 when taken
++int box_mutex_unlock(box_mutex_t* m);
++int box_mutex_held(const box_mutex_t* m); // by the calling thread
++
++#endif // __BOX_MUTEX_H_
+diff --git a/src/include/mypthread.h b/src/include/mypthread.h
+index 8add95b6..eeace928 100644
+--- a/src/include/mypthread.h
++++ b/src/include/mypthread.h
+@@ -7,18 +7,27 @@
+ #else
+ #include <windows.h>
+ 
++typedef void* pthread_key_t;
++typedef void* pthread_mutexattr_t;
++#ifdef WOW64
++#include "box_mutex.h"
++#define pthread_mutex_t box_mutex_t
++#define pthread_mutex_init(x, y) box_mutex_init(x)
++#define pthread_mutex_lock(x) box_mutex_lock(x)
++#define pthread_mutex_unlock(x) box_mutex_unlock(x)
++#define pthread_mutex_trylock(x) box_mutex_trylock(x)
++#else
+ NTSTATUS  WINAPI RtlEnterCriticalSection(RTL_CRITICAL_SECTION *);
+ NTSTATUS  WINAPI RtlLeaveCriticalSection(RTL_CRITICAL_SECTION *);
+ BOOL      WINAPI RtlTryEnterCriticalSection(RTL_CRITICAL_SECTION *);
+ NTSTATUS  WINAPI RtlInitializeCriticalSection(RTL_CRITICAL_SECTION *);
+ 
+-typedef void* pthread_key_t;
+-typedef void* pthread_mutexattr_t;
+ #define pthread_mutex_t RTL_CRITICAL_SECTION
+ #define pthread_mutex_init(x, y) RtlInitializeCriticalSection(x)
+ #define pthread_mutex_lock(x) RtlEnterCriticalSection(x)
+ #define pthread_mutex_unlock(x) RtlLeaveCriticalSection(x)
+ #define pthread_mutex_trylock(x) !RtlTryEnterCriticalSection(x)
++#endif
+ 
+ #define pthread_mutex_destroy(x) 0
+ #define pthread_mutexattr_init(x) 0
+diff --git a/src/os/os_wine.c b/src/os/os_wine.c
+index 78014827..003f5fad 100644
+--- a/src/os/os_wine.c
++++ b/src/os/os_wine.c
+@@ -9,6 +9,9 @@
+ #include "debug.h"
+ #include "env.h"
+ #include "wine/compiler.h"
++#ifdef WOW64
++#include "box_mutex.h"
++#endif
+ #ifdef WOA
+ NTSYSAPI ULONG __cdecl DbgPrint(const char*, ...);
+ #else
+@@ -385,10 +388,35 @@ int InternalMunmap(void* addr, unsigned long length)
+     return munmap(addr, length);
+ }
+ 
++#ifdef WOW64
++// Box64 has its own heap, used under its own lock: a thread is never stopped while it holds a Box64 lock
++// (wine/wow64/threads.c), which the process heap does not promise. A collector that stops the threads and then has
++// code translated must not wait for one of them.
++box_mutex_t box_heap_lock;
++
++static HANDLE lock_heap(void)
++{
++    static HANDLE heap;
++    box_mutex_lock(&box_heap_lock);
++    if (!heap)
++        heap = RtlCreateHeap(HEAP_GROWABLE | HEAP_NO_SERIALIZE, NULL, 0, 0, NULL, NULL);
++    return heap;
++}
++
++static void unlock_heap(void)
++{
++    box_mutex_unlock(&box_heap_lock);
++}
++#else
++static HANDLE lock_heap(void) { return GetProcessHeap(); }
++static void unlock_heap(void) {}
++#endif
++
+ void* WinMalloc(size_t size)
+ {
+-    void* ret;
+-    ret = RtlAllocateHeap(GetProcessHeap(), 0, size);
++    HANDLE heap = lock_heap();
++    void* ret = RtlAllocateHeap(heap, 0, size);
++    unlock_heap();
+     return ret;
+ }
+ 
+@@ -397,25 +425,30 @@ void* WinRealloc(void* ptr, size_t size)
+     void* ret;
+     if (!ptr)
+         return WinMalloc(size);
+-    ret = RtlReAllocateHeap(GetProcessHeap(), HEAP_ZERO_MEMORY, ptr, size);
++    HANDLE heap = lock_heap();
++    ret = RtlReAllocateHeap(heap, HEAP_ZERO_MEMORY, ptr, size);
++    unlock_heap();
+     return ret;
+ }
+ 
+ void* WinCalloc(size_t nmemb, size_t size)
+ {
+-    void* ret;
+-    ret = RtlAllocateHeap(GetProcessHeap(), HEAP_ZERO_MEMORY, nmemb * size);
++    HANDLE heap = lock_heap();
++    void* ret = RtlAllocateHeap(heap, HEAP_ZERO_MEMORY, nmemb * size);
++    unlock_heap();
+     return ret;
+ }
+ 
+ void WinFree(void* ptr)
+ {
+-    RtlFreeHeap(GetProcessHeap(), 0, ptr);
++    HANDLE heap = lock_heap();
++    RtlFreeHeap(heap, 0, ptr);
++    unlock_heap();
+ }
+ 
+ void free(void* ptr)
+ {
+-    RtlFreeHeap(GetProcessHeap(), 0, ptr);
++    WinFree(ptr);
+ }
+ 
+ void PrintfFtrace(int prefix, const char* fmt, ...)
+diff --git a/wine/common/crt.c b/wine/common/crt.c
+index bc2d3d0c..a241d1ab 100644
+--- a/wine/common/crt.c
++++ b/wine/common/crt.c
+@@ -144,7 +144,7 @@ int snprintf(char* restrict s, size_t n, const char* restrict fmt, ...)
+ 
+ char* strdup(const char* s)
+ {
+-    char* buf = (char*)RtlAllocateHeap(GetProcessHeap(), 0, strlen(s) + 1);
++    char* buf = (char*)WinMalloc(strlen(s) + 1);    // freed by box_free
+     if (buf) strcpy(buf, s);
+     return buf;
+ }
+diff --git a/wine/wow64/CMakeLists.txt b/wine/wow64/CMakeLists.txt
+index 9f4a2808..dd481061 100644
+--- a/wine/wow64/CMakeLists.txt
++++ b/wine/wow64/CMakeLists.txt
+@@ -27,6 +27,7 @@ set(WOW64_MAIN_SRC
+     "${BOX64_ROOT}/wine/common/crt.c"
+     "${BOX64_ROOT}/wine/common/wrt.c"
+     "${BOX64_ROOT}/wine/wow64/wowbox64.c"
++    "${BOX64_ROOT}/wine/wow64/threads.c"
+     "${BOX64_ROOT}/src/libtools/hbreak.c"
+ )
+ 
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+new file mode 100644
+index 00000000..88971ca0
+--- /dev/null
++++ b/wine/wow64/threads.c
+@@ -0,0 +1,370 @@
++// SPDX-License-Identifier: MIT
++// A program may stop one of its own threads at any moment (SuspendThread), and the garbage collector of Mono (Unity)
++// does it all the time, then has new code translated while the others stand. So a thread is never left stopped while it
++// owns a Box64 lock: the thread that stops it first closes a gate, so that it takes no new lock, waits until it has
++// none, stops it, looks again once it stands still, and opens the gate. Box64's locks are not critical sections because
++// those go to a thread that waits, which may be the stopped one.
++// Not covered: a thread stopped by another process (a debugger), which cannot see these locks.
++#include <stddef.h>
++#include <stdio.h>
++#include <windows.h>
++#include <ntstatus.h>
++#include <winternl.h>
++
++#include "debug.h"
++#include "box_mutex.h"
++#include "wine/compiler.h"
++#include "threads.h"
++
++#define THREAD_ID()  ((uint32_t)(uintptr_t)((HANDLE*)NtCurrentTeb())[9])
++#define PROCESS_ID() (((HANDLE*)NtCurrentTeb())[8])
++
++NTSTATUS WINAPI NtSuspendThread(HANDLE, ULONG*);
++NTSTATUS WINAPI NtResumeThread(HANDLE, ULONG*);
++NTSTATUS WINAPI NtGetContextThread(HANDLE, CONTEXT*);
++NTSTATUS WINAPI NtDuplicateObject(HANDLE, HANDLE, HANDLE, HANDLE*, ACCESS_MASK, ULONG, ULONG);
++NTSTATUS WINAPI NtDelayExecution(BOOLEAN, const LARGE_INTEGER*);
++NTSTATUS WINAPI NtYieldExecution(void);
++NTSTATUS WINAPI NtWaitForAlertByThreadId(const void*, const LARGE_INTEGER*);
++NTSTATUS WINAPI NtAlertThreadByThreadId(HANDLE);
++PVOID WINAPI RtlCreateHeap(ULONG, PVOID, SIZE_T, SIZE_T, PVOID, PRTL_HEAP_PARAMETERS);
++
++// ---- the locks
++
++#define ALL_OTHERS (~0u)
++static volatile uint32_t gate_thread;   // the thread that is about to be stopped, or ALL_OTHERS
++static volatile uint32_t gate_keeper;   // the thread that stops it
++extern box_mutex_t box_heap_lock;
++static box_mutex_t* locks[16] = {&box_heap_lock};   // every Box64 lock
++static box_mutex_t stop_lock;   // one thread stops others at a time; not in the list
++
++void box_mutex_init(box_mutex_t* m)
++{
++    memset(m, 0, sizeof(*m));
++    for (int i = 0; i < 16; ++i) {
++        if (locks[i] == m)
++            return;
++        if (!locks[i]) {
++            locks[i] = m;
++            return;
++        }
++    }
++}
++
++int box_mutex_held(const box_mutex_t* m)
++{
++    return m->owner == THREAD_ID();
++}
++
++static int owns_lock(uint32_t tid, const box_mutex_t* except)
++{
++    for (int i = 0; i < 16 && locks[i]; ++i)
++        if (locks[i] != except && __atomic_load_n(&locks[i]->owner, __ATOMIC_SEQ_CST) == tid)
++            return 1;
++    return 0;
++}
++
++// A thread that has a lock must be able to take more, to finish what it does.
++static int gate_closed(uint32_t tid, const box_mutex_t* taken)
++{
++    uint32_t target = __atomic_load_n(&gate_thread, __ATOMIC_SEQ_CST);
++    if (target != tid && (target != ALL_OTHERS || gate_keeper == tid))
++        return 0;
++    return !owns_lock(tid, taken);
++}
++
++static void release(box_mutex_t* m)
++{
++    __atomic_store_n(&m->owner, 0, __ATOMIC_SEQ_CST);
++    uint32_t waiting = __atomic_load_n(&m->waiting, __ATOMIC_SEQ_CST);
++    for (int i = 0; waiting; ++i, waiting >>= 1) {
++        uint32_t tid = m->waiter[i];
++        if ((waiting & 1) && tid)
++            NtAlertThreadByThreadId((HANDLE)(uintptr_t)tid);
++    }
++}
++
++static int try_take(box_mutex_t* m, uint32_t tid)
++{
++    uint32_t nobody = 0;
++    if (m->owner || !__atomic_compare_exchange_n(&m->owner, &nobody, tid, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED))
++        return 0;
++    // Taken first, then the gate: the stopping thread closes the gate, then looks for the owner, so one of the two sees
++    // the other. A thread stopped in between is found by the second look and runs on until it has given the lock back.
++    if (gate_closed(tid, m)) {
++        release(m);
++        return 0;
++    }
++    return 1;
++}
++
++// Sleeps until the lock may be free. It gets nothing while it sleeps, so it may be stopped here.
++// Says whether it took the alert of this thread.
++static int wait_for(box_mutex_t* m, uint32_t tid)
++{
++    LARGE_INTEGER time = {.QuadPart = -10000};    // 1 ms, in case no entry is free or a wake up is lost
++    int alerted = 0;
++    for (int i = 0; i < 64 && m->owner; ++i)
++        __asm__ __volatile__("yield");
++    if (!m->owner && !gate_closed(tid, NULL))
++        return 0;
++    int slot = -1;
++    for (int i = 0; i < BOX_MUTEX_WAITERS && slot < 0; ++i) {
++        uint32_t nobody = 0;
++        if (__atomic_compare_exchange_n(&m->waiter[i], &nobody, tid, 0, __ATOMIC_SEQ_CST, __ATOMIC_RELAXED))
++            slot = i;
++    }
++    if (slot >= 0)
++        __atomic_or_fetch(&m->waiting, 1u << slot, __ATOMIC_SEQ_CST);
++    if (__atomic_load_n(&m->owner, __ATOMIC_SEQ_CST) || gate_closed(tid, NULL))
++        alerted = NtWaitForAlertByThreadId(m, &time) == STATUS_ALERTED;
++    if (slot >= 0) {
++        __atomic_and_fetch(&m->waiting, ~(1u << slot), __ATOMIC_SEQ_CST);
++        __atomic_store_n(&m->waiter[slot], 0, __ATOMIC_SEQ_CST);
++    }
++    return alerted;
++}
++
++int box_mutex_lock(box_mutex_t* m)
++{
++    uint32_t tid = THREAD_ID();
++    if (m->owner == tid) {
++        ++m->count;
++        return 0;
++    }
++    int alerted = 0;
++    while (!try_take(m, tid))
++        alerted |= wait_for(m, tid);
++    m->count = 1;
++    // A thread has one alert. WaitOnAddress, SRW locks, condition variables and critical sections of the program sleep
++    // on it too, and translation comes between their queueing and their sleep. So an alert taken here may have been
++    // theirs: give it back, once, now that nothing here waits any more. They all expect a wake-up too many.
++    if (alerted)
++        NtAlertThreadByThreadId((HANDLE)(uintptr_t)tid);
++    return 0;
++}
++
++int box_mutex_trylock(box_mutex_t* m)
++{
++    uint32_t tid = THREAD_ID();
++    if (m->owner == tid) {
++        ++m->count;
++        return 0;
++    }
++    if (!try_take(m, tid))
++        return 1;
++    m->count = 1;
++    return 0;
++}
++
++int box_mutex_unlock(box_mutex_t* m)
++{
++    if (m->owner == THREAD_ID() && !--m->count)
++        release(m);
++    return 0;
++}
++
++// Forgets an ended thread. It can only have been waiting, or about to give back a lock the closed gate refused it.
++static void forget_thread(uint32_t tid)
++{
++    for (int k = -1; k < 16; ++k) {
++        box_mutex_t* m = k < 0 ? &stop_lock : locks[k];
++        if (!m)
++            break;
++        for (int i = 0; i < BOX_MUTEX_WAITERS; ++i)
++            if (m->waiter[i] == tid) {
++                __atomic_and_fetch(&m->waiting, ~(1u << i), __ATOMIC_SEQ_CST);
++                m->waiter[i] = 0;
++            }
++        if (m->owner == tid)
++            release(m);
++    }
++}
++
++// ---- stopping and ending threads
++
++// Waits until the thread, or each other thread, has no lock. The gate must be closed for it.
++static void wait_without_locks(uint32_t target)
++{
++    LARGE_INTEGER time = {.QuadPart = -1000};
++    for (int i = 0;; ++i) {
++        int busy = 0;
++        if (target != ALL_OTHERS)
++            busy = owns_lock(target, NULL);
++        else
++            for (int k = 0; k < 16 && locks[k]; ++k) {
++                uint32_t owner = __atomic_load_n(&locks[k]->owner, __ATOMIC_SEQ_CST);
++                busy |= owner && owner != gate_keeper;
++            }
++        if (!busy)
++            return;
++        if (i == 5000) {    // some seconds: the lock was left behind, so go on as without the gate
++            printf_log(LOG_NONE, "[BOX64] thread %04x keeps a lock, stopping it all the same\n", target);
++            return;
++        }
++        if (i < 64)
++            NtYieldExecution();
++        else
++            NtDelayExecution(FALSE, &time);
++    }
++}
++
++static void close_gate(uint32_t target)
++{
++    gate_keeper = THREAD_ID();
++    __atomic_store_n(&gate_thread, target, __ATOMIC_SEQ_CST);
++    wait_without_locks(target);
++}
++
++static void open_gate(void)
++{
++    __atomic_store_n(&gate_thread, 0, __ATOMIC_SEQ_CST);
++}
++
++// Looks at a thread that was told to stop. False when it holds a lock (it stopped just after taking one, before it saw
++// the gate) and must run on a little. A thread is only left stopped with none.
++static int stopped_well(HANDLE thread, uint32_t tid)
++{
++    CONTEXT context;
++    context.ContextFlags = CONTEXT_CONTROL;
++    // Wine stops a thread some time after NtSuspendThread returns: this waits for it
++    return NtGetContextThread(thread, &context) || !owns_lock(tid, NULL);
++}
++
++// Time for a resumed thread to run: a yield does not give it any
++static void let_run(uint32_t tid, int attempt)
++{
++    LARGE_INTEGER time = {.QuadPart = attempt < 20 ? -1000 : -10000};
++    NtDelayExecution(FALSE, &time);
++    wait_without_locks(tid);
++}
++
++#define ATTEMPTS 100    // then the thread is taken as it is
++
++typedef struct {
++    NTSTATUS exit_status;
++    TEB* teb;
++    HANDLE process, thread;
++    ULONG_PTR affinity;
++    LONG priority, base_priority;
++} thread_info_t;
++
++// A handle with the rights needed here for a thread of this process that is not the calling one, else NULL.
++static HANDLE other_thread(UINT arg, thread_info_t* info)
++{
++    HANDLE thread;
++    if (NtDuplicateObject(NtCurrentProcess(), (HANDLE)(LONG_PTR)(LONG)arg, NtCurrentProcess(), &thread,
++            THREAD_SUSPEND_RESUME | THREAD_GET_CONTEXT | THREAD_QUERY_INFORMATION | SYNCHRONIZE, 0, 0))
++        return NULL;
++    if (!NtQueryInformationThread(thread, ThreadBasicInformation, info, sizeof(*info), NULL)
++        && info->process == PROCESS_ID() && (uint32_t)(uintptr_t)info->thread != THREAD_ID())
++        return thread;
++    NtClose(thread);
++    return NULL;
++}
++
++// NtSuspendThread and NtTerminateThread on another thread of this process.
++static NTSTATUS stop_thread(UINT id, UINT* args, int terminate)
++{
++    thread_info_t info;
++    HANDLE thread = other_thread(args[0], &info);
++    if (!thread)
++        return Wow64SystemServiceEx(id, args);
++    uint32_t tid = (uint32_t)(uintptr_t)info.thread;
++    box_mutex_lock(&stop_lock);
++    close_gate(tid);
++    NTSTATUS status;
++    for (int i = 0;; ++i) {
++        // a thread to be ended is stopped first: Wine says that it has ended while it may still run and take a lock
++        status = terminate ? NtSuspendThread(thread, NULL) : Wow64SystemServiceEx(id, args);
++        if (!NT_SUCCESS(status))
++            break;
++        if (stopped_well(thread, tid) || i == ATTEMPTS)
++            break;
++        NtResumeThread(thread, NULL);
++        let_run(tid, i);
++    }
++    if (terminate) {
++        int stopped = NT_SUCCESS(status);
++        status = Wow64SystemServiceEx(id, args);
++        if (NT_SUCCESS(status)) {
++            LARGE_INTEGER time = {.QuadPart = -10000000};
++            if (!NtWaitForSingleObject(thread, FALSE, &time))
++                forget_thread(tid);
++        } else if (stopped) {
++            NtResumeThread(thread, NULL);
++        }
++    }
++    open_gate();
++    box_mutex_unlock(&stop_lock);
++    NtClose(thread);
++    return status;
++}
++
++// NtTerminateProcess(0): ends all other threads, and this one goes on to run the program's exit code.
++static NTSTATUS end_other_threads(UINT id, UINT* args)
++{
++    LARGE_INTEGER time = {.QuadPart = -500000};
++    box_mutex_lock(&stop_lock);
++    close_gate(ALL_OTHERS);
++    NTSTATUS status = Wow64SystemServiceEx(id, args);
++    if (NT_SUCCESS(status)) {
++        NtDelayExecution(FALSE, &time);    // they end some time after the call returns
++        for (int k = 0; k < 16 && locks[k]; ++k)
++            if (locks[k]->owner && locks[k]->owner != gate_keeper)
++                release(locks[k]);
++    }
++    open_gate();
++    box_mutex_unlock(&stop_lock);
++    return status;
++}
++
++// ---- the system calls of the program
++
++static UINT id_suspend = ~0u, id_terminate_thread = ~0u, id_terminate_process = ~0u;
++
++NTSTATUS box_system_service(UINT id, UINT* args)
++{
++    if (id == id_suspend)
++        return stop_thread(id, args, 0);
++    if (id == id_terminate_thread)
++        return stop_thread(id, args, 1);
++    if (id == id_terminate_process && !args[0])
++        return end_other_threads(id, args);
++    return Wow64SystemServiceEx(id, args);
++}
++
++// The number of a system call, as the stub of the 32 bit ntdll has it: mov eax, number
++static UINT syscall_id(HMODULE ntdll32, const char* name)
++{
++    const uint8_t* code = RtlFindExportedRoutineByName(ntdll32, name);
++    if (code && code[0] == 0xe8 && code[12] == 0xb8)    // position independent build: call, pop, mov edx first
++        code += 12;
++    if (code && code[0] == 0xb8)
++        return *(const UINT*)(code + 1);
++    printf_log(LOG_NONE, "[BOX64] %s not found, threads that stop each other can freeze\n", name);
++    return ~0u;
++}
++
++void box_threads_init(void)
++{
++    // the start of SYSTEM_DLL_INIT_BLOCK, up to the address of the 32 bit ntdll
++    struct {
++        ULONG version, unknown1[3];
++        ULONG64 unknown2, routines[6], ntdll_handle;
++    } *block;
++    UNICODE_STRING name;
++    HMODULE ntdll;
++    RtlInitUnicodeString(&name, L"ntdll.dll");
++    if (LdrGetDllHandle(NULL, 0, &name, &ntdll))
++        return;
++    block = RtlFindExportedRoutineByName(ntdll, "LdrSystemDllInitBlock");
++    if (!block || !block->ntdll_handle) {
++        printf_log(LOG_NONE, "[BOX64] 32 bit ntdll not found, threads that stop each other can freeze\n");
++        return;
++    }
++    HMODULE ntdll32 = (HMODULE)(uintptr_t)block->ntdll_handle;
++    id_suspend = syscall_id(ntdll32, "NtSuspendThread");
++    id_terminate_thread = syscall_id(ntdll32, "NtTerminateThread");
++    id_terminate_process = syscall_id(ntdll32, "NtTerminateProcess");
++}
+diff --git a/wine/wow64/threads.h b/wine/wow64/threads.h
+new file mode 100644
+index 00000000..b394edad
+--- /dev/null
++++ b/wine/wow64/threads.h
+@@ -0,0 +1,11 @@
++// SPDX-License-Identifier: MIT
++#ifndef __WOW64_THREADS_H_
++#define __WOW64_THREADS_H_
++
++#include <windows.h>
++
++void box_threads_init(void);
++// Wow64SystemServiceEx, with the calls that stop or end another thread made safe
++NTSTATUS box_system_service(UINT id, UINT* args);
++
++#endif
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index a0967f0b..3ddf4955 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -31,6 +31,9 @@
+ #include "wine/debug.h"
+ #include "hostext.h"
+ #include "sysinfo.h"
++#include "box_mutex.h"
++#include "dynarec_native.h"
++#include "threads.h"
+ 
+ void adjustregs(x64emu_t* emu, void* pc);
+ 
+@@ -416,12 +419,15 @@ NTSTATUS WINAPI BTCpuProcessInit(void)
+ #endif
+ 
+     box64_context.db_sizes = rbtree_init("db_sizes");
+-    RtlInitializeCriticalSection(&box64_context.mutex_dyndump);
+-    RtlInitializeCriticalSection(&box64_context.mutex_trace);
+-    RtlInitializeCriticalSection(&box64_context.mutex_tls);
+-    RtlInitializeCriticalSection(&box64_context.mutex_thread);
+-    RtlInitializeCriticalSection(&box64_context.mutex_bridge);
+-    RtlInitializeCriticalSection(&box64_context.mutex_lock);
++    box_mutex_init(&box64_context.mutex_dyndump);
++    box_mutex_init(&box64_context.mutex_trace);
++    box_mutex_init(&box64_context.mutex_tls);
++    box_mutex_init(&box64_context.mutex_thread);
++    box_mutex_init(&box64_context.mutex_bridge);
++    box_mutex_init(&box64_context.mutex_lock);
++#ifndef WOA
++    box_threads_init();
++#endif
+ 
+     InitX64Trace(&box64_context);
+ 
+@@ -525,6 +531,29 @@ static void handle_misaligned_lrcpc(CONTEXT* ctx, dynablock_t* db)
+         NtContinue(ctx, FALSE);
+ }
+ 
++extern void* current_helper;    // set while a block is being translated
++
++// An access violation in Box64's own code leaves the locks it took there. Reading code from unmapped memory is the
++// case that happens: a call through a bad pointer. Without this the next thread to translate waits for ever.
++static void recover_from_fault(x64emu_t* emu, const EXCEPTION_RECORD* rec)
++{
++    if (box_mutex_held(&my_context->mutex_lock))    // held around an instruction with LOCK in the interpreter
++        box_mutex_unlock(&my_context->mutex_lock);
++    if (!box_mutex_held(&my_context->mutex_dyndump) || !current_helper)
++        return;
++    CancelBlock64(0);
++    while (box_mutex_held(&my_context->mutex_dyndump))
++        box_mutex_unlock(&my_context->mutex_dyndump);
++    // the program gets the fault a processor would give it for running that address
++    EXCEPTION_RECORD fault = {0};
++    fault.ExceptionCode = EXCEPTION_ACCESS_VIOLATION;
++    fault.ExceptionAddress = ULongToPtr(R_EIP);
++    fault.NumberParameters = 2;
++    fault.ExceptionInformation[0] = EXCEPTION_EXECUTE_FAULT;
++    fault.ExceptionInformation[1] = rec->ExceptionInformation[1];
++    WowBox64_RaiseGuestException(emu, &fault);
++}
++
+ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ {
+     printf_log(LOG_DEBUG, "BTCpuResetToConsistentState(%p)\n", ptrs);
+@@ -559,8 +588,11 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+     }
+ 
+     dynablock_t* db = FindDynablockFromNativeAddress((void*)ctx->Pc);
+-    if (!db)
++    if (!db) {
++        if (rec->ExceptionCode == EXCEPTION_ACCESS_VIOLATION)
++            recover_from_fault(emu, rec);
+         return STATUS_SUCCESS;
++    }
+     if (rec->ExceptionCode == STATUS_DATATYPE_MISALIGNMENT)
+         handle_misaligned_lrcpc(ctx, db);
+ 
+@@ -659,7 +691,7 @@ NTSTATUS WINAPI BTCpuThreadInit(void)
+ {
+     printf_log(LOG_DEBUG, "BTCpuThreadInit()\n");
+     WOW64_CONTEXT* ctx;
+-    x64emu_t* emu = RtlAllocateHeap(GetProcessHeap(), HEAP_ZERO_MEMORY, sizeof(*emu));
++    x64emu_t* emu = WinCalloc(1, sizeof(*emu));    // Box64's heap, which BTCpuThreadTerm frees it from
+ 
+     if (!emu)
+         return STATUS_NO_MEMORY;
+@@ -749,7 +781,7 @@ void EmitInterruptionImpl(x64emu_t* emu, int code)
+             ctx->Esp = R_ESP;
+             R_EAX = __wine_unix_call_dispatcher(handle_low | (handle_high << 32), code, (void*)args);
+         } else {
+-            R_EAX = Wow64SystemServiceEx(id, ULongToPtr(ctx->Esp + 4));
++            R_EAX = box_system_service(id, ULongToPtr(ctx->Esp + 4));
+         }
+ #endif
+ 
