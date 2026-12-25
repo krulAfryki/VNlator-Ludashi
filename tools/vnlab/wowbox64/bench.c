@@ -53,6 +53,23 @@ static void x87(int n) {
             out[i + 2] = M[6] * x + M[7] * y + M[8] * z + (int)(x * 100.0f);
         }
 }
+/* the same with SSE2, as newer compilers build it: doubles, conversions both ways, compares */
+__attribute__((target("sse2,fpmath=sse"))) static void sse(int n) {
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < 3000; i += 3) {
+            double x = pts[i], y = pts[i + 1], z = pts[i + 2];
+            double r = M[0] * x + M[1] * y + M[2] * z;
+            if (r < 0) r = -r;
+            out[i] = (float)r;
+            out[i + 1] = (float)(int)(x * 255.0 + 0.5) + (float)(int)(y * 100.0f);
+            out[i + 2] = (float)(M[6] * x + M[7] * y + M[8] * z);
+        }
+}
+/* x87 float to int with the rounding mode changed around it: the classic (int) cast of old compilers */
+static void ftol(int n) {
+    for (int k = 0; k < n; k++)
+        for (int i = 0; i < 3000; i++) out[i] = (float)((int)(pts[i] * 255.0f) & 255);
+}
 /* LZSS-like decode: byte loads and stores, shifts, branches */
 static void decode(int n) {
     for (int k = 0; k < n; k++) {
@@ -110,7 +127,7 @@ static void interp(int n) {
 
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*f)(int); int n; } t[] = {
-        {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"decode", decode, 240}, {"unal", unal, 80}, {"calls", calls, 40}, {"interp", interp, 40}};
+        {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"sse", sse, 4000}, {"ftol", ftol, 2000}, {"decode", decode, 240}, {"unal", unal, 80}, {"calls", calls, 40}, {"interp", interp, 40}};
     for (int i = 0; i < W * H; i++) src[i] = i * 2654435761u;
     for (unsigned i = 0; i < sizeof packed; i++) packed[i] = (i * 2654435761u) >> 13;
     for (int i = 0; i < 3000; i++) pts[i] = (float)((i * 37) % 1000) / 7.0f;
