@@ -11,6 +11,8 @@
 - `qemu-write-fault.patch`: **needed in that Wine** (`dlls/ntdll/unix/signal_arm64.c`). qemu-user
   gives no fault status, so Wine sees every write fault as a read and self-modifying code tests
   fail on every build.
+- **qemu 8.2 (Ubuntu 24.04) is wrong for builds with patch 0006**: STLUR with a negative offset writes to a wrong address, every
+  program dies at start. `ldapur-check.c` tells; qemu 10 is right: `QEMU_A64=/path/to/qemu-aarch64` for `run.sh` and `game.sh`.
 - `bench.c`: speed loops (blit, MMX blend, x87, decode, calls, interpreter). Ratios only; memory
   barriers (`STRONGMEM`) cost almost nothing under qemu on x86.
 - Truth for a test: run the same `cpu.exe` with the host's x86 Wine.

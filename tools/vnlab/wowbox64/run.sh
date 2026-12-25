@@ -11,7 +11,8 @@ i686-w64-mingw32-g++ -O2 -std=gnu++17 -D__USE_MINGW_ANSI_STDIO=1 -mconsole -stat
   "$here/runner.cpp" "$here"/../../vnprobe/cpu_tests.cpp "$here"/../../vnprobe/cpu_x87_tests.cpp -o "$work/cpu.exe"
 # qemu only inside this namespace
 mount -t binfmt_misc none /proc/sys/fs/binfmt_misc
-grep -v '^#' /usr/lib/binfmt.d/qemu-aarch64.conf | head -1 > /proc/sys/fs/binfmt_misc/register
+# QEMU_A64: another qemu-aarch64. qemu 8.2 writes STLUR with a negative offset to a wrong address (README.md).
+sed -n "/^:/{s,:/usr/[^:]*:,:${QEMU_A64:-/usr/libexec/qemu-binfmt/aarch64-binfmt-P}:,p;q}" /usr/lib/binfmt.d/qemu-aarch64.conf > /proc/sys/fs/binfmt_misc/register
 export QEMU_LD_PREFIX=/usr/aarch64-linux-gnu WINEDEBUG=-all WINEPREFIX="$work/pfx" \
   WINEDLLOVERRIDES="winemenubuilder.exe=d;mscoree=d;mshtml=d"
 c="$WINEPREFIX/drive_c"

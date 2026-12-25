@@ -14,6 +14,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0004 banner | The log names the patched build | - |
 | 0005 leave self-modified block | A block that writes into itself does not run its old translation | `cpu.selfmod_same_page` |
 | 0006 LRCPC order | x86 memory order (STRONGMEM) through the CPU's ordered loads and stores (LDAPUR/STLUR) instead of barriers; an access that crosses 16 bytes is patched to the plain form | `litmus.c`, `bench.c`, `cpu.unaligned*` |
+| 0007 loads only | `BOX64_DYNAREC_ORDER=1`: order loads (LDAPUR), not stores | `litmus.c`, `bench.c` |
 
 ## Patches of 0.4.4-vn that upstream made unnecessary
 
@@ -31,28 +32,36 @@ preset values were silently dropped (upstream fixed it in 8851be92). The app end
 
 ## If a game still misbehaves with threads (hangs, locks with no owner)
 
-Speed on real ARM hardware (GitHub ARM runner, Neoverse-N2, workflow "ARM lab" on `experimental`; ms, lower is faster):
+Real ARM hardware (GitHub ARM runners, workflow "ARM lab" on `experimental`, 16 machines, 2026-12-25). Times in ms, lower is
+faster; the last column is how many rounds of a message between two threads arrived in the wrong order (average).
 
-| | blit | unpack | unaligned copy | interpreter | order violations |
+| Neoverse N2 (13 machines) | blit | unpack | ftol | interpreter | wrong order |
 |---|---|---|---|---|---|
-| 0.4.4, STRONGMEM=0 | 12.0 | 10.4 | 1.9 | 6.2 | 53,528 |
-| 0.4.4, STRONGMEM=1 | 28.8 | 27.5 | 15.9 | 9.9 | 3,506 |
-| 0.4.5-vn, STRONGMEM=1, ALIGNMENT=0 | 13.1 | 10.4 | 1.9 | 7.7 | 0 |
+| 0.4.4, STRONGMEM=0 | 12.2 | 10.4 | 25.8 | 6.1 | 32 % |
+| 0.4.4, STRONGMEM=1 (barriers) | 28.6 | 27.5 | 27.9 | 9.8 | 5 % |
+| 0.4.5-vn, STRONGMEM=0 | 12.4 | 10.4 | 4.2 | 6.1 | 28 % |
+| 0.4.5-vn, STRONGMEM=1, ORDER=1 (loads) | 12.6 | 10.4 | 4.2 | 5.8 | 0.04 % |
+| 0.4.5-vn, STRONGMEM=1 (all) | 13.3 | 10.4 | 9.3 | 7.7 | 0 |
 
-**It depends on the CPU.** Another machine of the same service (a newer Neoverse core with AFP and RNDR) took, for 0.4.5-vn:
+| Neoverse V3 (part 0xd84, 3 machines) | blit | unpack | ftol | interpreter | wrong order |
+|---|---|---|---|---|---|
+| 0.4.4, STRONGMEM=0 | 9.1 | 7.2 | 27.7 | 5.0 | 63 % |
+| 0.4.4, STRONGMEM=1 (barriers) | 29.9 | 29.3 | 30.6 | 10.3 | 8 % |
+| 0.4.5-vn, STRONGMEM=0 | 9.1 | 7.3 | 3.0 | 5.0 | 68 % |
+| 0.4.5-vn, STRONGMEM=1, ORDER=1 (loads) | 9.3 | 7.4 | 5.1 | 10.9 | 9 % |
+| 0.4.5-vn, STRONGMEM=1 (all) | 49.8 | 59.8 | 20.4 | 16.8 | 0 |
 
-| | blit | unpack | unaligned copy | interpreter |
-|---|---|---|---|---|
-| STRONGMEM=0 | 9.9 | 7.3 | 1.6 | 5.0 |
-| STRONGMEM=1, ALIGNMENT=0 | 50.5 | 59.7 | 1.6 | 16.8 |
+**It depends on the CPU**: on V3 an ordered load waits for all earlier ordered stores. So the app times plain copies, copies
+with ordered loads and fully ordered copies on the phone's own cores (`MemoryOrder.java`, `winlator/memory_order_cost.c`,
+some ms once per app start). "Performance (TSO)" on 0.4.5-vn gets full order where it takes at most twice as long, else
+ordered loads (`WowBox64Env.preset`); other versions run it without order. The log says which: `[vndebug] x86 memory order:`
+and `memoryOrder=` in the perf log's `config:`. Presets Stability and Compatibility always order everything.
 
-There ordered loads and stores are slower than barriers (0.4.4, STRONGMEM=1: 30.4, 29.3). So the app times them on the
-phone's own cores (`MemoryOrder.java`, `winlator/memory_order_cost.c`, some ms once per app start) and "Performance (TSO)"
-sends `BOX64_DYNAREC_STRONGMEM=1` only to 0.4.5 and newer and only when ordered copies take at most twice as long
-(`WowBox64Env.preset`). The log says which: `[vndebug] x86 memory order:` and `memoryOrder=` in the perf log's `config:`.
-Presets Stability and Compatibility always order memory.
+Tried and dropped: ordering only stores (9-23 % wrong, slower than loads), ordered loads with barriers for stores (no
+faults, copies 2.5-4 times slower). Locked instructions were right in every mode, version and machine.
+qemu 8.2 executes STLUR wrongly, every program dies at start there (`tools/vnlab/wowbox64/README.md`).
 
-Cost of the other settings (same newer machine, ms): `FASTROUND=0` x87 math 10.5 -> 99 (fixes `cpu.cvt`, `x87_tbyte`,
+Cost of the other settings (V3, ms): `FASTROUND=0` x87 math 10.5 -> 99 (fixes `cpu.cvt`, `x87_tbyte`,
 `x87_round_arith`), `FASTNAN=0` x87 10.5 -> 62 and SSE 10.3 -> 41 (fixes no test), `CALLRET=1/2` calls 14.5 -> 15.7,
 `X87DOUBLE=2` free but breaks `cpu.x87_float`, `SAFEFLAGS=0` no gain and breaks `cpu.flags_call`, `cpu.rep_overlap`,
 `SAFEFLAGS=2`, `BIGBLOCK=2`, `FORWARD=1024` no difference. So the Performance presets stay as they are.

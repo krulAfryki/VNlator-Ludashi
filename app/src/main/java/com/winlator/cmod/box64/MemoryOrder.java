@@ -8,14 +8,14 @@ import java.util.Locale;
 /**
  * How much of x86 memory order this phone's CPU gives away for free. The ordered loads and stores
  * WoWBox64 0.4.5-vn uses cost nothing on some ARM CPUs and a multiple on others, where ordered
- * stores alone can still be free. So they are timed once per app start (some milliseconds) on the
+ * loads alone are still free. So they are timed once per app start (some milliseconds) on the
  * cores games run on.
  */
 public enum MemoryOrder {
     /** As on a PC. */
     FULL,
-    /** Locks and published pointers work; two independent loads can swap. */
-    STORES,
+    /** Most of it: stores of one thread can still be seen in another order. */
+    LOADS,
     NONE;
 
     /** Ordered copies may take this many times as long as plain ones. */
@@ -40,7 +40,7 @@ public enum MemoryOrder {
         return cheap;
     }
 
-    /** For the log: ns per copied element, plain / ordered stores / ordered loads and stores, per core. */
+    /** For the log: ns per copied element, plain / ordered loads / ordered loads and stores, per core. */
     public static synchronized String report() {
         cheapest();
         return report;
@@ -48,14 +48,14 @@ public enum MemoryOrder {
 
     /** [cost]: these three times per CPU number, 0 for a CPU that was not measured. */
     static MemoryOrder choose(float[] cost) {
-        float stores = 0, full = 0;
+        float loads = 0, full = 0;
         for (int i = 0; cost != null && i + 2 < cost.length; i += 3) {
             if (!(cost[i] > 0)) continue;
-            stores = Math.max(stores, cost[i + 1] / cost[i]);
+            loads = Math.max(loads, cost[i + 1] / cost[i]);
             full = Math.max(full, cost[i + 2] / cost[i]);
         }
-        if (stores == 0) return NONE;
-        return full <= LIMIT ? FULL : stores <= LIMIT ? STORES : NONE;
+        if (loads == 0) return NONE;
+        return full <= LIMIT ? FULL : loads <= LIMIT ? LOADS : NONE;
     }
 
     static String describe(float[] cost) {
