@@ -50,9 +50,14 @@ for dll in "$@"; do
     export BOX64_DYNAREC_STRONGMEM=${s%a0}. BOX64_DYNAREC_ALIGNMENT=1.; case $s in *a0) export BOX64_DYNAREC_ALIGNMENT=0.;; esac
     echo "order $(basename "$dll" .dll) strongmem=$s $(run 60 litmus.exe 8 | tr '\n' ' ')"
   done
-  export BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_ALIGNMENT=1.
-  for t in $(run 60 cpu.exe); do
-    out=$(run 30 cpu.exe "$t" | grep '^\[[PWFIS]' || true)
-    echo "cpu $(basename "$dll" .dll) ${out:-[CRASH/HANG] $t}"
+  # ALIGNMENT=0 is what the app sends; 1 has blocks rebuilt after a misaligned ordered access.
+  for a in 0 1; do
+    export BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_ALIGNMENT=$a.
+    for t in $(run 60 cpu.exe); do
+      out=$(run 60 cpu.exe "$t" | grep '^\[[PWFIS]' || true)
+      echo "cpu $(basename "$dll" .dll) alignment=$a ${out:-[CRASH/HANG] $t}"
+    done
+    ok=0; for i in $(seq 20); do run 60 cpu.exe cpu.unaligned_threads | grep -q PASS && ok=$((ok + 1)); done
+    echo "cpu $(basename "$dll" .dll) alignment=$a cpu.unaligned_threads passed $ok of 20"
   done
 done
