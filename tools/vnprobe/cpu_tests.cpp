@@ -428,9 +428,36 @@ static Result selfModSamePage() {
     return res(ST_PASS, "2000 self-patches and same-page data writes");
 }
 
+// Plain accesses at every address: ARM instructions that keep x86 order fault when an access crosses 16 bytes.
+static Result unaligned() {
+    unsigned char* p = (unsigned char*)VirtualAlloc(nullptr, 8192, MEM_COMMIT, PAGE_READWRITE);
+    auto fill = [&](unsigned at) { for (unsigned i = 0; i < 16; i++) p[at - 4 + i] = (unsigned char)(0xa0 + i); };
+    unsigned checks = 0;
+    for (int round = 0; round < 3; round++)
+        for (unsigned at = 4096 - 80; at < 4096 + 80; at++) {
+            uint32_t v = 0;
+            fill(at);
+            __asm__ volatile("movl (%1), %0" : "=r"(v) : "r"(p + at) : "memory");
+            if (v != 0xa7a6a5a4) return res(ST_FAIL, "dword read at %u gave %08x", at, v);
+            __asm__ volatile("movzwl (%1), %0" : "=r"(v) : "r"(p + at) : "memory");
+            if (v != 0xa5a4) return res(ST_FAIL, "word read at %u gave %08x", at, v);
+            __asm__ volatile("movswl (%1), %0" : "=r"(v) : "r"(p + at) : "memory");
+            if (v != 0xffffa5a4) return res(ST_FAIL, "signed word read at %u gave %08x", at, v);
+            __asm__ volatile("movl $0x11223344, (%0); movw $0x5566, 4(%0); addl $1, (%0); incw 5(%0)" :: "r"(p + at) : "memory", "cc");
+            static const unsigned char want[] = {0xa2, 0xa3, 0x45, 0x33, 0x22, 0x11, 0x66, 0x56, 0xaa, 0xab};
+            if (memcmp(p + at - 2, want, sizeof want))
+                return res(ST_FAIL, "stores at %u left %02x %02x %02x %02x %02x %02x %02x %02x", at, p[at], p[at + 1], p[at + 2], p[at + 3],
+                           p[at + 4], p[at + 5], p[at + 6], p[at + 7]);
+            checks += 5;
+        }
+    VirtualFree(p, 0, MEM_RELEASE);
+    return res(ST_PASS, "%u reads and writes at every address", checks);
+}
+
 }  // namespace
 
 void registerCpuTests() {
+    addTest("cpu.unaligned", "unpackers and 24-bit blitters", 10000, unaligned);
     registerX87Tests();
     addTest("seh.write_fault", "crash handlers, write traps of packers", 10000, writeFault);
     addTest("seh.read_fault", "crash handlers", 10000, readFault);

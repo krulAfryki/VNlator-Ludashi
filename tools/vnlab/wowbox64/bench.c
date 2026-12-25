@@ -69,6 +69,15 @@ static void decode(int n) {
         }
     }
 }
+/* dword copies at every alignment, as in unpackers and 24-bit blitters */
+static void unal(int n) {
+    for (int k = 0; k < n; k++)
+        for (int a = 0; a < 16; a++) {
+            const unsigned char *s = packed + a;
+            unsigned char *d = unpacked + ((a * 5) & 15);
+            for (int i = 0; i < 16384; i++, s += 3, d += 3) *(volatile unsigned *)d = *(const volatile unsigned *)s;
+        }
+}
 /* many small calls, as in script interpreters and Delphi code */
 __attribute__((noinline)) static int f1(int x) { return x * 3 + 1; }
 __attribute__((noinline)) static int f2(int x) { return f1(x) ^ (x >> 2); }
@@ -101,7 +110,7 @@ static void interp(int n) {
 
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*f)(int); int n; } t[] = {
-        {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"decode", decode, 240}, {"calls", calls, 40}, {"interp", interp, 40}};
+        {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"decode", decode, 240}, {"unal", unal, 80}, {"calls", calls, 40}, {"interp", interp, 40}};
     for (int i = 0; i < W * H; i++) src[i] = i * 2654435761u;
     for (unsigned i = 0; i < sizeof packed; i++) packed[i] = (i * 2654435761u) >> 13;
     for (int i = 0; i < 3000; i++) pts[i] = (float)((i * 37) % 1000) / 7.0f;
