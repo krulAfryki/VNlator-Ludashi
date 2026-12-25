@@ -95,6 +95,10 @@ class CompatDb private constructor(private val context: Context) {
     /** What the public list says. */
     fun statusFor(game: GameRef): GameStatus = CompatData.merge(game, known().list)
 
+    /** What the public list says about a VNDB entry, by id, else by one of its [titles]; null: not listed. */
+    fun listed(vndb: String, titles: List<String>): GameStatus? = titles.asSequence().map { statusFor(GameRef(it, vndb)) }
+        .firstOrNull { it.status != TestStatus.NOT_TESTED || it.movies != MovieState.UNKNOWN }
+
     /** What this phone found out itself, or null. */
     fun phoneResult(game: GameRef): CompatEntry? = CompatData.phoneResult(game, known().phone)
 

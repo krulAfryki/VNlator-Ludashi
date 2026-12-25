@@ -14,17 +14,23 @@ import com.winlator.cmod.core.ExeIconExtractor
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.core.GameArchiveImport
 import com.winlator.cmod.core.GameScanner
+import com.winlator.cmod.core.NameGuess
 import com.winlator.cmod.core.ShortcutCreator
 import com.winlator.cmod.core.VnEngine
+import com.winlator.cmod.core.VnLogPe
 import com.winlator.cmod.ui.ThemedAlertHost
 import com.winlator.cmod.ui.ThemedProgressHost
 import com.winlator.cmod.ui.library.GameStatsLoader
 import com.winlator.cmod.ui.library.LibraryImageCache
 import com.winlator.cmod.ui.toast.WinToast
-import com.winlator.cmod.vndb.VndbLinks
+import com.winlator.cmod.vndb.Found
+import com.winlator.cmod.vndb.NewGame
+import com.winlator.cmod.vndb.VndbAddGame
+import com.winlator.cmod.vndb.VndbException
 import com.winlator.cmod.vndb.VndbStore
-import com.winlator.cmod.vndb.autoLink
+import com.winlator.cmod.vndb.VndbVn
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -43,7 +49,7 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
     }
 
     /** A game ticked in the checklist. */
-    class Selection(val folder: File, val exe: File, val name: String)
+    class Selection(val exe: File, val name: String)
 
     private val main = Handler(Looper.getMainLooper())
 
@@ -62,7 +68,7 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
     })
 
     // Writes one entry and its icon. Runs on [work], which also keeps two adds from picking the same name.
-    private fun add(container: Container, exe: File, name: String, library: Library, folder: File?): ShortcutCreator.Result {
+    private fun add(container: Container, exe: File, name: String, library: Library): ShortcutCreator.Result {
         if (!host.ensureMapped(container, exe)) throw IllegalStateException(text(R.string.ui_no_free_drive_letter))
         val result = ShortcutCreator.create(
             container.desktopDir, container.id, host.wineHome(container) + "/.wine", exe, name,
@@ -71,7 +77,6 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
         if (result is ShortcutCreator.Result.Added) {
             library.existing.add(ShortcutCreator.Existing(container.id, ShortcutCreator.exeKey(exe), result.name))
             runCatching { installArtwork(container, exe, result.name) }
-            lookUp(container, result, exe, name, folder)
         }
         return result
     }
@@ -94,28 +99,104 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
         LibraryImageCache.notifyArtworkChanged()
     }
 
-    private fun lookUp(container: Container, added: ShortcutCreator.Result.Added, exe: File, wanted: String, folder: File?) {
+    // What VNDB is searched for. [typed] is a name the user wrote in the checklist: that one first.
+    private fun guesses(exe: File, typed: String?): List<String> {
+        val version = VnLogPe.read(exe).version
+        val guessed = NameGuess.guess(exe.absolutePath, exe.parentFile?.list().orEmpty().toList(),
+            version["ProductName"], version["FileDescription"])
+        return (listOfNotNull(typed) + guessed).distinctBy { it.lowercase() }
+    }
+
+    // Opens the VNDB dialog for one new game. Without a network the game simply stays as it was added.
+    private fun offerEntry(game: NewGame) {
         val context = activity.applicationContext
-        if (!VndbStore.lookupNewGames(context)) return
-        val gameDir = folder ?: VnEngine.gameDirOf(exe)?.takeUnless { isBroad(it) }
-        // The folder says more than the exe (AdvHD, cs2, BGI...); a name typed in the checklist says most.
-        val names = listOfNotNull(wanted.takeIf { folder != null }, gameDir?.name, exe.nameWithoutExtension.takeIf { it.length > 3 })
         lookups.execute {
-            runCatching { VndbLinks.autoLink(container, added.file, names, VndbStore.account(context)?.token) }
+            var problem: Exception? = null
+            val found = try {
+                VndbAddGame.find(game.guesses) { VndbAddGame.search(context, it) }
+            } catch (e: VndbException) {
+                problem = e
+                null
+            } catch (e: IOException) {
+                toast(text(R.string.vnfind_offline), true)
+                return@execute
+            } catch (e: Exception) {
+                problem = e
+                null
+            }
+            problem?.let { toast(it.message ?: it.javaClass.simpleName, true) }
+            if (found != null) main.post {
+                if (!activity.isFinishing && !activity.isDestroyed) VndbAddGame.show(activity, game, found) { host.reload() }
+            }
         }
     }
 
-    private fun isBroad(dir: File) = dir == Environment.getExternalStorageDirectory() ||
-        dir == Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+    // Several new games: search them one by one, then one list.
+    private fun offerEntries(games: List<NewGame>) {
+        val context = activity.applicationContext
+        val cancelled = AtomicBoolean(false)
+        val progress = ThemedProgressHost.show(activity, text(R.string.vnfind_searching)) { cancelled.set(true) }
+        lookups.execute {
+            val found = ArrayList<Pair<NewGame, Found>>()
+            var requests = 0
+            var problem: String? = null
+            try {
+                for ((index, game) in games.withIndex()) {
+                    if (cancelled.get()) break
+                    update(progress, index.toLong(), games.size.toLong(), game.file.nameWithoutExtension)
+                    found.add(game to VndbAddGame.find(game.guesses.take(2)) {
+                        // VNDB allows 200 requests in 5 minutes.
+                        Thread.sleep(if (++requests < 150) 400 else 1600)
+                        VndbAddGame.search(context, it)
+                    })
+                }
+            } catch (e: VndbException) {
+                problem = e.message
+            } catch (e: IOException) {
+                problem = text(R.string.vnfind_offline)
+            } catch (e: Exception) {
+                problem = e.message
+            }
+            problem?.let { toast(it, true) }
+            main.post {
+                ThemedProgressHost.dismiss(progress)
+                if (found.isNotEmpty() && !cancelled.get() && !activity.isFinishing && !activity.isDestroyed)
+                    VndbAddGame.showList(activity, found) { linkAll(it) }
+            }
+        }
+    }
+
+    private fun linkAll(choices: List<Pair<NewGame, VndbVn>>) {
+        val context = activity.applicationContext
+        val cancelled = AtomicBoolean(false)
+        val progress = ThemedProgressHost.show(activity, text(R.string.vnfind_linking)) { cancelled.set(true) }
+        work.execute {
+            var linked = 0
+            for ((index, choice) in choices.withIndex()) {
+                if (cancelled.get()) break
+                update(progress, index.toLong(), choices.size.toLong(), choice.second.title)
+                if (runCatching { VndbAddGame.apply(context, choice.first, choice.second) }.isSuccess) linked++
+            }
+            main.post {
+                ThemedProgressHost.dismiss(progress)
+                host.reload()
+            }
+            toast(text(R.string.vnfind_linked_count, linked, choices.size))
+        }
+    }
 
     fun addGame(exe: File, container: Container) {
         work.execute {
             try {
-                when (val result = add(container, exe, ShortcutCreator.smartName(exe), library(), null)) {
+                val guesses = guesses(exe, null)
+                val name = guesses.firstOrNull()?.let(ShortcutCreator::sanitizeName) ?: ShortcutCreator.smartName(exe)
+                when (val result = add(container, exe, name, library())) {
                     is ShortcutCreator.Result.AlreadyAdded -> toast(text(R.string.vnlib_already_added, result.name), true)
-                    is ShortcutCreator.Result.Added ->
-                        if (result.name == ShortcutCreator.smartName(exe)) toast(text(R.string.ui_game_added_to_library))
+                    is ShortcutCreator.Result.Added -> {
+                        if (result.name == name) toast(text(R.string.ui_game_added_to_library))
                         else toast(text(R.string.vnlib_added_as, result.name), true)
+                        if (VndbStore.lookupNewGames(activity)) offerEntry(NewGame(container, result.file, guesses))
+                    }
                 }
             } catch (e: Exception) {
                 toast(text(R.string.vnlib_add_failed, e.message ?: e.javaClass.simpleName), true)
@@ -169,13 +250,22 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
             var added = 0
             var failed = 0
             var error = ""
+            val new = ArrayList<NewGame>()
+            val lookUp = VndbStore.lookupNewGames(activity)
             try {
                 val library = library()
                 for ((index, selection) in selections.withIndex()) {
                     if (cancelled.get()) break
                     update(progress, index.toLong(), selections.size.toLong(), selection.name)
                     try {
-                        if (add(container, selection.exe, selection.name, library, selection.folder) is ShortcutCreator.Result.Added) added++
+                        val result = add(container, selection.exe, selection.name, library)
+                        if (result is ShortcutCreator.Result.Added) {
+                            added++
+                            if (lookUp) {
+                                // The checklist's name (the folder's, or what was typed) is searched first.
+                                new.add(NewGame(container, result.file, guesses(selection.exe, selection.name)))
+                            }
+                        }
                     } catch (e: Exception) {
                         failed++
                         error = e.message ?: e.javaClass.simpleName
@@ -185,7 +275,12 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
                 failed = selections.size - added
                 error = e.message ?: e.javaClass.simpleName
             }
-            main.post { ThemedProgressHost.dismiss(progress) }
+            main.post {
+                ThemedProgressHost.dismiss(progress)
+                if (!activity.isFinishing && !activity.isDestroyed) {
+                    if (new.size == 1) offerEntry(new[0]) else if (new.isNotEmpty()) offerEntries(new)
+                }
+            }
             if (failed > 0) toast(text(R.string.vnlib_added_count_failed, added, failed, error), true)
             else toast(text(R.string.vnlib_added_count, added))
         }

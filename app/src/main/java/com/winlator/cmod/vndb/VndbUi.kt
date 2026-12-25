@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.winlator.cmod.testlab.VndbCompatChips
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -161,6 +162,7 @@ fun VndbVnRow(vn: VndbVn, hideExplicit: Boolean, trailing: String? = null, onCli
                 if (vn.developers.isNotEmpty()) {
                     Text(vn.developers.joinToString(", "), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
+                VndbCompatChips(vn.id, listOfNotNull(vn.title, vn.altTitle))
                 if (trailing != null) {
                     Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
@@ -299,6 +301,7 @@ fun VndbDetailSheet(
                     formatRating(v.rating)?.let { Text("Rating: $it (${v.voteCount} votes)", style = MaterialTheme.typography.bodySmall) }
                     if (v.developers.isNotEmpty()) Text("By ${v.developers.joinToString(", ")}", style = MaterialTheme.typography.bodySmall)
                     VndbApi.DEV_STATUS_LABELS[v.devStatus]?.takeIf { v.devStatus != 0 }?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+                    VndbCompatChips(v.id, listOfNotNull(v.title, v.altTitle), showUntested = true)
                 }
             }
 

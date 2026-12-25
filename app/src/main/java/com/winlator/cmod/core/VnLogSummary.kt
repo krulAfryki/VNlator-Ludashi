@@ -259,7 +259,7 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
         hint("ddraw-error" in flags, "DirectDraw errors: try the cnc-ddraw or dd7to9 wrapper.")
         hint("vulkan" in flags, "Vulkan errors: try another graphics driver or DXVK version.")
         hint(!fonts.isEmpty, "Missing fonts: install the Japanese font pack (Settings, Fonts).")
-        hint("japanese-exe-no-ja-locale" in flags, "The exe is Japanese but the locale is not ja_JP: set ja_JP.UTF-8 in the shortcut.")
+        hint("japanese-exe-no-ja-locale" in flags, "The exe is Japanese and the shortcut or container sets another locale. Only a problem if text is garbled or shows ????: then clear the locale in the shortcut.")
         hint(!classes.isEmpty, "A COM class is not registered: a codec or component is missing.")
         hint(messageBoxes.any { it.contains("registry", true) || it.contains("レジストリ") },
             "A message mentions the registry: import the game's .reg file (32-bit game).")

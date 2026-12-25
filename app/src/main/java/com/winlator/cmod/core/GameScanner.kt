@@ -91,7 +91,7 @@ object GameScanner {
         }
         val ranked = rank(folder.name, exes, dataDirs)
         if (ranked.isEmpty()) return null
-        return Game(folder, ShortcutCreator.sanitizeName(folder.name), ranked.map { File(folder, it.path) },
+        return Game(folder, ShortcutCreator.sanitizeName(NameGuess.clean(folder.name).ifEmpty { folder.name }), ranked.map { File(folder, it.path) },
             VnEngine.forFolder(folder))
     }
 

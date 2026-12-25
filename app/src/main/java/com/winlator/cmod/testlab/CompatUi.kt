@@ -171,6 +171,20 @@ fun LibraryCompatBadge(shortcutPath: String, onArtwork: Boolean, column: Boolean
     Column(modifier.padding(top = 3.dp)) { CompatChips(view, onArtwork, column) }
 }
 
+/** The public list's badge on a VNDB entry. An entry that is not listed says so only with [showUntested]. */
+@Composable
+fun VndbCompatChips(vndb: String, titles: List<String>, showUntested: Boolean = false) {
+    val context = LocalContext.current.applicationContext
+    val revision = CompatDb.revision.intValue
+    val view by produceState<CompatView?>(null, vndb, revision) {
+        value = withContext(Dispatchers.IO) {
+            val status = CompatDb.of(context).listed(vndb, titles)
+            if (status == null && !showUntested) null else CompatView(status ?: GameStatus(), null)
+        }
+    }
+    view?.let { CompatChips(it, onArtwork = false) }
+}
+
 /** Icon and text for one game in a list: tested status and movies. Shown whether test mode is on or not. */
 @Composable
 fun CompatLine(ref: GameRef, gameDir: File?, modifier: Modifier = Modifier) {

@@ -35,6 +35,8 @@
     <string name="vn_start_again">Set for this game. Start it again.</string>
     <string name="vn_start_no_window_title">No game window yet</string>
     <string name="vn_start_no_window">%1$s has been running for a while without opening a window. It may hang. The next thing to try is the emulator setting “%2$s”.</string>
+    <string name="vn_start_hang_title">The game hangs</string>
+    <string name="vn_start_hang">%1$s has been computing without a pause for a while and its picture stands still, so it probably hangs. The next thing to try is the emulator setting “%2$s”.</string>
     <string name="vn_start_keep_waiting">Keep waiting</string>
     <string name="vn_protect_steam">This copy is protected with %1$s and probably needs the Steam client, which does not run here. An edition without Steam protection (for example from GOG, JAST or DLsite) can work.</string>
     <string name="vn_protect_softdenchi">This copy seems to use %1$s. Its runtime does not work under Wine yet, so the game will probably not start. An edition without it can work.</string>
@@ -49,7 +51,10 @@
     <string name="vn_notification_running">VNlator is running</string>
     <string name="vn_notification_game">%1$s is running. Do not swipe the app away.</string>
     <string name="vn_share_logs">Share logs</string>
-    <string name="vn_share_logs_note">One small zip of the last game session: log, summary, settings, and the end of the run before it.</string>
+    <string name="vn_share_logs_note">Pick a game: its logs of the last days are packed into one zip</string>
+    <string name="vn_share_logs_loose">Logs without a game</string>
+    <string name="vn_share_logs_crashes">App crashes only</string>
+    <string name="vn_share_logs_sessions">Sessions: %1$d</string>
     <string name="vn_share_logs_none">No logs yet. Turn on a log above and start a game.</string>
     <string name="vn_back">Back</string>
     <string name="vn_manual_runtime">Cannot be installed from here. Download Microsoft\'s \"vbrun60sp6.exe\" and run it once inside this container.</string>

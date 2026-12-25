@@ -1,5 +1,6 @@
 package com.winlator.cmod.vndb
 
+import com.winlator.cmod.core.NameGuess
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -32,8 +33,19 @@ data class VndbVn(
     val voteCount: Int = 0,
     val description: String? = null,
     val developers: List<String> = emptyList(),
-    val tags: List<VndbTag> = emptyList()
+    val tags: List<VndbTag> = emptyList(),
+    val aliases: List<String> = emptyList(),
+    val officialTitles: List<String> = emptyList()
 ) {
+    /** Every name the entry is known by. */
+    val names: List<String> get() = titles + aliases
+
+    private val titles: List<String> get() = listOfNotNull(title, altTitle) + officialTitles
+
+    /** The title in the language the game was searched in with [queries] ("If My Heart Had Wings"), else the main one. */
+    fun titleFor(queries: List<String>): String =
+        queries.firstNotNullOfOrNull { query -> titles.firstOrNull { NameGuess.strong(query, listOf(it)) } } ?: title
+
     /** The cover is flagged sexual/violent by the VNDB image voters (averages on a 0..2 scale). */
     val coverIsExplicit: Boolean get() = imageSexual >= 0.5 || imageViolence >= 0.5
 }
@@ -96,7 +108,7 @@ object VndbApi {
     /** VN fields used for search results, the detail sheet and covers. */
     const val VN_FIELDS = "id,title,alttitle,olang,devstatus,released,languages,platforms," +
         "image.url,image.thumbnail,image.sexual,image.violence,length,length_minutes," +
-        "rating,votecount,description,developers.name,tags.name,tags.rating,tags.spoiler,tags.category"
+        "rating,votecount,description,developers.name,tags.name,tags.rating,tags.spoiler,tags.category,aliases,titles.title,titles.latin"
 
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
@@ -388,6 +400,12 @@ object VndbApi {
                     a.optJSONObject(it)?.let { t ->
                         VndbTag(t.optString("id"), t.optString("name"), t.optDouble("rating"), t.optInt("spoiler"), t.optString("category"))
                     }
+                }
+            }.orEmpty(),
+            aliases = strings("aliases"),
+            officialTitles = o.optJSONArray("titles")?.let { a ->
+                (0 until a.length()).flatMap { i ->
+                    listOf("title", "latin").mapNotNull { key -> a.optJSONObject(i)?.takeUnless { it.isNull(key) }?.optString(key) }
                 }
             }.orEmpty()
         )

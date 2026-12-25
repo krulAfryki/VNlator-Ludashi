@@ -68,6 +68,8 @@
     <string name="vn_start_again">Definido para este jogo. Inicie-o de novo.</string>
     <string name="vn_start_no_window_title">Ainda sem janela do jogo</string>
     <string name="vn_start_no_window">%1$s está rodando há um tempo sem abrir uma janela. Pode ter travado. O próximo teste é a configuração de emulador “%2$s”.</string>
+    <string name="vn_start_hang_title">O jogo travou</string>
+    <string name="vn_start_hang">%1$s está calculando sem pausa há um tempo e a imagem está parada, então provavelmente travou. O próximo teste é a configuração de emulador “%2$s”.</string>
     <string name="vn_start_keep_waiting">Continuar esperando</string>
     <string name="vn_protect_steam">Esta cópia é protegida com %1$s e provavelmente precisa do cliente Steam, que não roda aqui. Uma edição sem a proteção do Steam (por exemplo do GOG, JAST ou DLsite) pode funcionar.</string>
     <string name="vn_protect_softdenchi">Esta cópia parece usar %1$s. O componente dela ainda não funciona no Wine, então o jogo provavelmente não vai abrir. Uma edição sem essa proteção pode funcionar.</string>
@@ -82,7 +84,10 @@
     <string name="vn_notification_running">O VNlator está em execução</string>
     <string name="vn_notification_game">%1$s está em execução. Não feche o app pelos recentes.</string>
     <string name="vn_share_logs">Compartilhar logs</string>
-    <string name="vn_share_logs_note">Um zip pequeno da última sessão de jogo: log, resumo, configurações e o fim da execução anterior.</string>
+    <string name="vn_share_logs_note">Escolha um jogo: os logs dos últimos dias vão num único zip</string>
+    <string name="vn_share_logs_loose">Logs sem jogo</string>
+    <string name="vn_share_logs_crashes">Só falhas do app</string>
+    <string name="vn_share_logs_sessions">Sessões: %1$d</string>
     <string name="vn_share_logs_none">Ainda não há logs. Ligue um log acima e inicie um jogo.</string>
     <string name="vn_back">Voltar</string>
     <string name="vn_manual_runtime">Não pode ser instalado por aqui. Baixe o \"vbrun60sp6.exe\" da Microsoft e execute-o uma vez neste contêiner.</string>

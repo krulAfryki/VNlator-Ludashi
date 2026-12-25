@@ -57,6 +57,7 @@ import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.MenuBook
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.outlined.SportsEsports
 import androidx.compose.material.icons.outlined.ViewList
 import androidx.compose.material3.DropdownMenu
@@ -609,10 +610,22 @@ internal fun LibraryItemMenuCompat(item: LibraryItem, cb: LibraryCallbacks, clos
                 }
             }
             if (!item.shortcutPath.contains("://")) {
-                LibraryActionTileCompat(Icons.Outlined.PlayArrow, stringResource(R.string.vn_other_tile),
-                    Modifier.fillMaxWidth().padding(top = 8.dp), horizontal = landscape) {
-                    close()
-                    cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_RUN_OTHER)
+                val context = LocalContext.current
+                val hasLogs = remember(item.shortcutPath) { com.winlator.cmod.core.LogShare.hasLogs(context, item.name) }
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LibraryActionTileCompat(Icons.Outlined.PlayArrow, stringResource(R.string.vn_other_tile),
+                        Modifier.weight(1f), horizontal = landscape) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_RUN_OTHER)
+                    }
+                    if (hasLogs) LibraryActionTileCompat(Icons.Outlined.Share, uiStr(R.string.vn_share_logs),
+                        Modifier.weight(1f), horizontal = landscape) {
+                        close()
+                        cb.onAction(item.shortcutPath, LibraryComposeHost.ACTION_SHARE_LOGS)
+                    }
                 }
             }
             // Playtime and VNDB work on local shortcuts only (store games have no shortcut file to attach them to).

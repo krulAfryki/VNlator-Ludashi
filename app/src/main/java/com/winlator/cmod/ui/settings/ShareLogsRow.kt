@@ -1,6 +1,6 @@
 package com.winlator.cmod.ui.settings
 
-import android.widget.Toast
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,36 +17,25 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
-import com.winlator.cmod.core.LogShare
+import com.winlator.cmod.ui.LogShareUi
 import com.winlator.cmod.ui.uiStr
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
-/** Settings → Logs: recent logs as one zip through the share sheet. */
+/** Settings → Logs: pick a game and share its logs as one zip. */
 @Composable
 internal fun ShareLogsRow() {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clickable(enabled = !busy) {
-            busy = true
-            scope.launch {
-                try {
-                    val zip = withContext(Dispatchers.IO) { LogShare.createZip(context) }
-                    if (zip == null) Toast.makeText(context, uiStr(R.string.vn_share_logs_none), Toast.LENGTH_SHORT).show()
-                    else context.startActivity(LogShare.shareIntent(context, zip))
-                } catch (e: java.io.IOException) {
-                    Toast.makeText(context, e.message, Toast.LENGTH_LONG).show()
-                } finally { busy = false }
+            (context as? AppCompatActivity)?.let {
+                busy = true
+                LogShareUi.pick(it) { busy = false }
             }
         }.padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically

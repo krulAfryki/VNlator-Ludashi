@@ -4,7 +4,6 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Environment
-import com.winlator.cmod.container.Container
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.ui.library.LibraryImageCache
@@ -53,8 +52,8 @@ object VndbStore {
     fun autoMarkPlaying(context: Context): Boolean = prefs(context).getBoolean("auto_mark_playing", false)
     fun setAutoMarkPlaying(context: Context, value: Boolean) { prefs(context).edit().putBoolean("auto_mark_playing", value).apply() }
 
-    /** Whether newly added games are looked up on VNDB (off by default: their names leave the device). */
-    fun lookupNewGames(context: Context): Boolean = prefs(context).getBoolean("lookup_new_games", false)
+    /** Whether adding a game offers its VNDB entry (on by default; the game's guessed name is sent to vndb.org). */
+    fun lookupNewGames(context: Context): Boolean = prefs(context).getBoolean("lookup_new_games", true)
     fun setLookupNewGames(context: Context, value: Boolean) { prefs(context).edit().putBoolean("lookup_new_games", value).apply() }
 }
 
@@ -152,25 +151,6 @@ private fun isConfidentMatch(term: String, vn: VndbVn): Boolean {
 
 private fun findMatch(term: String, token: String?): VndbVn? =
     VndbApi.search(VndbFilters(query = term), 1, token, pageSize = 5).items.firstOrNull { isConfidentMatch(term, it) }
-
-/**
- * Links a newly added game to the first of [names] that VNDB matches confidently and fetches its cover.
- * The entry is read again just before writing, so settings changed meanwhile are kept. Blocking.
- */
-fun VndbLinks.autoLink(container: Container, file: File, names: List<String>, token: String?) {
-    for (term in names.map(::guessSearchTerm).filter { it.isNotBlank() }.distinct()) {
-        val match = findMatch(term, token)
-        // Stay far below VNDB's API rate limit.
-        Thread.sleep(400)
-        if (match == null) continue
-        if (!file.isFile) return
-        val shortcut = Shortcut(container, file)
-        if (linkedId(shortcut) != null) return
-        link(shortcut, match)
-        if (match.imageUrl != null && !match.coverIsExplicit) downloadCover(shortcut, match)
-        return
-    }
-}
 
 fun VndbLinks.matchLibrary(
     context: Context,

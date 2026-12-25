@@ -84,7 +84,7 @@ internal fun showGameChecklist(
                 onClick = {
                     dismiss()
                     onAdd(choices.filter { it.checked }.map {
-                        GameAddFlows.Selection(it.game.folder, it.exe, it.name.ifBlank { it.game.name })
+                        GameAddFlows.Selection(it.exe, it.name.ifBlank { it.game.name })
                     }, container.value)
                 }
             ) { Text(stringResource(R.string.vnlib_add_count, selected)) }

@@ -1042,6 +1042,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private volatile com.winlator.cmod.core.DDrawWatch ddrawWatch;
+    private volatile com.winlator.cmod.core.SpinWatch spinWatch;
     /** Last touch, click or key press, for DDrawWatch. */
     private volatile long lastInputAt = -1;
     /** The game's exe mentions DirectDraw (it may still draw with something else). */
@@ -1054,7 +1055,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final java.io.File exe = com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
         com.winlator.cmod.core.GuestScheduler.setGameExe(exe == null ? null : exe.getName());
         new Thread(() -> ddrawNamed = com.winlator.cmod.core.DDrawAdvisor.usesDirectDraw(exe), "DDrawScan").start();
-        ddrawWatch = new com.winlator.cmod.core.DDrawWatch(new com.winlator.cmod.core.DDrawWatch.Host() {
+        com.winlator.cmod.core.DDrawWatch.Host host = new com.winlator.cmod.core.DDrawWatch.Host() {
             @Override public boolean isWatchable() {
                 return gameWindowSeen && !isPaused && !guestSuspended && !exiting.get() && !isInPictureInPictureMode()
                         && !com.winlator.cmod.ui.ThemedAlertHost.isShowing()
@@ -1070,9 +1071,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     else suggestDDrawWrapper(getString(ddrawReason(reason), gameName()));
                 });
             }
-        }, !com.winlator.cmod.core.DDrawAdvisor.NONE.equals(com.winlator.cmod.core.DDrawAdvisor.currentWrapper(shortcut)));
+        };
+        ddrawWatch = new com.winlator.cmod.core.DDrawWatch(host, !com.winlator.cmod.core.DDrawAdvisor.NONE.equals(com.winlator.cmod.core.DDrawAdvisor.currentWrapper(shortcut)));
         ProcessHelper.addDebugCallback(ddrawWatch::onLine);
         ddrawWatch.start();
+        if (testSession == null) {
+            spinWatch = new com.winlator.cmod.core.SpinWatch(host, () -> runOnUiThread(this::gameHangs));
+            spinWatch.start();
+        }
     }
 
     private static int ddrawReason(com.winlator.cmod.core.DDrawWatch.Reason reason) {
@@ -1206,15 +1212,33 @@ public class XServerDisplayActivity extends AppCompatActivity {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
         }
+        offerNextSetup("no game window after " + NO_WINDOW_MS / 1000 + " s", R.string.vn_start_no_window_title, R.string.vn_start_no_window);
+    }
+
+    /** An endless loop in an open window ([SpinWatch]). */
+    private void gameHangs() {
+        if (shortcut == null || isHelperRun() || exiting.get() || isFinishing() || isDestroyed()) return;
+        if (com.winlator.cmod.ui.ThemedAlertHost.isShowing()) {
+            handler.postDelayed(this::gameHangs, 3000);
+            return;
+        }
+        offerNextSetup("the game hangs", R.string.vn_start_hang_title, R.string.vn_start_hang);
+    }
+
+    /** The present settings failed: leaving is no sign that they work. */
+    private boolean nextSetupChosen;
+
+    private void offerNextSetup(String event, int title, int message) {
         final com.winlator.cmod.core.StartHelp.Setup next = com.winlator.cmod.core.StartHelp.suggest(shortcut, startedExe);
-        com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] no game window after " + NO_WINDOW_MS / 1000 + " s, next suggestion: " + next);
+        com.winlator.cmod.core.ProcessHelper.emitDebugLine("[start] " + event + ", next suggestion: " + next);
         if (next == null) return;
-        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(R.string.vn_start_no_window_title),
-                getString(R.string.vn_start_no_window, shortcutName, com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
+        com.winlator.cmod.ui.ThemedAlertHost.confirm(this, getString(title),
+                getString(message, gameName(), com.winlator.cmod.core.StartHelp.describe(this, next, startedExe))
                         + com.winlator.cmod.core.StartHelp.otherReasons(this,
                                 com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut), startedProtection),
                 getString(R.string.vn_start_try_close), () -> {
                     com.winlator.cmod.core.StartHelp.apply(shortcut, next, startedExe);
+                    nextSetupChosen = true;
                     exit();
                 }, false, getString(R.string.vn_start_keep_waiting));
     }
@@ -1280,7 +1304,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (testSession != null) testSession.onExit();
         // Wine's crash message keeps the session open; the user leaves by hand then.
         else if (crashWatch.atEnd() != null) recordSessionEnd();
-        if (gameWindowSeen && android.os.SystemClock.elapsedRealtime() - guestStartedAt > 120_000)
+        if (!nextSetupChosen && gameWindowSeen && android.os.SystemClock.elapsedRealtime() - guestStartedAt > 120_000)
             com.winlator.cmod.core.StartHelp.worked(shortcut);
         saveSidebarGraphicsState();
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
@@ -1398,6 +1422,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.VnPerfLog.stop();
         com.winlator.cmod.core.GuestScheduler.stop();
         if (ddrawWatch != null) ddrawWatch.stop();
+        if (spinWatch != null) spinWatch.stop();
         if (testSession != null) testSession.dispose();
         if (winlatorLogcatLogger != null) {
             ProcessHelper.removeDebugCallback(winlatorLogcatLogger);

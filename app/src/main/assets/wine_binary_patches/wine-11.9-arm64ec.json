@@ -66,6 +66,29 @@
       ]
     },
     {
+      "file": "lib/wine/aarch64-unix/ntdll.so",
+      "sha256": "c25143073423b5faa0815111bcabcb68a448a0df41b2ba32285028ed5c3c7d66",
+      "sha256_patched": "0cec2ddea04320896a901a6153379d4afaeafc59763585e9ae0c7beb66eadf06",
+      "reason": "Second half of the FUSE entry. A missing name of at most 8 characters without \"~\" (\"BSA\", \"Voice\") still listed the whole folder, because Wine took it for a possible DOS short name; and every missing name asked again whether the folder ignores case (four requests to Android). Now only names like \"ABCD~XYZ\" list the folder, as in Wine without the VFAT ioctl, and the answer is remembered for the drive (only for drives without a disk partition). \"name?\" (reparse points) is not looked up there. Same results in 420 lookups, tools/vnlab/repro/fuse-lookup-ntdll-test.c. Seen in Da Capo (BGI): 5000 numbers in eight folders at 40 numbers a second.",
+      "edits": [
+        {
+          "offset": 328,
+          "from": "b0d1030000000000",
+          "to": "c0d1030000000000"
+        },
+        {
+          "offset": 333128,
+          "from": "a0835fb8",
+          "to": "37000014"
+        },
+        {
+          "offset": 333248,
+          "from": "e06f0c39e86f4c392801003501000014a0835fb8a1035ff83af7ff97081c00126800003501000014f7000014e86f4c39a810003401000014a0835fb8a1035ff80200885257b00194e07f02b9e87f42b908050031600f005401000014e07f42b9e223019121408e520146b07265af019408040031000e005401000014a8035ff8a9c35eb82905007109c1298be80580522801003901000014e8b34079080c003401000014e8cb45398804003401000014e823019109a90491e91700f900a904917caf0194e80300aae01740f9e103082ae2730c91e31f8052d68aff97e08302b9e88342b9a9c35db80801096b4102005401000014a1035ef8",
+          "to": "e06f0c3900010034a8c35db81f210071ab000054a9035ef8281140791ff9017120110054ff6f0c39ff4701f91e000094a01e0035a0835fb8a1035ff831f7ff97081c001208100035e84741f9c81d00b41f2d78f2811d0054690500b0287104f9e9000014a8c39db8080500f18b010054a9035ef8287968781ffd00710101005409000094001c0035a8035ff8a9c39eb80801098be905805209f11f38a0835fb8bbffff17fe2700f9e0031f2aa9c39eb8290500f1ed010054a1035ff83f682938a0835fb8e2230a91e3031f2af5af01941f000071e0031f2ac1000054690500b0297144f9e84741f91f0109ebe0179f1afe2740f9c0035fd6"
+        }
+      ]
+    },
+    {
       "file": "lib/wine/aarch64-windows/ntdll.dll",
       "sha256": "d2e6e570f2b020dfd83063298d2ab81e753580b7340d0efd51c97332fe60fe32",
       "sha256_patched": "a80fd8fb3b5227025604c98f5e288f8a544de9aa0c3d4c02e781616adc404d3a",
