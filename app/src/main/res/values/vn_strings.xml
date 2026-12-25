@@ -101,4 +101,6 @@
     <string name="vn_message_file">A file the game needs is missing from its folder. This happens when the exe in a patch folder is started, or when the game was not unpacked or installed completely. Start the exe in the full game folder; the files of a patch belong in there.</string>
     <string name="vn_message_install">The game looks for what its installer writes. Run its installer in this container. If the game came with a .reg file, import it in the settings of the game: Advanced, “Import .reg file”.</string>
     <string name="vn_message_disc">The game wants its disc. Add the disc image in the sidebar under “Disc drive” while the game or its container is open, then start the game again.</string>
+    <string name="vn_locale_title">Unreadable text</string>
+    <string name="vn_locale_garbled">%1$s showed a Japanese message in unreadable characters. It said:\n“%2$s”\n\nThe game needs the Japanese locale. Use it for this game?</string>
 </resources>

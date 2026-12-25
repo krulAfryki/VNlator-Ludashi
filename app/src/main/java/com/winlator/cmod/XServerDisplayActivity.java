@@ -1189,7 +1189,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut, duration, missingRuntimeLabel,
                 ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
                         : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "",
-                crashWatch.atEnd(), lc_all, gameMessage.atEnd(duration));
+                crashWatch.atEnd(), lc_all, gameMessage.garbled() != null ? gameMessage.garbled() : gameMessage.atEnd(duration));
     }
 
     /** A window of a program other than Wine's own helpers has appeared. */
@@ -1311,7 +1311,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (!exiting.compareAndSet(false, true)) return;
         if (testSession != null) testSession.onExit();
         // Wine's crash message keeps the session open; the user leaves by hand then.
-        else if (crashWatch.atEnd() != null) recordSessionEnd();
+        else if (crashWatch.atEnd() != null || gameMessage.garbled() != null) recordSessionEnd();
         if (!nextSetupChosen && gameWindowSeen && android.os.SystemClock.elapsedRealtime() - guestStartedAt > 120_000)
             com.winlator.cmod.core.StartHelp.worked(shortcut);
         saveSidebarGraphicsState();

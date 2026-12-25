@@ -40,4 +40,6 @@ No patch was made, so `bench.c` was not run.
 
 - Midori no Uroko: story text with full order and with ordered loads only (final patch 0007).
 - Heiwa na Nichijou: title menu with full order.
-- No crash lines in the logs, all still running after 420 s. qemu on x86 shows nothing about speed or about ordering faults.
+- UNLUCKY POTION (loads only), Hitoribocchi no Tentai Kansoku (loads only), both YU-RIS, and Nukumori ni Shizumu (Artemis, full): story text.
+  Nukumori shows the same pictures as native x86. Under qemu engines miss the 150 ms `click`; use `hold` (2 s) of `run.sh`.
+- No crash lines in the logs, all still running at the end (280-420 s). qemu on x86 shows nothing about speed or about ordering faults.

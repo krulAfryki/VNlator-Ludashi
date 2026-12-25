@@ -134,4 +134,6 @@
     <string name="vn_message_file">Falta na pasta do jogo um arquivo de que ele precisa. Isso acontece quando se abre o exe de uma pasta de patch, ou quando o jogo não foi extraído ou instalado por completo. Abra o exe da pasta completa do jogo; os arquivos do patch devem ficar nela.</string>
     <string name="vn_message_install">O jogo procura o que o instalador dele grava. Execute o instalador neste contêiner. Se o jogo veio com um arquivo .reg, importe-o nas configurações do jogo: aba avançada, “Import .reg file”.</string>
     <string name="vn_message_disc">O jogo quer o disco dele. Adicione a imagem do disco na barra lateral, em “Unidade de disco”, com o jogo ou o contêiner aberto, e abra o jogo de novo.</string>
+    <string name="vn_locale_title">Texto ilegível</string>
+    <string name="vn_locale_garbled">%1$s mostrou uma mensagem em japonês com caracteres ilegíveis. Ela dizia:\n“%2$s”\n\nO jogo precisa do idioma japonês. Usá-lo neste jogo?</string>
 </resources>
