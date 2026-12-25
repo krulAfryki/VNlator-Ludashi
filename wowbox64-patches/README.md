@@ -39,8 +39,25 @@ Speed on real ARM hardware (GitHub ARM runner, Neoverse-N2, workflow "ARM lab" o
 | 0.4.4, STRONGMEM=1 | 28.8 | 27.5 | 15.9 | 9.9 | 3,506 |
 | 0.4.5-vn, STRONGMEM=1, ALIGNMENT=0 | 13.1 | 10.4 | 1.9 | 7.7 | 0 |
 
-So "Performance (TSO)" sends `BOX64_DYNAREC_STRONGMEM=1` only to 0.4.5 and newer (`WowBox64Env.preset`); on 0.4.4 it
-runs without, as it always did. Not measured on a phone. A CPU without LRCPC2 falls back to barriers. Next steps, each
+**It depends on the CPU.** Another machine of the same service (a newer Neoverse core with AFP and RNDR) took, for 0.4.5-vn:
+
+| | blit | unpack | unaligned copy | interpreter |
+|---|---|---|---|---|
+| STRONGMEM=0 | 9.9 | 7.3 | 1.6 | 5.0 |
+| STRONGMEM=1, ALIGNMENT=0 | 50.5 | 59.7 | 1.6 | 16.8 |
+
+There ordered loads and stores are slower than barriers (0.4.4, STRONGMEM=1: 30.4, 29.3). So the app times them on the
+phone's own cores (`MemoryOrder.java`, `winlator/memory_order_cost.c`, some ms once per app start) and "Performance (TSO)"
+sends `BOX64_DYNAREC_STRONGMEM=1` only to 0.4.5 and newer and only when ordered copies take at most twice as long
+(`WowBox64Env.preset`). The log says which: `[vndebug] x86 memory order:` and `memoryOrder=` in the perf log's `config:`.
+Presets Stability and Compatibility always order memory.
+
+Cost of the other settings (same newer machine, ms): `FASTROUND=0` x87 math 10.5 -> 99 (fixes `cpu.cvt`, `x87_tbyte`,
+`x87_round_arith`), `FASTNAN=0` x87 10.5 -> 62 and SSE 10.3 -> 41 (fixes no test), `CALLRET=1/2` calls 14.5 -> 15.7,
+`X87DOUBLE=2` free but breaks `cpu.x87_float`, `SAFEFLAGS=0` no gain and breaks `cpu.flags_call`, `cpu.rep_overlap`,
+`SAFEFLAGS=2`, `BIGBLOCK=2`, `FORWARD=1024` no difference. So the Performance presets stay as they are.
+
+Next steps, each
 slower, as environment variables of the shortcut:
 
 1. `BOX64_DYNAREC_STRONGMEM=2`, then `3` (both builds); `4` copies full x86 ordering (0.4.5-vn only).

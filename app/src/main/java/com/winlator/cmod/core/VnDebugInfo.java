@@ -72,6 +72,7 @@ public final class VnDebugInfo {
         StatFs internal = new StatFs(context.getFilesDir().getPath());
         emit("memory: total=" + mi.totalMem / 1048576 + "MB avail=" + mi.availMem / 1048576 + "MB free storage="
                 + internal.getAvailableBytes() / 1048576 + "MB cores=" + Runtime.getRuntime().availableProcessors() + " cpuMaxMHz=" + maxFreqs());
+        emit("x86 memory order: " + com.winlator.cmod.box64.MemoryOrder.report());
         Display display = ((DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE)).getDisplay(Display.DEFAULT_DISPLAY);
         if (display != null) {
             Display.Mode mode = display.getMode();

@@ -1,6 +1,8 @@
 package com.winlator.cmod.box64;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.winlator.cmod.core.EnvVars;
 
@@ -36,7 +38,7 @@ public class WowBox64EnvTest {
     @Test
     public void builtinPresetsKeepWhatTheOldBuildDid() {
         EnvVars env = new EnvVars("BOX64_DYNAREC_CALLRET=1 BOX64_UNITYPLAYER=0");
-        WowBox64Env.preset(env, Box64Preset.PERFORMANCE_TSO, "0.4.4");
+        WowBox64Env.preset(env, Box64Preset.PERFORMANCE_TSO, "0.4.4", () -> true);
         assertEquals("0", env.get("BOX64_DYNAREC_CALLRET"));
         assertEquals("", env.get("BOX64_UNITYPLAYER"));
     }
@@ -44,7 +46,7 @@ public class WowBox64EnvTest {
     @Test
     public void customPresetsAreLeftAlone() {
         EnvVars env = new EnvVars("BOX64_DYNAREC_CALLRET=1 BOX64_UNITYPLAYER=0");
-        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.4");
+        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.4", () -> true);
         assertEquals("1", env.get("BOX64_DYNAREC_CALLRET"));
         assertEquals("0", env.get("BOX64_UNITYPLAYER"));
     }
@@ -57,8 +59,12 @@ public class WowBox64EnvTest {
     }
 
     private static String strongmem(String preset, String version) {
+        return strongmem(preset, version, true);
+    }
+
+    private static String strongmem(String preset, String version, boolean cheap) {
         EnvVars env = new EnvVars("BOX64_DYNAREC_STRONGMEM=1");
-        WowBox64Env.preset(env, preset, version);
+        WowBox64Env.preset(env, preset, version, () -> cheap);
         assertEquals("0", env.get("BOX64_DYNAREC_ALIGNMENT"));
         return env.get("BOX64_DYNAREC_STRONGMEM");
     }
@@ -77,7 +83,21 @@ public class WowBox64EnvTest {
     @Test
     public void ownAlignmentValueStays() {
         EnvVars env = new EnvVars("BOX64_DYNAREC_ALIGNMENT=1");
-        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.5-vn");
+        WowBox64Env.preset(env, Box64Preset.CUSTOM + "-1", "0.4.5-vn", () -> true);
         assertEquals("1", env.get("BOX64_DYNAREC_ALIGNMENT"));
+    }
+
+    @Test
+    public void slowOrderedAccessesTurnTheOrderOff() {
+        assertEquals("0", strongmem(Box64Preset.PERFORMANCE_TSO, "0.4.5-vn", false));
+        assertEquals("1", strongmem(Box64Preset.STABILITY, "0.4.5-vn", false));
+        float[] cost = new float[64];
+        assertFalse(MemoryOrder.isCheap(null));
+        assertFalse(MemoryOrder.isCheap(cost));
+        cost[6] = 0.3f; cost[7] = 0.31f;
+        assertTrue(MemoryOrder.isCheap(cost));
+        cost[14] = 0.25f; cost[15] = 2f; // one slow core is enough
+        assertFalse(MemoryOrder.isCheap(cost));
+        assertEquals("slow cpu3=0.30/0.31ns cpu7=0.25/2.00ns", MemoryOrder.describe(cost));
     }
 }
