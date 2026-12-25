@@ -50,3 +50,5 @@ Notes for runs:
 - Set `QEMU_CPU=max,sve=off,sme=off` for tests that continue after a fault: with SVE qemu loses the XMM registers
   (`suspend.sh` does).
 - `seh-first.c`: small guest exception check.
+
+The real ARM runs (workflow "ARM lab" on `experimental`) use six machines and run every program here.
