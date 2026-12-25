@@ -521,6 +521,9 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             FileUtils.chmod(box64File, 0755);
         }
 
+        // Last, after every other change and check of these values.
+        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.terminateNumbers(execEnvVars);
+
         return ProcessHelper.exec(command, execEnvVars.toStringArray(), rootDir, (status) -> {
             synchronized (lock) {
                 pid = -1;
@@ -586,6 +589,7 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
         }
 
         envVars.putAll(Box64PresetManager.getEnvVars("box64", environment.getContext(), box64Preset));
+        if (wineInfo.isArm64EC()) com.winlator.cmod.box64.WowBox64Env.builtinPreset(envVars, box64Preset);
         envVars.put("BOX64_X11GLX", "1");
         envVars.put("BOX64_NORCFILES", "1");
     }
