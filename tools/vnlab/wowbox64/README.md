@@ -1,5 +1,10 @@
 # WoWBox64 lab (no ARM hardware)
 
+- `game.sh`: a whole game on a chosen `wowbox64.dll`, with windows, scripted input and screenshots
+  (it uses `../run.sh`). Needs the ARM64 Wine of `build-wine-a64.sh`.
+- `build-wine-a64.sh`: that Wine (11.9, aarch64 unix side with X11, fonts, OpenGL on llvmpipe, sound;
+  i386 DLLs are the lab's patched ones). Arm64 libraries go into its own folder, not into the host.
+  No GStreamer and no Vulkan: movies do not play and there is no DXVK.
 - `run.sh`: VNprobe `seh.*`/`cpu.*` on any number of `wowbox64.dll` builds, one process per test,
   under qemu-aarch64 with a partial ARM64 + i386 Wine 11.9 build (ntdll, wow64, kernel32,
   kernelbase, msvcrt and the server are enough). `wineboot` errors on start are harmless.
@@ -11,3 +16,19 @@
 - Truth for a test: run the same `cpu.exe` with the host's x86 Wine.
 - Settings: `PREFIX_ENV="BOX64_DYNAREC_X87DOUBLE=1. BOX64_LOG=1."` (the dot: see
   `wowbox64-patches/README.md`).
+
+## Games
+
+```sh
+LLVM_MINGW=<llvm-mingw> tools/vnlab/wowbox64/build-wine-a64.sh /some/dir       # once, ~40 min
+export WINE_A64=/some/dir/wine
+tools/vnlab/wowbox64/game.sh --prefix t --timeout 600 --keys "sleep 60; click 640 500" game.exe
+tools/vnlab/wowbox64/game.sh --dll wowbox64-0.4.5-vn.tzst ... game.exe        # another build
+tools/vnlab/run.sh --prefix t-x86 --locale ja ... game.exe                     # the same, native x86
+```
+
+* The preset is the app default, "Performance (TSO)"; `--preset compat`, `--box VAR=VALUE` to
+  narrow a fault down. Default locale is Japanese.
+* One prefix is about 800 MB. Set `VNLAB_VAR` to keep prefixes and results out of the shared lab.
+* Under qemu everything is many times slower than on a phone: give long timeouts and waits, and
+  never judge speed by it. `wine.log` has WoWBox64's banner, so the build in use can be checked.
