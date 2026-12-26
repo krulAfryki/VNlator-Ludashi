@@ -15,6 +15,12 @@ Lab only: x86 Wine 11.9, our patches against `wine-vanilla`, recording of a null
 `Play` without a new position as a sound ends stays silent in about a third of calls, as in vanilla: it continues
 the sound that is still running.
 
+`mciwave/0001` (noise at 48 kHz, `mci_wave_stop`: play, stop at about 0.6 s, play): the recording goes on at sample
+28320 after 28560 (5 ms repeated), before at 48000 after 28800 (400 ms lost). `status position` 590 ms (was 1000).
+`winmm mci` test: passes with a null sink loaded with `norewinds=1` (the position check of `mci.c:1012` now succeeds
+inside its todo: 480-490 ms, vanilla 1000); with `winetest.sh`'s default sink, which plays such a stream at about
+0.6 of real time, `mci.c:1019` fails (310-320 ms, wants 350).
+
 ## Cases
 
 | Case | Ours | Vanilla | Verdict |
@@ -33,7 +39,7 @@ the sound that is still running.
 | PlaySound | last 5 ms missing | same | both |
 | ACM mp3 and ADPCM decode | same sample counts and levels | | same |
 | MCI waveaudio play, seek, from-to | complete | same | same |
-| MCI waveaudio Stop, then Play | about 410 ms skipped | same | both wrong, not fixed |
+| MCI waveaudio Stop, then Play | complete (was 400 ms skipped), `mciwave/0001` | 400 ms skipped | ours right |
 | MCI mp3 `play wait` / `play repeat` | plays / 254 ms loop gap | silent / 245 ms | ours better / same |
 | MCI CD play, pause, resume | works | no device | only ours |
 | DirectShow mpg/wmv/mp4/avi/ogg/wav/mp3 | complete, starts after 250-290 ms | same, mpg 837 ms | same or better |
@@ -58,4 +64,3 @@ msacm32 0/0. dmusic 0/7. dmime 0, vanilla does not finish (exit 5). xaudio2 test
 - MIDI and DirectMusic recordings (only their tests), XAudio2 2.0-2.6 playback (objects created only).
 - xWMA: silent in both builds, but the test data was ffmpeg WMA, which is not valid xWMA; needs a real file.
 - Picture-to-sound sync (measured before, `research/deep/02-audio-saves.md`).
-- `mciwave` Stop position: not in `MODULES`; adding it needs a new ARM64EC reference.

@@ -1,0 +1,109 @@
+evr: the filter takes a YUV format that the program asks for by name
+
+0003 and 0005 refuse YUY2, UYVY and some NV12 while the upstream pin also offers RGB32 or NV12, so
+that the graph goes on to one of those. That also refused IFilterGraph2::ConnectDirect() with such a
+type, which works on stock Wine. quartz/0034 now holds a reference to a private object of the EVR
+input pin during such a call; while it is held the format is accepted. RenderFile, Connect and
+ConnectDirect without a subtype never take it.
+Test: tools/vnlab/repro/quartz-connect-yuv.cpp <movie> evr; evr winetest.
+
+diff --git a/dlls/evr/evr.c b/dlls/evr/evr.c
+index 3d3d75e..74c685a 100644
+--- a/dlls/evr/evr.c
++++ b/dlls/evr/evr.c
+@@ -55,6 +55,8 @@ struct evr
+     IMFVideoSampleAllocator *allocator;
+     IMFMediaType *media_type;
+     unsigned int flags;
++    IUnknown explicit_type_iface; /* VNnlator, see evr_pin_query_interface() */
++    LONG explicit_type;
+ };
+ 
+ static void evr_uninitialize(struct evr *filter)
+@@ -530,11 +532,12 @@ static HRESULT (*renderer_sink_connect)(struct strmbase_sink *pin, IPin *peer, c
+ /* Refuses a format from evr_avoid_format() if the upstream pin has a better one; it tries that next. */
+ static HRESULT evr_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM_MEDIA_TYPE *mt)
+ {
++    struct evr *filter = impl_from_strmbase_renderer(CONTAINING_RECORD(pin, struct strmbase_renderer, sink));
+     IEnumMediaTypes *enummt;
+     AM_MEDIA_TYPE *peer_mt;
+     BOOL refuse = FALSE;
+ 
+-    if (is_avoided_type(mt) && SUCCEEDED(IPin_EnumMediaTypes(peer, &enummt)))
++    if (!filter->explicit_type && is_avoided_type(mt) && SUCCEEDED(IPin_EnumMediaTypes(peer, &enummt)))
+     {
+         while (!refuse && IEnumMediaTypes_Next(enummt, 1, &peer_mt, NULL) == S_OK)
+         {
+@@ -561,8 +564,64 @@ static BOOL WINAPI init_evr_sink_ops(INIT_ONCE *once, void *param, void **contex
+     return TRUE;
+ }
+ 
++/* quartz.dll holds a reference to this during an IFilterGraph::ConnectDirect() call that names a video
++ * format: the program gets that format even if the upstream pin has a better one. */
++static const GUID IID_VN_EXPLICIT_TYPE = {0x8a0f4c1e, 0x2d57, 0x4f6b, {0xa3, 0x0e, 0x71, 0x5c, 0x94, 0xb2, 0x6d, 0x18}};
++
++static struct evr *impl_from_explicit_type(IUnknown *iface)
++{
++    return CONTAINING_RECORD(iface, struct evr, explicit_type_iface);
++}
++
++static HRESULT WINAPI explicit_type_QueryInterface(IUnknown *iface, REFIID iid, void **out)
++{
++    if (!IsEqualGUID(iid, &IID_IUnknown))
++    {
++        *out = NULL;
++        return E_NOINTERFACE;
++    }
++    IUnknown_AddRef(iface);
++    *out = iface;
++    return S_OK;
++}
++
++static ULONG WINAPI explicit_type_AddRef(IUnknown *iface)
++{
++    struct evr *filter = impl_from_explicit_type(iface);
++
++    InterlockedIncrement(&filter->explicit_type);
++    return IBaseFilter_AddRef(&filter->renderer.filter.IBaseFilter_iface);
++}
++
++static ULONG WINAPI explicit_type_Release(IUnknown *iface)
++{
++    struct evr *filter = impl_from_explicit_type(iface);
++
++    InterlockedDecrement(&filter->explicit_type);
++    return IBaseFilter_Release(&filter->renderer.filter.IBaseFilter_iface);
++}
++
++static const IUnknownVtbl explicit_type_vtbl =
++{
++    explicit_type_QueryInterface,
++    explicit_type_AddRef,
++    explicit_type_Release,
++};
++
++static HRESULT evr_pin_query_interface(struct strmbase_renderer *iface, REFIID iid, void **out)
++{
++    struct evr *filter = impl_from_strmbase_renderer(iface);
++
++    if (!IsEqualGUID(iid, &IID_VN_EXPLICIT_TYPE))
++        return E_NOINTERFACE;
++    *out = &filter->explicit_type_iface;
++    IUnknown_AddRef(&filter->explicit_type_iface);
++    return S_OK;
++}
++
+ static const struct strmbase_renderer_ops renderer_ops =
+ {
++    .renderer_pin_query_interface = evr_pin_query_interface,
+     .renderer_query_accept = evr_query_accept,
+     .renderer_render = evr_render,
+     .renderer_query_interface = evr_query_interface,
+@@ -902,6 +961,7 @@ HRESULT evr_filter_create(IUnknown *outer, void **out)
+         InitOnceExecuteOnce(&once, init_evr_sink_ops, (void *)object->renderer.sink.pFuncsTable, NULL);
+         object->renderer.sink.pFuncsTable = &evr_sink_ops;
+     }
++    object->explicit_type_iface.lpVtbl = &explicit_type_vtbl;
+     object->IEVRFilterConfig_iface.lpVtbl = &filter_config_vtbl;
+     object->IAMFilterMiscFlags_iface.lpVtbl = &filter_misc_flags_vtbl;
+     object->IMFGetService_iface.lpVtbl = &filter_get_service_vtbl;

@@ -60,7 +60,8 @@ then not again until the thread answers (a whole sequence about 0.2 s). `put_Lef
 `put_WindowStyle` wait without a limit, on vanilla and without `0032` too; a movie start that calls `put_Owner` hangs there
 on every build.
 
-7. Suspicion 4: the EVR filter still refuses an explicit `ConnectDirect` YUV type (another DLL, not changed). The same by
+7. Suspicion 4: the EVR filter refused an explicit `ConnectDirect` YUV type too: fixed by `evr/0007` + `quartz/0034`
+   (same repro, mode `evr`: named formats as on vanilla, automatic connections as before). The same by
    reading for Media Foundation: `IsMediaTypeSupported` on the EVR says no to YUY2 and SD NV12 (on purpose, `evr/0003`, `0005`).
 8. Suspicion 5 (`AddSourceFilter`): Windows returns S_OK with a filter object; vanilla returns S_OK without one and adds
    nothing, ours E_NOTIMPL. Only a script that ignores the object and renders the file itself would notice. Not changed.

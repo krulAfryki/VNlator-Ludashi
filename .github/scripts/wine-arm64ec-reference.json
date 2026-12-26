@@ -735,6 +735,41 @@
    ".text": 45926
   }
  },
+ "mciwave.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2,
+  "exports_sha256": "6fa74ae7b20af8806da33e109b5be79aae8a8557f4d6bd39f1a62de8a36f9bd1",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winmm.dll"
+   ],
+   "ec": [
+    "kernel32.dll",
+    "ntdll.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winmm.dll"
+   ]
+  },
+  "imports_sha256": "b1e7643c33ed3632ea60dcf69c2cfe8edd6b4e29237c09d93973515bcb1e9621",
+  "sections": {
+   ".a64xrm": 24,
+   ".data": 916,
+   ".hexpthk": 32,
+   ".pdata": 840,
+   ".rdata": 21080,
+   ".text": 46166
+  }
+ },
  "mf.dll": {
   "builtin": true,
   "codemap": true,

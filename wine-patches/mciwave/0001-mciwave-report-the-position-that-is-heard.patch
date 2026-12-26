@@ -1,0 +1,139 @@
+mciwave: Stop, Pause and status report the position that is heard, not the one that is queued
+
+The play thread reads two buffers of 1/3 s ahead and advances the position as it queues them. So
+"play", "stop", "play" skipped about 0.4 s, and "status position" ran ahead while playing and
+paused. Stock Wine does the same. MCI_STOP on Windows keeps the current position of a waveform
+device, and a following play goes on from it. The position now comes from waveOutGetPosition(),
+less the 100 ms that winmm counts ahead (its device buffer), rounded down to a block (ADPCM and GSM
+from their block sizes, not from nAvgBytesPerSec); after the end
+of the file or of "play to" it is the end, as before. Recording is unchanged.
+Test: tools/vnlab/repro/snd-check.cpp mci_wave_stop, mci_wave_pos; winmm mci winetest.
+
+diff --git a/dlls/mciwave/mciwave.c b/dlls/mciwave/mciwave.c
+index e5b94e3..23b796a 100644
+--- a/dlls/mciwave/mciwave.c
++++ b/dlls/mciwave/mciwave.c
+@@ -29,6 +29,7 @@
+ #include "wingdi.h"
+ #include "winuser.h"
+ #include "mmddk.h"
++#include "mmreg.h"
+ #include "wownt32.h"
+ #include "digitalv.h"
+ #include "wine/debug.h"
+@@ -51,6 +52,8 @@ typedef struct {
+     volatile WORD		dwStatus;	/* one from MCI_MODE_xxxx */
+     DWORD			dwMciTimeFormat;/* One of the supported MCI_FORMAT_xxxx */
+     DWORD			dwPosition;	/* position in bytes in chunk */
++    DWORD			dwPlayStart;	/* dwPosition when hWave was opened for playing */
++    LONG			lPlayStartValid; /* waveOutGetPosition() counts from dwPlayStart */
+     HANDLE			hEvent;		/* for synchronization */
+     LONG			dwEventCount;	/* for synchronization */
+     MMCKINFO                   	ckMainRIFF;     /* main RIFF chunk */
+@@ -609,12 +612,58 @@ static DWORD WAVE_mciCue(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS
+     return MMSYSERR_NOERROR;
+ }
+ 
++/**************************************************************************
++ * 				WAVE_mciCurrentPosition		[internal]
++ *
++ * While playing, dwPosition counts what was read from the file, which is up to two
++ * buffers (2/3 s) ahead of what is heard.
++ */
++static DWORD WAVE_mciCurrentPosition(WINE_MCIWAVE* wmw)
++{
++    const WAVEFORMATEX *format = wmw->lpWaveFormat;
++    DWORD samples, position;
++    MMTIME time;
++
++    if (wmw->fInput || (wmw->dwStatus != MCI_MODE_PLAY && wmw->dwStatus != MCI_MODE_PAUSE) ||
++        !wmw->lPlayStartValid)
++        return wmw->dwPosition;
++    time.wType = TIME_SAMPLES;
++    if (waveOutGetPosition(wmw->hWave, &time, sizeof(time)) || time.wType != TIME_SAMPLES)
++        return wmw->dwPosition;
++    /* The play thread may have reset the device meanwhile. */
++    if (!InterlockedCompareExchange(&wmw->lPlayStartValid, 0, 0))
++        return wmw->dwPosition;
++    /* winmm counts what it has given to its 100 ms device buffer. */
++    samples = format->nSamplesPerSec / 10;
++    samples = time.u.sample > samples ? time.u.sample - samples : 0;
++
++    /* The block sizes are exact, nAvgBytesPerSec of a compressed file may not be. */
++    switch (format->wFormatTag) {
++    case WAVE_FORMAT_PCM:
++        position = samples * format->nBlockAlign;
++        break;
++    case WAVE_FORMAT_ADPCM:
++    case WAVE_FORMAT_DVI_ADPCM:
++    case WAVE_FORMAT_GSM610:
++        if (format->cbSize >= sizeof(WORD) && *(const WORD *)(format + 1)) {
++            position = samples / *(const WORD *)(format + 1) * format->nBlockAlign;
++            break;
++        }
++        /* fall through */
++    default:
++        position = MulDiv(samples, format->nAvgBytesPerSec, format->nSamplesPerSec);
++        position -= position % format->nBlockAlign;
++    }
++    return min(wmw->dwPlayStart + position, wmw->dwPosition);
++}
++
+ /**************************************************************************
+  * 				WAVE_mciStop			[internal]
+  */
+ static DWORD WAVE_mciStop(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS lpParms)
+ {
+     DWORD 		dwRet = 0;
++    DWORD		position;
+     WINE_MCIWAVE*	wmw = WAVE_mciGetOpenDev(wDevID);
+ 
+     TRACE("(%u, %08lX, %p);\n", wDevID, dwFlags, lpParms);
+@@ -631,10 +680,14 @@ static DWORD WAVE_mciStop(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS
+     case MCI_MODE_PAUSE:
+     case MCI_MODE_PLAY:
+     case MCI_MODE_RECORD:
++        /* Play continues from here, not from what was only queued. */
++        position = WAVE_mciCurrentPosition(wmw);
+         wmw->dwStatus = MCI_MODE_NOT_READY;
+         dwRet = (wmw->fInput) ? waveInReset(wmw->hWave) : waveOutReset(wmw->hWave);
+ 	while (wmw->dwStatus != MCI_MODE_STOP)
+ 	    Sleep(10);
++	if (!wmw->fInput)
++	    wmw->dwPosition = position;
+ 	break;
+     }
+ 
+@@ -867,6 +920,8 @@ static DWORD WAVE_mciPlay(MCIDEVICEID wDevID, DWORD_PTR dwFlags, DWORD_PTR pmt,
+ 	goto cleanUp;
+     }
+     wmw->dwEventCount = 1L; /* for first buffer */
++    wmw->dwPlayStart = wmw->dwPosition;
++    InterlockedExchange(&wmw->lPlayStartValid, 1);
+ 
+     TRACE("Playing (normalized) from byte=%lu for %lu bytes\n", wmw->dwPosition, left);
+     if (hEvent) SetEvent(hEvent);
+@@ -901,12 +956,14 @@ static DWORD WAVE_mciPlay(MCIDEVICEID wDevID, DWORD_PTR dwFlags, DWORD_PTR pmt,
+     WAVE_mciPlayWaitDone(wmw); /* to balance first buffer */
+ 
+     /* just to get rid of some race conditions between play, stop and pause */
++    InterlockedExchange(&wmw->lPlayStartValid, 0);
+     waveOutReset(wmw->hWave);
+ 
+     waveOutUnprepareHeader(wmw->hWave, &waveHdr[0], sizeof(WAVEHDR));
+     waveOutUnprepareHeader(wmw->hWave, &waveHdr[1], sizeof(WAVEHDR));
+ 
+ cleanUp:
++    InterlockedExchange(&wmw->lPlayStartValid, 0);
+     if (dwFlags & MCI_NOTIFY)
+ 	oldcb = InterlockedExchangePointer(&wmw->hCallback, NULL);
+ 
+@@ -1508,7 +1565,7 @@ static DWORD WAVE_mciStatus(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_STATUS_PARM
+ 	    }
+ 	    /* only one track in file is currently handled, so don't take care of MCI_TRACK flag */
+ 	    lpParms->dwReturn = WAVE_ConvertByteToTimeFormat(wmw,
+-							     (dwFlags & MCI_STATUS_START) ? 0 : wmw->dwPosition);
++							     (dwFlags & MCI_STATUS_START) ? 0 : WAVE_mciCurrentPosition(wmw));
+             TRACE("MCI_STATUS_POSITION %s => %Iu\n",
+ 		  (dwFlags & MCI_STATUS_START) ? "start" : "current", lpParms->dwReturn);
+ 	    break;

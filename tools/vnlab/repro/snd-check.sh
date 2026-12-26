@@ -16,7 +16,7 @@ cases=("$@"); if [ $# -eq 0 ]; then
         xa27_adpcm xa29_adpcm xa27_adpcmloop
         wo_noise wo_small wo_pause wo_reset wo_tone22 wo_tone44 wo_loop wo_adpcm playsound
         acm_mp3:4096 acm_mp3:417 acm_adpcm
-        mci_wave mci_wave_seek mci_wave_stop mci_mp3 mci_mp3_loop mci_mp3_ops mci_cd
+        mci_wave mci_wave_seek mci_wave_stop mci_wave_pos mci_adpcm mci_mp3 mci_mp3_loop mci_mp3_ops mci_cd
         ds_file:m.mpg ds_file:m.wmv ds_file:m.mp4 ds_file:m.avi ds_file:m.ogg ds_file:m.wav ds_file:tone.mp3)
 fi
 export LC_ALL=en_US.UTF-8
