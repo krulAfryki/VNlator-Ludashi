@@ -38,7 +38,17 @@ class VnEngineTest {
         assertEquals("eushully", id("AGE.EXE", "SYS4INI.BIN", "DATA1.ALF"))
         assertEquals("mware", id("slow_damage_en.exe", "Mware.dll"))
         assertEquals("flowers", id("Flowers.exe", "font/", "font/overlock_mod_font_installer.exe"))
+        assertEquals("n2system", id("hanachirasu.exe", "nss.npa", "cg.npa", "movie/", "movie/op.mpg"))
         assertNull(id("game.exe", "readme.txt"))
+    }
+
+    @Test fun n2SystemOnlyByItsScriptArchive() {
+        // .npa/.npk/.ngs alone say nothing for sure.
+        assertNull(id("game.exe", "data.npa", "cg.npa"))
+        assertNull(id("game.exe", "data.npk", "movie/", "movie/op.ngs"))
+        assertNull(id("game.exe", "backup/", "backup/nss.npa"))
+        assertEquals("mware", id("slow_damage_en.exe", "Mware.dll", "data.npk"))
+        assertEquals("nscripter", id("nscript.dat", "arc.nsa", "nss.npa"))
     }
 
     @Test fun recognisesOldUnity() {
