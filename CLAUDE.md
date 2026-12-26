@@ -525,9 +525,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Owner: Majikoi's opening and another movie game once more** (`quartz/0032`: calls that move or show the movie window wait for it again, at most 200 ms once; a stuck
+      window thread was tested in the lab only). Audit of our own patches against vanilla Wine with open notes: `tools/vnlab/research/night/patch-audit.md`.
 - Patch audit against vanilla (`tools/vnlab/research/night/patch-audit.md`): fixed `quartz/0031` and `mciqtz32/0005`; EVR/MF, full screen and
       VMR9 mixer paths not audited. The two fixes are lab only (i386).
-- [ ] Owner (APK 113/114): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
+- [ ] Owner (APK 113 or later): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
       `tools/vnlab/research/night/regress-112.md`). Before `ddraw/0003`, frames drawn through a clipper on another window than the cooperative one were lost.
 - [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.
       Lab with the official CHAOS;HEAD trial (same engine family, N2System): hover and clicks work on Xvfb and X++; X++ delivery is fine
@@ -548,7 +550,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       small probes): what Windows does, next to our patched Wine. Results and open differences: `tools/vnlab/research/night/windows-diff.md`. Check a doubtful patch there first.
 - [ ] **Owner: Cartagra (Unity 4.5), which froze once in a test run** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
       collector stops threads; stock 0.4.4 has the same deadlock). Test `tools/vnlab/wowbox64/suspend.c`: 108 of 108 runs pass on real ARM machines (stock: none); not run on a phone.
-- [ ] **Owner: WoWBox64 check (APK 113/114, all 16 patches).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
+- [ ] **Owner: WoWBox64 check (APK 113 or later, all 16 patches).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
       memory on 0.4.5-vn only, and only when the phone does it cheaply: send a log, the line `x86 memory order:` tells. If My Heart Had Wings again on WoWBox64: its random start hang fits the missing ordering.
       0.4.5-vn becomes the default when that looks good.
 - [ ] Owner: text of games that ask for a missing font (APK after 87) is now smaller and in another face than before in some games; tell us if one looks worse.

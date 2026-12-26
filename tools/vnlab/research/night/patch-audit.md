@@ -38,3 +38,31 @@ private overlay. Each row ran the same program on `--wine vanilla` and on our bu
 
 quartz full screen (0006) and VMR9 mixer (0011, 0012, 0022), owner/style/visibility (0002, 0009, 0029), EVR and Media
 Foundation playback, amstream, user32 repros, several graphs at once, DXVK, X++, Box64/FEX, phone, ARM64EC build of the two new patches.
+
+## Part 2 (quartz window and renderers, Media Foundation, user32, several graphs)
+
+| Patches | Assumption tested | Result |
+|---|---|---|
+| quartz/0002, 0006 | position read back or changed right after `SetWindowPosition`, show, maximise, full screen; own window and child window | **Regression**, fixed by `quartz/0032` |
+| quartz/0004, 0023 | `RenderFile` and `ConnectDirect` with every type the decoder or an uncompressed YUV AVI offers; VMR7, VMR9, EVR | **Regression** (explicit YUV type refused), VMR fixed by `quartz/0033`; EVR note 7 |
+| quartz/0009, 0017, 0021, 0029 | owner, style, visibility; 160-200 graphs on 4 threads; release after a movie | Equal or better |
+| quartz/0001, 0011, 0012, 0022; evr/*, mf, mfplat, mfreadwrite, qasf | conformance (quartz vmr7/vmr9/filtergraph/videorenderer, evr, mf, mfplat, mfreadwrite, qasf); VNprobe `mf. ds. engine.ds engine.hsp engine.krkr` (ours 0 fail, vanilla 35) | Nothing worse |
+| mfreadwrite/*, winegstreamer/0016-0018 | source reader, sync and async: RGB32/YUY2/NV12/PCM/float, read to the end, seek, flush; drain in `mf transform` | Equal or better |
+| user32/0003-0005 | 20000 random DrawText calls each Latin (identical) and CJK (no text lost, no hang); edit, listbox, combo, text, static tests | Nothing worse |
+| user32/0001, 0002, 0006 | by reading | note 6 stays |
+
+Fixes: `quartz/0032` (`repro/rv-quartz-window.c`): before, `put_Left(10)` after `SetWindowPosition(100,50,..)` ended at y = 0,
+full screen was not reported at once; after, 8 of 8 in four window setups. `quartz/0033` (`repro/quartz-connect-yuv.cpp`):
+`ConnectDirect` results on VMR7/VMR9 now as on vanilla. quartz conformance: only "succeeded inside todo" lines.
+
+Window thread really stuck (`rv-quartz-window.c <movie> [own] stuck`): the queued calls wait 200 ms (full screen 500 ms) once,
+then not again until the thread answers (a whole sequence about 0.2 s). `put_Left`/`Top`/`Width`/`Height`, `put_Owner` and
+`put_WindowStyle` wait without a limit, on vanilla and without `0032` too; a movie start that calls `put_Owner` hangs there
+on every build.
+
+7. Suspicion 4: the EVR filter still refuses an explicit `ConnectDirect` YUV type (another DLL, not changed). The same by
+   reading for Media Foundation: `IsMediaTypeSupported` on the EVR says no to YUY2 and SD NV12 (on purpose, `evr/0003`, `0005`).
+8. Suspicion 5 (`AddSourceFilter`): Windows returns S_OK with a filter object; vanilla returns S_OK without one and adds
+   nothing, ours E_NOTIMPL. Only a script that ignores the object and renders the file itself would notice. Not changed.
+9. Cinepak AVI graphs run and seeked from several threads crash in `iccvid` on vanilla too (2 of 3 runs there, not ours).
+
