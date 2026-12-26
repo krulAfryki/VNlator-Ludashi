@@ -525,6 +525,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] Owner: a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
+      `tools/vnlab/research/night/regress-112.md`). Before `ddraw/0003`, frames drawn through a clipper on another window than the cooperative one were lost.
 - [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.
       Lab with the official CHAOS;HEAD trial (same engine family, N2System): hover and clicks work on Xvfb and X++; X++ delivery is fine
       (`tools/vnlab/repro/input-latency.c`). Black box: its window procedure turns input into Win32 events (button messages after `Sleep(32)`) and

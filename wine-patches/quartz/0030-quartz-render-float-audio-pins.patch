@@ -1,0 +1,49 @@
+quartz: Find the DirectSound renderer for float audio pins.
+
+Render() and Connect() on a pin that offers IEEE float only ask the filter mapper for that
+type. The DirectSound renderer is registered for PCM only, so it was never tried and the call
+failed with VFW_E_CANNOT_RENDER (CatSystem2 then drops its WebM movie). Changing the
+registration would not reach existing prefixes.
+
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -1227,6 +1227,7 @@
+     unsigned int i, mt_count = 0, mt_capacity = 16;
+     AM_MEDIA_TYPE **mts = NULL;
+     IEnumMediaTypes *enummt;
++    BOOL float_audio = FALSE;
+     GUID *types = NULL;
+     HRESULT hr;
+ 
+@@ -1259,7 +1260,8 @@
+         mt_capacity *= 2;
+     }
+ 
+-    if (!(types = malloc(mt_count * 2 * sizeof(*types))))
++    /* One spare pair, see below. */
++    if (!(types = malloc((mt_count + 1) * 2 * sizeof(*types))))
+     {
+         hr = E_OUTOFMEMORY;
+         goto out;
+@@ -1269,9 +1271,21 @@
+     {
+         types[i * 2] = mts[i]->majortype;
+         types[i * 2 + 1] = mts[i]->subtype;
++        if (IsEqualGUID(&mts[i]->majortype, &MEDIATYPE_Audio)
++                && IsEqualGUID(&mts[i]->subtype, &MEDIASUBTYPE_IEEE_FLOAT))
++            float_audio = TRUE;
+         DeleteMediaType(mts[i]);
+     }
+ 
++    /* Our DirectSound renderer plays float samples but is registered for PCM
++     * only, so ask for PCM too to find it. */
++    if (float_audio)
++    {
++        types[mt_count * 2] = MEDIATYPE_Audio;
++        types[mt_count * 2 + 1] = MEDIASUBTYPE_PCM;
++        ++mt_count;
++    }
++
+     *ret_count = mt_count;
+     *ret_types = types;
+ 
