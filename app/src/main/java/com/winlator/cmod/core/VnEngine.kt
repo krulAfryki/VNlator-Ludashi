@@ -7,7 +7,8 @@ import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Which visual novel engine a game folder belongs to, judged from file names only (two levels deep, no file is
- * opened). The result is shown to the user with a few hints; nothing is ever changed because of it.
+ * opened). The result is shown to the user with a few hints; a few engines also get start tweaks for that launch
+ * (XServerDisplayActivity.prepareGameFiles, JapaneseGame).
  */
 object VnEngine {
     /** Advice known to help an engine; [text] is the string shown to the user. */
@@ -89,6 +90,8 @@ object VnEngine {
                 if (has("sys4ini.bin", "sys3ini.bin")) found("eushully", "AGE (Eushully)")
                 else found("eushully", "AGE (Eushully)", Hint.AGE_PATCH_FOLDER)
             has("mware.dll") -> found("mware", "Mware (Nitro+)")
+            // The script archive. Other .npa/.npk names are left alone: Nitro+ used them with other engines too.
+            has("nss.npa") -> found(N2System.ID, "N2System (Nitro+)")
             anyExt(".xfl") -> found("liarsoft", "Liar-soft")
             else -> null
         }

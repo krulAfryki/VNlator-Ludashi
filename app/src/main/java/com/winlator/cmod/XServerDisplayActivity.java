@@ -1276,6 +1276,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 ProcessHelper.emitDebugLine("[start] unity video fix: dxgi.customVendorId = 1002");
             }
         }
+        boolean n2System = engine != null && com.winlator.cmod.core.N2System.ID.equals(engine.getId())
+                || com.winlator.cmod.core.N2System.isProgram(exe);
+        // Must stay before the WINEESYNC default; wineserver and every Wine process inherit this one environment.
+        if (com.winlator.cmod.core.N2System.turnEsyncOff(envVars, n2System, shortcut.getExtra("n2EsyncFix", "1")))
+            ProcessHelper.emitDebugLine("[start] N2System: esync off");
         // The game speed follows the frame rate: too fast on a 90/120 Hz display.
         if (engine != null && "mages".equals(engine.getId()) && !envVars.has("DXVK_FRAME_RATE")) {
             envVars.put("DXVK_FRAME_RATE", "60");

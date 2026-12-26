@@ -81,7 +81,7 @@ not by switching Wine versions per game.
 | CD music | `core/CdTracks.kt`, `VirtualDiscs.import`, `wine-patches/mcicda/0001` | Picking a disc image also reads the .cue/.ccd/.mds next to it (or pick that file itself: several .bin/.wav files, 2448-byte .mdf sectors) and stores its audio tracks as `<disc>/.vncdda/toc.txt` + raw `trackNN.bin`; our `mcicda.dll` answers the CD ioctls of such a drive from them and plays the tracks through DirectSound. Discs added before 2026-12-22 must be deleted and added again. Host tests `CdTracksTest`; lab test `tools/vnlab/repro/cdda-*`. |
 | MIDI | `midi/MidiHandler.java`, `midi/MidiManager.java` | On by default (small bundled SoundFont; old containers switched once, `midiDefaultsV2`); a shortcut can override it, "Disabled" is stored as `none`. Notes stop on reset, all-notes-off, pause and after 15 s without any event. The SoundFont is also copied to `drivers\gm.dls` for DirectMusic. |
 | Updater | `core/ActionsUpdates.kt` | Looks at "Build debug APK" runs on every work branch (`claude/…`, `ccr-…`) and compares run numbers. Until run 76 it only saw one fixed branch and always said "up to date": builds 73/76 need one manual install. |
-| Start tweaks per engine | `XServerDisplayActivity.prepareGameFiles`, `core/{VnEngine,Direct3D12,JapaneseGame}.kt` | Unity: DXVK reports an AMD GPU (`dxgi.customVendorId`), so its video player decodes in software instead of showing black (shortcut extra `unityVideoFix=0` turns it off). Unity 5.2 and older (`Detection.old`, no `UnityPlayer.dll`) get no fix. MAGES.: 60 fps limit. FVP and CMVS: Japanese locale. RE Engine games: Direct3D 12 on; other games that ship `D3D12Core.dll` get it as a start help step. All logged as `[start]`. |
+| Start tweaks per engine | `XServerDisplayActivity.prepareGameFiles`, `core/{VnEngine,Direct3D12,JapaneseGame,N2System}.kt` | Unity: DXVK reports an AMD GPU (`dxgi.customVendorId`), so its video player decodes in software instead of showing black (shortcut extra `unityVideoFix=0` turns it off). Unity 5.2 and older (`Detection.old`, no `UnityPlayer.dll`) get no fix. MAGES.: 60 fps limit. FVP and CMVS: Japanese locale. N2System (`nss.npa` or exe InternalName "Nitroplus system…"): `WINEESYNC=0`, replacing the 1 the container default or the editor wrote (buttons reacted late; extra `n2EsyncFix=0` keeps the user's value). RE Engine games: Direct3D 12 on; other games that ship `D3D12Core.dll` get it as a start help step. All logged as `[start]`. |
 | Copy protection notes | `core/Protection.kt` | Says why a copy probably does not start (Steam DRM, Soft-Denchi, SafeDisc, StarForce, SecuROM, ProtectDISC, Alpha-ROM, Ring; PlayDRM may work). Log line `[protect]`. It informs only; **nothing here analyses, fakes or removes a protection**, keep it that way. |
 | Patch DLLs next to the game | `core/PatchDlls.kt` | Proxy DLLs of translation patches (dinput8, xinput, version, winmm, d3d9…) load even when they carry Microsoft's version info, which makes Wine prefer its own. Real Microsoft DLLs are recognised by their debug file name and left to Wine. |
 | Framed windows | `wine-patches/user32/0002`, `ScreenAdvisor` | A windowed 1280x720 game on the 1280x720 screen loses its bottom line under the caption: once per game the user picks "Fit game window" (at once, extra `fitGameWindow`) or a 1600x900 screen (restart). The same choice appears for windows and modes larger than the screen, there with the larger screen first (`ScreenAdvisor.Kind`). |
@@ -475,6 +475,9 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
   DOS short name), every other miss asked four times whether the folder ignores case, and `FindFirstFile` with an exact name always listed it. Three chained byte patches on `ntdll.so`
   answer a missing name with one or two requests (`tools/vnlab/repro/fuse-*`, tested against the shipped code under qemu). Helps every game on D: that looks for many files or save slots.
 
+- **esync loses signals** when a manual-reset event is reset right after `SetEvent`, or pulsed (`tools/vnlab/repro/esync-events.c`; Hanachirasu's late
+  buttons, fixed by `WINEESYNC=0`). Another engine with buttons that react late: try `WINEESYNC=0` in its shortcut's variables.
+
 ## Status (update me)
 
 | Game | Engine / movie path | State |
@@ -514,7 +517,7 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Tomoyo After | (Visual Art's) | Runs on FEXCore (owner, 2026-12-25) |
 | Chrono Clock (`cmvs64.exe`) | CMVS | Works on FEXCore up to the story (owner, 2026-12-25); the 32-bit exe crashes, see Open work |
 | Evenicle, KoiChoco, Ambition | AliceSoft, Unity, various | Work, the first two incl. movie (owner's test run, 2026-12-25) |
-| Hanachirasu | Nitro+ N2System, windowed GDI | Runs at 66 fps; **buttons react late** (owner, 2026-12-26: hover 1-3 s, or click 2-3 times). Logs: clicks reach Wine, no stutter, no dinput. Cause not proven, see Open work |
+| Hanachirasu | Nitro+ N2System, windowed GDI | Runs at 66 fps. Buttons reacted late; works with `WINEESYNC=0` (owner, 2026-12-26). Automatic in the next build (not yet run on a phone) |
 | Aiyoku no Eustia | BGI 1.520, exe wrapped in Themida (says so in its debug output) | **Starts now (owner, 2026-12-26; build and emulator not stated).** Before: FEX fails right at the start; WoWBox64 0.4.5-vn (build of 23 Dec, before patches 0005-0007) runs busy for 110 s, then a legal write into its own code section is reported as an access violation. The matching general emulator bug is fixed by patch 0010 (found with our own programs; the protection itself is not touched): try APK 109/110 on 0.4.5-vn, not proven to be the only cause |
 | Daitoshokan no Hitsujikai (copy with changed `BGI.exe` + `kDays.dll`) | BGI 1.566, wrapped exe | **Starts now (owner, 2026-12-26; which copy, build and emulator not stated).** Before, as a black box 2026-12-25: starts on x86 Wine; on ARM a general WoWBox64 bug (patch 0010) crashes it, and past that the protector asks for the original disc. Not pursued beyond that; an original disc or an edition without disc check is needed |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
@@ -529,17 +532,6 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       window thread was tested in the lab only). Audit of our own patches against vanilla Wine with open notes: `tools/vnlab/research/night/patch-audit.md`.
 - [ ] Owner (APK 113 or later): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
       `tools/vnlab/research/night/regress-112.md`). Before `ddraw/0003`, frames drawn through a clipper on another window than the cooperative one were lost.
-- [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.
-      Lab with the official CHAOS;HEAD trial (same engine family, N2System): hover and clicks work on Xvfb and X++; X++ delivery is fine
-      (`tools/vnlab/repro/input-latency.c`). Black box: its window procedure turns input into Win32 events (button messages after `Sleep(32)`) and
-      its script thread resets them when it starts a new wait, so input arriving then is dropped (mechanism seen, failure not reproduced).
-      Phone logs: 7 of 33 and 11 of 82 presses reached winex11 0.1-1.25 s late.
-      **esync** (on in every phone log): it does lose a signal when a manual-reset event is reset right after `SetEvent`, or pulsed
-      (`tools/vnlab/repro/esync-events.c`, Wine 10.0 staging-tkg: 1-3 of 200 arrive, 200 of 200 without esync). With `SetEvent`, `Sleep(1)`, reset,
-      or a 90 ms button press (the shapes seen in the engine) nothing is lost, so it is **not shown to be this bug**; no esync switch in the app.
-      The engine itself was not run under esync. Next: on the phone try `WINEESYNC=0` in the shortcut's variables;
-      else a log with VN debug and `WINEDEBUG=+timestamp,+pid,+tid,+message,+event` there.
-      That log needs an APK after 110: until then `VnLogFilter` kept only the first 8 clicks of a session (so older logs do not show how often the owner clicked).
 - **Test suite and compatibility list live in their own repositories** (2026-12-24). `krulAfryki/VNlator-Test-Suite`: all suite code, built there, published as release `suite-latest`,
       downloaded by the app (Settings). `krulAfryki/VNlator-Compatibility-list`: `tested.json`, read by every phone without a key, written only from the owner's phone with a
       fine-grained GitHub token for that repository (`testlab/CompatOwner.kt`, `CompatPublisher.kt`, `CompatList.kt`, `ui/settings/CompatListRow.kt`; stored encrypted, never in the
