@@ -8,6 +8,7 @@ on:
       - experimental
     paths:
       - "tools/vnlab/wowbox64/**"
+      - "wowbox64-patches/**"
       - ".github/workflows/arm-lab.yml"
 
 permissions:
@@ -139,7 +140,7 @@ jobs:
         run: |
           case "${{ matrix.variant }}" in
             base9) rm wowbox64-patches/001*.patch ;;
-            base13|wide13) rm wowbox64-patches/0014-*.patch wowbox64-patches/0015-*.patch ;;
+            base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
           esac
           case "${{ matrix.variant }}" in
             wide*) cp tools/vnlab/wowbox64/smc-widen.patch wowbox64-patches/9999-widen.patch ;;
