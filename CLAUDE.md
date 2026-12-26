@@ -535,6 +535,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       or a 90 ms button press (the shapes seen in the engine) nothing is lost, so it is **not shown to be this bug**; no esync switch in the app.
       The engine itself was not run under esync. Next: on the phone try `WINEESYNC=0` in the shortcut's variables;
       else a log with VN debug and `WINEDEBUG=+timestamp,+pid,+tid,+message,+event` there.
+      That log needs an APK after 110: until then `VnLogFilter` kept only the first 8 clicks of a session (so older logs do not show how often the owner clicked).
 - **Test suite and compatibility list live in their own repositories** (2026-12-24). `krulAfryki/VNlator-Test-Suite`: all suite code, built there, published as release `suite-latest`,
       downloaded by the app (Settings). `krulAfryki/VNlator-Compatibility-list`: `tested.json`, read by every phone without a key, written only from the owner's phone with a
       fine-grained GitHub token for that repository (`testlab/CompatOwner.kt`, `CompatPublisher.kt`, `CompatList.kt`, `ui/settings/CompatListRow.kt`; stored encrypted, never in the

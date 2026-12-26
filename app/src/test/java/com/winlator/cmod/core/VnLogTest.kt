@@ -265,4 +265,22 @@ class VnLogTest {
         assertEquals("build=#77 branch=claude/x commit=abcdef0", VnLogSession.buildText("v1:claude/x:abcdef012345:77:1"))
         assertEquals("build=local", VnLogSession.buildText("local"))
     }
+
+    @Test
+    fun mouseInputIsNotTreatedAsARepeat() {
+        var now = 0L
+        val filter = VnLogFilter { now }
+        val clicks = (1..200).flatMap {
+            listOf(
+                "100.$it:00e4:00e8:trace:event:call_event_handler $it ButtonPress for hwnd/window 0x10060/1400001",
+                "100.$it:00e4:00e8:trace:x11drv:window_set_user_time window 0x10060/1400001, requesting _NET_WM_USER_TIME $it serial 177",
+                "100.$it:00e4:00e8:trace:message:spy_enter_message (0x10060)  L\"[0201] WM_LBUTTONDOWN dispatched  wp=00000001 lp=00100010",
+            )
+        }
+        val kept = clicks.count { now += 50; !filter.drop(it) && filter.accept(it) }
+        assertEquals(clicks.size, kept)
+        val other = (1..200).count { val line = "100.$it:00e4:00e8:trace:event:call_event_handler $it Expose for hwnd/window 0x1/2"
+            !filter.drop(line) && filter.accept(line) }
+        assertEquals(8, other)
+    }
 }
