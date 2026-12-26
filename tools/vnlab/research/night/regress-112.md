@@ -19,8 +19,21 @@ Lab (Wine 11.9 wow64, llvmpipe, Xvfb, ja locale), our i386 patches against `--wi
    fails on vanilla and renders patched; the movie then runs its full 115 s. filtergraph/dsoundrender: same results with and
    without (7 `todo_wine` rate checks pass in both: not from this patch).
 
-Seen on vanilla too, left alone: black save thumbnail and background after loading (ISLAND); the first click on a title item only
+Seen on vanilla too, left alone: black save thumbnail and background after loading (ISLAND, checked below); the first click on a title item only
 highlights it (System 4); `resource_unload ... while mapped` on opening the CatSystem2 menu.
+
+## ISLAND: black thumbnail and background after loading (checked 2026-12-26)
+
+No rendering bug; nothing changed. The save was made at line 2 of the prologue, where the scene is black: with the message
+window hidden (Space) every pixel is 0,0,0, and the thumbnail leaves the message window out. Saves of bright scenes have
+correct thumbnails and load correctly in a new process: wined3d and DXVK 2.3.1, each on Xvfb and on X++.
+
+To make a thumbnail the game draws the scene again into a 1280x720 render target, then `GetRenderTargetData` and `LockRect`
+(`+d3d9`, wined3d). `repro/d3d9-thumbnail.c` does the same after a partial `Present` and a `Reset`: PASS in all four setups.
+
+Open: at that black line the dim triangle pattern behind the novel-mode text (RGB about 15,18,20) is missing after loading a
+save, also two lines later. Same with wined3d and DXVK, so it is not the Direct3D implementation; whether Windows does the
+same is not known.
 
 ## Not covered
 
