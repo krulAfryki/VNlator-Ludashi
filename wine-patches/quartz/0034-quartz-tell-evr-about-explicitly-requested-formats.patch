@@ -1,0 +1,65 @@
+quartz: tell the EVR filter about a format that the program asks for by name
+
+The other half of evr/0007: the variable of 0033 is not visible to evr.dll. Without quartz/0034 the
+EVR behaves as with 0003 and 0005, and without evr/0007 the private interface is not found.
+Test: tools/vnlab/repro/quartz-connect-yuv.cpp <movie> evr; quartz filtergraph tests.
+
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+index ab7f36d..37e35d2 100644
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -942,6 +942,28 @@ static void sort_filters(struct filter_graph *graph)
+ 
+ IPin *explicit_type_sink;
+ 
++/* The EVR is another DLL and cannot see that variable: it takes a named format while the reference
++ * that its input pin returns for this private interface is held (dlls/evr/evr.c). */
++static const GUID IID_VN_EXPLICIT_TYPE = {0x8a0f4c1e, 0x2d57, 0x4f6b, {0xa3, 0x0e, 0x71, 0x5c, 0x94, 0xb2, 0x6d, 0x18}};
++
++static HRESULT connect_pins(IPin *source, IPin *sink, const AM_MEDIA_TYPE *pmt)
++{
++    IUnknown *evr_explicit = NULL;
++    HRESULT hr;
++
++    if (pmt && !IsEqualGUID(&pmt->subtype, &GUID_NULL))
++    {
++        explicit_type_sink = sink;
++        if (FAILED(IPin_QueryInterface(sink, &IID_VN_EXPLICIT_TYPE, (void **)&evr_explicit)))
++            evr_explicit = NULL;
++    }
++    hr = IPin_Connect(source, sink, pmt);
++    explicit_type_sink = NULL;
++    if (evr_explicit)
++        IUnknown_Release(evr_explicit);
++    return hr;
++}
++
+ /* NOTE: despite the implication, it doesn't matter which
+  * way round you put in the input and output pins */
+ static HRESULT WINAPI FilterGraph2_ConnectDirect(IFilterGraph2 *iface, IPin *ppinIn, IPin *ppinOut,
+@@ -982,23 +1004,13 @@ static HRESULT WINAPI FilterGraph2_ConnectDirect(IFilterGraph2 *iface, IPin *ppi
+         {
+             hr = check_cyclic_connection(ppinOut, ppinIn);
+             if (SUCCEEDED(hr))
+-            {
+-                if (pmt && !IsEqualGUID(&pmt->subtype, &GUID_NULL))
+-                    explicit_type_sink = ppinIn;
+-                hr = IPin_Connect(ppinOut, ppinIn, pmt);
+-                explicit_type_sink = NULL;
+-            }
++                hr = connect_pins(ppinOut, ppinIn, pmt);
+         }
+         else
+         {
+             hr = check_cyclic_connection(ppinIn, ppinOut);
+             if (SUCCEEDED(hr))
+-            {
+-                if (pmt && !IsEqualGUID(&pmt->subtype, &GUID_NULL))
+-                    explicit_type_sink = ppinOut;
+-                hr = IPin_Connect(ppinIn, ppinOut, pmt);
+-                explicit_type_sink = NULL;
+-            }
++                hr = connect_pins(ppinIn, ppinOut, pmt);
+         }
+     }
+ 

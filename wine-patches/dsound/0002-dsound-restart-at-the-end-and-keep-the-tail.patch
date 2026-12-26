@@ -1,0 +1,78 @@
+dsound: play again when a buffer is restarted as it ends, keep the end of low sample rates.
+
+After the mixer rework (0001) a buffer that reached its end stays in STATE_STOPPING for one more
+mix period, to let the resampler's tail out. GetStatus says playing, but Play() did nothing and
+SetCurrentPosition() was thrown away with the next period: the usual way to repeat a sound effect,
+SetCurrentPosition(0) + Play(), stayed silent in about one of four calls made around the end.
+The single extra period was also shorter than the resampler's delay for low sample rates, so the
+last 7 ms of an 8 kHz sound were cut.
+
+--- a/dlls/dsound/buffer.c
++++ b/dlls/dsound/buffer.c
+@@ -298,6 +298,9 @@
+ 	if (This->state == STATE_STOPPED) {
+ 		This->state = STATE_STARTING;
+ 		This->input_tail_valid = FALSE;
++	} else if (This->state == STATE_STOPPING) {
++		/* Everything has been mixed, only its tail is still going out: start again. */
++		This->state = STATE_STARTING;
+ 	}
+ 
+ 	for (i = 0; i < This->num_filters; i++) {
+@@ -320,7 +323,11 @@
+ 
+ 	if (This->state != STATE_STOPPED)
+ 	{
+-		This->sec_mixpos = This->sec_playpos;
++		/* a buffer that has reached its end stays at position 0 */
++		if (This->state == STATE_STOPPING)
++			This->sec_playpos = This->sec_mixpos;
++		else
++			This->sec_mixpos = This->sec_playpos;
+ 		This->state = STATE_STOPPED;
+ 		DSOUND_CheckEvent(This, 0, 0);
+ 	}
+@@ -541,6 +548,9 @@
+ 	newpos -= newpos%This->pwfx->nBlockAlign;
+ 	This->sec_mixpos = newpos;
+ 	This->sec_playpos = newpos;
++	/* The status still says playing: go on from the new position. */
++	if (This->state == STATE_STOPPING)
++		This->state = STATE_PLAYING;
+ 
+ 	/* at this point, do not attempt to reset buffers, mess with primary mix position,
+            or anything like that to reduce latency. The data already prebuffered cannot be changed */
+--- a/dlls/dsound/dsound_private.h
++++ b/dlls/dsound/dsound_private.h
+@@ -141,6 +141,8 @@
+     DWORD                       input_delay;
+     float                      *input_tail;
+     BOOL                        input_tail_valid;
++    /* silent input frames fed to the resampler since the end of the buffer */
++    DWORD                       input_drained;
+     /* used for mixing */
+     DWORD                       sec_mixpos;
+     DWORD                       sec_playpos;
+--- a/dlls/dsound/mixer.c
++++ b/dlls/dsound/mixer.c
+@@ -1037,7 +1037,11 @@
+ 
+     if (dsb->state == STATE_STOPPING) {
+         dsb->sec_playpos = dsb->sec_mixpos;
+-        dsb->state = STATE_STOPPED;
++        /* The resampler runs FIR_WIDTH / 2 frames of the largest ratio behind its input (17 ms
++         * at 8 kHz): feed silence until the end of the sound has come out. */
++        dsb->input_drained += adv;
++        if (dsb->input_drained >= (FIR_WIDTH / 2) * DSBFREQUENCY_MAX / dsb->freqAdjustDen)
++            dsb->state = STATE_STOPPED;
+         return;
+     }
+ 
+@@ -1047,6 +1051,7 @@
+             ipos %= dsb->buflen;
+         else {
+             ipos = 0;
++            dsb->input_drained = 0;
+             dsb->state = STATE_STOPPING;
+         }
+     }
