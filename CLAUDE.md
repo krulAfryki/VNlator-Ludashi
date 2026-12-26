@@ -514,7 +514,7 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Tomoyo After | (Visual Art's) | Runs on FEXCore (owner, 2026-12-25) |
 | Chrono Clock (`cmvs64.exe`) | CMVS | Works on FEXCore up to the story (owner, 2026-12-25); the 32-bit exe crashes, see Open work |
 | Evenicle, KoiChoco, Ambition | AliceSoft, Unity, various | Work, the first two incl. movie (owner's test run, 2026-12-25) |
-| Hanachirasu | Nitro+ N2System, windowed GDI | Runs at 66 fps; **buttons react late** (owner, 2026-12-26: hover 1-3 s, or click 2-3 times). Logs: clicks reach Wine, no stutter, no dinput. Being reproduced in the lab (branch `fix/hana-input`, local) |
+| Hanachirasu | Nitro+ N2System, windowed GDI | Runs at 66 fps; **buttons react late** (owner, 2026-12-26: hover 1-3 s, or click 2-3 times). Logs: clicks reach Wine, no stutter, no dinput. Cause not proven, see Open work |
 | Aiyoku no Eustia | BGI 1.520, exe wrapped in Themida (says so in its debug output) | **Starts now (owner, 2026-12-26; build and emulator not stated).** Before: FEX fails right at the start; WoWBox64 0.4.5-vn (build of 23 Dec, before patches 0005-0007) runs busy for 110 s, then a legal write into its own code section is reported as an access violation. The matching general emulator bug is fixed by patch 0010 (found with our own programs; the protection itself is not touched): try APK 109/110 on 0.4.5-vn, not proven to be the only cause |
 | Daitoshokan no Hitsujikai (copy with changed `BGI.exe` + `kDays.dll`) | BGI 1.566, wrapped exe | **Starts now (owner, 2026-12-26; which copy, build and emulator not stated).** Before, as a black box 2026-12-25: starts on x86 Wine; on ARM a general WoWBox64 bug (patch 0010) crashes it, and past that the protector asks for the original disc. Not pursued beyond that; an original disc or an edition without disc check is needed |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
@@ -525,6 +525,16 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.
+      Lab with the official CHAOS;HEAD trial (same engine family, N2System): hover and clicks work on Xvfb and X++; X++ delivery is fine
+      (`tools/vnlab/repro/input-latency.c`). Black box: its window procedure turns input into Win32 events (button messages after `Sleep(32)`) and
+      its script thread resets them when it starts a new wait, so input arriving then is dropped (mechanism seen, failure not reproduced).
+      Phone logs: 7 of 33 and 11 of 82 presses reached winex11 0.1-1.25 s late.
+      **esync** (on in every phone log): it does lose a signal when a manual-reset event is reset right after `SetEvent`, or pulsed
+      (`tools/vnlab/repro/esync-events.c`, Wine 10.0 staging-tkg: 1-3 of 200 arrive, 200 of 200 without esync). With `SetEvent`, `Sleep(1)`, reset,
+      or a 90 ms button press (the shapes seen in the engine) nothing is lost, so it is **not shown to be this bug**; no esync switch in the app.
+      The engine itself was not run under esync. Next: on the phone try `WINEESYNC=0` in the shortcut's variables;
+      else a log with VN debug and `WINEDEBUG=+timestamp,+pid,+tid,+message,+event` there.
 - **Test suite and compatibility list live in their own repositories** (2026-12-24). `krulAfryki/VNlator-Test-Suite`: all suite code, built there, published as release `suite-latest`,
       downloaded by the app (Settings). `krulAfryki/VNlator-Compatibility-list`: `tested.json`, read by every phone without a key, written only from the owner's phone with a
       fine-grained GitHub token for that repository (`testlab/CompatOwner.kt`, `CompatPublisher.kt`, `CompatList.kt`, `ui/settings/CompatListRow.kt`; stored encrypted, never in the

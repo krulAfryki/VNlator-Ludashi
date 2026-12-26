@@ -83,7 +83,7 @@ of the prefix has exited, so launcher stubs that spawn the game are followed), `
 
 Input script commands (`;` or newline separated): `sleep S`, `key KEY...` (xdotool names: `Return`,
 `Escape`, `space`, `ctrl+s`, `Down`), `type TEXT` (Unicode works), `click X Y [BUTTON]`,
-`dblclick X Y`, `clickfast X Y`, `press X Y` (= click), `move X Y`, `shot NAME`, `wait-window REGEX [SEC]` (X window title; Wine's virtual
+`dblclick X Y`, `clickfast X Y`, `press X Y` (= click), `move X Y`, `down [BUTTON]`, `up [BUTTON]`, `exec SHELL-COMMAND` (runs with the run's DISPLAY), `shot NAME`, `wait-window REGEX [SEC]` (X window title; Wine's virtual
 desktop is one X window, so this mostly matches the desktop), `kill`. Coordinates are desktop pixels
 (the Xvfb screen is exactly the desktop). Timestamps of every command go to `input.log`.
 
@@ -135,6 +135,20 @@ A running game keeps the old DLLs loaded: restart it after an overlay.
 New module: add the patch in `wine-patches/<dll>/`, run `apply-patches.sh <dll>`, and (for the
 phone) add the DLL to `MODULES` in `.github/scripts/build-wine-patches.sh` + a row in
 `wine-patches/README.md`. Without arguments apply-patches.sh builds exactly the `MODULES` list.
+
+### Input latency (`repro/input-latency.c`, `.py`)
+
+A window that redraws 800x600 every 15 ms, with four message loop styles; the Python driver injects moves
+and taps and reports how late the messages arrive. Run `input-latency.exe MODE Z:/tmp/x.txt 100` through
+`run.sh` or `xpp.sh` with `--keys "exec python3 $PWD/tools/vnlab/repro/input-latency.py /tmp/x.txt 100 > /tmp/x.sum"`.
+2026-12-26, 100 rounds per mode on Xvfb and on X++ (`--no-shm`): every message arrived, worst 28 ms.
+
+### esync and events (`repro/esync-events.c`)
+
+Counts which signals of a manual-reset event reach a blocked thread. It needs an esync-capable Wine (the lab's
+WineHQ build has none, so there it is the control): run it with `WINEESYNC=1` and `0`, `wineserver -k` between.
+2026-12-26, Wine 10.0 staging-tkg, 200 rounds: esync loses `SetEvent`+`ResetEvent` and `PulseEvent`, not
+`SetEvent`, `Sleep(1)`, `ResetEvent`.
 
 ## VNprobe (`vnprobe.sh`)
 

@@ -17,7 +17,7 @@
 #   --shot-every SEC    periodic screenshot interval (default 5; 0 = only scripted + final)
 #   --keys SCRIPT       input script, commands separated by ';' or newlines:
 #                         sleep S | key KEY... | keydown KEY | keyup KEY | type TEXT | click X Y [BUTTON] (slow, human-like) | press X Y (= click) | clickfast X Y | dblclick X Y |
-#                         hold X Y (2 s press) | move X Y | shot NAME | wait-window REGEX [SEC] | kill
+#                         hold X Y (2 s press) | move X Y | down [BUTTON] | up [BUTTON] | exec SHELL-COMMAND | shot NAME | wait-window REGEX [SEC] | kill
 #                       X/Y are desktop pixels. Keys are xdotool names (Return, Escape, space,
 #                       ctrl+s, Down...). Example: --keys "sleep 8; click 640 400; sleep 2; key Return"
 #   --keys-file FILE    same, read from a file (# comments allowed)
@@ -156,6 +156,9 @@ if [ -n "${keys//[; ]/}" ]; then
                 dblclick) xdotool mousemove "$a1" "$a2" sleep 0.3 mousedown 1 sleep 0.1 mouseup 1 sleep 0.1 mousedown 1 sleep 0.1 mouseup 1 ;;
                 hold) xdotool mousemove "$a1" "$a2" sleep 1 mousedown 1 sleep 2 mouseup 1 ;;  # for games running very slowly
                 move) xdotool mousemove "$a1" "$a2" ;;
+                exec) eval "${line#exec }" ;;
+                down) xdotool mousedown "${a1:-1}" ;;
+                up) xdotool mouseup "${a1:-1}" ;;
                 shot) shot "$a1" ;;
                 wait-window)
                     for _ in $(seq $(( ${a2:-30} * 5 ))); do
