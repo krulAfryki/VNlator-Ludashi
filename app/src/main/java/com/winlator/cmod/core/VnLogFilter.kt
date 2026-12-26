@@ -144,7 +144,7 @@ class VnLogFilter(private val clock: () -> Long = System::currentTimeMillis) {
         var key = mix(function, '|')
         VnLogText.templateChars(line, header.message) { key = mix(key, it) }
         if (words and ALWAYS != 0 || wine && header.channelIs(line, "msgbox")) return count(line, key, 50)
-        val limit = when (header.level) {
+        val limit = if (header.level == Header.TRACE && input(line)) INPUT_LIMIT else when (header.level) {
             Header.ERR -> 20
             Header.WARN, Header.FIXME -> 5
             Header.TRACE -> 8
@@ -164,6 +164,17 @@ class VnLogFilter(private val clock: () -> Long = System::currentTimeMillis) {
         }
         budget.tokens -= 1
         return true
+    }
+
+    /**
+     * Mouse input on its way to the game (only traced when the user adds the channels event or message): each click counts,
+     * so these repeats are kept; the line budget of the function still bounds them.
+     */
+    private fun input(line: String): Boolean = when (line[header.channelStart]) {
+        'x' -> header.channelIs(line, "x11drv") && header.functionIs(line, "window_set_user_time")
+        'e' -> header.channelIs(line, "event") && INPUT_EVENTS.any { line.indexOf(it, header.message) >= 0 }
+        'm' -> header.channelIs(line, "message") && INPUT_MESSAGES.any { line.indexOf(it, header.message) >= 0 }
+        else -> false
     }
 
     private fun count(line: String, key: Long, limit: Int): Boolean {
@@ -234,6 +245,9 @@ class VnLogFilter(private val clock: () -> Long = System::currentTimeMillis) {
         const val BURST = 3000.0
         const val PER_MS = 0.1 // 100 lines per second and function
         const val MAX_KEYS = 60_000
+        const val INPUT_LIMIT = 5000
+        val INPUT_EVENTS = arrayOf("ButtonPress", "ButtonRelease", "MotionNotify", "EnterNotify")
+        val INPUT_MESSAGES = arrayOf("WM_LBUTTON", "WM_RBUTTON", "WM_MOUSEMOVE")
         /** FNV-1a. */
         const val SEED = -3750763034362895579L
         fun mix(hash: Long, c: Char) = (hash xor c.code.toLong()) * 1099511628211L

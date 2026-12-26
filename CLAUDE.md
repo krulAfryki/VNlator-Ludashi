@@ -504,19 +504,19 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 | Full Metal Daemon Muramasa | N2System (Nitro+), DirectDraw + D3D9 | Worked a few builds before the sweep (reported by the owner 2026-12-23, build not known); not re-checked since |
 | Kara no Shoujo | (Innocent Grey) | Works out of the box with the sweep build (owner, 2026-12-23) |
 | Doki Doki Literature Club Plus (64-bit) | Unity (Mono) | Works since build 82 with FEX Performance (owner, 2026-12-23; movie not checked). Was a black screen after the loading bar: Wine bug, fixed by the `ntdll.dll` byte patch. Its own dialogs follow the container's locale (ja_JP here): set English in the shortcut |
-| Da Capo (BGI 1.69) | BGI | Black for ~33 s at the start (owner, build 86): it looks for ~600 missing files in 8 folders, each a whole folder listing on Android's storage. `ntdll.so` byte patch in APK >= 87 doubled the speed (17 → 40 numbers a second of 5000, owner's logs on #89), still too slow: closed after 80 s. Second byte patch (`fuse-lookup-ntdll.s`): missing short names ("BSA") no longer list the folder; not in a build yet Run of 2026-12-25 with the test mode (older build, FEX Performance): starts, two movies played. |
+| Da Capo (BGI 1.69) | BGI | Black for ~33 s at the start (owner, build 86): it looks for ~600 missing files in 8 folders, each a whole folder listing on Android's storage. `ntdll.so` byte patch in APK >= 87 doubled the speed (17 → 40 numbers a second of 5000, owner's logs on #89), still too slow: closed after 80 s. Second byte patch (`fuse-lookup-ntdll.s`): missing short names ("BSA") no longer list the folder (in APK 109, not timed on the phone). Run of 2026-12-25 with the test mode (older build, FEX Performance): starts, two movies played. |
 | Evangile | carries Soft-Denchi | Window opened outside the screen (x=2176, a saved place of a second monitor); `user32/0006` in APK >= 87 brings it back; the protection may still stop it 2026-12-25: works on FEX Compatibility incl. `op.mpg`; the window was moved back on the screen. |
 | Slow Damage (English) | Nitro+ Mware, D3D11 | Launches and runs at 60 fps on WoWBox64 (owner, build 82). The animations in the log are drawn by the engine; no movie was opened in Wine |
 | Kamidori Alchemy Meister | Eushully AGE | Not started yet: the owner ran the exe inside the patch folder `Kamidori 1_1 ENG`, which lacks `SYS4INI.BIN` ("cannot open the initialization file", same on FEX and Box64). Patch files belong into the installed game folder |
 | Steins;Gate (Steam + Committee of Zero patch) | MAGES., D3D9 | Launcher and menu animation work at 60 fps (owner, build 80). Black for ~75 s at the start: the game compiles its shaders with `d3dcompiler_43` on one thread, slowed by FEX CUSTOM-1 (full SMC checks) |
 | Bishoujo Mangekyou | QLIE | Hung in its first window on WoWBox64 0.4.4 and before, works with the owner's 0.4.5 build (2026-12-25). Likely cause: preset values never reached the emulator, x87 ran in float and a timer loop never ended. Fixed in the app and in 0.4.5-vn; not re-tested on the phone yet 2026-12-25: works on the owner's 0.4.5 build incl. movie. |
-| Cartagra | Unity 4.5 (Mono, 32-bit), own movie playback | Works without problems (owner, 2026-12-25). One freeze in a test mode run with VN full debug on: WoWBox64 can leave its own locks held by a suspended thread (reproduced with `tools/vnlab/wowbox64/suspend.c`; fixed by patches 0008/0009 of 0.4.5-vn, not in a build yet) |
+| Cartagra | Unity 4.5 (Mono, 32-bit), own movie playback | Works without problems (owner, 2026-12-25). One freeze in a test mode run with VN full debug on: WoWBox64 can leave its own locks held by a suspended thread (reproduced with `tools/vnlab/wowbox64/suspend.c`; fixed by patches 0008/0009 of 0.4.5-vn, APK >= 107) |
 | Tomoyo After | (Visual Art's) | Runs on FEXCore (owner, 2026-12-25) |
 | Chrono Clock (`cmvs64.exe`) | CMVS | Works on FEXCore up to the story (owner, 2026-12-25); the 32-bit exe crashes, see Open work |
 | Evenicle, KoiChoco, Ambition | AliceSoft, Unity, various | Work, the first two incl. movie (owner's test run, 2026-12-25) |
-| Hanachirasu | Nitro+ | Title works (owner's test run, 2026-12-25), the test player did not get past START |
-| Aiyoku no Eustia | BGI 1.520, exe wrapped in Themida (says so in its debug output) | Does not start (owner, 2026-12-25): FEX fails right at the start; WoWBox64 0.4.5-vn (build of 23 Dec, before patches 0005-0007) runs busy for 110 s, then a legal write into its own code section is reported as an access violation. The matching general emulator bug is fixed by patch 0010 (found with our own programs; the protection itself is not touched): try the next APK on 0.4.5-vn, not proven to be the only cause |
-| Daitoshokan no Hitsujikai (copy with changed `BGI.exe` + `kDays.dll`) | BGI 1.566, wrapped exe | Does not start. Researched as a black box 2026-12-25: starts on x86 Wine; on ARM a general WoWBox64 bug (patch 0010) crashes it, and past that the protector asks for the original disc. Not pursued beyond that; an original disc or an edition without disc check is needed |
+| Hanachirasu | Nitro+ N2System, windowed GDI | Runs at 66 fps; **buttons react late** (owner, 2026-12-26: hover 1-3 s, or click 2-3 times). Logs: clicks reach Wine, no stutter, no dinput. Cause not proven, see Open work |
+| Aiyoku no Eustia | BGI 1.520, exe wrapped in Themida (says so in its debug output) | **Starts now (owner, 2026-12-26; build and emulator not stated).** Before: FEX fails right at the start; WoWBox64 0.4.5-vn (build of 23 Dec, before patches 0005-0007) runs busy for 110 s, then a legal write into its own code section is reported as an access violation. The matching general emulator bug is fixed by patch 0010 (found with our own programs; the protection itself is not touched): try APK 109/110 on 0.4.5-vn, not proven to be the only cause |
+| Daitoshokan no Hitsujikai (copy with changed `BGI.exe` + `kDays.dll`) | BGI 1.566, wrapped exe | **Starts now (owner, 2026-12-26; which copy, build and emulator not stated).** Before, as a black box 2026-12-25: starts on x86 Wine; on ARM a general WoWBox64 bug (patch 0010) crashes it, and past that the protector asks for the original disc. Not pursued beyond that; an original disc or an edition without disc check is needed |
 | AIR (Steam, 64-bit) | engine-internal movie decode under FEX | Runs great with the FEX **Performance** preset (owner, 2026-12-03); the cutscene lag was the default FEX preset (TSO on) plus debug logging, not Wine/X++. Earlier startup failure came from a third-party `WINMM.dll` hook in the game folder |
 
 Other branches: `claude/winlator-vn-features-2hu48b` (another agent) adds a VNDB tab,
@@ -525,6 +525,17 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.
+      Lab with the official CHAOS;HEAD trial (same engine family, N2System): hover and clicks work on Xvfb and X++; X++ delivery is fine
+      (`tools/vnlab/repro/input-latency.c`). Black box: its window procedure turns input into Win32 events (button messages after `Sleep(32)`) and
+      its script thread resets them when it starts a new wait, so input arriving then is dropped (mechanism seen, failure not reproduced).
+      Phone logs: 7 of 33 and 11 of 82 presses reached winex11 0.1-1.25 s late.
+      **esync** (on in every phone log): it does lose a signal when a manual-reset event is reset right after `SetEvent`, or pulsed
+      (`tools/vnlab/repro/esync-events.c`, Wine 10.0 staging-tkg: 1-3 of 200 arrive, 200 of 200 without esync). With `SetEvent`, `Sleep(1)`, reset,
+      or a 90 ms button press (the shapes seen in the engine) nothing is lost, so it is **not shown to be this bug**; no esync switch in the app.
+      The engine itself was not run under esync. Next: on the phone try `WINEESYNC=0` in the shortcut's variables;
+      else a log with VN debug and `WINEDEBUG=+timestamp,+pid,+tid,+message,+event` there.
+      That log needs an APK after 110: until then `VnLogFilter` kept only the first 8 clicks of a session (so older logs do not show how often the owner clicked).
 - **Test suite and compatibility list live in their own repositories** (2026-12-24). `krulAfryki/VNlator-Test-Suite`: all suite code, built there, published as release `suite-latest`,
       downloaded by the app (Settings). `krulAfryki/VNlator-Compatibility-list`: `tested.json`, read by every phone without a key, written only from the owner's phone with a
       fine-grained GitHub token for that repository (`testlab/CompatOwner.kt`, `CompatPublisher.kt`, `CompatList.kt`, `ui/settings/CompatListRow.kt`; stored encrypted, never in the
@@ -533,7 +544,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       small probes): what Windows does, next to our patched Wine. Results and open differences: `tools/vnlab/research/night/windows-diff.md`. Check a doubtful patch there first.
 - [ ] **Owner: Cartagra (Unity 4.5), which froze once in a test run** (`RtlpWaitForCriticalSection` in `wowbox64.dll`): run it on **0.4.5-vn** (patches 0008/0009: Mono's
       collector stops threads; stock 0.4.4 has the same deadlock). Test `tools/vnlab/wowbox64/suspend.c`: 108 of 108 runs pass on real ARM machines (stock: none); not run on a phone.
-- [ ] **Owner: WoWBox64 check (next APK).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
+- [ ] **Owner: WoWBox64 check (APK 109/110, all 15 patches).** Bishoujo Mangekyou on the default (0.4.4) and on 0.4.5-vn, one movie game, and the speed of a heavy scene: "Performance (TSO)" really orders
       memory on 0.4.5-vn only, and only when the phone does it cheaply: send a log, the line `x86 memory order:` tells. If My Heart Had Wings again on WoWBox64: its random start hang fits the missing ordering.
       0.4.5-vn becomes the default when that looks good.
 - [ ] Owner: text of games that ask for a missing font (APK after 87) is now smaller and in another face than before in some games; tell us if one looks worse.
@@ -543,8 +554,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       the way it was switched on (sidebar or saved for the start), Classic or Modern, and the display server.
 - [ ] **Owner: check the night's patches** with `tools/vnlab/research/night/test-list.md` (10 short tests first). Most at risk: sound (new dsound/FAudio), movies (quartz), a 32-bit game that
       dislikes 4 GB addresses. The test mode can do most of it alone.
-- Paused night jobs, saved as branches in `project-management/wip/night-2026-12-24.bundle` on `experimental`: DXVK shader cache build (`expdxvk`), real-Windows reference run on GitHub
-      (`winref`), WoWBox64 fixes (`perf`), text log/dictionary (`exptext`), reading gestures (`exptouch`), more unix-side fixes (`unix`).
+- The night's experimental jobs (DXVK shader cache, text log, reading gestures, Windows reference run) are merged into `experimental`; list in `project-management/EXPERIMENTAL.md` there. None is confirmed on a phone.
 - [ ] **Owner: second run of the test suite** (app >= 87 + suite >= 1). Check: download in Settings; pointer and yellow cross meet on the button (Evenicle); Start of If My Heart Had
       Wings and a vertical menu (Hanachirasu); a crashing game (Chrono Clock) ends after some seconds; "Mouse" gives the pointer to the user; list token is accepted and "Mark" commits.
 - [ ] **Chrono Clock (CMVS, `cmvs32.exe`)**: crashes with the original and the patched exe, WoWBox64 and FEXCore, DXVK and WineD3D: read of 0x11B at 0x406AC6, ~10 ms after the first
