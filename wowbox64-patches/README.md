@@ -23,6 +23,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0013 keep program protection | A page made read-only (or no-access) stays so when it holds code that has run: the write raises an access violation instead of being carried out. Protection changes without execute access are noticed too | `smcthreads.c` readonly, restart |
 | 0014 publish after unprotect | A new block is no longer used unchecked when another thread lifted its page's protection while it was built: a thread could run its own rewritten code as it was before | `smcthreads.c` block (real ARM; in qemu with `tools/vnlab/wowbox64/smc-widen.patch`) |
 | 0015 atomic fault is a write | XCHG and LOCK instructions on a no-access page report a write, as x86 does | `smcthreads.c` restart (real ARM only) |
+| 0016 x87 state after a pop | A fault right after an instruction that popped the x87 stack (guard page, memory committed by the program's handler, a block that writes into itself) restored the other x87 values one register off: a sum held on the stack was lost. Only the saved fault data changes, not the generated code | `seh.guard_in_loop` |
 
 ## Threads that stop each other (0008, 0009)
 
@@ -123,13 +124,15 @@ slower, as environment variables of the shortcut:
 - A system call that writes into such a page fails (`smcthreads.c` output: `QueryPerformanceCounter`).
 - Divide by zero may show flags of a later state than x86; with `SAFEFLAGS=2` a faulting `add [mem]` shows the new flags
   (`faultregs.c`).
-- `seh.guard_in_loop`: an x87 value held across loop turns is lost when the program handles a
-  fault raised inside the loop.
+- The context a program's handler sees after a fault has the x87 stack top and tags empty (`FloatSave.StatusWord`,
+  `TagWord`); the values are restored correctly when it continues.
 - `cpu.cvt`, `cpu.x87_tbyte` with `FASTROUND=1` (Performance presets): an out-of-range float to
   integer conversion saturates instead of giving `0x80000000`, and an 80-bit value kept over a
   jump loses precision. `FASTROUND=0` fixes both and costs a lot of x87 speed.
-- `cpu.x87_float24`: with 24-bit FPU precision the result is computed in double
-  (`X87DOUBLE=1`), slightly more precise than a PC.
+- `cpu.x87_float24`: with 24-bit FPU precision (what Direct3D 9 sets) the result is computed in double
+  (`X87DOUBLE=1`), in every preset: more precise than a PC, so a loop that would never end there ends here.
+  `X87DOUBLE=2` passes this test but computes in float at 53/64 bit too (`cpu.x87_float` fails), so it is no option.
+- `cpu.x87_round_arith` with `FASTROUND=1`: float results ignore the rounding mode (integer conversions by FIST obey it).
 
 Tests are in `tools/vnprobe/cpu_tests.cpp` and `cpu_x87_tests.cpp`, the speed loops in
 `tools/vnlab/wowbox64/bench.c`.

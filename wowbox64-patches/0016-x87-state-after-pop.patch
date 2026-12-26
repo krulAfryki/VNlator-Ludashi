@@ -1,0 +1,75 @@
+Restore x87 values correctly when a fault follows a pop.
+
+The state saved for a fault in translated code is the one after the previous instruction. When that
+instruction popped the x87 stack (FADDP, FSTP, FCOMPP...), the popped value was still listed and the
+others still had their old numbers, so they were written back one register off: a sum held on the
+stack across a fault (guard page, memory committed by the program's handler, a block that writes
+into itself) lost its value. No change to the generated code. Found with VNprobe seh.guard_in_loop;
+no upstream commit.
+
+ src/dynarec/arm64/dynarec_arm64_arch.c | 32 +++++++++++++++++++++-----------
+ 1 file changed, 21 insertions(+), 11 deletions(-)
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_arch.c b/src/dynarec/arm64/dynarec_arm64_arch.c
+index fff48705..964d083e 100644
+--- a/src/dynarec/arm64/dynarec_arm64_arch.c
++++ b/src/dynarec/arm64/dynarec_arm64_arch.c
+@@ -124,8 +124,17 @@ static int arch_build(dynarec_arm_t* dyn, int ninst, arch_build_t* arch, int noa
+         if(dyn->use_x87 || dyn->use_mmx || dyn->use_xmm || dyn->use_ymm) {
+             int idx;
+             for(int i=0; i<32; ++i)
+-                if(dyn->insts[ninst].n.neoncache[i].v)
+-                    switch(dyn->insts[ninst].n.neoncache[i].t) {
++                if(dyn->insts[ninst].n.neoncache[i].v) {
++                    // This is the state after the instruction. A value it popped is gone and the others moved down,
++                    // but their entries are only renumbered when the next one is translated.
++                    int st = dyn->insts[ninst].n.neoncache[i].n;
++                    int t = dyn->insts[ninst].n.neoncache[i].t;
++                    if(t==NEON_CACHE_ST_D || t==NEON_CACHE_ST_F || t==NEON_CACHE_ST_I64) {
++                        st -= dyn->insts[ninst].n.stack_pop;
++                        if(st<0)
++                            continue;
++                    }
++                    switch(t) {
+                         case NEON_CACHE_XMMW:
+                             arch->sse = 1;
+                             arch->sse_.sse |= 1<<dyn->insts[ninst].n.neoncache[i].n;
+@@ -146,21 +155,21 @@ static int arch_build(dynarec_arm_t* dyn, int ninst, arch_build_t* arch, int noa
+                             break;
+                         case NEON_CACHE_ST_D:
+                             arch->x87 = 1;
+-                            arch->x87_.x87 |= 1<<dyn->insts[ninst].n.neoncache[i].n;
+-                            arch->x87_.x87_pos |= (i-EMM0)<<(dyn->insts[ninst].n.neoncache[i].n*4);
+-                            arch->x87_.x87_type |= (X87_ST_D)<<(dyn->insts[ninst].n.neoncache[i].n*2);
++                            arch->x87_.x87 |= 1<<st;
++                            arch->x87_.x87_pos |= (i-EMM0)<<(st*4);
++                            arch->x87_.x87_type |= (X87_ST_D)<<(st*2);
+                             break;
+                         case NEON_CACHE_ST_F:
+                             arch->x87 = 1;
+-                            arch->x87_.x87 |= 1<<dyn->insts[ninst].n.neoncache[i].n;
+-                            arch->x87_.x87_pos |= (i-EMM0)<<(dyn->insts[ninst].n.neoncache[i].n*4);
+-                            arch->x87_.x87_type |= (X87_ST_F)<<(dyn->insts[ninst].n.neoncache[i].n*2);
++                            arch->x87_.x87 |= 1<<st;
++                            arch->x87_.x87_pos |= (i-EMM0)<<(st*4);
++                            arch->x87_.x87_type |= (X87_ST_F)<<(st*2);
+                             break;
+                         case NEON_CACHE_ST_I64:
+                             arch->x87 = 1;
+-                            arch->x87_.x87 |= 1<<dyn->insts[ninst].n.neoncache[i].n;
+-                            arch->x87_.x87_pos |= (i-EMM0)<<(dyn->insts[ninst].n.neoncache[i].n*4);
+-                            arch->x87_.x87_type |= (X87_ST_I64)<<(dyn->insts[ninst].n.neoncache[i].n*2);
++                            arch->x87_.x87 |= 1<<st;
++                            arch->x87_.x87_pos |= (i-EMM0)<<(st*4);
++                            arch->x87_.x87_type |= (X87_ST_I64)<<(st*2);
+                             break;
+                         case NEON_CACHE_XMMR:
+                         case NEON_CACHE_YMMR:
+@@ -168,6 +177,7 @@ static int arch_build(dynarec_arm_t* dyn, int ninst, arch_build_t* arch, int noa
+                             // Do nothing; it is just a value read from memory
+                             break;
+                     }
++                }
+         }
+         // ymm0
+         if(dyn->use_ymm && dyn->insts[ninst].ymm0_out) {
