@@ -1,0 +1,20 @@
+mcicda: play the last sectors of a track.
+
+The play thread stops the buffer when the fragment holding the end of the range comes round again.
+A fragment is only rewritten after the cursor has left it, so the thread stopped the buffer at the
+moment the cursor entered that last fragment: up to 12 sectors (160 ms) of every track or range
+were not heard. Stop at the first fragment that holds no data instead.
+
+--- a/dlls/mcicda/mcicda.c
++++ b/dlls/mcicda/mcicda.c
+@@ -327,7 +327,9 @@
+                     WARN("CD read failed at sector %ld: 0x%lx\n", wmcda->start, GetLastError());
+             }
+             if (rdInfo.SectorCount*RAW_SECTOR_SIZE < lockLen) {
+-                if(endPos == ~0u) endPos = lastPos;
++                /* Stop once the play cursor comes back to the first part without any sound: with
++                 * the part that holds the last sectors, up to 12 of them were not played. */
++                if(endPos == ~0u && !rdInfo.SectorCount) endPos = lastPos;
+                 memset((BYTE*)cdData + rdInfo.SectorCount*RAW_SECTOR_SIZE, 0,
+                        lockLen - rdInfo.SectorCount*RAW_SECTOR_SIZE);
+             }

@@ -528,6 +528,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] Owner (next build): a game that repeats short sounds quickly (clicks, voices) and one with CD music: `dsound/0002` (a sound restarted just as it ended stayed silent in 1 of 4 cases,
+      our own `dsound/0001`), `mcicda/0003` (last 0.16 s of a track). Recordings against vanilla: `tools/vnlab/research/night/sound-check.md`; the phone's sound output is not in the lab.
 - [ ] **Owner: Majikoi's opening and another movie game once more** (`quartz/0032`: calls that move or show the movie window wait for it again, at most 200 ms once; a stuck
       window thread was tested in the lab only). Audit of our own patches against vanilla Wine with open notes: `tools/vnlab/research/night/patch-audit.md`.
 - [ ] Owner (APK 113 or later): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
