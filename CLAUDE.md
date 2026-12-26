@@ -525,6 +525,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- [ ] **Owner: Majikoi's opening and another movie game once more** (`quartz/0032`: calls that move or show the movie window wait for it again, at most 200 ms once; a stuck
+      window thread was tested in the lab only). Audit of our own patches against vanilla Wine with open notes: `tools/vnlab/research/night/patch-audit.md`.
 - Patch audit against vanilla (`tools/vnlab/research/night/patch-audit.md`): fixed `quartz/0031` and `mciqtz32/0005`; EVR/MF, full screen and
       VMR9 mixer paths not audited. The two fixes are lab only (i386).
 - [ ] Owner (APK 113 or later): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see

@@ -1,0 +1,172 @@
+quartz: queued video window changes are waited for, with a time limit
+
+Since 0002 moves and shows of the video window from another thread are only queued. A program
+that went on at once saw the old rectangle, and put_Left/put_Top/put_Width/put_Height, which keep
+the other values as they are, wrote the old ones back: SetWindowPosition(100,50,320,240) then
+put_Left(10) ended at y = 0. A queued full-screen change (0006) was posted, so it was applied
+after sent changes that followed it: leaving full screen undid the position set next.
+The caller now waits until the window thread has applied the change, at most 200 ms (500 ms for
+full screen), so a window thread stuck behind the caller (Majikoi) still cannot block it. After
+one time-out nothing waits until the thread has answered again, so the waits do not add up.
+put_Left/put_Top/put_Width/put_Height, which wait for the window thread without a limit as before,
+now do so before they read the value they keep.
+Test: tools/vnlab/repro/rv-quartz-window.c.
+
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -110,6 +110,10 @@ struct video_window
+     /* Shows queued from other threads that the window thread has not applied yet, and the
+      * last state asked for. */
+     LONG shows_pending, show_state;
++    /* Full-screen changes posted to the window thread and not applied yet. */
++    LONG fullscreen_pending;
++    /* A wait for the window thread timed out and it has not answered since. */
++    LONG unanswered;
+ };
+ 
+ struct video_window_ops
+--- a/dlls/quartz/window.c
++++ b/dlls/quartz/window.c
+@@ -23,6 +23,7 @@
+ #define WM_QUARTZ_DESTROY (WM_USER + WM_DESTROY)
+ #define WM_QUARTZ_FULLSCREEN (WM_USER + 0x100)
+ #define WM_QUARTZ_SHOWN (WM_USER + 0x101)
++#define WM_QUARTZ_ANSWERED (WM_USER + 0x102)
+ 
+ WINE_DEFAULT_DEBUG_CHANNEL(quartz);
+ 
+@@ -55,6 +56,25 @@ static void video_window_get_rect(HWND hwnd, RECT *rect)
+         MapWindowPoints(NULL, GetParent(hwnd), (POINT *)rect, 2);
+ }
+ 
++/* Lets the window thread apply what was just queued for it, so that the caller goes on as after a
++ * synchronous call: reading the position back, or put_Left (which keeps the other coordinate as it
++ * is now), saw the old rectangle otherwise. The wait is bounded, because the window thread can be
++ * stuck behind the caller; the change then stays queued and the call returns. After such a time-out
++ * nothing waits until the window thread has answered again, so that several calls in a row do not
++ * add up. */
++static void video_window_wait_queued(struct video_window *window)
++{
++    DWORD_PTR result;
++
++    if (ReadAcquire(&window->unanswered))
++        return;
++    if (!SendMessageTimeoutW(window->hwnd, WM_NULL, 0, 0, SMTO_NORMAL, 200, &result))
++    {
++        InterlockedExchange(&window->unanswered, 1);
++        SendNotifyMessageW(window->hwnd, WM_QUARTZ_ANSWERED, 0, 0);
++    }
++}
++
+ static BOOL video_window_set_pos(HWND hwnd, HWND after, int x, int y, int cx, int cy, UINT flags)
+ {
+     if (cross_thread(hwnd))
+@@ -74,6 +94,11 @@ static BOOL video_window_set_pos(HWND hwnd, HWND after, int x, int y, int cx, in
+             SetRect(&window->dst, 0, 0, max(0, cx - (frame.right - frame.left)),
+                     max(0, cy - (frame.bottom - frame.top)));
+         }
++        if (!SetWindowPos(hwnd, after, x, y, cx, cy, flags))
++            return FALSE;
++        if (window)
++            video_window_wait_queued(window);
++        return TRUE;
+     }
+     return SetWindowPos(hwnd, after, x, y, cx, cy, flags);
+ }
+@@ -90,6 +115,7 @@ static void video_window_show(struct video_window *window, int cmd)
+         InterlockedIncrement(&window->shows_pending);
+         if (!SendNotifyMessageW(hwnd, WM_QUARTZ_SHOWN, 0, 0))
+             InterlockedDecrement(&window->shows_pending);
++        video_window_wait_queued(window);
+     }
+     else ShowWindow(hwnd, cmd);
+ }
+@@ -201,8 +227,12 @@ static LRESULT CALLBACK WndProcW(HWND hwnd, UINT message, WPARAM wparam, LPARAM
+     case WM_QUARTZ_SHOWN:
+         InterlockedDecrement(&window->shows_pending);
+         return 0;
++    case WM_QUARTZ_ANSWERED:
++        InterlockedExchange(&window->unanswered, 0);
++        return 0;
+     case WM_QUARTZ_FULLSCREEN:
+         video_window_apply_fullscreen(window, wparam);
++        InterlockedDecrement(&window->fullscreen_pending);
+         return 0;
+     case WM_KEYDOWN:
+     case WM_KEYUP:
+@@ -598,6 +628,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Left(IVideoWindow *iface, LONG left)
+         OffsetRect(&window->saved_rect, left - window->saved_rect.left, 0);
+         return S_OK;
+     }
++    video_window_sync(window->hwnd);
+     video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, left, rect.top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+@@ -630,6 +661,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Width(IVideoWindow *iface, LONG width)
+         window->saved_rect.right = window->saved_rect.left + width;
+         return S_OK;
+     }
++    video_window_sync(window->hwnd);
+     GetWindowRect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, 0, 0, width, rect.bottom - rect.top,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE))
+@@ -662,6 +694,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Top(IVideoWindow *iface, LONG top)
+         OffsetRect(&window->saved_rect, 0, top - window->saved_rect.top);
+         return S_OK;
+     }
++    video_window_sync(window->hwnd);
+     video_window_get_rect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, rect.left, top, 0, 0,
+             SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE))
+@@ -694,6 +727,7 @@ HRESULT WINAPI BaseControlWindowImpl_put_Height(IVideoWindow *iface, LONG height
+         window->saved_rect.bottom = window->saved_rect.top + height;
+         return S_OK;
+     }
++    video_window_sync(window->hwnd);
+     GetWindowRect(window->hwnd, &rect);
+     if (!SetWindowPos(window->hwnd, NULL, 0, 0, rect.right - rect.left,
+             height, SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOMOVE))
+@@ -824,6 +858,34 @@ HRESULT video_window_get_fullscreen(struct video_window *window, LONG *fullscree
+     return S_OK;
+ }
+ 
++/* Posted to the window thread, then waited for while answering the messages it sends us: a posted
++ * message is handled after sent ones that arrive later, so leaving full screen undid the position
++ * the caller set next. Bounded, as above; the marker after a time-out is posted so that it is
++ * handled behind the full-screen change. */
++static void video_window_post_fullscreen(struct video_window *window)
++{
++    DWORD end = GetTickCount() + 500;
++    MSG msg;
++
++    InterlockedIncrement(&window->fullscreen_pending);
++    if (!PostMessageW(window->hwnd, WM_QUARTZ_FULLSCREEN, window->fullscreen, 0))
++    {
++        InterlockedDecrement(&window->fullscreen_pending);
++        return;
++    }
++    while (!ReadAcquire(&window->unanswered) && ReadAcquire(&window->fullscreen_pending))
++    {
++        if ((int)(end - GetTickCount()) <= 0)
++        {
++            InterlockedExchange(&window->unanswered, 1);
++            PostMessageW(window->hwnd, WM_QUARTZ_ANSWERED, 0, 0);
++            break;
++        }
++        MsgWaitForMultipleObjectsEx(0, NULL, 1, QS_SENDMESSAGE, MWMO_INPUTAVAILABLE);
++        PeekMessageW(&msg, NULL, 0, 0, PM_NOREMOVE | PM_QS_SENDMESSAGE);
++    }
++}
++
+ HRESULT video_window_put_fullscreen(struct video_window *window, LONG fullscreen)
+ {
+     HWND hwnd = window->hwnd;
+@@ -838,7 +900,7 @@ HRESULT video_window_put_fullscreen(struct video_window *window, LONG fullscreen
+     window->fullscreen = !!fullscreen;
+ 
+     if (cross_thread(hwnd))
+-        PostMessageW(hwnd, WM_QUARTZ_FULLSCREEN, window->fullscreen, 0);
++        video_window_post_fullscreen(window);
+     else
+         video_window_apply_fullscreen(window, window->fullscreen);
+     return S_OK;

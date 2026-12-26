@@ -1,0 +1,79 @@
+quartz: VMR7 and VMR9 take a YUV format that the program asks for by name
+
+0004 and 0023 refuse YUV while the decoder also offers 32-bit RGB, so that the graph goes on to
+RGB. That also refused IFilterGraph::ConnectDirect() with an explicit YUY2, UYVY, YV12 or NV12
+type, which works on stock Wine and on Windows (VFW_E_TYPE_NOT_ACCEPTED). Such a call now passes.
+RenderFile, Connect and ConnectDirect without a type behave as before. The EVR filter (evr.dll,
+evr/0003) still refuses these for a program that names one.
+Test: tools/vnlab/repro/quartz-connect-yuv.cpp; quartz vmr7, vmr9, filtergraph tests.
+
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -940,6 +940,8 @@ static void sort_filters(struct filter_graph *graph)
+     list_move_tail(&graph->filters, &sorted);
+ }
+ 
++IPin *explicit_type_sink;
++
+ /* NOTE: despite the implication, it doesn't matter which
+  * way round you put in the input and output pins */
+ static HRESULT WINAPI FilterGraph2_ConnectDirect(IFilterGraph2 *iface, IPin *ppinIn, IPin *ppinOut,
+@@ -980,13 +982,23 @@ static HRESULT WINAPI FilterGraph2_ConnectDirect(IFilterGraph2 *iface, IPin *ppi
+         {
+             hr = check_cyclic_connection(ppinOut, ppinIn);
+             if (SUCCEEDED(hr))
++            {
++                if (pmt && !IsEqualGUID(&pmt->subtype, &GUID_NULL))
++                    explicit_type_sink = ppinIn;
+                 hr = IPin_Connect(ppinOut, ppinIn, pmt);
++                explicit_type_sink = NULL;
++            }
+         }
+         else
+         {
+             hr = check_cyclic_connection(ppinIn, ppinOut);
+             if (SUCCEEDED(hr))
++            {
++                if (pmt && !IsEqualGUID(&pmt->subtype, &GUID_NULL))
++                    explicit_type_sink = ppinOut;
+                 hr = IPin_Connect(ppinIn, ppinOut, pmt);
++                explicit_type_sink = NULL;
++            }
+         }
+     }
+ 
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -82,6 +82,10 @@ BOOL get_media_type(const WCHAR *filename, GUID *majortype, GUID *subtype, GUID
+ HRESULT video_surface_to_dib(const BYTE *src, unsigned int pitch, unsigned int surface_height,
+         DWORD format, unsigned int width, unsigned int height, DWORD *dst);
+ 
++/* The input pin of an IFilterGraph::ConnectDirect() call with a given video format: its renderer
++ * takes that format even if the upstream pin has one that it prefers. */
++extern IPin *explicit_type_sink;
++
+ struct video_window
+ {
+     IVideoWindow IVideoWindow_iface;
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -467,7 +467,7 @@ static HRESULT vmr7_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM
+ {
+     struct vmr7 *filter = CONTAINING_RECORD(pin, struct vmr7, renderer.sink);
+ 
+-    if (upstream_offers_rgb32(filter, peer, mt))
++    if (explicit_type_sink != &pin->pin.IPin_iface && upstream_offers_rgb32(filter, peer, mt))
+         return VFW_E_TYPE_NOT_ACCEPTED;
+     return renderer_sink_connect ? renderer_sink_connect(pin, peer, mt) : S_OK;
+ }
+--- a/dlls/quartz/vmr9.c
++++ b/dlls/quartz/vmr9.c
+@@ -678,7 +678,7 @@ static HRESULT vmr9_sink_connect(struct strmbase_sink *pin, IPin *peer, const AM
+     AM_MEDIA_TYPE *peer_mt;
+     BOOL refuse = FALSE;
+ 
+-    if (filter->mode != VMR9Mode_Renderless && vmr9_avoid_type(mt)
++    if (filter->mode != VMR9Mode_Renderless && explicit_type_sink != &pin->pin.IPin_iface && vmr9_avoid_type(mt)
+             && SUCCEEDED(IPin_EnumMediaTypes(peer, &enummt)))
+     {
+         while (!refuse && IEnumMediaTypes_Next(enummt, 1, &peer_mt, NULL) == S_OK)
