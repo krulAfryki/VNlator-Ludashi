@@ -1,0 +1,43 @@
+mciqtz32: Let the program end the playback during "play ... wait".
+
+Regression in 0001, which made "wait" block (vanilla returns at once):
+- "stop", "seek" or "close" from a window procedure or yield procedure run
+  while waiting closed wma->thread: the loop waited on NULL forever.
+- "close" also unloaded the driver under the waiting code (crash).
+- The yield procedure and break key never ran: notify_devid is always 0.
+
+diff --git a/dlls/mciqtz32/mciqtz.c b/dlls/mciqtz32/mciqtz.c
+--- a/dlls/mciqtz32/mciqtz.c
++++ b/dlls/mciqtz32/mciqtz.c
+@@ -567,15 +567,29 @@
+      * procedure handles sent messages and the break key. */
+     if ((dwFlags & MCI_WAIT) && !(dwFlags & MCI_DGV_PLAY_REPEAT))
+     {
+-        while (MsgWaitForMultipleObjects(1, &wma->thread, FALSE, 50, QS_SENDMESSAGE) != WAIT_OBJECT_0)
++        HMODULE module;
++        HANDLE thread;
++
++        /* A "close" from there also unloads the driver: stay loaded to return. */
++        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
++                (const WCHAR *)MCIQTZ_mciPlay, &module);
++        /* A window or yield procedure run from here may stop, seek or close the
++         * device: that closes wma->thread and frees wma, so keep our own handle. */
++        if (!DuplicateHandle(GetCurrentProcess(), wma->thread, GetCurrentProcess(),
++                &thread, SYNCHRONIZE, FALSE, 0))
++            return 0;
++        while (MsgWaitForMultipleObjects(1, &thread, FALSE, 50, QS_SENDMESSAGE) != WAIT_OBJECT_0)
+         {
+-            if (mciDriverYield(wma->notify_devid))
++            /* wDevID: notify_devid is never set, the program's yield procedure is
++             * registered for the device itself. */
++            if (mciDriverYield(wDevID))
+             {
+                 TRACE("wait interrupted by the break key\n");
+                 MCIQTZ_mciStop(wDevID, MCI_WAIT, NULL);
+                 break;
+             }
+         }
++        CloseHandle(thread);
+     }
+     return 0;
+ }

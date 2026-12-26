@@ -525,6 +525,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
+- Patch audit against vanilla (`tools/vnlab/research/night/patch-audit.md`): fixed `quartz/0031` and `mciqtz32/0005`; EVR/MF, full screen and
+      VMR9 mixer paths not audited. The two fixes are lab only (i386).
 - [ ] Owner (APK 113/114): a CatSystem2 game with a WebM opening, and a windowed DirectDraw game (`ddraw/0003`, `quartz/0030`; lab only, see
       `tools/vnlab/research/night/regress-112.md`). Before `ddraw/0003`, frames drawn through a clipper on another window than the cooperative one were lost.
 - [ ] **Hanachirasu: buttons react late to hover and clicks (owner, 2026-12-25): cause not proven, nothing fixed**.

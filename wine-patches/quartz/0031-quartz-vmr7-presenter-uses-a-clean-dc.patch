@@ -1,0 +1,35 @@
+quartz: Draw VMR7 frames into a DC with default attributes.
+
+quartz/0004 and 0026 draw with GDI into the video window. In windowless mode
+that is the application's window; for a CS_OWNDC or CS_CLASSDC class GetDC()
+returns a DC which keeps the application's viewport origin, clip region and
+mapping mode, so the movie was shifted, clipped or scaled. Vanilla blits to the
+primary surface and ignores all of that.
+
+diff --git a/dlls/quartz/vmr7.c b/dlls/quartz/vmr7.c
+--- a/dlls/quartz/vmr7.c
++++ b/dlls/quartz/vmr7.c
+@@ -205,7 +205,7 @@
+ 
+             if (!EqualRect(&box, &dst))
+             {
+-                HDC target = dc ? dc : GetDC(window);
++                HDC target = dc ? dc : GetDCEx(window, NULL, DCX_CACHE | DCX_USESTYLE);
+                 HBRUSH brush = CreateSolidBrush(filter->border_color);
+                 HRGN region = CreateRectRgnIndirect(&dst), inner = CreateRectRgnIndirect(&box);
+ 
+diff --git a/dlls/quartz/vmr7_presenter.c b/dlls/quartz/vmr7_presenter.c
+--- a/dlls/quartz/vmr7_presenter.c
++++ b/dlls/quartz/vmr7_presenter.c
+@@ -149,7 +149,10 @@
+             IntersectRect(&src, &src, &presenter->src);
+         if (IsRectEmpty(&rect) || IsRectEmpty(&src))
+             ret = TRUE;
+-        else if ((dc = target ? target : GetDC(presenter->window)))
++        /* Not GetDC(): in windowless mode this is the application's window, and a
++         * CS_OWNDC or CS_CLASSDC window would hand out a DC with the application's
++         * origin, clip region and mapping mode. */
++        else if ((dc = target ? target : GetDCEx(presenter->window, NULL, DCX_CACHE | DCX_USESTYLE)))
+         {
+             /* Start the DIB at the first source row; the y origin of a source
+              * rectangle in a top-down DIB is not worth relying on. */
