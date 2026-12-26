@@ -1,0 +1,22 @@
+ddraw: Present primary updates to the window they were computed for.
+
+wined3d_swapchain_present() without an override window moves the swapchain
+back to its device window, undoing wined3d_swapchain_set_window() from
+IDirectDrawSurface::SetClipper(). With a clipper on another window than the
+cooperative one (or no cooperative window at all, as the VMR7 allocator
+presenters do) every frame presented by the previous patch went to the hidden
+device window: black movies.
+
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -100,7 +100,8 @@ static HRESULT ddraw_surface_present_primary(struct ddraw_surface *surface)
+         return DD_OK;
+ 
+     TRACE("Presenting %s to %s.\n", wine_dbgstr_rect(&src), wine_dbgstr_rect(&dst));
+-    return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst, NULL, 0, 0);
++    return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
++            ddraw->swapchain_window, 0, 0);
+ }
+ 
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
