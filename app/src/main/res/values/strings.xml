@@ -225,6 +225,9 @@
     <string name="update_vn_patches_checking">Checking for Wine patches…</string>
     <string name="missing_runtime_title">Missing Windows component</string>
     <string name="missing_runtime_message">%1$s needs %2$s from the %3$s, which Wine does not include, so it cannot run. Close the game and open its shortcut settings → Advanced → Missing components to install it, then start the game again.</string>
+    <string name="missing_runtime_manual">%1$s needs %2$s from the %3$s, which Wine does not include and the app cannot install. Close the game, choose \"Run program (patch, tool)\" for it and run the installer of that component (often in the game\'s own folder), then start the game again.</string>
+    <string name="missing_runtime_installer">The game folder has an installer for it: %1$s</string>
+    <string name="vn_no_package_runtime">Cannot be installed from here. Run the component\'s own installer with \"Run program (patch, tool)\".</string>
     <string name="export">Export</string>
     <string name="general">General</string>
     <string name="startup_selection">Startup Selection</string>

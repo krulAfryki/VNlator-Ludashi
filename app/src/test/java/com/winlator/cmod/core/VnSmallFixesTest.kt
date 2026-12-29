@@ -87,7 +87,7 @@ class VnSmallFixesTest {
         fun component(dll: String) =
             MissingRuntime.match("0024:err:module:import_dll Library $dll (which is needed by L\"D:\\\\g\\\\a.exe\") not found")?.component
         assertEquals("vcredist2022_dll", component("mfc140u.dll"))
-        assertEquals("vcredist2015", component("atl140.dll"))
+        assertEquals("", component("atl140.dll"))
         assertEquals("vcredist2013", component("mfc120u.dll"))
         assertEquals("vcredist2013_dll", component("MSVCR120.dll"))
         assertEquals("vcredist2008", component("vcomp90.dll"))

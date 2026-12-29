@@ -196,7 +196,8 @@ object WindowsComponents {
                     Text("${s.neededBy} needs ${s.dll}", style = MaterialTheme.typography.bodySmall)
                 }
                 if (com.winlator.cmod.core.MissingRuntime.isManual(s.component))
-                    Text(com.winlator.cmod.ui.uiStr(com.winlator.cmod.R.string.vn_manual_runtime), Modifier.weight(1f),
+                    Text(com.winlator.cmod.ui.uiStr(if (s.component == "vbrun6") com.winlator.cmod.R.string.vn_manual_runtime
+                        else com.winlator.cmod.R.string.vn_no_package_runtime), Modifier.weight(1f),
                         style = MaterialTheme.typography.bodySmall)
                 else if (installing == s.component) Text("Installing…")
                 else TextButton(onClick = { confirm = s }, enabled = installing == null) { Text("Install") }

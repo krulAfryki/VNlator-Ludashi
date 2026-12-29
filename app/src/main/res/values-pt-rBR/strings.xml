@@ -172,6 +172,9 @@
     <string name="update_vn_patches_checking">"Verificando patches do Wine…"</string>
     <string name="missing_runtime_title">"Componente do Windows ausente"</string>
     <string name="missing_runtime_message">"%1$s precisa de %2$s do %3$s, que o Wine não inclui. Feche o jogo e instale em Configurações do atalho → Avançado → Componentes ausentes."</string>
+    <string name="missing_runtime_manual">%1$s precisa de %2$s do %3$s, que o Wine não inclui e o app não consegue instalar. Feche o jogo, escolha \"Executar programa (patch, ferramenta)\" e execute o instalador desse componente (muitas vezes na própria pasta do jogo). Depois inicie o jogo novamente.</string>
+    <string name="missing_runtime_installer">A pasta do jogo tem um instalador para isso: %1$s</string>
+    <string name="vn_no_package_runtime">Não pode ser instalado por aqui. Execute o instalador do componente com \"Executar programa (patch, ferramenta)\".</string>
   <string name="export">"Exportar"</string>
   <string name="general">"Geral"</string>
   <string name="startup_selection">"Seleção de Inicialização"</string>

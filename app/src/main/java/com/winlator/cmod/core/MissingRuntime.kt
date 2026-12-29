@@ -28,18 +28,30 @@ object MissingRuntime {
     private fun entry(pattern: String, component: String, label: String) =
         Triple(Regex(pattern, RegexOption.IGNORE_CASE), component, label)
 
-    /** Catalog entries that cannot be installed for the user: they have to run the original installer. */
+    /**
+     * True when the app cannot install it, so the user has to run the game's (or Microsoft's) installer:
+     * an empty component (no catalog package holds the DLL) or an entry that is not installable offline.
+     */
     @JvmStatic
-    fun isManual(component: String): Boolean = component == "vbrun6"
+    fun isManual(component: String): Boolean = component.isEmpty() || component == "vbrun6"
 
-    /** DLL name pattern -> (catalog component, what it is). Only redistributables Wine lacks. */
+    /**
+     * DLL name pattern -> (catalog component, what it is). Only redistributables Wine lacks, and only
+     * components whose package really holds the DLL (checked against the archives, see
+     * tools/vnlab/research/05-dll-audit.md). "" = no package holds it.
+     * Side-by-side (manifest) programs need no extra line: Wine ignores the failed dependency and
+     * then reports the import.
+     */
     private val MAP: List<Triple<Regex, String, String>> = listOf(
-        // The small "_dll" packages hold only msvcp/msvcr; MFC, ATL and OpenMP come with Microsoft's full installer.
-        entry("^atl140", "vcredist2015", "Visual C++ 2015 runtime"),
-        entry("^(mfcm?140|msvcp140|vcruntime140|concrt140|vcomp140|vccorlib140)", "vcredist2022_dll", "Visual C++ 2015-2022 runtime"),
-        entry("^(mfcm?120|vcomp120|atl120)", "vcredist2013", "Visual C++ 2013 runtime"),
+        // No ATL DLL exists for 2013/2015+, and the catalog's "2012" package is Microsoft's 2010 one.
+        entry("^atl1[24]0", "", "Visual C++ ATL runtime"),
+        entry("^(mfcm?110|vcamp110|vccorlib110)", "", "Visual C++ 2012 runtime"),
+        entry("^(mfcm?7[01]|atl7[01])", "", "Visual C++ .NET (MFC/ATL 7) runtime"),
+        entry("^msvbvm50\\.dll$", "", "Visual Basic 5 runtime"),
+        // The small "_dll" packages hold only msvcp/msvcr (2022: everything); MFC comes with the full installer.
+        entry("^(mfcm?140|msvcp140|vcruntime140|concrt140|vcomp140|vccorlib140|vcamp140)", "vcredist2022_dll", "Visual C++ 2015-2022 runtime"),
+        entry("^(mfcm?120|vcomp120|vcamp120|vccorlib120)", "vcredist2013", "Visual C++ 2013 runtime"),
         entry("^(msvcp120|msvcr120)", "vcredist2013_dll", "Visual C++ 2013 runtime"),
-        entry("^(mfcm?110|vcomp110|atl110)", "vcredist2012", "Visual C++ 2012 runtime"),
         entry("^(msvcp110|msvcr110)", "vcredist2012_dll", "Visual C++ 2012 runtime"),
         entry("^(mfcm?100|vcomp100|atl100)", "vcredist2010", "Visual C++ 2010 runtime"),
         entry("^(msvcp100|msvcr100)", "vcredist2010_dll", "Visual C++ 2010 runtime"),
@@ -47,12 +59,23 @@ object MissingRuntime {
         entry("^(msvcp90|msvcr90)", "vcredist2008_dll", "Visual C++ 2008 runtime"),
         entry("^(mfcm?80|atl80|vcomp\\.)", "vcredist2005", "Visual C++ 2005 runtime"),
         entry("^(msvcp80|msvcr80)", "vcredist2005_dll", "Visual C++ 2005 runtime"),
+        // [ComponentCatalog.withFixes] makes this one hold the ANSI mfc42.dll too.
         entry("^mfc42", "mfc42", "MFC 4.2 runtime"),
         entry("^mfc40", "mfc40", "MFC 4.0 runtime"),
         entry("^msvbvm60\\.dll$", "vbrun6", "Visual Basic 6 runtime"),
+        entry("^openal32\\.dll$", "oalinst_dll", "OpenAL"),
         entry("^physxloader\\.dll$", "physx", "PhysX runtime"),
         entry("^xlive\\.dll$", "XLiveRedist", "Games for Windows Live runtime"),
     )
+
+    /** What makes two suggestions the same one: the component, or the DLL when there is none. */
+    private fun id(component: String, dll: String) = component.ifEmpty { dll.lowercase() }
+
+    /** True when [dll] is in one of the prefix's system folders. */
+    private fun inSystem(container: Container, dll: String): Boolean =
+        listOf("syswow64", "system32").any { dir ->
+            File(container.rootDir, ".wine/drive_c/windows/$dir").list()?.any { it.equals(dll, ignoreCase = true) } == true
+        }
 
     /** Wine's own replacements for .NET and Internet Explorer, which a new container does not have. */
     private fun matchAddon(line: String): Suggestion? = when {
@@ -78,7 +101,10 @@ object MissingRuntime {
         val prefs = context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
         val key = "c${container.id}"
         val entry = listOf(s.component, s.label, s.dll, s.neededBy).joinToString("|")
-        val old = prefs.getStringSet(key, emptySet()).orEmpty().filterNot { it.substringBefore('|') == s.component }
+        val old = prefs.getStringSet(key, emptySet()).orEmpty().filterNot {
+            val p = it.split('|')
+            p.size >= 4 && id(p[0], p[2]) == id(s.component, s.dll)
+        }
         prefs.edit().putStringSet(key, (old + entry).toSet()).commit()
     }
 
@@ -88,7 +114,10 @@ object MissingRuntime {
         context.getSharedPreferences(PENDING_PREFS, Context.MODE_PRIVATE)
             .getStringSet("c${container.id}", emptySet()).orEmpty().mapNotNull {
                 val p = it.split('|')
-                if (p.size < 4 || alreadyInstalled(context, container, p[0])) null else Suggestion(p[2], p[3], p[0], p[1])
+                if (p.size < 4 || alreadyInstalled(context, container, p[0])
+                    // What the user installs by hand is only known by its file.
+                    || isManual(p[0]) && inSystem(container, p[2])) null
+                else Suggestion(p[2], p[3], p[0], p[1])
             }.sortedBy { it.label }
 
     private fun clearPending(context: Context, container: Container, component: String) {
@@ -100,7 +129,9 @@ object MissingRuntime {
     @JvmStatic
     fun alreadyInstalled(context: Context, container: Container, component: String): Boolean =
         context.getSharedPreferences(INSTALLS_PREFS, Context.MODE_PRIVATE)
-            .getStringSet("c${container.id}", emptySet()).orEmpty().contains(component)
+            .getStringSet("c${container.id}", emptySet()).orEmpty().contains(component) &&
+            // Installed before the package held the ANSI DLL: offer it again.
+            (component != "mfc42" || inSystem(container, "mfc42.dll"))
 
     /** Guest-output watcher (a ProcessHelper debug callback). Reports each component once per session. */
     class Detector(private val onSuggestion: (Suggestion) -> Unit) : Callback<String> {
@@ -108,7 +139,7 @@ object MissingRuntime {
         override fun call(line: String) {
             if (!line.contains("import_dll") && !line.contains("Wine Mono") && !line.contains("Wine Gecko")) return
             val s = match(line) ?: return
-            synchronized(reported) { if (!reported.add(s.component)) return }
+            synchronized(reported) { if (!reported.add(id(s.component, s.dll))) return }
             onSuggestion(s)
         }
     }
