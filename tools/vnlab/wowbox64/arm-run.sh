@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Speed loops, thread order, threads that stop each other and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
 # Usage: arm-run.sh <wine build dir> <dir with the exes> <work dir> <wowbox64.dll> ...
+# ONLY=stale: suspend gc/nest and smcthreads except on each DLL in turn (see below).
 # ONLY=block: only smcthreads' block mode (or BLOCK_MODE) on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
 # A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
@@ -68,6 +69,27 @@ mode() {
   export BOX64_DYNAREC_ALIGNMENT=0. BOX64_DYNAREC_STRONGMEM=1. BOX64_DYNAREC_ORDER=0.
   case $1 in none) BOX64_DYNAREC_STRONGMEM=0.;; loads) BOX64_DYNAREC_ORDER=1.;; esac
 }
+if [ "${ONLY:-}" = stale ]; then
+  # Stale thread contexts (suspend.c gc and nest) and the exception hang (smcthreads.c except), build by build in turn.
+  # BLOCK_SECONDS (10) per suspend mode, RUNS (6) rounds, SMC_RUNS (3) times "except" for 5 s per round.
+  for round in $(seq "${RUNS:-6}"); do
+    for dll in "$@"; do
+      name=$(basename "$dll" .dll)
+      cp "$dll" "$c/windows/system32/xtajit.dll"
+      phase "$name stale round=$round"
+      mode none
+      run $((2 * ${BLOCK_SECONDS:-10} + 250)) suspend.exe "${BLOCK_SECONDS:-10} gc nest" | sed "s/^/suspend $name round=$round /"
+      mode full
+      for i in $(seq "${SMC_RUNS:-3}"); do
+        { timeout -k 5 260 "$W/loader/wine" 'C:\t\smcthreads.exe' 5 except 2> "$work/err.log" | tr -d '\r' || true; } \
+          | sed "s/^/smc $name round=$round.$i /"
+        { grep -a '\[DIAG\]' "$work/err.log" | head -60 | sed "s/^/smc $name round=$round.$i /"; } || true
+      done
+    done
+  done
+  phase end
+  exit 0
+fi
 if [ "${ONLY:-}" = block ]; then
   secs=${BLOCK_SECONDS:-30}
   mode full
