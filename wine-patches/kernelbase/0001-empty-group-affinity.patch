@@ -1,0 +1,87 @@
+kernelbase: Accept the empty affinity mask Microsoft's OpenMP runtime starts its threads with
+
+vcomp140.dll creates every worker with PROC_THREAD_ATTRIBUTE_GROUP_AFFINITY and Mask 0. Wine made
+the thread, refused the mask and threw the thread away; the 32-bit stack of such a thread is
+never given back, and vcomp tries again with every parallel region. A program that uses OpenMP
+(AdvHD 1.9: "The Most Forbidden Love in the World") lost about 1 MB per worker and region until its
+address space was used up after less than a minute. In a 32-bit program the attribute was also read as
+the 64-bit structure (wow64 does not convert it). Now the values are checked before the thread is
+created, an empty mask means no restriction, and the affinity is set on the suspended thread.
+Test: tools/vnlab/repro/thread-leak.c, group-affinity.c (the latter also on real Windows).
+
+--- a/dlls/kernelbase/thread.c
++++ b/dlls/kernelbase/thread.c
+@@ -79,6 +79,15 @@
+     struct proc_thread_attr attrs[];
+ };
+ 
++static BOOL group_affinity_is_valid( const GROUP_AFFINITY *affinity )
++{
++    ULONG cpus = NtCurrentTeb()->Peb->NumberOfProcessors;
++    ULONG_PTR system_mask = cpus >= 8 * sizeof(ULONG_PTR) ? ~(ULONG_PTR)0 : ((ULONG_PTR)1 << cpus) - 1;
++
++    return !affinity->Group && !affinity->Reserved[0] && !affinity->Reserved[1] && !affinity->Reserved[2] &&
++           !(affinity->Mask & ~system_mask);
++}
++
+ /***************************************************************************
+  *           CreateRemoteThreadEx   (kernelbase.@)
+  */
+@@ -87,7 +96,7 @@
+                                                       LPVOID param, DWORD flags,
+                                                       LPPROC_THREAD_ATTRIBUTE_LIST attributes, DWORD *id )
+ {
+-    ULONG_PTR buffer[offsetof( PS_ATTRIBUTE_LIST, Attributes[3] ) / sizeof(ULONG_PTR)];
++    ULONG_PTR buffer[offsetof( PS_ATTRIBUTE_LIST, Attributes[2] ) / sizeof(ULONG_PTR)];
+     PS_ATTRIBUTE_LIST *attr_list = (PS_ATTRIBUTE_LIST *)buffer;
+     struct _ACTIVATION_CONTEXT *actctx;
+     HANDLE handle;
+@@ -96,7 +105,7 @@
+     ULONG count = 0, ret;
+     OBJECT_ATTRIBUTES attr;
+     SIZE_T stack_reserve = 0, stack_commit = 0;
+-    GROUP_AFFINITY *group_affinity = NULL;
++    const GROUP_AFFINITY *group_affinity = NULL;
+ 
+     if (attributes)
+     {
+@@ -113,6 +122,12 @@
+             }
+     }
+ 
++    if (group_affinity && !group_affinity_is_valid( group_affinity ))
++    {
++        SetLastError( ERROR_INVALID_PARAMETER );
++        return 0;
++    }
++
+     if (flags & STACK_SIZE_PARAM_IS_A_RESERVATION) stack_reserve = stack;
+     else stack_commit = stack;
+ 
+@@ -126,14 +141,6 @@
+     attr_list->Attributes[count].ValuePtr     = &teb;
+     attr_list->Attributes[count].ReturnLength = NULL;
+     count++;
+-    if (group_affinity)
+-    {
+-        attr_list->Attributes[count].Attribute    = PS_ATTRIBUTE_GROUP_AFFINITY;
+-        attr_list->Attributes[count].Size         = sizeof(*group_affinity);
+-        attr_list->Attributes[count].ValuePtr     = group_affinity;
+-        attr_list->Attributes[count].ReturnLength = NULL;
+-        count++;
+-    }
+     attr_list->TotalLength = offsetof( PS_ATTRIBUTE_LIST, Attributes[count] );
+ 
+     InitializeObjectAttributes( &attr, NULL, 0, NULL, sa ? sa->lpSecurityDescriptor : NULL );
+@@ -150,6 +157,11 @@
+         return 0;
+     }
+ 
++    /* A thread that ntdll throws away because of its affinity never gives its stack back, and the
++     * attribute is not converted for 32-bit processes: set the affinity here. An empty mask, which
++     * vcomp140 passes for every worker, means no restriction. */
++    if (group_affinity && group_affinity->Mask) SetThreadGroupAffinity( handle, group_affinity, NULL );
++
+     if (actctx)
+     {
+         ULONG_PTR cookie;

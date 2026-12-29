@@ -8,14 +8,17 @@ assets=app/src/main/assets
 tmp="${RUNNER_TEMP:-/tmp}/vn-bundle"
 rm -rf "$tmp"; mkdir -p "$tmp"
 
-published=""; run=0
+wine=""; probe=""; run=0
 if bash .github/scripts/fetch-vn-patches.sh "$assets"; then
-  read -r run published < <(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(m["run"], m.get("sha",""))' "$assets/vn-patches-manifest.json")
-  # The checkout is shallow: the published commit is fetched on its own.
-  git cat-file -e "$published^{commit}" 2>/dev/null || git fetch -q --depth 1 origin "$published" || published=""
+  read -r run wine probe < <(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); p=m.get("parts") or {}; print(m["run"], *(p.get(k) or m["sha"] for k in ("wine_patches","vnprobe")))' "$assets/vn-patches-manifest.json")
+  # The checkout is shallow: the published commits are fetched on their own.
+  have() { git cat-file -e "$1^{commit}" 2>/dev/null || git fetch -q --depth 1 origin "$1"; }
+  have "$wine" || wine=""
+  have "$probe" || probe=""
 fi
 
-changed() { [ -z "$published" ] || ! git diff --quiet "$published" HEAD -- "$@"; }
+# changed COMMIT PATH...: whether the sources differ from those the published part was built from.
+changed() { local published="$1"; shift; [ -z "$published" ] || ! git diff --quiet "$published" HEAD -- "$@"; }
 install_tools() {
   for attempt in 1 2 3; do
     timeout 120 sudo apt-get update -q -o Acquire::Retries=3 -o Acquire::http::Timeout=20 &&
@@ -26,20 +29,20 @@ install_tools() {
 }
 
 rebuilt=0
-if changed wine-patches .github/scripts/build-wine-patches.sh .github/scripts/build-wine-patches-arm64ec.sh \
+if changed "$wine" wine-patches .github/scripts/build-wine-patches.sh .github/scripts/build-wine-patches-arm64ec.sh \
     .github/scripts/check-arm64ec-dlls.py .github/scripts/wine-arm64ec-reference.json; then
-  echo "Wine patches differ from the published set ($published): building them"
+  echo "Wine patches differ from the published set ($wine): building them"
   install_tools gcc-mingw-w64-i686 g++-mingw-w64-i686 flex bison
   rm -rf "$assets/wine_patches"
   bash .github/scripts/build-wine-patches.sh
   bash .github/scripts/build-wine-patches-arm64ec.sh
   rebuilt=1
 fi
-if changed tools/vnprobe; then
-  echo "VNprobe differs from the published set ($published): building it"
+if changed "$probe" tools/vnprobe; then
+  echo "VNprobe differs from the published set ($probe): building it"
   pkgs=(gcc-mingw-w64-i686 g++-mingw-w64-i686 g++-mingw-w64-x86-64)
   # The published clips are still right unless their script changed.
-  if changed tools/vnprobe/media.sh; then rm -rf "$assets/vnprobe"; fi
+  if changed "$probe" tools/vnprobe/media.sh; then rm -rf "$assets/vnprobe"; fi
   [ -f "$assets/vnprobe/media/.complete" ] || pkgs+=(ffmpeg)
   install_tools "${pkgs[@]}"
   bash tools/vnprobe/build.sh "$assets/vnprobe"
