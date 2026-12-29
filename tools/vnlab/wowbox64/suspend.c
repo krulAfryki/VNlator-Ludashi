@@ -94,17 +94,36 @@ static DWORD WINAPI gc_worker(void *arg) {
     }
     return 0;
 }
+/* A build with hang-diag.patch puts into Dr0-Dr3 where the stopped thread was and where its registers came from. */
+static volatile LONG told;
+static void say_stale(int k, const CONTEXT *c, const volatile DWORD *roots) {
+    static const char *const from[] = {"CPU area", "ARM registers", "emu", "unclear", "reload ahead"};
+    static const char *const where[] = {"-", "translated block", "block exit", "checksum", "fault handler",
+                                        "Box64 C code", "outside Box64 (ntdll, syscall)"};
+    if (InterlockedIncrement(&told) > 8) return;
+    printf("  stale: worker %d Esp %lx roots %p Eip %lx Eax %lx", k, c->Esp, (void *)roots, c->Eip, c->Eax);
+    if ((c->Dr0 & 0xffff0000) == 0xd1a60000)
+        printf(" | from %s, stopped %lu, look %lu, host pc in %s, in_box %lu in_fault %lu sleeping %lu lock %lu, pc %lx lr %lx",
+               from[(c->Dr0 & 15) % 5], (c->Dr0 >> 4) & 1, c->Dr0 >> 8 & 255, where[(c->Dr1 >> 8 & 15) % 7], c->Dr1 & 1,
+               c->Dr1 >> 1 & 1, c->Dr1 >> 2 & 1, c->Dr1 >> 3 & 1, c->Dr2, c->Dr3);
+    puts("");
+    fflush(stdout);
+}
 /* Stops the workers, checks what a conservative collector would see, allocates and runs new code, resumes them. */
 static void collect(BYTE **buf, DWORD seed, int round) {
     for (int i = 0; i < WORKERS; i++)
         if (SuspendThread(workers[i].h) == (DWORD)-1) InterlockedIncrement(&sh->wrong);
     for (int i = 0; i < WORKERS; i++) {
         CONTEXT c;
-        c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+        c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER | CONTEXT_DEBUG_REGISTERS;
+        c.Dr0 = c.Dr1 = c.Dr2 = c.Dr3 = 0;
         if (!GetThreadContext(workers[i].h, &c)) InterlockedIncrement(&sh->wrong);
         else if (workers[i].deep) {
             InterlockedIncrement(&sh->checks);
-            if (c.Esp > (DWORD)(UINT_PTR)workers[i].roots) InterlockedIncrement(&sh->missed);
+            if (c.Esp > (DWORD)(UINT_PTR)workers[i].roots) {
+                InterlockedIncrement(&sh->missed);
+                say_stale(i, &c, workers[i].roots);
+            }
         }
     }
     churn(buf, seed, round);

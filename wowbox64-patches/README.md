@@ -36,6 +36,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0027 moffs with a segment | `mov eax, fs:[offset]` above 255 read the wrong address (ordered loads, 9 bit offset) | `fsmoffs.c` |
 | 0028 native flags at a join | Flags wrong at a loop head that may keep them (`shl x,cl` with CL = 0) | `joinflags.c` |
 | 0029 x87 across divide error | A handled division by zero emptied the FPU stack | `faultfpu.c` |
+| 0030 walk while others translate | An exception while other threads translate could leave the fault handler walking changed block marks for ever. The handler may now wait for a lock, so `GetThreadContext` reads a thread in it from the ARM registers of the exception (without that, `suspend.exe` showed stale registers) | `smcthreads.c` except; `suspend.c` gc, nest |
 
 ## Threads that stop each other (0008, 0009)
 

@@ -4,9 +4,13 @@ BTCpuResetToConsistentState looks for the translated block of a fault with FindD
 the marks between the blocks of a memory chunk from its start. Other threads change those marks under mutex_dyndump
 while they translate, and the handler took no lock: a walk that stood on a mark which had since become the inside of
 another block could find 0 as the distance to the next mark and stay there for ever, using a whole core. Count the
-changes, walk again when there was one (no lock, so the handler does not wait for a translation; after 100 tries the
-lock is taken), and give up on a mark that leads nowhere. Shown under qemu with the walk slowed down (hang-diag.patch
-reports it): smcthreads mode except hangs without this patch.
+changes, walk again when there was one (without a lock; only when 64 walks were spoiled, or a change never seems to
+end, the lock is taken), and give up on a mark that leads nowhere. Shown under qemu with the walk slowed down
+(hang-diag.patch reports it): smcthreads mode except hangs without this patch.
+
+A handler that waits for that lock cannot be asked to run on: the thread that looks at it has closed the gate for it.
+GetThreadContext then gave stale registers after all its tries (suspend.c modes gc and nest, "stale context"). So the
+handler first says where the ARM registers of the exception are, and a thread in the handler is read from them.
 
 diff --git a/src/custommem.c b/src/custommem.c
 index a5e98d6d..9e8c9808 100644
@@ -121,3 +125,96 @@ index a5e98d6d..9e8c9808 100644
          if(bl->maxfree < newfree)
              bl->maxfree = newfree;
          return;
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index 1ba75fae..4fa53e7d 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -278,13 +278,40 @@ static int reloads_ahead(const uint32_t* code, uintptr_t end)
+     return 0;
+ }
+ 
++static void registers_of_arm(guest_regs_t* regs, const CONTEXT* c)
++{
++    for (int i = 0; i < 8; ++i)
++        regs->gpr[i] = (uint32_t)c->X[10 + i];
++    regs->eflags = (uint32_t)c->X[26];
++}
++
++static void registers_of_emu(guest_regs_t* regs, const x64emu_t* emu)
++{
++    for (int i = 0; i < 8; ++i)
++        regs->gpr[i] = emu->regs[i].dword[0];
++    regs->eflags = emu->eflags.x64;
++    regs->eip = emu->ip.dword[0];
++}
++
+ static int find_registers(box_thread_t* thread, const CONTEXT* c, guest_regs_t* regs)
+ {
+     x64emu_t* emu = &thread->emu;
+     if (thread->in_box)
+         return IN_CPU_AREA;
+-    if (thread->in_fault)
+-        return UNCLEAR;
++    // A thread in the exception handler may wait there for a lock, which the closed gate keeps from it: it cannot be
++    // asked to run on. The ARM registers of the exception stand still until emu has them.
++    if (thread->in_fault) {
++        const CONTEXT* fault = thread->fault_ctx;
++        dynablock_t* faulted = FindDynablockFromNativeAddress((void*)fault->Pc);
++        if (!faulted) {     // not in translated code: emu has them
++            registers_of_emu(regs, emu);
++            return IN_EMU;
++        }
++        registers_of_arm(regs, fault);
++        uintptr_t at = getX64Address(faulted, fault->Pc);
++        regs->eip = at ? at : emu->ip.dword[0];
++        return IN_REGISTERS;
++    }
+ 
+     uintptr_t pc = c->Pc, eip = 0;
+     int from = UNCLEAR;
+@@ -313,18 +340,12 @@ static int find_registers(box_thread_t* thread, const CONTEXT* c, guest_regs_t*
+     }
+ 
+     if (from == IN_REGISTERS || from == RELOADING) {
+-        for (int i = 0; i < 8; ++i)
+-            regs->gpr[i] = (uint32_t)c->X[10 + i];
+-        regs->eflags = (uint32_t)c->X[26];
++        registers_of_arm(regs, c);
+         if (db)
+             eip = getX64Address(db, pc);
+         regs->eip = eip ? eip : emu->ip.dword[0];
+-    } else {
+-        for (int i = 0; i < 8; ++i)
+-            regs->gpr[i] = emu->regs[i].dword[0];
+-        regs->eflags = emu->eflags.x64;
+-        regs->eip = emu->ip.dword[0];
+-    }
++    } else      // also when unclear: the answer if the thread never comes to a better place
++        registers_of_emu(regs, emu);
+     return from;
+ }
+ 
+diff --git a/wine/wow64/threads.h b/wine/wow64/threads.h
+index aacda648..e7add645 100644
+--- a/wine/wow64/threads.h
++++ b/wine/wow64/threads.h
+@@ -14,6 +14,7 @@ typedef struct {
+     volatile int in_box;    // the CPU area has the registers: system call, exception, not running yet
+     volatile int sleeping;  // waits for a Box64 lock, so emu has the registers
+     volatile int in_fault;  // an exception is being handled and emu does not have the registers yet
++    const CONTEXT* volatile fault_ctx;  // the ARM registers of that exception, while in_fault
+ } box_thread_t;
+ 
+ // Sets one of the flags above, with what is written before it in place and nothing after it moved before
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 8cdd1589..666bf4a4 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -602,6 +602,7 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+     // A fault in translated code: put the guest registers into emu before anything else, a thread that stops this one
+     // and asks for its context looks there.
+     box_thread_t* thread = (box_thread_t*)emu;
++    thread->fault_ctx = ctx;
+     BOX_SET(thread->in_fault, 1);
+     dynablock_t* faulted = FindDynablockFromNativeAddress((void*)ctx->Pc);
+     if (faulted) {
