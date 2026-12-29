@@ -34,7 +34,7 @@ for dll in "$@"; do
   for r in $(seq "${RUNS:-1}"); do
     echo "=== $(basename "$dll") run $r ${PREFIX_ENV:-}"
     # the parent process times each mode itself; the outer limit is for a parent that hangs
-    timeout -k 5 $(( 18 * (per + 120) )) "$W/loader/wine" 'C:\t\smcthreads.exe' "$per" ${MODES:-} 2>"$work/err.log" \
+    timeout -k 5 $(( 18 * (per + 120) )) "$W/loader/wine" 'C:\t\smcthreads.exe' "$per" ${MODES:-} 2>>"$work/err.log" \
       | stdbuf -oL tr -d '\r' || echo "exit ${PIPESTATUS[0]}"
   done
 done

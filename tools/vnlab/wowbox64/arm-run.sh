@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Speed loops, thread order, threads that stop each other and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
 # Usage: arm-run.sh <wine build dir> <dir with the exes> <work dir> <wowbox64.dll> ...
-# ONLY=block: only smcthreads' block mode on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
+# ONLY=block: only smcthreads' block mode (or BLOCK_MODE) on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
+# A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
 # is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
 # ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below).
@@ -72,8 +73,11 @@ if [ "${ONLY:-}" = block ]; then
     for dll in "$@"; do
       name=$(basename "$dll" .dll)
       cp "$dll" "$c/windows/system32/xtajit.dll"
-      phase "$name block round=$round"
-      run $((2 * secs + 250)) smcthreads.exe "$secs block" | sed "s/^/smc $name round=$round /"
+      phase "$name ${BLOCK_MODE:-block} round=$round"
+      # not run(): its stderr is kept for the [DIAG] lines of a build with hang-diag.patch
+      { timeout -k 5 $((2 * secs + 250)) "$W/loader/wine" 'C:\t\smcthreads.exe' "$secs" "${BLOCK_MODE:-block}" \
+          2> "$work/err.log" | tr -d '\r' || true; } | sed "s/^/smc $name round=$round /"
+      { grep -a '\[DIAG\]' "$work/err.log" | head -120 | sed "s/^/smc $name round=$round /"; } || true
     done
   done
   phase end

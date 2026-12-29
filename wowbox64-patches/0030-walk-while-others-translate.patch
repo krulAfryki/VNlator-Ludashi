@@ -1,0 +1,123 @@
+Do not let the walk to a fault's block go round for ever while another thread translates
+
+BTCpuResetToConsistentState looks for the translated block of a fault with FindDynablockFromNativeAddress, which walks
+the marks between the blocks of a memory chunk from its start. Other threads change those marks under mutex_dyndump
+while they translate, and the handler took no lock: a walk that stood on a mark which had since become the inside of
+another block could find 0 as the distance to the next mark and stay there for ever, using a whole core. Count the
+changes, walk again when there was one (no lock, so the handler does not wait for a translation; after 100 tries the
+lock is taken), and give up on a mark that leads nowhere. Shown under qemu with the walk slowed down (hang-diag.patch
+reports it): smcthreads mode except hangs without this patch.
+
+diff --git a/src/custommem.c b/src/custommem.c
+index a5e98d6d..9e8c9808 100644
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -1688,19 +1688,20 @@ void DelMmaplist(mmaplist_t* list)
+     box_free(list);
+ }
+ 
+-dynablock_t* FindDynablockFromNativeAddress(void* p)
++// The walk to the block at an address follows the marks between the blocks of a chunk, which AllocDynarecMap and
++// FreeDynarecMap change under mutex_dyndump.
++static dynablock_t* findDynablock(uintptr_t addr)
+ {
+-    if(!p)
+-        return NULL;
+-
+-    uintptr_t addr = (uintptr_t)p;
+-
+     blocklist_t* bl = (blocklist_t*)rb_get_64(rbt_dynmem, addr);
+     if(bl) {
+         // browse the map allocation as a fallback
+         blockmark_t* sub = (blockmark_t*)bl->block;
++        uintptr_t end = (uintptr_t)bl->block + bl->size;
+         while((uintptr_t)sub<addr) {
+             blockmark_t* n = NEXT_BLOCK(sub);
++            // no next one, or outside of the chunk: the marks changed while we walked
++            if(n<=sub || (uintptr_t)n>end)
++                return NULL;
+             if((uintptr_t)n>addr) {
+                 // found it!
+                 if(!sub->next.fill) return NULL; // empty space?
+@@ -1714,10 +1715,55 @@ dynablock_t* FindDynablockFromNativeAddress(void* p)
+     return NULL;
+ }
+ 
++#if defined(WOW64)
++// The exception handler looks for the block of a fault while other threads translate. Without a count of the changes
++// the walk could stay on a mark that had since become part of another block, and go round on it for ever. No lock, so
++// that the handler does not wait for a translation (and the gate of threads.c does not hold it back).
++static uint32_t dynmap_changes_begun, dynmap_changes_done;
++long __stdcall NtYieldExecution(void);
++#define DYNMAP_CHANGE_BEGIN() do { __atomic_add_fetch(&dynmap_changes_begun, 1, __ATOMIC_SEQ_CST); __atomic_thread_fence(__ATOMIC_SEQ_CST); } while(0)
++#define DYNMAP_CHANGE_END()   __atomic_add_fetch(&dynmap_changes_done, 1, __ATOMIC_SEQ_CST)
++#else
++#define DYNMAP_CHANGE_BEGIN() do {} while(0)
++#define DYNMAP_CHANGE_END()   do {} while(0)
++#endif
++
++dynablock_t* FindDynablockFromNativeAddress(void* p)
++{
++    if(!p)
++        return NULL;
++
++    uintptr_t addr = (uintptr_t)p;
++
++#if defined(WOW64)
++    // Waiting for a change to end is cheap and counted apart from walks that a change spoiled.
++    for(int spoiled=0, waited=0; spoiled<64 && waited<100000;) {
++        uint32_t done = __atomic_load_n(&dynmap_changes_done, __ATOMIC_ACQUIRE);
++        if(__atomic_load_n(&dynmap_changes_begun, __ATOMIC_ACQUIRE) != done) {
++            NtYieldExecution();
++            ++waited;
++            continue;
++        }
++        dynablock_t* ret = findDynablock(addr);
++        __atomic_thread_fence(__ATOMIC_SEQ_CST);
++        if(__atomic_load_n(&dynmap_changes_begun, __ATOMIC_ACQUIRE) == done)
++            return ret;
++        ++spoiled;
++    }
++    // changes all the time: stop them for one walk
++    mutex_lock(&my_context->mutex_dyndump);
++    dynablock_t* ret = findDynablock(addr);
++    mutex_unlock(&my_context->mutex_dyndump);
++    return ret;
++#else
++    return findDynablock(addr);
++#endif
++}
++
+ #ifdef TRACE_MEMSTAT
+ static uint64_t dynarec_allocated = 0;
+ #endif
+-uintptr_t AllocDynarecMap(uintptr_t x64_addr, size_t size, int is_new)
++static uintptr_t allocDynarecMap(uintptr_t x64_addr, size_t size, int is_new)
+ {
+     if(!size)
+         return 0;
+@@ -1827,6 +1873,14 @@ uintptr_t AllocDynarecMap(uintptr_t x64_addr, size_t size, int is_new)
+     return (uintptr_t)ret;
+ }
+ 
++uintptr_t AllocDynarecMap(uintptr_t x64_addr, size_t size, int is_new)
++{
++    DYNMAP_CHANGE_BEGIN();
++    uintptr_t ret = allocDynarecMap(x64_addr, size, is_new);
++    DYNMAP_CHANGE_END();
++    return ret;
++}
++
+ void FreeDynarecMap(uintptr_t addr)
+ {
+     if(!addr)
+@@ -1837,7 +1891,9 @@ void FreeDynarecMap(uintptr_t addr)
+ 
+     if(bl) {
+         void* sub = (void*)(addr-sizeof(blockmark_t));
++        DYNMAP_CHANGE_BEGIN();
+         size_t newfree = freeBlock(bl->block, bl->size, sub, &bl->first);
++        DYNMAP_CHANGE_END();
+         if(bl->maxfree < newfree)
+             bl->maxfree = newfree;
+         return;
