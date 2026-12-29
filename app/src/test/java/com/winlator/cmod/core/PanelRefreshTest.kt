@@ -44,6 +44,7 @@ class PanelRefreshTest {
     }
 
     @Test fun drawsTheStops() {
+        com.winlator.cmod.ComposeQueue.wake()
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).apply {
             get().setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
         }.setup().get()

@@ -205,7 +205,8 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                     } else LocalStoreInstallOptions.current()
                 }
             }
-            if (stats.hasAny || LocalEngine.current != null || (LocalCompatShortcut.current != null && com.winlator.cmod.testlab.CompatDb.enabled(LocalContext.current)) || LocalSteamDetail.current || LocalStoreDetail.current) {
+            val lastStart = LocalCompatShortcut.current?.let { rememberLastStart(it) }
+            if (stats.hasAny || lastStart != null || LocalEngine.current != null || (LocalCompatShortcut.current != null && com.winlator.cmod.testlab.CompatDb.enabled(LocalContext.current)) || LocalSteamDetail.current || LocalStoreDetail.current) {
                 Column(
                     Modifier.align(Alignment.BottomStart).padding(18.dp)
                         .width(minOf(statsWidth, 440.dp))
@@ -213,6 +214,7 @@ private fun LandscapeDetail(title: String, subtitle: String, artwork: Bitmap?, f
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (lastStart != null) LocalCompatShortcut.current?.let { LastStartCard(it, onArtwork = true, state = lastStart) }
                     if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth(), onArtwork = true)
                     LocalEngine.current?.let { EngineCard(it, onArtwork = true) }
                     LocalCompatShortcut.current?.let { com.winlator.cmod.testlab.CompatCard(it, onArtwork = true) }
@@ -236,6 +238,7 @@ private fun PortraitDetail(title: String, subtitle: String, artwork: Bitmap?, fa
             }
         }
         Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LocalCompatShortcut.current?.let { LastStartCard(it) }
             if (stats.hasAny) StatsGrid(stats, Modifier.fillMaxWidth())
             LocalEngine.current?.let { EngineCard(it) }
             LocalCompatShortcut.current?.let { com.winlator.cmod.testlab.CompatCard(it) }

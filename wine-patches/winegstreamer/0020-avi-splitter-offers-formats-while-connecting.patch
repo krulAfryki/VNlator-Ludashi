@@ -1,0 +1,22 @@
+winegstreamer: offer the other raw formats while the AVI splitter pin is connecting
+
+strmbase sets the peer before ReceiveConnection(), so the splitter counted a connection in progress
+as connected and QueryAccept() refused every other format. VMR-7 (quartz/0004) asks for 32-bit RGB
+there: for XviD, MJPEG, MS Video 1, PNG and MS RLE AVI it never got it, kept YV12 and drew through
+DirectDraw instead of GDI. PNG and MS RLE AVI showed wrong colours that way.
+Test: tools/vnlab/repro/avi-colours.cpp.
+
+diff --git a/dlls/winegstreamer/quartz_parser.c b/dlls/winegstreamer/quartz_parser.c
+--- a/dlls/winegstreamer/quartz_parser.c
++++ b/dlls/winegstreamer/quartz_parser.c
+@@ -2832,7 +2832,9 @@
+     {
+         struct wg_format mt_format;
+ 
+-        if (pin->pin.pin.peer)
++        /* strmbase sets the peer before ReceiveConnection(); the pin is only connected
++         * once it has the input pin. The renderer asks in between. */
++        if (pin->pin.pin.peer && pin->pin.pMemInputPin)
+         {
+             struct wg_format connected;
+ 

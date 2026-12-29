@@ -29,6 +29,7 @@ import java.io.File
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompareDialogTest {
     @Test fun drawsBothSides() {
+        com.winlator.cmod.ComposeQueue.wake()
         val activity = Robolectric.buildActivity(AppCompatActivity::class.java).apply {
             get().setTheme(androidx.appcompat.R.style.Theme_AppCompat_NoActionBar)
         }.setup().get()

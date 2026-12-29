@@ -120,3 +120,12 @@ __asm__ volatile("movl $0x33,%%eax\n\tint3" ::: "eax");  /* skip 1 */
 - 3DNow/MMX blitters and segment register use: no concrete defect found or searched in depth.
 - An x86 or qemu run of the emulators was not practical (needs ARM64 Wine); the Box64 interpreter alone would not exercise the
   Wine glue where findings 1 and 2 live.
+
+## Newer upstream, looked at 2026-12-29 (commit lists and release notes; most commits not opened)
+- **box64** after our base 37a6acf7 (35 commits, 23-27 Dec): only `2c5b66a` (FISTTP at exactly 2^63, interpreter) and `e273803` (a store that
+  faults inside POP/MOVS restarts with unchanged registers; 9 files, conflicts with our 0010-0012 and 0016) concern 32-bit Windows code. Take
+  `e273803` with the next base update, not as a patch.
+- **Wine** after 12.0-rc3: no rc4 found. `ca78b38` (wined3d: swapchain waits on a condition variable) and `e232649` (windowscodecs: setjmp order) are
+  small, but no game is known to need them. CharPrev stays as it is (06, F4).
+- **FEX 2612 / 2612.1** (we bundle 2611): fixes in instruction decoding, `int 0x81`, reserve-only memory and wow64 system calls for 32-bit programs,
+  CPU count off by one. Candidate for the next bundled version; needs a comparison on the phone first.

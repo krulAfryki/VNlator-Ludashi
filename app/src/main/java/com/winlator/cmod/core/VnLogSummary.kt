@@ -245,6 +245,12 @@ class VnLogSummary(private val clock: () -> Long = System::currentTimeMillis) {
         }
     }
 
+    /** What of the hints a player can use, as names of [LastStart.Why]. */
+    @Synchronized
+    fun findings(): List<String> = listOfNotNull(
+        LastStart.Why.NOEXEC.takeIf { "noexec" in flags }, LastStart.Why.VULKAN.takeIf { "vulkan" in flags },
+        LastStart.Why.COM.takeIf { !classes.isEmpty }, LastStart.Why.FONTS.takeIf { !fonts.isEmpty }).map { it.name }
+
     fun hints(): List<String> {
         val out = ArrayList<String>()
         fun hint(condition: Boolean, text: String) { if (condition) out.add(text) }

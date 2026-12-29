@@ -3,14 +3,13 @@ mciwave: Stop, Pause and status report the position that is heard, not the one t
 The play thread reads two buffers of 1/3 s ahead and advances the position as it queues them. So
 "play", "stop", "play" skipped about 0.4 s, and "status position" ran ahead while playing and
 paused. Stock Wine does the same. MCI_STOP on Windows keeps the current position of a waveform
-device, and a following play goes on from it. The position now comes from waveOutGetPosition(),
-less the 100 ms that winmm counts ahead (its device buffer), rounded down to a block (ADPCM and GSM
+device, and a following play goes on from it. The position now comes from waveOutGetPosition()
+(what was played, see winmm/0005), rounded down to a block (ADPCM and GSM
 from their block sizes, not from nAvgBytesPerSec); after the end
 of the file or of "play to" it is the end, as before. Recording is unchanged.
 Test: tools/vnlab/repro/snd-check.cpp mci_wave_stop, mci_wave_pos; winmm mci winetest.
 
 diff --git a/dlls/mciwave/mciwave.c b/dlls/mciwave/mciwave.c
-index e5b94e3..23b796a 100644
 --- a/dlls/mciwave/mciwave.c
 +++ b/dlls/mciwave/mciwave.c
 @@ -29,6 +29,7 @@
@@ -21,7 +20,7 @@ index e5b94e3..23b796a 100644
  #include "wownt32.h"
  #include "digitalv.h"
  #include "wine/debug.h"
-@@ -51,6 +52,8 @@ typedef struct {
+@@ -51,6 +52,8 @@
      volatile WORD		dwStatus;	/* one from MCI_MODE_xxxx */
      DWORD			dwMciTimeFormat;/* One of the supported MCI_FORMAT_xxxx */
      DWORD			dwPosition;	/* position in bytes in chunk */
@@ -30,11 +29,10 @@ index e5b94e3..23b796a 100644
      HANDLE			hEvent;		/* for synchronization */
      LONG			dwEventCount;	/* for synchronization */
      MMCKINFO                   	ckMainRIFF;     /* main RIFF chunk */
-@@ -609,12 +612,58 @@ static DWORD WAVE_mciCue(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS
-     return MMSYSERR_NOERROR;
+@@ -610,11 +613,55 @@
  }
  
-+/**************************************************************************
+ /**************************************************************************
 + * 				WAVE_mciCurrentPosition		[internal]
 + *
 + * While playing, dwPosition counts what was read from the file, which is up to two
@@ -55,9 +53,7 @@ index e5b94e3..23b796a 100644
 +    /* The play thread may have reset the device meanwhile. */
 +    if (!InterlockedCompareExchange(&wmw->lPlayStartValid, 0, 0))
 +        return wmw->dwPosition;
-+    /* winmm counts what it has given to its 100 ms device buffer. */
-+    samples = format->nSamplesPerSec / 10;
-+    samples = time.u.sample > samples ? time.u.sample - samples : 0;
++    samples = time.u.sample;
 +
 +    /* The block sizes are exact, nAvgBytesPerSec of a compressed file may not be. */
 +    switch (format->wFormatTag) {
@@ -79,7 +75,7 @@ index e5b94e3..23b796a 100644
 +    return min(wmw->dwPlayStart + position, wmw->dwPosition);
 +}
 +
- /**************************************************************************
++/**************************************************************************
   * 				WAVE_mciStop			[internal]
   */
  static DWORD WAVE_mciStop(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS lpParms)
@@ -89,7 +85,7 @@ index e5b94e3..23b796a 100644
      WINE_MCIWAVE*	wmw = WAVE_mciGetOpenDev(wDevID);
  
      TRACE("(%u, %08lX, %p);\n", wDevID, dwFlags, lpParms);
-@@ -631,10 +680,14 @@ static DWORD WAVE_mciStop(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_GENERIC_PARMS
+@@ -631,10 +678,14 @@
      case MCI_MODE_PAUSE:
      case MCI_MODE_PLAY:
      case MCI_MODE_RECORD:
@@ -104,7 +100,7 @@ index e5b94e3..23b796a 100644
  	break;
      }
  
-@@ -867,6 +920,8 @@ static DWORD WAVE_mciPlay(MCIDEVICEID wDevID, DWORD_PTR dwFlags, DWORD_PTR pmt,
+@@ -867,6 +918,8 @@
  	goto cleanUp;
      }
      wmw->dwEventCount = 1L; /* for first buffer */
@@ -113,7 +109,7 @@ index e5b94e3..23b796a 100644
  
      TRACE("Playing (normalized) from byte=%lu for %lu bytes\n", wmw->dwPosition, left);
      if (hEvent) SetEvent(hEvent);
-@@ -901,12 +956,14 @@ static DWORD WAVE_mciPlay(MCIDEVICEID wDevID, DWORD_PTR dwFlags, DWORD_PTR pmt,
+@@ -901,12 +954,14 @@
      WAVE_mciPlayWaitDone(wmw); /* to balance first buffer */
  
      /* just to get rid of some race conditions between play, stop and pause */
@@ -128,7 +124,7 @@ index e5b94e3..23b796a 100644
      if (dwFlags & MCI_NOTIFY)
  	oldcb = InterlockedExchangePointer(&wmw->hCallback, NULL);
  
-@@ -1508,7 +1565,7 @@ static DWORD WAVE_mciStatus(MCIDEVICEID wDevID, DWORD dwFlags, LPMCI_STATUS_PARM
+@@ -1508,7 +1563,7 @@
  	    }
  	    /* only one track in file is currently handled, so don't take care of MCI_TRACK flag */
  	    lpParms->dwReturn = WAVE_ConvertByteToTimeFormat(wmw,

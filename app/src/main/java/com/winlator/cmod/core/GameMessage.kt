@@ -16,7 +16,9 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
         FILE(R.string.vn_message_file),
         /** The game looks for what its installer writes. */
         INSTALL(R.string.vn_message_install),
-        DISC(R.string.vn_message_disc)
+        DISC(R.string.vn_message_disc),
+        /** An RPG Maker XP, VX or VX Ace game without the maker's run time package. */
+        RTP(R.string.vn_message_rtp)
     }
 
     private var text: String? = null
@@ -47,6 +49,7 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
 
         private fun regex(pattern: String) = Regex(pattern, setOf(RegexOption.IGNORE_CASE, RegexOption.DOT_MATCHES_ALL))
 
+        private val RTP = regex("""\bRTP\b.{0,60}(\bnot\b.{0,12}\b(found|installed)\b|\brequired\b|見つかりません|ありません|インストール)""")
         private val DISC = regex("""\b(insert|put|need|requires?)\b.{0,40}\b(cd|dvd|disc|disk)\b|(ディスク|CD|DVD)(-?ROM)?.{0,12}(挿入|入れて|セット)""")
         private val INSTALL = regex("""\bregistry\b|\bnot\b.{0,12}\binstalled\b|\breinstall\b|レジストリ|インストールされていません|再インストール|インストールして""")
         private val FILE = regex("""\b(cannot|can't|can not|could not|couldn't|unable to|failed to)\b.{0,20}\b(open|find|load|read)\b""" +
@@ -82,6 +85,7 @@ class GameMessage(private val clock: () -> Long) : Callback<String> {
 
         fun kindOf(text: String): Kind? = when {
             readable(text) != null -> null
+            RTP.containsMatchIn(text) -> Kind.RTP
             SYSTEM.containsMatchIn(text) -> null
             DISC.containsMatchIn(text) -> Kind.DISC
             INSTALL.containsMatchIn(text) -> Kind.INSTALL
