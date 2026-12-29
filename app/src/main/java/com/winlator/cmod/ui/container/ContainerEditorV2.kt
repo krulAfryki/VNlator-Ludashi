@@ -369,6 +369,8 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     }.getOrDefault(false)
 
     LaunchedEffect(arm64, editing?.id) {
+        // A saved container names WoWBox64 "Box64": without this its version stayed hidden until the emulator was switched.
+        if (editing != null && arm64) state.emulator = if (state.emulator.equals("FEXCore", true)) "FEXCore" else "WOWBox64"
         if (editing == null) {
             if (arm64) {
                 if (state.emulator != "FEXCore" && state.emulator != "WOWBox64") state.emulator = "WOWBox64"
@@ -391,9 +393,9 @@ internal fun ContainerEditorV2(editId: Int?, onBack: () -> Unit, onCreated: () -
     val boxPresets = remember { Box64PresetManager.getPresets("box64", context).associate { it.id to it.name } }
 
     val catalog by produceState<SettingsCatalog?>(null, arm64, revision, state.dxvkVersion, state.vkd3dVersion, state.driverVersion) {
-        value = loadSettingsCatalog(
+        for (localOnly in if (value == null) listOf(true, false) else listOf(false)) value = loadSettingsCatalog(
             context, arm64, state.dxvkVersion, state.vkd3dVersion,
-            state.fexVersion, state.boxVersion, state.driverVersion
+            state.fexVersion, state.boxVersion, state.driverVersion, localOnly
         )
     }
 

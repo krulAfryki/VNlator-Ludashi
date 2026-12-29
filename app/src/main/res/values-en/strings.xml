@@ -207,9 +207,9 @@
     <string name="enable_box64_logs">Enable Box64 logs</string>
     <string name="enable_vn_media_debug">Video/audio log (light: movie and codec messages only)</string>
     <string name="enable_vn_perf_log">Performance log (CPU per thread, low overhead)</string>
-    <string name="update_vn_patches">Update Wine patches &amp; VN Probe</string>
-    <string name="update_vn_patches_summary">Download the newest Wine fixes and test app from the latest CI build (no app reinstall)</string>
-    <string name="update_vn_patches_checking">Checking for Wine patches…</string>
+    <string name="update_vn_patches">Update Wine patches, WoWBox64 &amp; VN Probe</string>
+    <string name="update_vn_patches_summary">Download the newest Wine fixes, patched WoWBox64 and test app from the latest CI build (no app reinstall)</string>
+    <string name="update_vn_patches_checking">Checking for updates…</string>
     <string name="missing_runtime_title">Missing Windows component</string>
     <string name="missing_runtime_message">%1$s needs %2$s from the %3$s, which Wine does not include, so it cannot run. Close the game and open its shortcut settings → Advanced → Missing components to install it, then start the game again.</string>
     <string name="missing_runtime_manual">%1$s needs %2$s from the %3$s, which Wine does not include and the app cannot install. Close the game, choose \"Run program (patch, tool)\" for it and run the installer of that component (often in the game\'s own folder), then start the game again.</string>

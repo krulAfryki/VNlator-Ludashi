@@ -94,6 +94,8 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
             File destination) {
         ContentProfile profile = resolveInstalledRuntimeProfile(type, version);
         if (profile != null) return contentsManager.applyContent(profile);
+        if (type == ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64 && DefaultVersion.WOWBOX64_VN.equals(version))
+            return com.winlator.cmod.core.VnWowBox64.extract(context, destination);
         if (type == ContentProfile.ContentType.CONTENT_TYPE_FEXCORE && "2611".equals(version))
             destination = environment.getImageFs().getRootDir();
         return TarCompressorUtils.extract(
@@ -173,14 +175,14 @@ public class GuestProgramLauncherComponent extends EnvironmentComponent {
 
         // An APK built without the patched WoWBox64 falls back to the stock one.
         boolean vnBuild = DefaultVersion.WOWBOX64_VN.equals(wowbox64Version);
-        if (vnBuild && FileUtils.getSize(context, "wowbox64/wowbox64-" + wowbox64Version + ".tzst") == 0) {
+        if (vnBuild && !com.winlator.cmod.core.VnWowBox64.isAvailable(context)) {
             Log.w("GuestProgramLauncherComponent", "No WOWBox64 " + wowbox64Version + " in this APK, using "
                     + DefaultVersion.WOWBOX64);
             wowbox64Version = DefaultVersion.WOWBOX64;
             vnBuild = false;
         }
 
-        // The patched build keeps its name across app updates, so it is copied on every start.
+        // The patched build keeps its name across app and in-app updates, so it is copied on every start.
         if (vnBuild || !wowbox64Version.equals(container.getExtra("box64Version"))) {
             boolean applied = applyRuntimeContent(
                     ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,

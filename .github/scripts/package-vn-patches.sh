@@ -27,6 +27,8 @@ manifest = {
     "run": int(os.environ.get("VN_RUN") or os.environ["GITHUB_RUN_NUMBER"]),
     "sha": os.environ.get("GITHUB_SHA", ""),
     "branch": os.environ.get("GITHUB_REF_NAME", ""),
+    # The commit each part was built from (publish-vn-patches.sh): the two are published separately.
+    "parts": json.loads(os.environ.get("VN_PARTS") or "{}"),
     "runtime": "wine-11.9-arm64ec",
     "zip_sha256": hashlib.sha256(open(zpath, "rb").read()).hexdigest(),
     "files": files,

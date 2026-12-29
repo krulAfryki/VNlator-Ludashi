@@ -585,6 +585,34 @@
    ".text": 776968
   }
  },
+ "kernelbase.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 2848,
+  "exports_sha256": "d5584cb3ee22858da0b760b755484c1d482d5493e432d49f696e15ea702af94d",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "ntdll.dll"
+   ],
+   "ec": [
+    "ntdll.dll"
+   ]
+  },
+  "imports_sha256": "92a5f9819ccbd7e46617aa4ce060b0c4b12bda4ca6087ad1276f74194a9021a7",
+  "sections": {
+   ".a64xrm": 10648,
+   ".data": 34800,
+   ".hexpthk": 21280,
+   ".pdata": 33312,
+   ".rdata": 400808,
+   ".rsrc": 408152,
+   ".text": 924406
+  }
+ },
  "l3codeca.acm": {
   "builtin": true,
   "codemap": true,

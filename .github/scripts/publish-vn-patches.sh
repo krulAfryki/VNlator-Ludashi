@@ -13,9 +13,10 @@ src="app/src/main/assets/$part"
 [ -d "$src" ] || { echo "$src not built" >&2; exit 1; }
 merged="${RUNNER_TEMP:-/tmp}/vn-merged"
 rm -rf "$merged"; mkdir -p "$merged" "$out"
-prev=0
+prev=0 parts='{}'
 if bash .github/scripts/fetch-vn-patches.sh "$merged"; then
   prev=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["run"])' "$merged/vn-patches-manifest.json")
+  parts=$(python3 -c 'import json,sys; m=json.load(open(sys.argv[1])); print(json.dumps(m.get("parts") or dict.fromkeys(("wine_patches","vnprobe"), m["sha"])))' "$merged/vn-patches-manifest.json")
 else
   echo "no usable published set: publishing only $part"
   rm -rf "$merged"; mkdir -p "$merged"
@@ -23,7 +24,8 @@ fi
 rm -rf "${merged:?}/$part"; cp -a "$src" "$merged/$part"
 other=vnprobe; [ "$part" = vnprobe ] && other=wine_patches
 [ -d "$merged/$other" ] || mkdir -p "$merged/$other"
-export VN_ASSETS="$merged" VN_RUN=$((prev + 1))
+VN_PARTS=$(python3 -c 'import json,sys; p=json.loads(sys.argv[1]); p[sys.argv[2]]=sys.argv[3]; print(json.dumps(p))' "$parts" "$part" "${GITHUB_SHA:-}")
+export VN_PARTS VN_ASSETS="$merged" VN_RUN=$((prev + 1))
 bash .github/scripts/package-vn-patches.sh "$out"
 if [ "${PUBLISH:-0}" = 1 ]; then
   if ! gh release view vn-patches-latest >/dev/null 2>&1; then

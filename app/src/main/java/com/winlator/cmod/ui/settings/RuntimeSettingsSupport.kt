@@ -5,6 +5,7 @@ import com.winlator.cmod.ui.uiStr
 import android.content.Context
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.SystemClock
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +57,8 @@ import com.winlator.cmod.contents.ContentProfile
 import com.winlator.cmod.contents.ContentVersionOrder
 import com.winlator.cmod.contents.ContentsManager
 import com.winlator.cmod.contents.RemoteDriverCatalog
-import com.winlator.cmod.core.FileUtils
+import com.winlator.cmod.contentdialog.RepositoryManagerDialog
+import com.winlator.cmod.core.VnWowBox64
 import com.winlator.cmod.core.DefaultVersion
 import com.winlator.cmod.core.GPUInformation
 import com.winlator.cmod.core.ProtonPackageManager
@@ -116,6 +118,21 @@ internal data class SettingsCatalog(
     val rendererDrivers: Map<String, String>
 )
 
+/** What the web lists answered lately: every open and every change of a setting asks for them again. */
+private class Recent<T : Any>(private val millis: Long = 10 * 60_000L) {
+    private var key: String? = null
+    private var value: T? = null
+    private var at = 0L
+
+    @Synchronized fun get(key: String): T? =
+        value?.takeIf { this.key == key && SystemClock.elapsedRealtime() - at < millis }
+
+    @Synchronized fun put(key: String, value: T) { this.key = key; this.value = value; at = SystemClock.elapsedRealtime() }
+}
+
+private val recentContents = Recent<String>()
+private val recentDrivers = Recent<List<RemoteDriverCatalog.Entry>>()
+
 private suspend fun syncRemoteContents(context: Context, manager: ContentsManager) {
     withContext(Dispatchers.IO) {
         runCatching {
@@ -123,8 +140,13 @@ private suspend fun syncRemoteContents(context: Context, manager: ContentsManage
             val prefs = PreferenceManager.getDefaultSharedPreferences(context)
             val url = prefs.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES)
                 ?: ContentsManager.REMOTE_PROFILES
-            OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { response ->
-                if (response.isSuccessful) response.body?.string()?.let(manager::setRemoteProfiles)
+            val known = recentContents.get(url)
+            if (known != null) manager.setRemoteProfiles(known)
+            else OkHttpClient().newCall(Request.Builder().url(url).build()).execute().use { response ->
+                if (response.isSuccessful) response.body?.string()?.let {
+                    manager.setRemoteProfiles(it)
+                    recentContents.put(url, it)
+                }
             }
             manager.syncContents()
         }
@@ -213,6 +235,7 @@ internal suspend fun installWineRuntimeComponent(context: Context, option: WineR
         ?.let { ContentsManager.getEntryName(it) }
 }
 
+/** [localOnly]: at once, with what is on this phone (no web lists, no driver checks). */
 internal suspend fun loadSettingsCatalog(
     context: Context,
     arm64: Boolean,
@@ -220,10 +243,11 @@ internal suspend fun loadSettingsCatalog(
     selectedVkd3d: String = "",
     selectedFex: String = "",
     selectedBox: String = "",
-    selectedDriver: String = ""
+    selectedDriver: String = "",
+    localOnly: Boolean = false
 ): SettingsCatalog = withContext(Dispatchers.IO) {
     val manager = ContentsManager(context)
-    syncRemoteContents(context, manager)
+    if (localOnly) runCatching { manager.syncContents() } else syncRemoteContents(context, manager)
 
     fun versions(
         type: ContentProfile.ContentType,
@@ -252,7 +276,7 @@ internal suspend fun loadSettingsCatalog(
     val driverOptions = linkedMapOf<String, DriverOption>()
 
     context.resources.getStringArray(R.array.wrapper_graphics_driver_version_entries).forEach { version ->
-        if (version.equals("System", ignoreCase = true) || GPUInformation.isDriverSupported(version, context)) {
+        if (version.equals("System", ignoreCase = true) || !localOnly && GPUInformation.isDriverSupported(version, context)) {
             driverOptions[version.lowercase()] = DriverOption(version, version, true)
         }
     }
@@ -264,7 +288,12 @@ internal suspend fun loadSettingsCatalog(
         rendererDrivers[id] = label
         driverOptions[id.lowercase()] = DriverOption(id, label, true)
     }
-    runCatching { RemoteDriverCatalog.load(context) }.getOrNull().orEmpty().forEach { remote ->
+    val remoteDrivers = if (localOnly) emptyList() else {
+        val repositories = RepositoryManagerDialog.loadDriverRepos(context, 0).joinToString(" ") { it.apiUrl.orEmpty() }
+        recentDrivers.get(repositories) ?: runCatching { RemoteDriverCatalog.load(context) }
+            .getOrNull().orEmpty().also { if (it.isNotEmpty()) recentDrivers.put(repositories, it) }
+    }
+    remoteDrivers.forEach { remote ->
         val alreadyInstalled = driverOptions.values.any {
             it.id.equals(remote.name, ignoreCase = true) || it.label.equals(remote.name, ignoreCase = true)
         }
@@ -301,9 +330,9 @@ internal suspend fun loadSettingsCatalog(
         ),
         wow = versions(
             ContentProfile.ContentType.CONTENT_TYPE_WOWBOX64,
-            // the patched build is listed only when this APK carries it
+            // the patched build is listed only when this app has it
             listOf(DefaultVersion.WOWBOX64) + listOf(DefaultVersion.WOWBOX64_VN).filter {
-                FileUtils.getSize(context, "wowbox64/wowbox64-$it.tzst") > 0
+                VnWowBox64.isAvailable(context)
             },
             selectedBox, false
         ),
