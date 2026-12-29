@@ -1,0 +1,12 @@
+cx         0
+cx+set     0
+dx+set     0
+edx+set    0
+cmp+set    0
+sar16      0
+cx         0
+cx+set     0
+dx+set     0
+edx+set    0
+cmp+set    0
+sar16      0

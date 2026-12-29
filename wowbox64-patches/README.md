@@ -28,8 +28,14 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0018 misaligned atomic | A `LOCK` instruction across a 16 byte line raised exception `0x80000002` in the program (stock builds too); it now runs in the interpreter | `unal.exe` (`lock_*`) |
 | 0019 read into translated code | `ReadFile` into a page holding translated code failed with `ERROR_NOACCESS` | `exc.c` |
 | 0020 wide displacements | `pop dword [reg+disp]` with a displacement above 16380 wrote 16 KiB below (without ordered stores); far CALL/JMP address forms | `unal.exe` (`pop_m`); far calls untested |
-| 0021 deferred flags state | Flags of an earlier `CMP` came back over those of a later instruction (ZF of `BSF`/`BSR`, CF of `STC`/`BT`): after a division that checks for zero (`DIV`/`IDIV` in a branch, `DIVSS`, `FIDIV`; came with 0002), and after a jump over `FSIN`, `POPF` or `AAA` (stock builds too) | `join.c`, `fuzz.py` |
+| 0021 deferred flags state | Flags of an earlier `CMP` came back over those of a later instruction (ZF of `BSF`/`BSR`, CF of `STC`/`BT`) after a C call on a path that is normally not taken: a division that checks for zero (came with 0002), or `FSIN` (stock too). Costs nothing in loops | `join.c` |
 | 0022 misaligned CMPXCHG flags | A misaligned `LOCK CMPXCHG` in the interpreter set SF, OF and CF from a 64-bit comparison | `join.c` |
+| 0023 exact FPREM | `FPREM`/`FPREM1` wrong for large quotients, ties and the quotient bits | `fpu.c prem` |
+| 0024, 0025 locked forms | Misaligned 16-bit `LOCK` crashed; `LOCK BTS/BTR/BTC [mem],imm` with imm >= 32 moved the address | `lock16.c` |
+| 0026 int64 through the FPU | `FILD`/`FISTP` of 64 bits lost bits when one half was interpreted or ended a block; a stale field made a later `FISTP` store an old value | `fpu.c ext` |
+| 0027 moffs with a segment | `mov eax, fs:[offset]` above 255 read the wrong address (ordered loads, 9 bit offset) | `fsmoffs.c` |
+| 0028 native flags at a join | Flags wrong at a loop head that may keep them (`shl x,cl` with CL = 0) | `joinflags.c` |
+| 0029 x87 across divide error | A handled division by zero emptied the FPU stack | `faultfpu.c` |
 
 ## Threads that stop each other (0008, 0009)
 
@@ -128,11 +134,12 @@ slower, as environment variables of the shortcut:
 ## Still wrong in every build (rare)
 
 - A system call other than `ReadFile` that writes into such a page fails (`smcthreads.c` output: `QueryPerformanceCounter`).
-- A 16-bit `LOCK` instruction (`lock cmpxchg`/`neg`/... `word`) across a 16 byte line still raises `0x80000002`: the
-  interpreter that 0018 hands it to (`x64run66f0.c`) uses the same exclusive access. Stock builds too. Found by
-  `fuzz.py`; `unal.exe` does not cover it. Compiled code meets it only with a misaligned `InterlockedXxx16`.
-- `LOCK BTS`/`BTR`/`BTC` `dword [mem], imm8` with imm >= 32 moves the address instead of taking the bit modulo 32
-  (stock too; compilers emit 0..31).
+- x87, met only by broken or unusual code: unmasked FPU exceptions are mostly not raised (a Delphi `try`/`except` on
+  `EZeroDivide` of floats does not fire); stack overflow and underflow are not emulated; `FNSAVE`'s tag word is
+  rotated; an 80-bit value or a 64-bit integer can lose its low bit on the way through `FXCH`.
+- A read-modify-write that faults on unmapped memory reports a read access violation (x86: write).
+- `fuzz.py` seed 207368 (groups 127, compat): an x87 value is 0 after a handled read fault behind a `jmp [mem]`
+  (also without 0021-0029). Not investigated.
 - With `FASTNAN=1`/`FASTROUND=1` float results differ in NaN sign and payload, signed zero, rounding and integer
   conversion of NaN (`0x7fffffff`). In the strict presets `fuzz.py` groups 5 and 33 also differ (below).
 - With `SAFEFLAGS=1` a shift or rotate by CL=0 (or an immediate 32) changes flags that x86 keeps. Compiled code cannot

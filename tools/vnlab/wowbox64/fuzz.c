@@ -7,11 +7,16 @@
  *   fuzz.exe jobs <file>                              lines "id seed groups knobs dropmask"
  *   fuzz.exe dump <seed> <groups> <knobs> <dropmask>  the items and the final state
  * groups: 1 integer, 2 strings, 4 x87, 8 MMX, 16 SSE integer, 32 SSE float
+ *         64 control flow: jump tables through memory, indirect calls, RET n, loops that write their memory operand, FS:,
+ *         and faults (division by zero, access violation) that a handler records and steps over
  * knobs:  1 flags after a shift/rotate by an unknown CL count of 0 or an immediate 32 are not compared (known)
  *           and flags are not carried into a CALL (what SAFEFLAGS=1 gives up)
  *         2 NaNs compare equal (FASTNAN presets)   4 no NaN/infinity/denormal/huge inputs, default MXCSR
  *         8 no immediate bit offsets above the operand size   16 no FILD qword into arithmetic (rounds twice in double)
- *         32 default MXCSR
+ *         32 default MXCSR   64 code starts just before a page boundary
+ *         128 flags seen by a fault handler not compared
+ *         256 read or write of an access violation not compared (x86 says write for a read-modify-write)
+ *   fuzz.exe threads <n> <first> <count> <groups> <knobs>   the seeds on n threads at once (own data for each)
  */
 #include <windows.h>
 #include <stdio.h>
@@ -28,7 +33,10 @@
 #define OF 0x800
 #define ALL (CF|PF|AF|ZF|SF|OF)
 
-#define DATA 0x30000000u          /* integer operands, 4 KiB */
+#define NT 4
+#define DSPAN 0x40000u
+static uint32_t databs = 0x30000000u;    /* of the seed being generated or set up: thread slot * DSPAN */
+#define DATA databs               /* integer operands, 4 KiB */
 #define FDAT (DATA + 0x1000)      /* float operands, 2 KiB */
 #define AUX  (DATA + 0x2000)      /* loop counters and scratch, not compared */
 #define XOUT (DATA + 0x3000)      /* x87 / MMX values at the end */
@@ -40,9 +48,11 @@
 
 enum { K_PLAIN, K_IF, K_LOOP, K_CALL, K_END };
 typedef struct {
-    uint8_t code[96];
+    uint8_t code[160];
     int len, kind, cc, pair, variant;
     unsigned rd, def, undef;       /* flags read, surely written, left undefined */
+    int fault_off, fault_len;      /* an instruction that faults; the handler continues behind it */
+    unsigned fextra, uat;          /* flags undefined at the fault by this item itself, and on entry */
     int x87, sp;                   /* stack depth changes */
     int x87need, x87tmp;          /* registers that must be in use, and free */
 } Item;
@@ -395,7 +405,7 @@ static void g_stack(void) {
         int lvl = rn(3) ? 0 : 1 + rn(3);
         b(0x55); b(0xbd); d32(DATA + 0x800 + rn(64) * 4);
         b(0xc8); d16(rn(8) * 4); b(lvl);
-        b(0x8b); b(0x45); b(0x100 - 4 * (1 + rn(3)));
+        { int below = 4 * (1 + rn(3)); if (groups & 64) below = 0; b(0x8b); b(0x45); b(0x100 - below); }    /* 64: a fault leaves its own data below ESP */
         b(0xc9); b(0x5d);
     } break;
     case 7: b(0x66); b(0x50 + reg()); b(0x66); b(0x58 + reg()); break;
@@ -657,6 +667,131 @@ static void g_sse(int isfloat) {
     if ((s.map == 1 && (s.op == 0x2e || s.op == 0x2f)) || (s.map == 2 && s.op == 0x17)) cur->def = ALL;
 }
 
+/* ---------- control flow (group 64) ---------- */
+/* Every item is position independent: the code takes its own address with CALL/POP. All end with flags fully set. */
+#define JTAB (AUX + 0x600)
+#define TLS_FIRST (0xe10 + 4 * 32)          /* TEB TlsSlots 32..47: nothing else uses them here */
+static int lowreg(void) { static const int r[] = { 0, 2, 3 }; return r[rn(3)]; }
+static void full_flags(int r, int s) { static const int o[] = { 0x01, 0x29, 0x39, 0x11, 0x19 }; int k = rn(3); b(o[k]); rr(s, r); }
+static void here(int r) { b(0xe8); d32(0); b(0x58 + r); }           /* r = address of the POP */
+static void patch32(int at, int32_t v) { memcpy(cur->code + at, &v, 4); }
+static void g_flow(void) {
+    int k = rn(5);
+    int a = reg(), c = reg(), t = reg();
+    while (c == a) c = reg();
+    while (t == a || t == c) t = reg();
+    cur->def = ALL;
+    switch (k) {
+    case 0: {                                                   /* jump table in memory, the flags carried across */
+        int idx = reg();
+        while (idx == t) idx = reg();
+        b(0x9c); b(0x50 + idx); b(0x50 + t);                     /* pushfd; push idx; push t */
+        b(0x0f); b(0xb6); b(0x05 | (idx << 3)); d32(DATA + rn(0xf00));
+        b(0x83); b(0xe0 + idx); b(3);                             /* and idx, 3 */
+        here(t);
+        int pop = cur->len - 1, fix[4], back[4];
+        for (int i = 0; i < 4; i++) {                             /* lea t,[t+d]; mov [tab],t; lea t,[t-d] */
+            b(0x8d); b(0x80 | (t << 3) | t); fix[i] = cur->len; d32(0);
+            b(0x89); b(0x05 | (t << 3)); d32(JTAB + 4 * i);
+            b(0x8d); b(0x80 | (t << 3) | t); back[i] = cur->len; d32(0);
+        }
+        b(0x8b); b(0x04 | (t << 3)); b(0x85 | (idx << 3)); d32(JTAB);     /* mov t,[tab+idx*4] */
+        b(0x89); b(0x05 | (t << 3)); d32(JTAB + 16);
+        b(0x58 + t); b(0x58 + idx); b(0x9d);                      /* pop t; pop idx; popfd */
+        b(0xff); b(0x25); d32(JTAB + 16);                          /* jmp [tab+16] */
+        int ends[3], cond = rn(3);
+        for (int i = 0; i < 4; i++) {
+            int32_t d = cur->len - pop; patch32(fix[i], d); patch32(back[i], -d);
+            if (cond == 0) { b(0x11); rr(c, a); cur->rd = CF; }     /* adc a, c */
+            else if (cond == 1) { b(0x0f); b(0x42 + i); rr(a, c); b(0x19); rr(c, a); cur->rd = OF | CF | ZF; }   /* cmovcc; sbb */
+            else full_flags(a, c);
+            if (i < 3) { b(0xeb); ends[i] = cur->len; b(0); }
+        }
+        for (int i = 0; i < 3; i++) cur->code[ends[i]] = cur->len - ends[i] - 1;
+        if (cond == 1) cur->rd = CF | OF | ZF;
+    } break;
+    case 1: {                                                   /* calls through a register and memory, RET n */
+        int how = rn(3);
+        b(0x50 + a); b(0x50 + c);                                 /* two arguments */
+        here(t);
+        int pop = cur->len - 1;
+        b(0x8d); b(0x80 | (t << 3) | t); int pos = cur->len; d32(0);     /* lea t, [t + function] */
+        if (how == 2) { b(0x89); b(0x05 | (t << 3)); d32(JTAB + 20); b(0xff); b(0x15); d32(JTAB + 20); }
+        else if (how == 1) { b(0x50 + t); b(0xff); b(0x14); b(0x24); b(0x8d); b(0x64); b(0x24); b(4); }   /* call [esp] */
+        else { b(0xff); b(0xd0 + t); }
+        b(0xeb); int over = cur->len; b(0);
+        patch32(pos, cur->len - pop);
+        b(0x8b); b(0x44 | (a << 3)); b(0x24); b(how == 1 ? 8 : 4);    /* mov a, [argument] */
+        b(0x03); b(0x44 | (a << 3)); b(0x24); b(how == 1 ? 12 : 8);
+        full_flags(a, c);
+        b(0xc2); d16(how == 1 ? 0 : 8);
+        cur->code[over] = cur->len - over - 1;
+        if (how == 1) { b(0x8d); b(0x64); b(0x24); b(8); }
+        full_flags(c, a);
+    } break;
+    case 2: {                                                   /* a loop that reads and writes its memory operand */
+        uint32_t m = DATA + rn(0x3b0) * 4;
+        if (rn(5) == 0) m += rn(4);
+        int v = rn(6);
+        while (a == 1) a = reg();
+        while (c == 1 || c == a) c = reg();
+        mov_ri(1, 1 + rn(40));
+        int top = cur->len;
+        switch (v) {
+        case 0: b(0x01); b(0x05 | (a << 3)); d32(m); b(0x13); b(0x05 | (a << 3)); d32(m); break;      /* add [m],a; adc a,[m] */
+        case 1: b(0xfe); b(0x05); d32(m); b(0x0f); b(0xb6); b(0x05 | (a << 3)); d32(m); b(0x01); rr(a, c); break;
+        case 2: b(0x31); b(0x04 | (a << 3)); b(0x8d); d32(m); b(0x11); b(0x05 | (a << 3)); d32(m + 4); break;   /* xor [m+ecx*4] */
+        case 3: b(0xc1); b(0x05); d32(m); b(1 + rn(7)); b(0x19); b(0x05 | (a << 3)); d32(m); break;       /* rol; sbb [m],a */
+        case 4: b(0x66); b(0xff); b(0x0d); d32(m); b(0x66); b(0x3b); b(0x05 | (a << 3)); d32(m); b(0x0f); b(0x92); b(0xc0 + lowreg()); break;
+        default: b(0x0f); b(0xc1); b(0x05 | (a << 3)); d32(m); b(0x87); b(0x05 | (c << 3)); d32(m); break;   /* xadd, xchg */
+        }
+        b(0x49); b(0x75); b(top - cur->len - 1);                  /* dec ecx; jnz */
+        full_flags(a, c);
+    } break;
+    case 3: {                                                   /* FS: thread data */
+        uint32_t o = TLS_FIRST + 4 * rn(14);
+        for (int i = 1 + rn(4); i > 0; i--) {
+            b(0x64);
+            switch (rn(7)) {
+            case 0: b(0x89); b(0x05 | (a << 3)); d32(o); break;
+            case 1: b(0x8b); b(0x05 | (c << 3)); d32(o); break;
+            case 2: b(0x01); b(0x05 | (a << 3)); d32(o); break;
+            case 3: b(0xff); b(0x35); d32(o); b(0x64); b(0x8f); b(0x05); d32(o + 4); break;   /* push fs:; pop fs: */
+            case 4: b(0x0f); b(0xb7); b(0x05 | (c << 3)); d32(o + 2); break;
+            case 5: b(0xf0); b(0x0f); b(0xc1); b(0x05 | (a << 3)); d32(o); break;
+            default: b(0xa1); d32(o); break;
+            }
+        }
+        b(0x50 + t); b(0x64); b(0x8b); b(0x05 | (t << 3)); d32(0x18);    /* through the TEB's own address */
+        b(0x01); b(0x80 | (c << 3) | t); d32(o + 8);               /* add [t + off], c */
+        b(0x03); b(0x80 | (a << 3) | t); d32(o);
+        b(0x58 + t);
+        full_flags(a, c);
+    } break;
+    default: {                                                  /* faults, stepped over by the handler */
+        int v = rn(4);
+        int d = t == 5 ? 3 : t;
+        if (v == 0) {                                          /* division by zero */
+            if (d == 0 || d == 2) d = 3;
+            b(0x50 + d); b(0x31); rr(d, d);
+            cur->fault_off = cur->len; b(0xf7); rr(6 + rn(2), d); cur->fault_len = 2; cur->fextra = AF;
+        } else {
+            uint32_t bad = 0x2ffff000u;
+            if (rn(2)) bad = 0x10 + rn(64) * 4;
+            b(0x50 + d); mov_ri(d, bad);
+            cur->fault_off = cur->len;
+            if (v == 1) b(0x8b);
+            else if (v == 2) b(0x89);
+            else { static const int o[] = { 0x01, 0x11, 0x29, 0x31, 0x87, 0x39 }; b(o[rn(6)]); }
+            b((a << 3) | d); cur->fault_len = 2;
+            cur->rd = CF;
+        }
+        b(0x58 + d);
+        full_flags(a, c);
+    } break;
+    }
+}
+
 /* ---------- programs ---------- */
 static Item *newitem(int kind) {
     Item *i = &it[nit++];
@@ -667,6 +802,7 @@ static Item *newitem(int kind) {
 }
 static void gen_one(int neutral) {
     newitem(K_PLAIN);
+    if ((groups & 64) && rn(5) == 0) { g_flow(); undef_sim = (undef_sim & ~cur->def) | cur->undef; return; }
     for (;;) {
         int k = rn(100);
         if (k < 14) { if (!(sgroups & 1)) continue; g_alu(); }
@@ -737,7 +873,7 @@ static void generate(uint32_t seed) {
     sgroups = g & 1;
     unsigned extra[] = { 2, 4, 8, 16, 32 };
     for (int i = 0; i < 5; i++) if ((g & extra[i]) && rn(3) == 0) sgroups |= extra[i];
-    if (!sgroups || sgroups == 1) { if (g & ~1u) { do sgroups |= g & (2u << rn(5)); while (!(sgroups & ~1u)); } else sgroups = 1; }
+    if (!sgroups || sgroups == 1) { if (g & 62) { do sgroups |= g & (2u << rn(5)); while (!(sgroups & ~1u)); } else sgroups = 1; }
     if ((sgroups & 4) && (sgroups & 8)) sgroups &= rn(2) ? ~4u : ~8u;
     if ((sgroups & 16) && (sgroups & 32) && (knobs & 4)) sgroups &= rn(2) ? ~16u : ~32u;
     if (!(g & 1)) sgroups &= ~1u;
@@ -786,6 +922,7 @@ static uint64_t validate(uint64_t drop) {
                         if (bad < 0) bad = c->pair;
                     }
                 } else {
+                    c->uat = u;
                     if ((c->rd & u) || x < c->x87need || x + c->x87 > 8 || x + c->x87 < 0 || sp + c->sp < floor[nf] || sp + c->sp > 40 || x + c->x87tmp > 7) { bad = i; break; }
                     x += c->x87; sp += c->sp;
                     u = (u & ~c->def) | c->undef;
@@ -805,56 +942,89 @@ typedef struct {
     uint8_t xmm[8][16];
     uint64_t mm[8];
 } State;
-State st_in __asm__("_st_in"), st_out __asm__("_st_out");
-uint32_t host_esp __asm__("_host_esp"), code_entry __asm__("_code_entry"), exit_entry __asm__("_exit_entry");
-void run_code(void);
-extern char exit_stub[];
+State st_in[NT] __asm__("_st_in"), st_out[NT] __asm__("_st_out");           /* 232 bytes each */
+uint32_t host_esp[NT] __asm__("_host_esp"), code_entry[NT] __asm__("_code_entry"), exit_mx __asm__("_exit_mx") = 0x1f80;
+void run_code0(void), run_code1(void), run_code2(void), run_code3(void);
+extern char exit_stub0[], exit_stub1[], exit_stub2[], exit_stub3[];
+static void (*const run_code[NT])(void) = { run_code0, run_code1, run_code2, run_code3 };
+static char *const exit_stub[NT] = { exit_stub0, exit_stub1, exit_stub2, exit_stub3 };
 __asm__(
     ".text\n"
-    ".globl _run_code\n_run_code:\n"
+    ".macro TRAMP n\n"
+    ".globl _run_code\\n\n_run_code\\n:\n"
     "  pushl %ebp\n pushl %ebx\n pushl %esi\n pushl %edi\n"
-    "  movl %esp, _host_esp\n"
-    "  movups _st_in+40, %xmm0\n movups _st_in+56, %xmm1\n movups _st_in+72, %xmm2\n movups _st_in+88, %xmm3\n"
-    "  movups _st_in+104, %xmm4\n movups _st_in+120, %xmm5\n movups _st_in+136, %xmm6\n movups _st_in+152, %xmm7\n"
-    "  ldmxcsr _st_in+36\n"
-    "  movq _st_in+168, %mm0\n movq _st_in+176, %mm1\n movq _st_in+184, %mm2\n movq _st_in+192, %mm3\n"
-    "  movq _st_in+200, %mm4\n movq _st_in+208, %mm5\n movq _st_in+216, %mm6\n movq _st_in+224, %mm7\n"
+    "  movl %esp, _host_esp+4*\\n\n"
+    "  movups _st_in+232*\\n+40, %xmm0\n movups _st_in+232*\\n+56, %xmm1\n movups _st_in+232*\\n+72, %xmm2\n movups _st_in+232*\\n+88, %xmm3\n"
+    "  movups _st_in+232*\\n+104, %xmm4\n movups _st_in+232*\\n+120, %xmm5\n movups _st_in+232*\\n+136, %xmm6\n movups _st_in+232*\\n+152, %xmm7\n"
+    "  ldmxcsr _st_in+232*\\n+36\n"
+    "  movq _st_in+232*\\n+168, %mm0\n movq _st_in+232*\\n+176, %mm1\n movq _st_in+232*\\n+184, %mm2\n movq _st_in+232*\\n+192, %mm3\n"
+    "  movq _st_in+232*\\n+200, %mm4\n movq _st_in+232*\\n+208, %mm5\n movq _st_in+232*\\n+216, %mm6\n movq _st_in+232*\\n+224, %mm7\n"
     "  emms\n"
-    "  movl _st_in+16, %esp\n"
-    "  pushl _st_in+32\n popfl\n"
-    "  movl _st_in+0, %eax\n movl _st_in+4, %ecx\n movl _st_in+8, %edx\n movl _st_in+12, %ebx\n"
-    "  movl _st_in+20, %ebp\n movl _st_in+24, %esi\n movl _st_in+28, %edi\n"
-    "  jmpl *_code_entry\n"
-    ".globl _exit_stub\n_exit_stub:\n"
-    "  movl %eax, _st_out+0\n movl %ecx, _st_out+4\n movl %edx, _st_out+8\n movl %ebx, _st_out+12\n"
-    "  movl %esp, _st_out+16\n movl %ebp, _st_out+20\n movl %esi, _st_out+24\n movl %edi, _st_out+28\n"
-    "  pushfl\n popl _st_out+32\n cld\n"
-    "  stmxcsr _st_out+36\n"
-    "  movups %xmm0, _st_out+40\n movups %xmm1, _st_out+56\n movups %xmm2, _st_out+72\n movups %xmm3, _st_out+88\n"
-    "  movups %xmm4, _st_out+104\n movups %xmm5, _st_out+120\n movups %xmm6, _st_out+136\n movups %xmm7, _st_out+152\n"
+    "  movl _st_in+232*\\n+16, %esp\n"
+    "  pushl _st_in+232*\\n+32\n popfl\n"
+    "  movl _st_in+232*\\n+0, %eax\n movl _st_in+232*\\n+4, %ecx\n movl _st_in+232*\\n+8, %edx\n movl _st_in+232*\\n+12, %ebx\n"
+    "  movl _st_in+232*\\n+20, %ebp\n movl _st_in+232*\\n+24, %esi\n movl _st_in+232*\\n+28, %edi\n"
+    "  jmpl *_code_entry+4*\\n\n"
+    ".globl _exit_stub\\n\n_exit_stub\\n:\n"
+    "  movl %eax, _st_out+232*\\n+0\n movl %ecx, _st_out+232*\\n+4\n movl %edx, _st_out+232*\\n+8\n movl %ebx, _st_out+232*\\n+12\n"
+    "  movl %esp, _st_out+232*\\n+16\n movl %ebp, _st_out+232*\\n+20\n movl %esi, _st_out+232*\\n+24\n movl %edi, _st_out+232*\\n+28\n"
+    "  pushfl\n popl _st_out+232*\\n+32\n cld\n"
+    "  stmxcsr _st_out+232*\\n+36\n"
+    "  movups %xmm0, _st_out+232*\\n+40\n movups %xmm1, _st_out+232*\\n+56\n movups %xmm2, _st_out+232*\\n+72\n movups %xmm3, _st_out+232*\\n+88\n"
+    "  movups %xmm4, _st_out+232*\\n+104\n movups %xmm5, _st_out+232*\\n+120\n movups %xmm6, _st_out+232*\\n+136\n movups %xmm7, _st_out+232*\\n+152\n"
     "  emms\n fninit\n"
-    "  movl $0x1f80, _exit_entry\n ldmxcsr _exit_entry\n"
-    "  movl _host_esp, %esp\n"
-    "  popl %edi\n popl %esi\n popl %ebx\n popl %ebp\n ret\n");
+    "  ldmxcsr _exit_mx\n"
+    "  movl _host_esp+4*\\n, %esp\n"
+    "  popl %edi\n popl %esi\n popl %ebx\n popl %ebp\n ret\n"
+    ".endm\n TRAMP 0\n TRAMP 1\n TRAMP 2\n TRAMP 3\n");
 
-static int fault_code;
-static uint32_t fault_ip;
+/* per thread: what the handler needs and saw */
+typedef struct {
+    int slot, fault_code, faulted, nft;
+    uint32_t fault_ip, base, stk;
+    struct { uint32_t at, to; unsigned mask; } ft[MAXI];
+    uint64_t fh;
+} Run;
+static __thread Run *me;
+static uint64_t fnv(uint64_t h, const void *p, size_t n) {
+    const uint8_t *c = p;
+    while (n--) h = (h ^ *c++) * 1099511628211ull;
+    return h;
+}
+static int dumping;
 static LONG WINAPI on_fault(EXCEPTION_POINTERS *e) {
     DWORD c = e->ExceptionRecord->ExceptionCode;
+    Run *m = me;
+    if (!m) return EXCEPTION_CONTINUE_SEARCH;
     if ((c >> 28) != 0xc && c != 0x80000002 && c != 0x80000003 && c != 0x80000004 && c != 0x80000001) return EXCEPTION_CONTINUE_SEARCH;
-    if (fault_code) return EXCEPTION_CONTINUE_SEARCH;
-    fault_code = c; fault_ip = e->ContextRecord->Eip;
-    e->ContextRecord->Eip = (DWORD)(uintptr_t)exit_stub;
-    e->ContextRecord->Esp = STK_INIT;
-    e->ContextRecord->EFlags &= ~0x400;
+    CONTEXT *x = e->ContextRecord;
+    for (int i = 0; i < m->nft; i++)
+        if (m->ft[i].at == x->Eip) {                     /* an intended fault: note what is visible, step over it */
+            uint32_t v[14] = { c, x->Eip - m->base, x->Eax, x->Ecx, x->Edx, x->Ebx, x->Esp, x->Ebp, x->Esi, x->Edi,
+                               x->EFlags & m->ft[i].mask, 0, 0, 0 };
+            if (c == 0xc0000005) { v[11] = e->ExceptionRecord->ExceptionInformation[0]; v[12] = e->ExceptionRecord->ExceptionInformation[1]; }
+            if (knobs & 256) v[11] = 0;
+            m->fh = fnv(m->fh, v, sizeof v);
+            m->fh = fnv(m->fh, (void *)(uintptr_t)(0x30000000u + m->slot * DSPAN), 0x1800);
+            if (dumping) { printf("fault"); for (int k = 0; k < 13; k++) printf(" %08x", (unsigned)v[k]); printf("\n"); }
+            x->Eip = m->ft[i].to;
+            return EXCEPTION_CONTINUE_EXECUTION;
+        }
+    if (m->fault_code) return EXCEPTION_CONTINUE_SEARCH;
+    m->fault_code = c; m->fault_ip = x->Eip;
+    x->Eip = (DWORD)(uintptr_t)exit_stub[m->slot];
+    x->Esp = m->stk;
+    x->EFlags &= ~0x400;
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 
 static uint8_t *out;
 static void e1(int x) { *out++ = (uint8_t)x; }
 static void e32(uint32_t x) { memcpy(out, &x, 4); out += 4; }
-static void assemble(uint32_t seed, uint64_t drop) {
+static void assemble(uint32_t seed, uint64_t drop, Run *m) {
     uint8_t *base = (uint8_t *)(uintptr_t)(CODE + (seed % NSLOT) * SLOT);
+    if (knobs & 64) base += 0x1000 - 1 - seed % 61;    /* the code runs over a page boundary */
+    m->base = (uint32_t)(uintptr_t)base; m->nft = 0;
     uint8_t *patch[MAXI], *top[MAXI];
     out = base;
     int has_x87 = sgroups & 4;
@@ -867,7 +1037,15 @@ static void assemble(uint32_t seed, uint64_t drop) {
         if ((drop >> i) & 1) continue;
         Item *c = &it[i];
         uint32_t ctr = AUX + 0x400 + 8 * (c->kind == K_END ? c->pair : i);
-        if (c->kind == K_PLAIN) { memcpy(out, c->code, c->len); out += c->len; }
+        if (c->kind == K_PLAIN) {
+            if (c->fault_len) {
+                int n = m->nft++;
+                m->ft[n].at = (uint32_t)(uintptr_t)out + c->fault_off;
+                m->ft[n].to = m->ft[n].at + c->fault_len;
+                m->ft[n].mask = knobs & 128 ? 0 : (ALL | DF) & ~(c->uat | c->fextra);
+            }
+            memcpy(out, c->code, c->len); out += c->len;
+        }
         else if (c->kind == K_IF) {
             if (c->cc < 16) { e1(0x0f); e1(0x80 + c->cc); e32(0); } else { e1(0xe9); e32(0); }
             patch[i] = out;
@@ -906,9 +1084,9 @@ static void assemble(uint32_t seed, uint64_t drop) {
     }
     if (has_x87) for (int i = 0; i < final_x87; i++) { e1(0xdd); e1(0x1d); e32(XOUT + 8 * i); }
     if (sgroups & 8) { for (int i = 0; i < 8; i++) { e1(0x0f); e1(0x7f); e1(0x05 | (i << 3)); e32(XOUT + 0x100 + 8 * i); } e1(0x0f); e1(0x77); }
-    e1(0xe9); e32((uint32_t)((uint8_t *)exit_stub - (out + 4)));
+    e1(0xe9); e32((uint32_t)((uint8_t *)exit_stub[m->slot] - (out + 4)));
     FlushInstructionCache(GetCurrentProcess(), base, out - base);
-    code_entry = (uint32_t)(uintptr_t)base;
+    code_entry[m->slot] = (uint32_t)(uintptr_t)base;
 }
 
 /* Special values travel as bits: a float passed through an x87 register changes (signalling NaN). */
@@ -930,13 +1108,13 @@ static uint32_t special_f(void) {
         0x4f000000, 0xcf000001, 0x80000000 };
     return sp[rn(sizeof sp / 4)];
 }
-static void init_state(uint32_t seed, int round) {
+static void init_state(uint32_t seed, int round, State *in) {
     rs = (seed + 77) * 2246822519u + round * 0x6c8e9cf5u; if (!rs) rs = 5;
     for (int i = 0; i < 8; i++) rnd();
-    for (int i = 0; i < 8; i++) st_in.regs[i] = interesting();
-    st_in.regs[4] = STK_INIT;
-    st_in.flags = 0x202 | (rnd() & (ALL | DF));
-    st_in.mxcsr = 0x1f80 | ((knobs & 36) || rn(3) ? 0 : (rn(4) << 13) | (rn(4) == 0 ? 0x8040 : 0));
+    for (int i = 0; i < 8; i++) in->regs[i] = interesting();
+    in->regs[4] = STK_INIT;
+    in->flags = 0x202 | (rnd() & (ALL | DF));
+    in->mxcsr = 0x1f80 | ((knobs & 36) || rn(3) ? 0 : (rn(4) << 13) | (rn(4) == 0 ? 0x8040 : 0));
     uint32_t *d = (uint32_t *)(uintptr_t)DATA;
     for (int i = 0; i < 0x1000 / 4; i++) d[i] = rn(3) == 0 ? interesting() : rnd();
     for (int i = 0x800 / 4; i < 0xc00 / 4; i++) if (rn(2)) d[i] = d[i - 0x400 / 4];
@@ -955,9 +1133,9 @@ static void init_state(uint32_t seed, int round) {
         }
     }
     for (int i = 0; i < 8; i++) {
-        if (sgroups & 32) memcpy(st_in.xmm[i], f + 16 * rn(0x80), 16);
-        else for (int j = 0; j < 4; j++) { uint32_t v = interesting(); memcpy(st_in.xmm[i] + 4 * j, &v, 4); }
-        uint32_t lo = interesting(), hi = interesting(); st_in.mm[i] = ((uint64_t)hi << 32) | lo;
+        if (sgroups & 32) memcpy(in->xmm[i], f + 16 * rn(0x80), 16);
+        else for (int j = 0; j < 4; j++) { uint32_t v = interesting(); memcpy(in->xmm[i] + 4 * j, &v, 4); }
+        uint32_t lo = interesting(), hi = interesting(); in->mm[i] = ((uint64_t)hi << 32) | lo;
     }
     uint32_t *a = (uint32_t *)(uintptr_t)AUX;
     memset(a, 0, 0x800);
@@ -965,13 +1143,9 @@ static void init_state(uint32_t seed, int round) {
     memset((void *)(uintptr_t)XOUT, 0, 0x200);
     uint32_t *s = (uint32_t *)(uintptr_t)(STK_TOP - 1024);
     for (int i = 0; i < 256; i++) s[i] = interesting();
+    if (groups & 64) for (int i = 0; i < 16; i++) __writefsdword(TLS_FIRST + 4 * i, interesting());
 }
 
-static uint64_t fnv(uint64_t h, const void *p, size_t n) {
-    const uint8_t *c = p;
-    while (n--) h = (h ^ *c++) * 1099511628211ull;
-    return h;
-}
 static void canon(uint8_t *p, int n) {
     for (int i = 0; i + 8 <= n; i += 8) {
         uint64_t q; memcpy(&q, p + i, 8);
@@ -983,24 +1157,31 @@ static void canon(uint8_t *p, int n) {
     }
 }
 
-static void dump_state(void) {
+static void dump_state(const State *o, const Run *m) {
     static const char *rname[] = { "eax", "ecx", "edx", "ebx", "esp", "ebp", "esi", "edi" };
-    for (int i = 0; i < 8; i++) printf("%s=%08x ", rname[i], (unsigned)st_out.regs[i]);
-    printf("\nflags=%03x (undefined %03x) mxcsr=%04x fault=%08x at %08x\n", (unsigned)st_out.flags & (ALL | DF) & ~final_undef, final_undef, (unsigned)st_out.mxcsr & ~0x3f, (unsigned)fault_code, (unsigned)fault_ip);
-    for (int i = 0; i < 8; i++) { printf("xmm%d=", i); for (int j = 15; j >= 0; j--) printf("%02x", st_out.xmm[i][j]); printf(i & 1 ? "\n" : " "); }
+    for (int i = 0; i < 8; i++) printf("%s=%08x ", rname[i], (unsigned)o->regs[i]);
+    printf("\nflags=%03x (undefined %03x) mxcsr=%04x fault=%08x at %08x\n", (unsigned)o->flags & (ALL | DF) & ~final_undef, final_undef, (unsigned)o->mxcsr & ~0x3f, (unsigned)m->fault_code, (unsigned)m->fault_ip);
+    for (int i = 0; i < 8; i++) { printf("xmm%d=", i); for (int j = 15; j >= 0; j--) printf("%02x", o->xmm[i][j]); printf(i & 1 ? "\n" : " "); }
     const uint32_t *xo = (const uint32_t *)(uintptr_t)XOUT;
     for (int i = 0; i < 8; i++) printf("st%d=%08x%08x ", i, (unsigned)xo[2 * i + 1], (unsigned)xo[2 * i]);
     printf("\n");
     for (int i = 0; i < 8; i++) printf("mm%d=%08x%08x ", i, (unsigned)xo[0x40 + 2 * i + 1], (unsigned)xo[0x40 + 2 * i]);
     printf("\n");
 }
-static int dumping;
-static int faulted;
-static uint64_t run_seed(uint32_t seed, uint64_t drop) {
+/* Everything but the run itself happens under one lock: the generator and the hashing use globals. */
+static CRITICAL_SECTION lock;
+static uint64_t run_seed(uint32_t seed, uint64_t drop, Run *m) {
+    int t = m->slot;
+    me = m;
+    EnterCriticalSection(&lock);
+    databs = 0x30000000u + t * DSPAN;
     generate(seed);
     drop = validate(drop);
+    unsigned my_sgroups = sgroups, my_undef = final_undef;
+    int my_x87 = final_x87;
+    m->stk = STK_INIT;
     uint64_t h = 14695981039346656037ull;
-    assemble(seed, drop);
+    assemble(seed, drop, m);
     if (dumping) {
         printf("items (kept marked +):\n");
         for (int i = 0; i < nit; i++) {
@@ -1013,38 +1194,48 @@ static uint64_t run_seed(uint32_t seed, uint64_t drop) {
             printf("\n");
         }
         printf("nitems %d groups %u dropped %08x%08x\nCODE ", nit, sgroups, (unsigned)(drop >> 32), (unsigned)drop);
-        for (uint8_t *p = (uint8_t *)(uintptr_t)code_entry; p < out; p++) printf("%02x", *p);
+        for (uint8_t *p = (uint8_t *)(uintptr_t)code_entry[t]; p < out; p++) printf("%02x", *p);
         printf("\n");
     }
     fflush(stdout);
     for (int round = 0; round < 3; round++) {
-        init_state(seed, round);
-        if (dumping) { printf("-- round %d in: ", round); for (int i = 0; i < 8; i++) printf("%08x ", (unsigned)st_in.regs[i]); printf("flags=%03x mxcsr=%04x\n", (unsigned)st_in.flags, (unsigned)st_in.mxcsr); fflush(stdout); }
+        databs = 0x30000000u + t * DSPAN; sgroups = my_sgroups; final_undef = my_undef; final_x87 = my_x87;
+        State *in = &st_in[t], *o = &st_out[t];
+        init_state(seed, round, in);
+        if (dumping) { printf("-- round %d in: ", round); for (int i = 0; i < 8; i++) printf("%08x ", (unsigned)in->regs[i]); printf("flags=%03x mxcsr=%04x\n", (unsigned)in->flags, (unsigned)in->mxcsr); fflush(stdout); }
         uint8_t *before = NULL;
         static uint8_t snap[0x2000];
         if (dumping) { memcpy(snap, (void *)(uintptr_t)DATA, 0x1800); before = snap; }
-        memset(&st_out, 0, sizeof st_out);
-        fault_code = 0;
-        run_code();
-        uint32_t fl = st_out.flags & (ALL | DF) & ~final_undef;
-        uint32_t mx = st_out.mxcsr & ~0x3f;
+        memset(o, 0, sizeof *o);
+        m->fault_code = 0;
+        m->fh = 0;
+        LeaveCriticalSection(&lock);
+        run_code[t]();
+        EnterCriticalSection(&lock);
+        databs = 0x30000000u + t * DSPAN; sgroups = my_sgroups; final_undef = my_undef; final_x87 = my_x87;
+        uint32_t fl = o->flags & (ALL | DF) & ~final_undef;
+        uint32_t mx = o->mxcsr & ~0x3f;
         if (knobs & 2) {
-            for (int i = 0; i < 8; i++) canon(st_out.xmm[i], 16);
+            for (int i = 0; i < 8; i++) canon(o->xmm[i], 16);
             canon((uint8_t *)(uintptr_t)XOUT, 64);
         }
-        uint32_t esp = st_out.regs[4];
+        uint32_t esp = o->regs[4];
         uint64_t r = 14695981039346656037ull;
-        r = fnv(r, st_out.regs, sizeof st_out.regs);
+        r = fnv(r, o->regs, sizeof o->regs);
         r = fnv(r, &fl, 4);
         r = fnv(r, &mx, 4);
-        r = fnv(r, st_out.xmm, sizeof st_out.xmm);
+        r = fnv(r, o->xmm, sizeof o->xmm);
         r = fnv(r, (void *)(uintptr_t)DATA, 0x1800);
         r = fnv(r, (void *)(uintptr_t)XOUT, 0x140);
         if (esp >= STK_TOP - 4096 && esp <= STK_TOP) r = fnv(r, (void *)(uintptr_t)esp, STK_TOP - esp);
-        if (fault_code) { r = fnv(r, &fault_code, 4); faulted = fault_code; }
+        if (m->fault_code) { r = fnv(r, &m->fault_code, 4); m->faulted = m->fault_code; }
+        if (groups & 64) {
+            r = fnv(r, &m->fh, 8);
+            for (int i = 0; i < 16; i++) { uint32_t v = __readfsdword(TLS_FIRST + 4 * i); r = fnv(r, &v, 4); }
+        }
         h = fnv(h, &r, 8);
         if (dumping) {
-            dump_state();
+            dump_state(o, m);
             for (int i = 0; i < 0x1800; i += 4)
                 if (memcmp((void *)(uintptr_t)(DATA + i), before + i, 4)) printf("mem[%04x]=%08x ", i, *(unsigned *)(uintptr_t)(DATA + i));
             printf("\nstack:");
@@ -1052,34 +1243,55 @@ static uint64_t run_seed(uint32_t seed, uint64_t drop) {
             printf("\nround hash %08x%08x\n", (unsigned)(r >> 32), (unsigned)r);
         }
     }
+    LeaveCriticalSection(&lock);
     return h;
+}
+
+static void print_seed(uint32_t seed, Run *m) {
+    uint64_t h = run_seed(seed, 0, m);
+    char f[24] = "";
+    if (m->faulted) sprintf(f, " fault %08x", (unsigned)m->faulted);
+    printf("%u %08x%08x%s\n", (unsigned)seed, (unsigned)(h >> 32), (unsigned)h, f); fflush(stdout); m->faulted = 0;
+}
+static Run runs[NT];
+static uint32_t t_first, t_count, t_n;
+static DWORD WINAPI worker(void *arg) {                  /* thread t takes the seeds first+t, first+t+n, ... */
+    Run *m = arg;
+    for (uint32_t i = m->slot; i < t_count; i += t_n) print_seed(t_first + i, m);
+    return 0;
 }
 
 int main(int argc, char **argv) {
     if (argc < 3) return 2;
-    if (!VirtualAlloc((void *)(uintptr_t)DATA, 0x21000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE) ||
-        !VirtualAlloc((void *)(uintptr_t)CODE, NSLOT * SLOT, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
+    for (int i = 0; i < NT; i++) {
+        runs[i].slot = i;
+        if (!VirtualAlloc((void *)(uintptr_t)(0x30000000u + i * DSPAN), 0x21000, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE)) { printf("cannot allocate\n"); return 1; }
+    }
+    if (!VirtualAlloc((void *)(uintptr_t)CODE, (NSLOT + 1) * SLOT, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE)) {
         printf("cannot allocate\n"); return 1;
     }
+    InitializeCriticalSection(&lock);
     AddVectoredExceptionHandler(1, on_fault);
     build_sse();
     setvbuf(stdout, NULL, _IOLBF, 4096);
     if (!strcmp(argv[1], "run") && argc >= 6) {
         uint32_t first = strtoul(argv[2], 0, 0), count = strtoul(argv[3], 0, 0);
         groups = strtoul(argv[4], 0, 0); knobs = strtoul(argv[5], 0, 0);
-        for (uint32_t s = first; s < first + count; s++) {
-            uint64_t h = run_seed(s, 0);
-            printf("%u %08x%08x", (unsigned)s, (unsigned)(h >> 32), (unsigned)h);
-            if (faulted) printf(" fault %08x", (unsigned)faulted);
-            printf("\n"); fflush(stdout); faulted = 0;
-        }
+        for (uint32_t s = first; s < first + count; s++) print_seed(s, &runs[0]);
+    } else if (!strcmp(argv[1], "threads") && argc >= 7) {
+        HANDLE h[NT];
+        t_n = strtoul(argv[2], 0, 0); t_first = strtoul(argv[3], 0, 0); t_count = strtoul(argv[4], 0, 0);
+        groups = strtoul(argv[5], 0, 0); knobs = strtoul(argv[6], 0, 0);
+        if (t_n < 1 || t_n > NT) return 2;
+        for (uint32_t i = 0; i < t_n; i++) h[i] = CreateThread(0, 0, worker, &runs[i], 0, 0);
+        WaitForMultipleObjects(t_n, h, TRUE, INFINITE);
     } else if (!strcmp(argv[1], "jobs")) {
         FILE *f = fopen(argv[2], "r");
         if (!f) return 1;
         unsigned id, seed, g, k; unsigned long long mask;
         while (fscanf(f, "%u %u %u %u %llx", &id, &seed, &g, &k, &mask) == 5) {
             groups = g; knobs = k;
-            uint64_t h = run_seed(seed, mask);
+            uint64_t h = run_seed(seed, mask, &runs[0]);
             printf("%u %08x%08x\n", id, (unsigned)(h >> 32), (unsigned)h); fflush(stdout);
         }
         fclose(f);
@@ -1087,7 +1299,7 @@ int main(int argc, char **argv) {
         uint32_t seed = strtoul(argv[2], 0, 0);
         groups = strtoul(argv[3], 0, 0); knobs = strtoul(argv[4], 0, 0);
         dumping = 1;
-        run_seed(seed, strtoull(argv[5], 0, 16));
+        run_seed(seed, strtoull(argv[5], 0, 16), &runs[0]);
     } else return 2;
     printf("done\n");
     return 0;

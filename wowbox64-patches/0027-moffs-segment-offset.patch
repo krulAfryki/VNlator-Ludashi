@@ -1,0 +1,193 @@
+MOV AL/AX/EAX with a segment and a plain address: offsets above 255 reach the right memory.
+
+When the instruction is one whose memory access has to be ordered (CPUs with LRCPC2 and a preset with STRONGMEM,
+"Performance (TSO)" and Compatibility), the load is emitted as LDAPUR, which only has a 9 bit offset. The translator
+of the moffs opcodes (A0-A3) put the whole address into that field, so "mov eax, fs:[0xe90]" read fs:[0x90]. The
+address is now added to the segment base first. Found by fuzz.py (group 64, FS: items), tested with fsmoffs.c.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_00.c b/src/dynarec/arm64/dynarec_arm64_00.c
+index 2855ebd2..5f21783c 100644
+--- a/src/dynarec/arm64/dynarec_arm64_00.c
++++ b/src/dynarec/arm64/dynarec_arm64_00.c
+@@ -1797,22 +1797,10 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000)) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x1000)
+-                        fixedaddress = u64;
+-                    else if((int64_t)u64 > -256)
+-                        { fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             SMREADLOCK(lock);
+@@ -1828,26 +1816,10 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000 || (u64<(0x1000<<(2+rex.w)) && !(u64&(((1<<(2+rex.w))-1)))))) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x100)
+-                        {fixedaddress = u64; unscaled = 1;}
+-                    else if(u64<(0x1000<<(2+rex.w)) && !(u64&(((1<<(2+rex.w))-1))))
+-                        fixedaddress = u64;
+-                    else if(u64<0x1000)
+-                        ADDx_U12(x1, x1, u64);
+-                    else if((int64_t)u64 > -0x100)
+-                        {fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             SMREADLOCK(lock);
+@@ -1862,22 +1834,10 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000)) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x1000)
+-                        fixedaddress = u64;
+-                    else if((int64_t)u64 > -256)
+-                        { fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             STB(xRAX, x1, fixedaddress);
+@@ -1892,26 +1852,10 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000 || (u64<(0x1000<<(2+rex.w)) && !(u64&(((1<<(2+rex.w))-1)))))) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x100)
+-                        {fixedaddress = u64; unscaled = 1;}
+-                    else if(u64<(0x1000<<(2+rex.w)) && !(u64&(((1<<(2+rex.w))-1))))
+-                        fixedaddress = u64;
+-                    else if(u64<0x1000)
+-                        ADDx_U12(x1, x1, u64);
+-                    else if((int64_t)u64 > -0x100)
+-                        {fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             STxw(xRAX, x1, fixedaddress);
+diff --git a/src/dynarec/arm64/dynarec_arm64_66.c b/src/dynarec/arm64/dynarec_arm64_66.c
+index 8a0fa899..c5d9887e 100644
+--- a/src/dynarec/arm64/dynarec_arm64_66.c
++++ b/src/dynarec/arm64/dynarec_arm64_66.c
+@@ -810,26 +810,10 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000 || (u64<(0x1000<<1) && !(u64&1)))) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x100)
+-                        {fixedaddress = u64; unscaled = 1;}
+-                    else if(u64<(0x1000<<1) && !(u64&1))
+-                        fixedaddress = u64;
+-                    else if(u64<0x1000)
+-                        ADDx_U12(x1, x1, u64);
+-                    else if((int64_t)u64 > -0x100)
+-                        {fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             SMREADLOCK(lock);
+@@ -846,26 +830,10 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             else
+                 u64 = F64;
+             unscaled = 0; fixedaddress = 0;
+-            if(rex.seg && (u64<0x1000 || (int64_t)u64>-0x1000 || (u64<(0x1000<<1) && !(u64&1)))) {
+-                grab_segdata(dyn, addr, ninst, x1, rex.seg);
+-                if(u64) {
+-                    if(u64<0x100)
+-                        {fixedaddress = u64; unscaled = 1;}
+-                    else if(u64<(0x1000<<1) && !(u64&1))
+-                        fixedaddress = u64;
+-                    else if(u64<0x1000)
+-                        ADDx_U12(x1, x1, u64);
+-                    else if((int64_t)u64 > -0x100)
+-                        {fixedaddress = (int64_t)u64; unscaled = 1;}
+-                    else
+-                        SUBx_U12(x1, x1, -(int64_t)u64);
+-                }
+-            } else {
+-                MOV64y(x1, u64);
+-                if(rex.seg) {
+-                    grab_segdata(dyn, addr, ninst, x3, rex.seg);
+-                    ADDx_REGy(x1, x3, x1);
+-                }
++            MOV64y(x1, u64);
++            if(rex.seg) {
++                grab_segdata(dyn, addr, ninst, x3, rex.seg);
++                ADDx_REGy(x1, x3, x1);
+             }
+             lock=(rex.seg)?0:isLockAddress(u64);
+             SMREADLOCK(lock);

@@ -1,0 +1,38 @@
+A 16-bit LOCK instruction on an odd address no longer faults in the interpreter.
+
+Across a 16 byte line the dynarec hands such an instruction to the interpreter (0018), which used a halfword
+exclusive (LDAXRH) and faulted again: the program got exception 0x80000002. An odd address now arms on the first byte,
+as the translated code does. Stock builds too. Tested with lock16.c.
+
+diff --git a/src/dynarec/arm64/arm64_lock.S b/src/dynarec/arm64/arm64_lock.S
+index 35a4a7da..f7a8c67e 100644
+--- a/src/dynarec/arm64/arm64_lock.S
++++ b/src/dynarec/arm64/arm64_lock.S
+@@ -56,15 +56,27 @@ arm64_lock_write_b:
+ arm64_lock_read_h:
+     dmb     ish
+     // address is x0, return is x0
++    tbnz    w0, #0, 1f
+     ldaxrh  w0, [x0]
+     ret
++1:  // an odd address (LOCK across a 16 byte line): a halfword exclusive faults. Arm on the first byte, read both.
++    ldaxrb  w2, [x0]
++    ldrh    w0, [x0]
++    ret
+ 
+ arm64_lock_write_h:
+     // address is x0, value is x1, return is x0
+     mov     x2, x0
++    tbnz    w2, #0, 1f
+     stlxrh  w0, w1, [x2]
+     dmb     ish
+     ret
++1:  // odd address: the first byte decides (as translated code does it), then the whole halfword
++    stlxrb  w0, w1, [x2]
++    cbnz    w0, 2f
++    strh    w1, [x2]
++2:  dmb     ish
++    ret
+ 
+ arm64_lock_read_d:
+     dmb     ish

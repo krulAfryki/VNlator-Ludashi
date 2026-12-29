@@ -139,8 +139,14 @@ def jobs(side, name, joblist, timeout=200):
         todo = rest[1:]
     return res
 
-def sweep(side, first, count, groups, knobs, timeout):
+def sweep(side, first, count, groups, knobs, timeout, threads=0):
     got, start, end, t0 = {}, first, first + count, time.time()
+    if threads:                             # several seeds at once; after a crash the rest is not run
+        out, ok = side.run(['threads', str(threads), str(first), str(count), str(groups), str(knobs)], timeout)
+        got = hashes(out)
+        if not ok and len(got) < count:
+            got[min(set(range(first, end)) - set(got))] = 'CRASH'
+        return got
     while start < end and time.time() - t0 < timeout:
         out, ok = side.run(['run', str(start), str(end - start), str(groups), str(knobs)], timeout - (time.time() - t0))
         h = hashes(out)
@@ -220,6 +226,19 @@ def report(host, arm, seed, groups, knobs, mask):
             print('    x86 / box64:', ', '.join(diff[:8]) if len(xs) == len(ys) else x + ' / ' + y)
             shown += 1
 
+def enter_qemu():
+    """Runs the script again in its own namespace, where ARM64 programs start in $QEMU_A64."""
+    if not os.environ.get('FUZZ_NS'):
+        os.environ['FUZZ_NS'] = '1'
+        os.execvp('unshare', ['unshare', '-U', '-r', '-m', sys.executable, '-I', os.path.abspath(sys.argv[0])] + sys.argv[1:])
+    subprocess.check_call(['mount', '-t', 'binfmt_misc', 'none', '/proc/sys/fs/binfmt_misc'])
+    qemu = os.environ['QEMU_A64']
+    for l in open('/usr/lib/binfmt.d/qemu-aarch64.conf'):
+        if l.startswith(':'):
+            reg = re.sub(r':/usr/[^:]*:', ':%s:' % qemu, l.strip(), count=1)
+            open('/proc/sys/fs/binfmt_misc/register', 'w').write(reg)
+            break
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('mode', choices=['run', 'shrink', 'expect'])
@@ -229,6 +248,7 @@ def main():
     ap.add_argument('--groups', type=int, default=63)
     ap.add_argument('--knobs', type=int)
     ap.add_argument('--cpu', default='phone')
+    ap.add_argument('--threads', type=int, default=0, help='run the seeds on so many threads at once (1-4)')
     ap.add_argument('--shrink', type=int, default=3, help='how many differing seeds to shrink per preset')
     ap.add_argument('--time', type=int, default=300, help='limit of one sweep, seconds')
     ap.add_argument('--env', default='', help='extra VAR=x,VAR=y')
@@ -245,16 +265,7 @@ def main():
                     text = ''.join(l + '\n' for l in out.split('\n') if l and l != 'done')
                     print(knobs, groups, start, hashlib.md5(text.encode()).hexdigest())
         return
-    if not os.environ.get('FUZZ_NS'):
-        os.environ['FUZZ_NS'] = '1'
-        os.execvp('unshare', ['unshare', '-U', '-r', '-m', sys.executable, '-I', os.path.abspath(__file__)] + sys.argv[1:])
-    subprocess.check_call(['mount', '-t', 'binfmt_misc', 'none', '/proc/sys/fs/binfmt_misc'])
-    qemu = os.environ['QEMU_A64']
-    for l in open('/usr/lib/binfmt.d/qemu-aarch64.conf'):
-        if l.startswith(':'):
-            reg = re.sub(r':/usr/[^:]*:', ':%s:' % qemu, l.strip(), count=1)
-            open('/proc/sys/fs/binfmt_misc/register', 'w').write(reg)
-            break
+    enter_qemu()
     extra = dict(x.split('=', 1) for x in a.env.split(',') if x)
     dlls = a.args if a.mode == 'run' else a.args[:1]
     hostcache = {}
@@ -274,10 +285,10 @@ def main():
                     continue
                 key = (knobs,)
                 if key not in hostcache:
-                    hostcache[key] = sweep(host, first, count, a.groups, knobs, a.time)
+                    hostcache[key] = sweep(host, first, count, a.groups, knobs, a.time, a.threads)
                 x = hostcache[key]
                 t = time.time()
-                y = sweep(arm, first, count, a.groups, knobs, a.time)
+                y = sweep(arm, first, count, a.groups, knobs, a.time, a.threads)
                 bad = [i for i in sorted(y) if y[i] != x.get(i)]
                 print('== %s %s cpu=%s groups=%d knobs=%d seeds %d..%d: %d run in %.0f s, %d differ %s' %
                       (os.path.basename(dll), preset, a.cpu, a.groups, knobs, first, first + count - 1, len(y), time.time() - t,

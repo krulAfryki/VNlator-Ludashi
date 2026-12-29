@@ -1,0 +1,23 @@
+Flags that are still needed where two paths join are not left in the ARM condition flags.
+
+The translator keeps x86 flags in NZCV between the instruction that sets them and the ones that read them. That
+propagation also walked into a jump target that has another way in; there the flags from the fallthrough path are
+"purged" from NZCV into the x86 flags, and the jump back to it arrives with whatever its own test left in NZCV: ZF and
+others become wrong. Seen with a loop whose first instruction may keep the flags (a shift by CL = 0), after a SUB whose
+flags were also read before the loop. Stock builds too. Found by fuzz.py (seed 3249, group 64), tested with
+joinflags.c.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_functions.c b/src/dynarec/arm64/dynarec_arm64_functions.c
+index d03f4d22..2199ab87 100644
+--- a/src/dynarec/arm64/dynarec_arm64_functions.c
++++ b/src/dynarec/arm64/dynarec_arm64_functions.c
+@@ -1098,6 +1098,9 @@ static uint8_t getNativeFlagsUsed(dynarec_arm_t* dyn, int start, uint8_t flags,
+                 return nat_flags_used?used_flags:0;
+         } else
+             ++ninst;
++        // Flags that are still alive where paths join cannot stay in NZCV: the other paths bring them in xFlags
++        if(ninst<dyn->size && dyn->insts[ninst].pred_sz>1 && (flag2native(dyn->insts[ninst].x64.need_before, vf_is_p)&flags))
++            return 0;
+     }
+     return nat_flags_used?used_flags:0;
+ }
