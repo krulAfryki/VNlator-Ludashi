@@ -76,9 +76,8 @@ Notes for runs:
   (`suspend.sh` does).
 - `seh-first.c`: small guest exception check.
 
-<<<<<<< HEAD
 The real ARM runs (workflow "ARM lab" on `experimental`) use six machines and run every program here.
-=======
+
 ## Seen and left open
 
 - A second rare hang with exceptions in several threads, seen twice under qemu (not the walk of patch 0030 in one of
@@ -89,4 +88,3 @@ The real ARM runs (workflow "ARM lab" on `experimental`) use six machines and ru
   without 0030.
 - If a thread still holds a Box64 lock after all the tries to stop it, `GetThreadContext` answers with the registers of
   its last system call (read in the code, not seen).
->>>>>>> ccr-abf9c2bb-2ys1tw
