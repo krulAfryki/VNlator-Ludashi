@@ -19,6 +19,9 @@ class GameMessageTest {
         assertEquals(Kind.DISC, GameMessage.kindOf("Please insert the game disc."))
         assertEquals(Kind.DISC, GameMessage.kindOf("ゲームディスクをドライブに挿入してください"))
         assertEquals(Kind.DISC, GameMessage.kindOf("DVD-ROMを入れてください"))
+        assertEquals(Kind.RTP, GameMessage.kindOf("RPGVX RTP is not found."))
+        assertEquals(Kind.RTP, GameMessage.kindOf("RPGVXAce RTP is required to run this game."))
+        assertEquals(Kind.RTP, GameMessage.kindOf("RGSS-RTP Standard が見つかりません。"))
     }
 
     @Test fun leavesOtherMessagesAlone() {

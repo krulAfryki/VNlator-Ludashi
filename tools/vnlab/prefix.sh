@@ -95,7 +95,13 @@ lines += ["", "[HKEY_CURRENT_USER\\Control Panel\\Desktop]", '"FontSmoothing"="2
           '"FontSmoothingOrientation"=dword:00000001',
           "", "[HKEY_CURRENT_USER\\Software\\Wine\\Drivers]", '"Audio"="pulse"',
           "", "[HKEY_CURRENT_USER\\Software\\Wine\\Explorer]", '"Desktop"="shell"',
-          "", "[HKEY_CURRENT_USER\\Software\\Wine\\Explorer\\Desktops]", f'"shell"="{desktop}"', ""]
+          "", "[HKEY_CURRENT_USER\\Software\\Wine\\Explorer\\Desktops]", f'"shell"="{desktop}"',
+          # As FontRegistry.kt: DirectWrite (NW.js, Electron, Direct2D engines) reads this list, not the folder.
+          "", "[HKEY_LOCAL_MACHINE\\Software\\Microsoft\\Windows NT\\CurrentVersion\\Fonts]"]
+lines += [f'"{n} (TrueType)"="{f}"' for f, n in (
+    ("ume-pgo4.ttf", "Ume P Gothic"), ("ume-pmo3.ttf", "Ume P Mincho"), ("ume-tgo4.ttf", "Ume Gothic"),
+    ("ume-tmo3.ttf", "Ume Mincho"), ("ume-ugo4.ttf", "Ume UI Gothic"),
+    ("NotoSansCJK-Regular.ttc", "Noto Sans CJK JP"), ("NotoSerifCJK-Regular.ttc", "Noto Serif CJK JP"))] + [""]
 open(out, "w", encoding="utf-16").write("\r\n".join(lines))
 PY
     wine regedit /S "$(winepath -w "$tmp/vn.reg")" >> "$tmp/wineboot.log" 2>&1

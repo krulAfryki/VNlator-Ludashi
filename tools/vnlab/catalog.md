@@ -56,6 +56,15 @@ bytes were converted with a small python rename pass (see "Downloaded" below).
 | YU-RIS (scripts) | YU-RIS 0.276 samples | https://yu-ris.net/download/yu-ris_0276_sample.lzh | 1916594 | ? | yes |
 | TyranoScript (HTML/NW.js) | TyranoScript v6.03b | https://tyrano.jp/download/studio/tyranoscript_v603b.zip | 13420269 | HTML5 video in NW.js/Chromium | no |
 | Ren'Py | Ren'Py 8.6.2 SDK (renpy.exe, The Question, tutorial) | https://www.renpy.org/dl/8.6.2/renpy-8.6.2-sdk.zip | 164555105 | own FFmpeg (no Windows media API) | no |
+| WOLF RPG Editor 3 (sample game) | WOLF RPG Editor 3.740 | https://www.silversecond.com/WolfRPGEditor/Data/WolfRPGEditor_3.740.zip | 32927872 | none | 2026-12-29, deleted |
+| Wolf RPG 2 | Midnight Puppeteer 1.08 (vgperson, English) | https://vgperson.com/games/MidnightPuppeteer108.zip | ? | none seen | 2026-12-29, deleted |
+| RPG Maker 2000 | Standstill Girl (vgperson) | https://vgperson.com/games/StandstillGirl.zip | 8479965 | none | 2026-12-29, deleted |
+| RPG Maker VX (RTP built in) | The Witch's House 1.09a (vgperson) | https://vgperson.com/games/TheWitchsHouse109a.zip | 40523160 | none | 2026-12-29, deleted |
+| RPG Maker VX Ace (needs RTP) | Hello? Hell... o? (vgperson); RTP https://assets.rpgmakerweb.com/RPGVXAce_RTP.zip (194690591) | https://vgperson.com/games/HelloHellO.zip | 26032421 | none | 2026-12-29, deleted |
+| TyranoBuilder (Electron 24) | Select Kiss 1.11 (vgperson) | https://vgperson.com/games/SelectKiss111.zip | 130918679 | none seen | 2026-12-29, deleted |
+| Light.vn (Qt, 64-bit) | LVstyle 12.10.1 sample (linked from https://www.lightvn.net/download/) | https://drive.google.com/file/d/10qcyVCf7-ofUTADY3zLwQNKygGiXj7HK/view | 295443468 | Movies/*.mpg | 2026-12-29, deleted |
+| NW.js runtime (own test page) | NW.js 0.29.4 / 0.123.0 win-ia32 | https://dl.nwjs.io/v0.29.4/nwjs-v0.29.4-win-ia32.zip | 64361317 | own clips | 2026-12-29, deleted |
+| Ren'Py 7 | Ren'Py 7.4.11 SDK, The Question (run lib/windows-i686/pythonw.exe renpy.py the_question) | https://www.renpy.org/dl/7.4.11/renpy-7.4.11-sdk.zip | 117767561 | none | 2026-12-29, deleted |
 
 Not useful: escude gurenka_demo (only a .wmv), AliceSoft tsumashibori_v101 (.ain patch only), Yuzusoft's
 "trial" link on the Riddle Joker page (a v1.14a patch; the trial section is commented out), minori ef trial (403/404).
