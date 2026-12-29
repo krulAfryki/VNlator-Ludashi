@@ -134,16 +134,19 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        # base16: 0001-0016. no18, no19: without that patch. fix: all. (Older: base9, base13, wide*: smc-widen.patch.)
-        variant: [base16, no18, no19, fix]
+        # Both with diagnostics (hang-diag.patch) and without 0021. no30: without that patch.
+        variant: [no30, with30]
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           case "${{ matrix.variant }}" in
-            base16) rm wowbox64-patches/001[7-9]-*.patch wowbox64-patches/002*.patch ;;
-            no18) rm wowbox64-patches/0018-*.patch ;;
-            no19) rm wowbox64-patches/0019-*.patch ;;
+            no30)
+              rm wowbox64-patches/0021-*.patch wowbox64-patches/0030-*.patch
+              awk '/^diff --git a\/wine\/wow64\/threads.c/{p=1}p' tools/vnlab/wowbox64/hang-diag.patch > wowbox64-patches/9999-diag.patch ;;
+            with30)
+              rm wowbox64-patches/0021-*.patch
+              cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
             base9) rm wowbox64-patches/001*.patch ;;
             base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
           esac
@@ -211,8 +214,8 @@ jobs:
         shell: bash
         run: |
           lscpu | grep -E "Model name" || true
-          ONLY=block BLOCK_MODE=except BLOCK_SECONDS=5 RUNS=20 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
-            built/base16.dll built/no18.dll built/no19.dll built/fix.dll | tee result.txt
+          ONLY=block BLOCK_MODE=except BLOCK_SECONDS=5 RUNS=40 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
+            built/no30.dll built/with30.dll | tee result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
