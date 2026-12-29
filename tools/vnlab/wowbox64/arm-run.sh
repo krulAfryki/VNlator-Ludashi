@@ -4,6 +4,7 @@
 # ONLY=block: only smcthreads' block mode on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
 # is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
+# ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below).
 # Every phase prints free memory and the largest process; below 1 GB free the Windows processes are killed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -74,6 +75,44 @@ if [ "${ONLY:-}" = block ]; then
       phase "$name block round=$round"
       run $((2 * secs + 250)) smcthreads.exe "$secs block" | sed "s/^/smc $name round=$round /"
     done
+  done
+  phase end
+  exit 0
+fi
+if [ "${ONLY:-}" = fuzz ]; then
+  # Random x86 programs (fuzz.c) with each preset, against values from an x86 PC (fuzz-expected.txt, "fuzz.py expect").
+  # "fuzz <dll> <preset>: PASS" or the first seed of each block of 1000 that differs; then on an x86 PC:
+  # fuzz.py run --presets <preset> --groups <g> --seeds <first>:1000 <dll>. "join: PASS 0" is patches 0021 and 0022.
+  for dll in "$@"; do
+    name=$(basename "$dll" .dll)
+    cp "$dll" "$c/windows/system32/xtajit.dll"
+    for p in tso loads perf inter compat stab; do
+      (
+        #     SAFEFLAGS FASTNAN FASTROUND BIGBLOCK STRONGMEM FORWARD WAIT MMAP32 ORDER knobs (fuzz.py)
+        case $p in
+          tso)    set -- 1 1 1 3 1 512 1 1 0 15;;
+          loads)  set -- 1 1 1 3 1 512 1 1 1 15;;
+          perf)   set -- 1 1 1 3 0 512 1 1 0 15;;
+          inter)  set -- 2 1 0 1 0 128 1 1 0 10;;
+          compat) set -- 2 0 0 0 1 128 1 0 0 8;;
+          stab)   set -- 2 0 0 0 2 128 0 0 0 8;;
+        esac
+        export BOX64_DYNAREC_ALIGNMENT=0. BOX64_DYNAREC_SAFEFLAGS=$1. BOX64_DYNAREC_FASTNAN=$2. BOX64_DYNAREC_FASTROUND=$3. \
+          BOX64_DYNAREC_BIGBLOCK=$4. BOX64_DYNAREC_STRONGMEM=$5. BOX64_DYNAREC_FORWARD=$6. BOX64_DYNAREC_WAIT=$7. \
+          BOX64_MMAP32=$8. BOX64_DYNAREC_ORDER=$9.
+        knobs=${10}
+        phase "$name fuzz $p"
+        bad=
+        while read -r k g first sum; do
+          [ "$k" = "$knobs" ] || continue
+          got=$(run 60 fuzz.exe "run $first 1000 $g $k" < /dev/null | grep -v '^done' | md5sum | cut -d' ' -f1)
+          [ "$got" = "$sum" ] || bad="$bad groups=$g,first=$first"
+        done < "$here/fuzz-expected.txt"
+        echo "fuzz $name $p: ${bad:-PASS}"
+      )
+    done
+    mode full
+    echo "join $name $(run 60 join.exe | tail -4 | tr '\n' ' ')"
   done
   phase end
   exit 0

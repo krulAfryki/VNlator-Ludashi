@@ -1,0 +1,18 @@
+Compare 32 bits in the interpreter's misaligned LOCK CMPXCHG.
+
+It compared EAX and the memory dword as 64-bit numbers, so SF, OF and CF could be wrong (ZF was right). Only reached
+when a misaligned locked compare-exchange runs in the interpreter; odd code. Found with fuzz.c, tested with join.c.
+
+diff --git a/src/emu/x64runf0.c b/src/emu/x64runf0.c
+index 05b10c37..f9bb0eca 100644
+--- a/src/emu/x64runf0.c
++++ b/src/emu/x64runf0.c
+@@ -333,7 +333,7 @@ uintptr_t RunF0(x64emu_t *emu, rex_t rex, uintptr_t addr)
+                             do {
+                                 tmp32u = ED->q[0] & ~0xffLL;
+                                 tmp32u |= native_lock_read_b(ED);
+-                                cmp64(emu, R_RAX, tmp32u);
++                                cmp32(emu, R_EAX, tmp32u);
+                                 if(ACCESS_FLAG(F_ZF)) {
+                                     tmp32s = native_lock_write_b(ED, GD->dword[0]&0xff);
+                                     if(!tmp32s)
