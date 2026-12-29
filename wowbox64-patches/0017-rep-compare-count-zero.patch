@@ -1,0 +1,111 @@
+Keep the flags of a REP CMPS or SCAS with a count of 0.
+
+With SAFEFLAGS=1 (every Performance and the Intermediate preset) the flags of an earlier instruction
+were dropped before the translated code knew whether ECX is 0. x86 changes nothing then, and
+compiled code relies on it: Free Pascal's CompareByte does "or ecx,ecx; repz cmpsb; jne", so equal
+blocks of 58 bytes or more compared as different. Found with a Pascal program using SysUtils
+(delphi.pas: 1660 wrong results, 0 after); rep.c. In the interpreter and with SAFEFLAGS=2 it was
+right. Present in the stock builds too; no upstream commit used.
+
+ src/dynarec/arm64/dynarec_arm64_00.c | 32 ++++++++++++--------------------
+ src/dynarec/arm64/dynarec_arm64_66.c | 16 ++++++----------
+ 2 files changed, 18 insertions(+), 30 deletions(-)
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_00.c b/src/dynarec/arm64/dynarec_arm64_00.c
+index 379fb3be..2855ebd2 100644
+--- a/src/dynarec/arm64/dynarec_arm64_00.c
++++ b/src/dynarec/arm64/dynarec_arm64_00.c
+@@ -2164,11 +2164,9 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 const int compare_words = !rex.is32bits && !rex.is67 && !rex.seg;
+                 const int stop = (rex.rep == 1) ? cEQ : cNE;
+                 if(rex.rep==1) {INST_NAME("REPNZ CMPSB");} else {INST_NAME("REPZ CMPSB");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 SMREAD();
+                 CBZx_NEXT(xRCX);
+                 NOLRCPC();
+@@ -2342,11 +2340,9 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 const int stride = rex.w ? 8 : 4;
+                 const int stop = rex.rep == 1 ? cEQ : cNE;
+                 if(rex.rep==1) {INST_NAME("REPNZ CMPSD");} else {INST_NAME("REPZ CMPSD");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 SMREAD();
+                 CBZx_NEXT(xRCX);
+                 NOLRCPC();
+@@ -2720,11 +2716,9 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 const int scan_words = !rex.is32bits && !rex.is67;
+                 const int stop = (rex.rep == 1) ? cEQ : cNE;
+                 if(rex.rep==1) {INST_NAME("REPNZ SCASB");} else {INST_NAME("REPZ SCASB");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 SMREAD();
+                 CBZx_NEXT(xRCX);
+                 if(rex.is67 && !rex.is32bits) {
+@@ -2897,11 +2891,9 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             case 1:
+             case 2: {
+                 if(rex.rep==1) {INST_NAME("REPNZ SCASD");} else {INST_NAME("REPZ SCASD");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 SMREAD();
+                 CBZx_NEXT(xRCX);
+                 if(rex.is67 && !rex.is32bits) {
+diff --git a/src/dynarec/arm64/dynarec_arm64_66.c b/src/dynarec/arm64/dynarec_arm64_66.c
+index f25ac1dd..8a0fa899 100644
+--- a/src/dynarec/arm64/dynarec_arm64_66.c
++++ b/src/dynarec/arm64/dynarec_arm64_66.c
+@@ -919,11 +919,9 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             case 1:
+             case 2:
+                 if(rex.rep==1) {INST_NAME("REPNZ CMPSW");} else {INST_NAME("REPZ CMPSW");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 CBZx_NEXT(xRCX);
+                 NOLRCPC();
+                 if(rex.is67 && !rex.is32bits) {
+@@ -1045,11 +1043,9 @@ uintptr_t dynarec64_66(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             case 1:
+             case 2:
+                 if(rex.rep==1) {INST_NAME("REPNZ SCASW");} else {INST_NAME("REPZ SCASW");}
+-                if(BOX64DRENV(dynarec_safeflags)>1) {
+-                    READFLAGS(X_ALL);
+-                    SETFLAGS(X_ALL, SF_SET_NODF);
+-                } else
+-                    SETFLAGS(X_ALL, SF_SET_PENDING);
++                // with a count of 0 no flag changes, and compiled code (Delphi CompareMem) goes by the earlier ones
++                READFLAGS(X_ALL);
++                SETFLAGS(X_ALL, SF_SET_NODF);
+                 CBZx_NEXT(xRCX);
+                 NOLRCPC();
+                 if(rex.is67 && !rex.is32bits) {
