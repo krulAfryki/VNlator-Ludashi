@@ -1,0 +1,25 @@
+Keep the x87 stack across a fault at an instruction that starts a new FPU state.
+
+Some instructions start with an empty register cache (a jump or call, the first instruction of a block that already
+exists, the instruction after a call): the values are written back by code at the end of the instruction before. The
+state recorded for a fault was taken before that code, so when such an instruction faulted, the x87 values were written
+and the stack pushed a second time. A value was lost and another one appeared twice; a program that handles the fault
+and goes on computes with wrong numbers. No change to the generated code. Upstream bug, no upstream commit.
+Found by fuzz.py (seeds 207368, 207900), tested with faultfpu.c.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_arch.c b/src/dynarec/arm64/dynarec_arm64_arch.c
+index 964d083e..2db895a7 100644
+--- a/src/dynarec/arm64/dynarec_arm64_arch.c
++++ b/src/dynarec/arm64/dynarec_arm64_arch.c
+@@ -119,7 +119,10 @@ static int arch_build(dynarec_arm_t* dyn, int ninst, arch_build_t* arch, int noa
+     arch->unaligned = dyn->insts[ninst].unaligned;
+     // opcode has lrcpc opcode in it
+     arch->lrcpc = dyn->insts[ninst].has_lrcpc;
+-    if(!noarch) {
++    // An instruction that starts a new FPU state (BARRIER_FLOAT) has the whole cache written back before it, by code
++    // that runs after the state below was taken: restoring it again would push the x87 values a second time.
++    int written = dyn->insts[ninst].x64.has_next && ninst+1<dyn->size && (dyn->insts[ninst+1].x64.barrier&BARRIER_FLOAT);
++    if(!noarch && !written) {
+         // Go through all neoncache entries to gather register assignments
+         if(dyn->use_x87 || dyn->use_mmx || dyn->use_xmm || dyn->use_ymm) {
+             int idx;
