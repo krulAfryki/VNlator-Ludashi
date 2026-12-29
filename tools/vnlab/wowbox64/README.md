@@ -75,3 +75,14 @@ Notes for runs:
 - Set `QEMU_CPU=max,sve=off,sme=off` for tests that continue after a fault: with SVE qemu loses the XMM registers
   (`suspend.sh` does).
 - `seh-first.c`: small guest exception check.
+
+## Seen and left open
+
+- A second rare hang with exceptions in several threads, seen twice under qemu (not the walk of patch 0030 in one of
+  the two): a thread spins at the `HLT` of `smcthreads.c` mode `except` (about 2 in 1000 processes). Cause not found;
+  not seen on real ARM. A HANG prints where each thread stands.
+- Seen once each under qemu, not looked into: the loader ending with a segmentation fault in a `suspend.exe` run,
+  "cannot start, error 731" from `CreateProcess` (walk slowed down), and `seh.priv` CRASH/HANG in `run.sh` on a build
+  without 0030.
+- If a thread still holds a Box64 lock after all the tries to stop it, `GetThreadContext` answers with the registers of
+  its last system call (read in the code, not seen).
