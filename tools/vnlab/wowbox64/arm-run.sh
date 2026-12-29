@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Speed loops, thread order, threads that stop each other and VNprobe's CPU tests on WoWBox64 builds, on a real ARM64 Linux machine (no qemu).
 # Usage: arm-run.sh <wine build dir> <dir with the exes> <work dir> <wowbox64.dll> ...
-# ONLY=block: only smcthreads' block mode on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
+# ONLY=block: only smcthreads' block mode (or BLOCK_MODE) on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
 # is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
 # Every phase prints free memory and the largest process; below 1 GB free the Windows processes are killed.
@@ -71,8 +71,8 @@ if [ "${ONLY:-}" = block ]; then
     for dll in "$@"; do
       name=$(basename "$dll" .dll)
       cp "$dll" "$c/windows/system32/xtajit.dll"
-      phase "$name block round=$round"
-      run $((2 * secs + 250)) smcthreads.exe "$secs block" | sed "s/^/smc $name round=$round /"
+      phase "$name ${BLOCK_MODE:-block} round=$round"
+      run $((2 * secs + 250)) smcthreads.exe "$secs ${BLOCK_MODE:-block}" | sed "s/^/smc $name round=$round /"
     done
   done
   phase end

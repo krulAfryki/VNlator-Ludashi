@@ -126,20 +126,23 @@ jobs:
           name: arm-lab-result-${{ matrix.machine }}
           path: result.txt
 
-  # "[smc]" in the commit message: only smcthreads' mode block, on builds with single patches left out or added.
+  # "[smc]" in the commit message: only one mode of smcthreads, on builds with single patches left out or added.
   smcdll:
     if: "contains(github.event.head_commit.message, '[smc]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     strategy:
       matrix:
-        # base9: 0001-0009. base13: 0001-0013. fix: all. wide*: the gap 0014 closes made longer (smc-widen.patch).
-        variant: [base9, base13, fix, wide13, widefix]
+        # base16: 0001-0016. no18, no19: without that patch. fix: all. (Older: base9, base13, wide*: smc-widen.patch.)
+        variant: [base16, no18, no19, fix]
     steps:
       - uses: actions/checkout@v4
       - name: Build
         run: |
           case "${{ matrix.variant }}" in
+            base16) rm wowbox64-patches/001[7-9]-*.patch wowbox64-patches/002*.patch ;;
+            no18) rm wowbox64-patches/0018-*.patch ;;
+            no19) rm wowbox64-patches/0019-*.patch ;;
             base9) rm wowbox64-patches/001*.patch ;;
             base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
           esac
@@ -159,8 +162,8 @@ jobs:
   smc:
     needs: smcdll
     runs-on: ubuntu-24.04-arm
-    # takes about 9 minutes; the margin is for a Wine build that is no longer in the cache
-    timeout-minutes: 30
+    # takes about 20 minutes; the margin is for hangs and a Wine build that is no longer in the cache
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -207,8 +210,8 @@ jobs:
         shell: bash
         run: |
           lscpu | grep -E "Model name" || true
-          ONLY=block BLOCK_SECONDS=40 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
-            built/base9.dll built/base13.dll built/fix.dll built/wide13.dll built/widefix.dll | tee result.txt
+          ONLY=block BLOCK_MODE=except BLOCK_SECONDS=5 RUNS=20 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
+            built/base16.dll built/no18.dll built/no19.dll built/fix.dll | tee result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
