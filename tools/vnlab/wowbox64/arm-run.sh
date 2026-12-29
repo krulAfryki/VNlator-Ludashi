@@ -7,7 +7,7 @@
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
 # is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
 # ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below), then
-# "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029, fixed-expected/).
+# "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029 and 0031, fixed-expected/).
 # A stock044.dll next to the first DLL gets the same tests; it is expected to fail some.
 # Every phase prints free memory and the largest process; below 1 GB free the Windows processes are killed.
 set -euo pipefail

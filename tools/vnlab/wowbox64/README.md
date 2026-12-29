@@ -45,13 +45,21 @@ and x87/SSE state. `fuzz.py run --presets tso,compat --groups 1 --seeds 1:40000 
 WoWBox64 under qemu (`WINE_A64`, `QEMU_A64`), shrinks a differing seed and prints it. Knobs keep what a preset gives
 up on purpose out of the comparison (head of `fuzz.c`). `fuzz-expected.txt` holds this PC's values for
 `ONLY=fuzz arm-run.sh` (`fuzz.py expect --seeds 1:5000 > fuzz-expected.txt`, again after any change to `fuzz.c`).
-`join.c` is the fixed test of patches 0021 and 0022; `fpu.c`, `lock16.c`, `fsmoffs.c`, `joinflags.c` and `faultfpu.c` those of 0023-0029 (compare with `fixed.py`; `arm-run.sh` `ONLY=fuzz` checks them against `fixed-expected/`, written by `fixed.py --expect` with all six presets). qemu shows nothing about memory order or LRCPC3.
+`join.c` is the fixed test of patches 0021 and 0022; `fpu.c`, `lock16.c`, `fsmoffs.c`, `joinflags.c` and `faultfpu.c` those of 0023-0029 and 0031 (compare with `fixed.py`; `arm-run.sh` `ONLY=fuzz` checks them against `fixed-expected/`, written by `fixed.py --expect` with all six presets). qemu shows nothing about memory order or LRCPC3.
 
 Groups 1, 2, 8, 16 agree in every preset apart from the open items of `wowbox64-patches/README.md`. Groups 4 (x87)
 and 32 (SSE float) still report differences in the strict presets that are not sorted out: the last bit of x87
 results (double instead of 80 bits, also when stored as float with a rounding mode), signalling NaN and overflow on
 x87 loads, `FIMUL`/`FDIVRP` giving infinity where x86 does not (seed 783, stock too), NaN signs of `DPPS`, the last bit
 under a non-default MXCSR.
+
+Open, left on purpose (owner, 2026-12-29: fix the known ones, then stop):
+
+- The float differences above (groups 4 and 32) are not sorted out.
+- Threads and accesses across a page boundary: the generator has no groups for them.
+- Under qemu the Wine loader once ended with SIGSEGV and no output at all, not even WoWBox64's banner (1 of 572
+  sessions of `run 1 1 1 ...` with a fresh wineserver each, preset stab; 302 more with core dumps on: none). Two runs
+  of `fuzz.py` ended like this before; their chunks pass when run again. Whether qemu, Wine or WoWBox64 failed is not known.
 
 ## Games
 
