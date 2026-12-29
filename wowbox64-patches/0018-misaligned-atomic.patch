@@ -1,0 +1,56 @@
+Run a locked instruction that crosses 16 bytes in the interpreter.
+
+"lock add [mem]" and the other locked read-modify-write forms use exclusive or LSE atomic
+instructions, which fault when the value crosses a 16 byte line (on any line without LSE2). Only the
+ordered loads and stores of 0006/0007 were handled, so the fault reached the program as exception
+0x80000002, which x86 never raises. Found with unal.c. Present in the stock builds too.
+
+ wine/wow64/wowbox64.c | 21 +++++++++++++++++----
+ 1 file changed, 17 insertions(+), 4 deletions(-)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 6028c494..3d9882ae 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -578,6 +578,16 @@ static int is_writable_now(uintptr_t addr, uint32_t prot)
+         && (info.Protect & (PAGE_READWRITE | PAGE_WRITECOPY | PAGE_EXECUTE_READWRITE | PAGE_EXECUTE_WRITECOPY));
+ }
+ 
++// A locked x86 instruction may cross a 16 byte line. ARM's atomics cannot: the access raises an alignment fault, and
++// only some of the translations test the address first. Say whether the fault came from such an instruction, the
++// interpreter then carries it out.
++static int is_atomic_access(const CONTEXT* ctx)
++{
++    uint32_t opcode = *(volatile uint32_t*)(uintptr_t)ctx->Pc;
++    return (opcode & 0x3F000000) == 0x08000000    // exclusive, acquire/release and compare-and-swap
++        || (opcode & 0x3B200C00) == 0x38200000;   // LSE atomic memory operations and SWP
++}
++
+ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+ {
+     printf_log(LOG_DEBUG, "BTCpuResetToConsistentState(%p)\n", ptrs);
+@@ -634,8 +644,11 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+         }
+         return STATUS_SUCCESS;
+     }
+-    if (rec->ExceptionCode == STATUS_DATATYPE_MISALIGNMENT)
+-        handle_misaligned_lrcpc(ctx, db);
++    if (rec->ExceptionCode == STATUS_DATATYPE_MISALIGNMENT) {
++        handle_misaligned_lrcpc(ctx, db);    // does not return when it was one of those
++        if (getX64Address(db, ctx->Pc) && is_atomic_access(ctx))
++            own_code = 1;                    // run it again in the interpreter, as below
++    }
+ 
+     {
+         WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
+@@ -647,8 +660,8 @@ NTSTATUS WINAPI BTCpuResetToConsistentState(EXCEPTION_POINTERS* ptrs)
+         emu->eflags.x64 = (uint32_t)ctx->X[26];
+         R_RIP = x64pc ? x64pc : (uint32_t)ctx->X[27];
+         if (own_code) {
+-            // Re-run the writing instruction and the rest of its basic block in the
+-            // interpreter, which reads the new bytes, then carry on with fresh blocks.
++            // Re-run the faulting instruction and the rest of its basic block in the
++            // interpreter, which reads new bytes and handles locked accesses of any address, then carry on with fresh blocks.
+             adjustregs(emu, (void*)ctx->Pc);
+             adjust_arch(db, emu, ctx, x64pc);
+             dynablock_leave_runtime(db);

@@ -1,0 +1,55 @@
+Let ReadFile write into a page that holds translated code.
+
+The kernel cannot fault into the emulator's handler, so ReadFile into a page write-protected for its
+translated code failed with ERROR_NOACCESS. Wine's wow64.dll calls BTCpuNotifyReadFile before the
+read; export it on the plain Windows build as well. Found with exc.c. Other system calls that write
+into such a page still fail.
+
+ wine/wow64/wowbox64.c   | 14 ++++++++------
+ wine/wow64/wowbox64.def |  1 +
+ 2 files changed, 9 insertions(+), 6 deletions(-)
+
+diff --git a/wine/wow64/wowbox64.c b/wine/wow64/wowbox64.c
+index 3d9882ae..8cdd1589 100644
+--- a/wine/wow64/wowbox64.c
++++ b/wine/wow64/wowbox64.c
+@@ -302,6 +302,14 @@ void WINAPI BTCpuNotifyMemoryAlloc(PVOID addr, SIZE_T size, ULONG type, DWORD pr
+         unprotectDB((uintptr_t)addr, size, 1);
+ }
+ 
++// Wine's wow64.dll says where ReadFile is about to write. The kernel cannot fault into our handler: a read into a page
++// we had write-protected for its translated code failed with ERROR_NOACCESS.
++void WINAPI BTCpuNotifyReadFile(HANDLE file, PVOID addr, SIZE_T size, BOOL is_post, NTSTATUS status)
++{
++    if (!is_post && addr && size)
++        unprotectDB((uintptr_t)addr, size, 1);
++}
++
+ #ifdef WOA
+ void WINAPI BTCpuNotifyUnmapViewOfSection(PVOID addr, BOOL is_post, NTSTATUS status)
+ {
+@@ -309,12 +317,6 @@ void WINAPI BTCpuNotifyUnmapViewOfSection(PVOID addr, BOOL is_post, NTSTATUS sta
+         invalidate_mapped_section(addr);
+ }
+ 
+-void WINAPI BTCpuNotifyReadFile(HANDLE file, PVOID addr, SIZE_T size, BOOL is_post, NTSTATUS status)
+-{
+-    if (!is_post && addr && size)
+-        unprotectDB((uintptr_t)addr, size, 1);
+-}
+-
+ static NTSTATUS init_native_wow64(void)
+ {
+     HMODULE module;
+diff --git a/wine/wow64/wowbox64.def b/wine/wow64/wowbox64.def
+index 124841f2..d4788d3f 100644
+--- a/wine/wow64/wowbox64.def
++++ b/wine/wow64/wowbox64.def
+@@ -10,6 +10,7 @@ EXPORTS
+   BTCpuNotifyMemoryDirty
+   BTCpuNotifyMemoryFree
+   BTCpuNotifyMemoryProtect
++  BTCpuNotifyReadFile
+   BTCpuNotifyUnmapViewOfSection
+   BTCpuProcessInit
+   BTCpuResetToConsistentState

@@ -58,7 +58,27 @@ object ComponentCatalog {
                 )
             )
         }
-        if (out.isNotEmpty()) byName = out.associateBy { it.name }
-        return out
+        val fixed = withFixes(out)
+        if (fixed.isNotEmpty()) byName = fixed.associateBy { it.name }
+        return fixed
+    }
+
+    /**
+     * The catalog's "mfc42" holds only the Unicode mfc42u.dll; games import mfc42.dll. The archive of
+     * "vcredist6" holds both, but that component also replaces Wine's msvcrt and oleaut32. So "mfc42"
+     * takes just the two MFC DLLs from that archive.
+     */
+    fun withFixes(list: List<Component>): List<Component> {
+        val archive = list.firstOrNull { it.name == "vcredist6" && it.ready }
+            ?.steps?.firstOrNull { it.action == "archive_extract" } ?: return list
+        val dlls = listOf("mfc42", "mfc42u")
+        fun step(action: String, vararg fields: Pair<String, String>) =
+            ComponentStep(action, JSONObject(mapOf("action" to action, *fields)))
+        return list.map { c ->
+            if (c.name != "mfc42" || c.steps.any { it.str("file_name").equals("mfc42.dll", ignoreCase = true) }) c
+            else c.copy(steps = listOf(archive) +
+                dlls.map { step("copy_dll", "file_name" to "$it.dll", "dest" to "win32") } +
+                dlls.map { step("override_dll", "dll" to it, "type" to "native,builtin") })
+        }
     }
 }

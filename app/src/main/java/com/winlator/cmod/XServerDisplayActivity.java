@@ -1162,8 +1162,22 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
         com.winlator.cmod.core.MissingRuntime.record(this, container, s);
         missingRuntimeLabel = s.getLabel() + " (" + s.getDll() + ")";
-        com.winlator.cmod.ui.ThemedAlertHost.info(this, getString(R.string.missing_runtime_title),
-                getString(R.string.missing_runtime_message, s.getNeededBy(), s.getDll(), s.getLabel()));
+        // Looking through the game folder can take a moment on Android's storage.
+        new Thread(() -> {
+            java.io.File exe = shortcut == null ? null
+                    : com.winlator.cmod.ui.library.GameStatsLoader.resolveExeFile(shortcut);
+            java.io.File dir = exe == null ? null : exe.getParentFile();
+            String installer = dir == null ? null
+                    : com.winlator.cmod.core.RuntimeInstallers.INSTANCE.find(dir, s.getDll());
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
+                boolean manual = com.winlator.cmod.core.MissingRuntime.isManual(s.getComponent());
+                String message = getString(manual ? R.string.missing_runtime_manual : R.string.missing_runtime_message,
+                        s.getNeededBy(), s.getDll(), s.getLabel());
+                if (installer != null) message += "\n\n" + getString(R.string.missing_runtime_installer, installer);
+                com.winlator.cmod.ui.ThemedAlertHost.info(this, getString(R.string.missing_runtime_title), message);
+            });
+        }, "RuntimeInstaller").start();
     }
 
     private long guestStartedAt;

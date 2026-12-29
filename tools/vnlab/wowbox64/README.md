@@ -22,6 +22,12 @@
   Mode `block` found patch 0014's bug on real ARM only; `smc-widen.patch` (test builds only) widens that gap so that
   it shows under qemu too. `ONLY=block arm-run.sh ...` runs just this mode (`BLOCK_SECONDS`, `RUNS`).
   `arm-run.sh` prints free memory per phase and ends the Windows processes below 1 GB free (`LOW MEMORY`).
+- `rep.c`, `exc.c`, `unal/` (patches 0017-0020; `ONLY=tso arm-run.sh ...` runs just these): flags of `REP CMPS`/`SCAS`
+  with a count of 0; Delphi-like frame handlers, window thunks and system calls writing into code pages; every memory
+  operand form around 16 byte lines against the same instruction on an aligned address (`unal/gen.py` writes the source,
+  `unal.exe first last` runs a range). `delphi.pas` is the Free Pascal program that found 0017 (not built by CI).
+  All pass under x86 Wine. LRCPC paths run only when the registry has the CPU's `CP 4031` value (`arm-run.sh` writes it,
+  `run.sh` does not).
 - `faultregs.c`: registers and flags an exception shows. Passes under x86 Wine.
 - **qemu's SVE must be off** (`QEMU_CPU=max,sve=off,sme=off`, set by `smcthreads.sh`): with it a continued fault loses the
   XMM registers. Set it for `run.sh` and `game.sh` too.

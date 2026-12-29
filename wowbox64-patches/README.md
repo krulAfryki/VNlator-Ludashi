@@ -24,6 +24,10 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0014 publish after unprotect | A new block is no longer used unchecked when another thread lifted its page's protection while it was built: a thread could run its own rewritten code as it was before | `smcthreads.c` block (real ARM; in qemu with `tools/vnlab/wowbox64/smc-widen.patch`) |
 | 0015 atomic fault is a write | XCHG and LOCK instructions on a no-access page report a write, as x86 does | `smcthreads.c` restart (real ARM only) |
 | 0016 x87 state after a pop | A fault right after an instruction that popped the x87 stack (guard page, memory committed by the program's handler, a block that writes into itself) restored the other x87 values one register off: a sum held on the stack was lost. Only the saved fault data changes, not the generated code | `seh.guard_in_loop` |
+| 0017 REP compare with count 0 | `REP CMPS`/`SCAS` with ECX=0 changed the flags with `SAFEFLAGS=1` (all presets but Stability and Compatibility; stock builds too): equal blocks compared as different (Free Pascal `CompareByte` from 58 bytes on) | `rep.c`, `delphi.pas` |
+| 0018 misaligned atomic | A `LOCK` instruction across a 16 byte line raised exception `0x80000002` in the program (stock builds too); it now runs in the interpreter | `unal.exe` (`lock_*`) |
+| 0019 read into translated code | `ReadFile` into a page holding translated code failed with `ERROR_NOACCESS` | `exc.c` |
+| 0020 wide displacements | `pop dword [reg+disp]` with a displacement above 16380 wrote 16 KiB below (without ordered stores); far CALL/JMP address forms | `unal.exe` (`pop_m`); far calls untested |
 
 ## Threads that stop each other (0008, 0009)
 
@@ -121,7 +125,9 @@ slower, as environment variables of the shortcut:
 
 ## Still wrong in every build (rare)
 
-- A system call that writes into such a page fails (`smcthreads.c` output: `QueryPerformanceCounter`).
+- A system call other than `ReadFile` that writes into such a page fails (`smcthreads.c` output: `QueryPerformanceCounter`).
+- With `SAFEFLAGS=1` a shift or rotate by CL=0 (or an immediate 32) changes flags that x86 keeps. Compiled code cannot
+  rely on them, since the count is not known in advance; `SAFEFLAGS=2` is right.
 - Divide by zero may show flags of a later state than x86; with `SAFEFLAGS=2` a faulting `add [mem]` shows the new flags
   (`faultregs.c`).
 - The context a program's handler sees after a fault has the x87 stack top and tags empty (`FloatSave.StatusWord`,
