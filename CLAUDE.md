@@ -529,14 +529,11 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-<<<<<<< HEAD
-- [ ] Owner: "Last start" on the game page after a failed start: does it show the right ending and reasons, and nothing after a normal session? Test note: `VndbAddGameTest` fails when `CompatBadgeTest` runs before it in the same JVM (also without this change).
+- [ ] Owner: "Last start" on the game page after a failed start: does it show the right ending and reasons, and nothing after a normal session? Tests that draw with Compose call `ComposeQueue.wake()` first.
 - [ ] Owner: audit 3 (`tools/vnlab/research/night/audit3.md`, lab only): `winmm/0005` (waveOut position no longer 100 ms ahead: lip sync, voice-timed text)
       and `winegstreamer/0020` (XviD/MJPEG AVI now drawn as RGB32 with GDI). Open and real: the last ~85 ms of every xWMA sound are missing (cause not found).
-=======
-- [ ] WoWBox64 fuzz (branch `fix/x86fuzz`, local): run `ONLY=fuzz arm-run.sh` on real ARM; open: 16-bit misaligned `LOCK` (`x64run66f0.c`), x87/SSE float
+- [ ] WoWBox64 random x86 tests (`fuzz.c`), open: 16-bit misaligned `LOCK` (`x64run66f0.c`), x87/SSE float
       differences in the strict presets (`tools/vnlab/wowbox64/README.md`).
->>>>>>> fix/x86fuzz
 - [ ] Owner (build 119/120 or later): a game that repeats short sounds quickly (clicks, voices) and one with CD music: `dsound/0002` (a sound restarted just as it ended stayed silent in 1 of 4 cases,
       our own `dsound/0001`), `mcicda/0003` (last 0.16 s of a track). Recordings against vanilla: `tools/vnlab/research/night/sound-check.md`; the phone's sound output is not in the lab.
 - [ ] Owner: a game that plays its sound or voices with MCI `waveaudio` and stops/pauses them (`mciwave/0001`, lab only; `mciwave.dll` is new in the patch set).
