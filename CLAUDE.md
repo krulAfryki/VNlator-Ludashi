@@ -529,10 +529,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- WoWBox64 hang with exceptions in several threads: **fixed by patch 0030** (ARM lab run 22, 6 machines, `smcthreads except`: 10 hangs in 480 processes without it,
-      0 in 480 with it; the walk met changed marks 119 times there). ARM run 23 then showed stale registers in `suspend.exe` gc/nest: the handler waiting for the lock
-      could not be run on by the thread looking at it. 0030 now reads such a thread from the exception's registers (qemu only, **needs one short ARM run before a build is trusted**).
-      Seen twice under qemu and not on ARM: a hang at HLT (note in `tools/vnlab/wowbox64/README.md`).
+- WoWBox64 hang with exceptions in several threads: **fixed by patch 0030**, confirmed on real ARM (lab run 24, 6 machines: 6 hangs in 216 processes without it, 0 in 216 with it;
+      its first version gave stale registers in 29 of 72 `suspend` processes, the merged one in 0 of 72). Open: a rarer hang at HLT, seen twice, only under qemu.
 - [ ] Owner: "Last start" on the game page after a failed start: does it show the right ending and reasons, and nothing after a normal session? Tests that draw with Compose call `ComposeQueue.wake()` first.
 - [ ] Owner: audit 3 (`tools/vnlab/research/night/audit3.md`, lab only): `winmm/0005` (waveOut position no longer 100 ms ahead: lip sync, voice-timed text)
       and `winegstreamer/0020` (XviD/MJPEG AVI now drawn as RGB32 with GDI). Open and real: the last ~85 ms of every xWMA sound are missing (cause not found).
