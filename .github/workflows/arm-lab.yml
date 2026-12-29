@@ -134,7 +134,7 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        # Both with diagnostics (hang-diag.patch) and without 0021. no30: without that patch.
+        # Both with diagnostics (hang-diag.patch). no30: without that patch.
         variant: [no30, with30]
     steps:
       - uses: actions/checkout@v4
@@ -142,10 +142,9 @@ jobs:
         run: |
           case "${{ matrix.variant }}" in
             no30)
-              rm wowbox64-patches/0021-*.patch wowbox64-patches/0030-*.patch
+              rm wowbox64-patches/0030-*.patch
               awk '/^diff --git a\/wine\/wow64\/threads.c/{p=1}p' tools/vnlab/wowbox64/hang-diag.patch > wowbox64-patches/9999-diag.patch ;;
             with30)
-              rm wowbox64-patches/0021-*.patch
               cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
             base9) rm wowbox64-patches/001*.patch ;;
             base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
