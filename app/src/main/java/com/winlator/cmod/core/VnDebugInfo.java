@@ -168,6 +168,7 @@ public final class VnDebugInfo {
 
     private static void patches(Context context, String settings, Map<String, String> env) throws Exception {
         VnUpdates.Source source = VnUpdates.source(context);
+        emit("wowbox64 " + DefaultVersion.WOWBOX64_VN + ": " + VnWowBox64.label(context));
         int at = settings.indexOf("wine=");
         String id = at < 0 ? "" : settings.substring(at + 5).split(" ")[0];
         String path = env.get("PATH");

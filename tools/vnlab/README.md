@@ -268,3 +268,10 @@ on it. Screenshots show what the app's renderer would compose (scene order, curs
 `XPP_HOST=<ludashix11_host>` uses a binary you built; else it is built into `$XPP_BUILD`.
 Options: `--egl`, `--no-shm`, `--all-ext`, `--fit 0|1|2`. No GPU: this tests window handling,
 core drawing and input, not the Vulkan/DRI3 paths. Findings: `research/xpp-lab.md`.
+
+## Threads that lose their stack
+
+`repro/thread-leak.c` counts the address space lost per finished thread, `repro/group-affinity.c` the affinity values
+Wine takes. Build both with `i686-w64-mingw32-gcc -O2 -static`. `thread-leak.exe 400 <dll> 56` runs parallel regions of
+an OpenMP runtime: use Microsoft's `vcomp140.dll` under another name (from `vc_redist.x86.exe`), Wine's own never showed
+the problem. In an ARM64 Wine build tree the i386 DLLs come from the tree, not from `syswow64`.

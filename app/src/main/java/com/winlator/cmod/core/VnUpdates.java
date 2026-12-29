@@ -37,7 +37,7 @@ import java.util.zip.ZipInputStream;
 public final class VnUpdates {
     private static final String TAG = "VnUpdates";
     public static final String RELEASE_TAG = "vn-patches-latest";
-    private static final String BASE = "https://github.com/krulAfryki/VNlator-Ludashi/releases/download/" + RELEASE_TAG + "/";
+    static final String BASE = "https://github.com/krulAfryki/VNlator-Ludashi/releases/download/" + RELEASE_TAG + "/";
     static final String MANIFEST = "vn-patches-manifest.json";
     private static final String ZIP = "vn-patches.zip";
     private static final String DIR = "vn_updates";
@@ -151,24 +151,29 @@ public final class VnUpdates {
         catch (Exception e) { return 0; }
     }
 
-    /** Downloads the latest published set. Returns a user-readable result. Run off the UI thread. */
+    /** Downloads what is newer: Wine patches with VN Probe, and WoWBox64. Returns a user-readable result. Run off the UI thread. */
     public static String update(Context context) {
+        String wowbox = VnWowBox64.update(context);
+        return "Wine patches & VN Probe: " + updatePatches(context) + (wowbox == null ? "" : "\n\n" + wowbox);
+    }
+
+    private static String updatePatches(Context context) {
         try {
             JSONObject remote = new JSONObject(new String(download(BASE + MANIFEST, 1L << 20), StandardCharsets.UTF_8));
             long run = remote.getLong("run");
             String sha = remote.optString("sha", "");
             String what = "build #" + run + (sha.length() >= 7 ? " (" + sha.substring(0, 7) + ")" : "");
             Source current = source(context);
-            if (!isNewer(run, remote.optLong("time", 0), current.build(), current.time())) return "Already up to date: " + current.label() + ".";
+            if (!isNewer(run, remote.optLong("time", 0), current.build(), current.time())) return "already up to date: " + current.label() + ".";
 
             byte[] zip = download(BASE + ZIP, MAX_ZIP);
-            if (!sha256(zip).equalsIgnoreCase(remote.getString("zip_sha256"))) return "Download corrupted (hash mismatch). Try again.";
+            if (!sha256(zip).equalsIgnoreCase(remote.getString("zip_sha256"))) return "download corrupted (hash mismatch). Try again.";
             JSONObject files = remote.getJSONObject("files");
 
             File dir = new File(context.getFilesDir(), DIR);
             File staging = new File(context.getFilesDir(), DIR + ".tmp");
             FileUtils.delete(staging);
-            if (!staging.mkdirs()) return "Cannot write app storage.";
+            if (!staging.mkdirs()) return "cannot write app storage.";
             int count = 0;
             try (ZipInputStream in = new ZipInputStream(new java.io.ByteArrayInputStream(zip))) {
                 ZipEntry entry;
@@ -195,19 +200,19 @@ public final class VnUpdates {
                 if (!new File(staging, it.next()).isFile()) throw new IOException("missing files in download");
             FileUtils.writeString(new File(staging, MANIFEST), remote.toString());
             FileUtils.delete(dir);
-            if (!staging.renameTo(dir)) return "Cannot install the update.";
-            return "Installed " + what + ": " + count + " files. Applied the next time a game starts.";
+            if (!staging.renameTo(dir)) return "cannot install the update.";
+            return "installed " + what + ": " + count + " files. Applied the next time a game starts.";
         }
         catch (java.io.FileNotFoundException e) {
-            return "No published patches found yet (the next CI build publishes them).";
+            return "no published patches found yet (the next CI build publishes them).";
         }
         catch (Exception e) {
             Log.w(TAG, "update failed", e);
-            return "Update failed: " + e.getMessage();
+            return "update failed: " + e.getMessage();
         }
     }
 
-    private static byte[] download(String url, long max) throws IOException {
+    static byte[] download(String url, long max) throws IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
         c.setConnectTimeout(20000);
         c.setReadTimeout(60000);
@@ -241,7 +246,7 @@ public final class VnUpdates {
         return out.toString("UTF-8");
     }
 
-    private static String sha256(byte[] data) throws Exception { return hex(MessageDigest.getInstance("SHA-256").digest(data)); }
+    static String sha256(byte[] data) throws Exception { return hex(MessageDigest.getInstance("SHA-256").digest(data)); }
     private static String hex(byte[] d) { StringBuilder s = new StringBuilder(); for (byte b : d) s.append(String.format("%02x", b & 0xff)); return s.toString(); }
 
     /** The files of the manifest below {@code base} that the APK holds (aapt leaves out hidden files). */
