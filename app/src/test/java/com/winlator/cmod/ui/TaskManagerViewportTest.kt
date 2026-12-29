@@ -23,6 +23,7 @@ import org.robolectric.annotation.Config
 @Config(sdk = [28])
 class TaskManagerViewportTest {
     @Test fun longNativeTaskListRemainsScrollableInsideCompose() {
+        com.winlator.cmod.ComposeQueue.wake()
         val controller = Robolectric.buildActivity(AppCompatActivity::class.java)
         controller.get().setTheme(R.style.AppTheme)
         controller.setup().visible()

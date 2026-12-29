@@ -135,6 +135,7 @@ class VndbAddGameTest {
     }
 
     private fun draw(suffix: String) {
+        com.winlator.cmod.ComposeQueue.wake()
         list()
         val folder = File(context.filesDir, "desktop").apply { mkdirs() }
         val game = NewGame(Container(1), File(folder, "AdvHD.desktop"), listOf("If My Heart Had Wings", "Konosora"))

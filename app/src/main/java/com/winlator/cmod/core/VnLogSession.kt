@@ -33,6 +33,9 @@ class VnLogSession @Throws(IOException::class) constructor(private val context: 
 
     fun flag(name: String) { summary?.flag(name) }
 
+    /** See [VnLogSummary.findings]. */
+    fun findings(): List<String> = summary?.findings().orEmpty()
+
     /** Logs one line; returns the lines to show on screen (none when it was suppressed). */
     fun write(line: String): List<String> {
         if (closed) return emptyList()

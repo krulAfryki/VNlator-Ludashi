@@ -165,6 +165,7 @@ class HudTest {
     }
 
     @Test @Config(qualifiers = "w300dp-h900dp-port-xhdpi") fun optionsFollowThePreferences() {
+        com.winlator.cmod.ComposeQueue.wake()
         val activity = Robolectric.buildActivity(Host::class.java).setup().get()
         fun shot(name: String) {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
@@ -215,6 +216,7 @@ class HudTest {
 
     /** As the sidebar does it over a running game, with every value, both layouts and repeated switching. */
     @Test fun survivesBeingSwitchedOnAndOffInAWindow() {
+        com.winlator.cmod.ComposeQueue.wake()
         val activity = Robolectric.buildActivity(android.app.Activity::class.java).setup().get()
         val root = android.widget.FrameLayout(activity)
         activity.setContentView(root)

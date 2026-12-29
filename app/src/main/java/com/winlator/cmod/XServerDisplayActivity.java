@@ -533,6 +533,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
         if (!isHelperRun()) startDDrawWatch();
         if (testSession != null) testSession.start();
+        else if (shortcut != null && !isHelperRun()) {
+            lastStart = new com.winlator.cmod.core.LastStart.Recorder(shortcut, android.os.SystemClock::elapsedRealtime);
+            ProcessHelper.addDebugCallback(lastStart.getLines());
+        }
         ProcessHelper.addDebugCallback(new com.winlator.cmod.core.MissingRuntime.Detector(suggestion -> {
             runOnUiThread(() -> showMissingRuntime(suggestion));
             return kotlin.Unit.INSTANCE;
@@ -1068,6 +1072,11 @@ public class XServerDisplayActivity extends AppCompatActivity {
             @Override public void onFailure(com.winlator.cmod.core.DDrawWatch.Reason reason) {
                 runOnUiThread(() -> {
                     ddrawFailed = true;
+                    if (lastStart != null) {
+                        if (reason == com.winlator.cmod.core.DDrawWatch.Reason.HANG) lastStart.hung();
+                        else if (reason == com.winlator.cmod.core.DDrawWatch.Reason.BLACK
+                                || reason == com.winlator.cmod.core.DDrawWatch.Reason.WHITE) lastStart.emptyPicture();
+                    }
                     if (testSession != null) testSession.ddrawFailure(getString(ddrawReason(reason), gameName()));
                     else suggestDDrawWrapper(getString(ddrawReason(reason), gameName()));
                 });
@@ -1077,7 +1086,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         ProcessHelper.addDebugCallback(ddrawWatch::onLine);
         ddrawWatch.start();
         if (testSession == null) {
-            spinWatch = new com.winlator.cmod.core.SpinWatch(host, () -> runOnUiThread(this::gameHangs));
+            spinWatch = new com.winlator.cmod.core.SpinWatch(host, () -> runOnUiThread(() -> {
+                if (lastStart != null) lastStart.hung();
+                gameHangs();
+            }));
             spinWatch.start();
         }
     }
@@ -1156,6 +1168,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             return;
         }
         com.winlator.cmod.core.MissingRuntime.record(this, container, s);
+        if (lastStart != null) lastStart.missing(s);
         missingRuntimeLabel = s.getLabel() + " (" + s.getDll() + ")";
         // Looking through the game folder can take a moment on Android's storage.
         new Thread(() -> {
@@ -1181,7 +1194,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
     /** The game (or everything in the container) ended by itself. */
     private void onGuestExited(int status) {
         if (testSession != null) { testSession.guestExited(status); return; }
-        if (!exiting.get()) recordSessionEnd();
+        if (!exiting.get()) {
+            endLastStart(true);
+            recordSessionEnd();
+        }
         exit();
     }
 
@@ -1190,6 +1206,19 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private final com.winlator.cmod.core.GameMessage gameMessage =
             new com.winlator.cmod.core.GameMessage(android.os.SystemClock::elapsedRealtime);
     private boolean sessionEndRecorded;
+    /** The "Last start" list of the game page; null in test runs and for tools. */
+    private com.winlator.cmod.core.LastStart.Recorder lastStart;
+
+    private void endLastStart(boolean byItself) {
+        if (lastStart == null) return;
+        com.winlator.cmod.core.VnLogSession log = com.winlator.cmod.core.VnLogSession.getCurrent();
+        lastStart.end(byItself, gameWindowSeen, crashWatch.atEnd(), gameMessage,
+                ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded(),
+                // Without a debug switch the last log session is an older one, or none.
+                log != null && (com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences)
+                        || com.winlator.cmod.core.VnMediaDebug.isFullEnabled(preferences))
+                        ? log.findings() : java.util.Collections.emptyList());
+    }
 
     private void recordSessionEnd() {
         if (sessionEndRecorded || shortcut == null || isHelperRun()) return;
@@ -1208,6 +1237,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (gameWindowSeen || className == null || className.isEmpty()) return;
         if (com.winlator.cmod.core.GuestScheduler.isHelperWindow(className, pid)) return;
         gameWindowSeen = true;
+        handler.post(() -> { if (lastStart != null) lastStart.windowSeen(); });
     }
 
     private static final long NO_WINDOW_MS = 45_000;
@@ -1229,6 +1259,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
             return;
         }
+        if (lastStart != null) lastStart.noWindow();
         offerNextSetup("no game window after " + NO_WINDOW_MS / 1000 + " s", R.string.vn_start_no_window_title, R.string.vn_start_no_window);
     }
 
@@ -1324,6 +1355,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     private void exit() {
         if (!exiting.compareAndSet(false, true)) return;
+        if (testSession == null) endLastStart(false);
         if (testSession != null) testSession.onExit();
         // Wine's crash message keeps the session open; the user leaves by hand then.
         else if (crashWatch.atEnd() != null || gameMessage.garbled() != null) recordSessionEnd();
@@ -1767,6 +1799,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         if (exiting.get()) return;
         guestStartedAt = android.os.SystemClock.elapsedRealtime();
+        if (lastStart != null) lastStart.start(com.winlator.cmod.core.StartHelp.INSTANCE.current(shortcut)
+                .key(startedExe != null && startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.PE64), lc_all);
         if (shortcut != null) handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
         environment.startEnvironmentComponents();
 

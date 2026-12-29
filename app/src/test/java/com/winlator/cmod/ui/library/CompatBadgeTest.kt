@@ -99,6 +99,7 @@ class CompatBadgeTest {
         db.listWritten(written, shortcuts.map(CompatDb::ref))
         assertNull(db.phoneResult(CompatDb.ref(shortcuts[2])))
         assertEquals(listOf("White Album 2"), db.differences().map { it.phone.title })
+        com.winlator.cmod.ComposeQueue.wake()
         val activity = Robolectric.buildActivity(Host::class.java).setup().get()
         repeat(20) {
             shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofMillis(200))
