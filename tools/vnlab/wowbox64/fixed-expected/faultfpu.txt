@@ -18,3 +18,4 @@ ud2      2 1234.5
 int3op   4 1234.5
 x87load  2 1234.5
 x87store 2 1234.5
+written 2 1234.5

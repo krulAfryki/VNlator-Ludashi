@@ -37,6 +37,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0028 native flags at a join | Flags wrong at a loop head that may keep them (`shl x,cl` with CL = 0) | `joinflags.c` |
 | 0029 x87 across divide error | A handled division by zero emptied the FPU stack | `faultfpu.c` |
 | 0030 walk while others translate | An exception while other threads translate could leave the fault handler walking changed block marks for ever. The handler may now wait for a lock, so `GetThreadContext` reads a thread in it from the ARM registers of the exception (without that, `suspend.exe` showed stale registers) | `smcthreads.c` except; `suspend.c` gc, nest |
+| 0031 x87 across a fault at a fresh start | A handled fault at a jump, a call, the instruction after a call or the last one before code that is already translated pushed the x87 values a second time: a value was lost, another appeared twice (stock too; upstream bug) | `faultfpu.c` (`written`) |
 
 ## Threads that stop each other (0008, 0009)
 
@@ -139,8 +140,6 @@ slower, as environment variables of the shortcut:
   `EZeroDivide` of floats does not fire); stack overflow and underflow are not emulated; `FNSAVE`'s tag word is
   rotated; an 80-bit value or a 64-bit integer can lose its low bit on the way through `FXCH`.
 - A read-modify-write that faults on unmapped memory reports a read access violation (x86: write).
-- `fuzz.py` seed 207368 (groups 127, compat): an x87 value is 0 after a handled read fault behind a `jmp [mem]`
-  (also without 0021-0029). Not investigated.
 - With `FASTNAN=1`/`FASTROUND=1` float results differ in NaN sign and payload, signed zero, rounding and integer
   conversion of NaN (`0x7fffffff`). In the strict presets `fuzz.py` groups 5 and 33 also differ (below).
 - With `SAFEFLAGS=1` a shift or rotate by CL=0 (or an immediate 32) changes flags that x86 keeps. Compiled code cannot
