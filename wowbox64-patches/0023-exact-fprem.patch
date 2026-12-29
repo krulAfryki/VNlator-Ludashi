@@ -1,0 +1,391 @@
+Exact FPREM and FPREM1.
+
+The remainder was x - y * q with q rounded in double: for quotients from 2^53 on (and, on the Windows build, at all
+when x / y rounds) the result was not a remainder at all, and C2 said "complete" (fmod(1e300, 3) returned 1e300).
+FPREM1 rounded ties away from zero instead of to even. The quotient bits C0/C3/C1, which math libraries use to find
+the quadrant of an argument, were wrong for negative quotients (translated code) and for 80-bit operands. Now one
+exact long division is used by the translated code and the interpreter. Tested with fpu.c (prem).
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_d9.c b/src/dynarec/arm64/dynarec_arm64_d9.c
+index 33e82330..b39010ca 100644
+--- a/src/dynarec/arm64/dynarec_arm64_d9.c
++++ b/src/dynarec/arm64/dynarec_arm64_d9.c
+@@ -363,42 +363,11 @@ uintptr_t dynarec64_D9(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             break;
+         case 0xF5:
+             INST_NAME("FPREM1");
+-            if(!BOX64ENV(dynarec_fastround)) {
+-                x87_forget(dyn, ninst, x1, x2, 0);
+-                x87_forget(dyn, ninst, x1, x2, 1);
+-                i1 = x87_stackcount(dyn, ninst, x3);
+-                CALL(const_native_fprem1, -1);
+-                x87_unstackcount(dyn, ninst, x3, i1);
+-            } else {
+-                v1 = x87_get_st(dyn, ninst, x1, x2, 0, NEON_CACHE_ST_D);
+-                v2 = x87_get_st(dyn, ninst, x1, x2, 1, NEON_CACHE_ST_D);
+-                s0 = fpu_get_scratch(dyn, ninst);
+-                FMOVxD(x4, v2);
+-                LSLx(x4, x4, 1);    // remove sign bit
+-                RORx(x4, x4, 53);   // put exponent in lower 12 bits
+-                SUBx_U12(x4, x4, 0x7ff);// test if infinite
+-                CBNZx_MARK2(x4);
+-                MOV32w(x4, 0);   // force q to 0
+-                B_MARK_nocond;
+-                MARK2;
+-                FDIVD(s0, v1, v2);
+-                FRINTRRD(s0, s0, 0b00); // Nearest == TieToEven?
+-                FCVTZSxD(x4, s0);
+-                FMSUB_64(v1, v1, s0, v2);
+-                MARK;
+-                LDRw_U12(x1, xEmu, offsetof(x64emu_t, sw));
+-                // set C2 = 0
+-                BFCw(x1, 10, 1);
+-                // set C1 = Q0
+-                BFIw(x1, x4, 9, 1);
+-                // set C3 = Q1
+-                LSRx_IMM(x4, x4, 1);
+-                BFIw(x1, x4, 14, 1);
+-                // Set C0 = Q2
+-                LSRx(x4, x4, 1);
+-                BFIw(x1, x4, 8, 1);
+-                STRw_U12(x1, xEmu, offsetof(x64emu_t, sw));
+-            }
++            x87_forget(dyn, ninst, x1, x2, 0);
++            x87_forget(dyn, ninst, x1, x2, 1);
++            i1 = x87_stackcount(dyn, ninst, x3);
++            CALL(const_native_fprem1, -1);
++            x87_unstackcount(dyn, ninst, x3, i1);
+             break;
+         case 0xF6:
+         case 0xF7:
+@@ -421,42 +390,11 @@ uintptr_t dynarec64_D9(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+             break;
+         case 0xF8:
+             INST_NAME("FPREM");
+-            if(!rex.is32bits || !BOX64ENV(dynarec_fastround)) {
+-                x87_forget(dyn, ninst, x1, x2, 0);
+-                x87_forget(dyn, ninst, x1, x2, 1);
+-                i1 = x87_stackcount(dyn, ninst, x3);
+-                CALL(const_native_fprem, -1);
+-                x87_unstackcount(dyn, ninst, x3, i1);
+-            } else {
+-                v1 = x87_get_st(dyn, ninst, x1, x2, 0, NEON_CACHE_ST_D);
+-                v2 = x87_get_st(dyn, ninst, x1, x2, 1, NEON_CACHE_ST_D);
+-                s0 = fpu_get_scratch(dyn, ninst);
+-                FMOVxD(x4, v2);
+-                LSLx(x4, x4, 1);    // remove sign bit
+-                RORx(x4, x4, 53);   // put exponent in lower 12 bits
+-                SUBx_U12(x4, x4, 0x7ff);// test if infinite
+-                CBNZx_MARK2(x4);
+-                MOV32w(x4, 0);   // force q to 0
+-                B_MARK_nocond;
+-                MARK2;
+-                FDIVD(s0, v1, v2);
+-                FRINTZD(s0, s0);
+-                FCVTZSxD(x4, s0);
+-                FMSUB_64(v1, v1, s0, v2);
+-                MARK;
+-                LDRw_U12(x1, xEmu, offsetof(x64emu_t, sw));
+-                // set C2 = 0
+-                BFCw(x1, 10, 1);
+-                // set C1 = Q0
+-                BFIw(x1, x4, 9, 1);
+-                // set C3 = Q1
+-                LSRx_IMM(x4, x4, 1);
+-                BFIw(x1, x4, 14, 1);
+-                // Set C0 = Q2
+-                LSRx(x4, x4, 1);
+-                BFIw(x1, x4, 8, 1);
+-                STRw_U12(x1, xEmu, offsetof(x64emu_t, sw));
+-            }
++            x87_forget(dyn, ninst, x1, x2, 0);
++            x87_forget(dyn, ninst, x1, x2, 1);
++            i1 = x87_stackcount(dyn, ninst, x3);
++            CALL(const_native_fprem, -1);
++            x87_unstackcount(dyn, ninst, x3, i1);
+             break;
+         case 0xF9:
+             INST_NAME("FYL2XP1");
+diff --git a/src/dynarec/dynarec_native_functions.c b/src/dynarec/dynarec_native_functions.c
+index a0eef515..d179dcfa 100644
+--- a/src/dynarec/dynarec_native_functions.c
++++ b/src/dynarec/dynarec_native_functions.c
+@@ -81,60 +81,7 @@ void native_fxtract(x64emu_t* emu)
+ }
+ void native_fprem(x64emu_t* emu)
+ {
+-    if(STld(0).uref==ST0.q && STld(1).uref==ST1.q) {
+-        // try a full precision fpre alternative
+-        if(full_ld_fprem(emu))
+-            return;
+-    }
+-    double x = ST0.d, y = ST1.d;
+-    int64_t q = 0;
+-    if (isnan(x) || isnan(y)) {
+-        ST0.d = fpu_quiet_nan(isnan(x) ? x : y);
+-        q = 0;
+-    } else if (isinf(x) || y == 0.0) {
+-#if !defined(_WIN32) && !defined(__MINGW32__)
+-        feraiseexcept(FE_INVALID);
+-#endif
+-        ST0.q = X87_REAL_INDEFINITE_DOUBLE;
+-        q = 0;
+-    } else {
+-#if defined(_WIN32) || defined(__MINGW32__)
+-        if(isinf(y))
+-            q = 0;
+-        else {
+-            q = (int64_t)trunc(x / y);
+-            ST0.d = x - (y * q);
+-        }
+-#else
+-#ifdef ARM64
+-        const double quotient = trunc(x / y);
+-        const double divisor = fabs(y);
+-        q = (int64_t)quotient;
+-        if (quotient == 0.0) {
+-            ST0.d = x;
+-        } else if (fabs(quotient) < 0x1p52 && divisor >= DBL_MIN * 0x1p52) {
+-            const double remainder = __builtin_fma(-quotient, y, x);
+-            if (remainder == 0.0)
+-                ST0.d = copysign(0.0, x);
+-            else if (fabs(remainder) < divisor && signbit(remainder) == signbit(x))
+-                ST0.d = remainder;
+-            else
+-                ST0.d = fmod(x, y);
+-        } else {
+-            ST0.d = fmod(x, y);
+-        }
+-#else
+-        ST0.d = fmod(x, y);
+-        q = (int64_t)trunc(x / y);
+-#endif
+-#endif
+-    }
+-    //q &= 7;   //why forcing all low bits (and so C0, C1 & C3) to 1?
+-    emu->sw.f.F87_C2 = 0;
+-    emu->sw.f.F87_C1 = q & 1;
+-    emu->sw.f.F87_C3 = (q >> 1) & 1;
+-    emu->sw.f.F87_C0 = (q >> 2) & 1;
+-
++    fpu_prem(emu, 0);
+ }
+ void native_fyl2xp1(x64emu_t* emu)
+ {
+@@ -367,32 +314,7 @@ void native_frstor16(x64emu_t* emu, uint8_t* ed)
+ 
+ void native_fprem1(x64emu_t* emu)
+ {
+-    double x = ST0.d, y = ST1.d;
+-    int q = 0;
+-    if (isnan(x) || isnan(y)) {
+-        ST0.d = fpu_quiet_nan(isnan(x) ? x : y);
+-    } else if (isinf(x) || y == 0.0) {
+-#if !defined(_WIN32) && !defined(__MINGW32__)
+-        feraiseexcept(FE_INVALID);
+-#endif
+-        ST0.q = X87_REAL_INDEFINITE_DOUBLE;
+-    } else {
+-#if defined(_WIN32) || defined(__MINGW32__)
+-        if(isinf(y))
+-            q = 0;
+-        else {
+-            q = (int)round(x / y);
+-            ST0.d = x - (y * q);
+-        }
+-#else
+-        ST0.d = remquo(x, y, &q);
+-#endif
+-    }
+-    //q &= 7;   //why forcing all low bits (and so C0, C1 & C3) to 1?
+-    emu->sw.f.F87_C2 = 0;
+-    emu->sw.f.F87_C1 = q & 1;
+-    emu->sw.f.F87_C3 = (q >> 1) & 1;
+-    emu->sw.f.F87_C0 = (q >> 2) & 1;
++    fpu_prem(emu, 1);
+ }
+ 
+ const uint8_t ff_mult2[4][256] = {
+diff --git a/src/emu/x64rund9.c b/src/emu/x64rund9.c
+index 08a75752..4469c2fa 100644
+--- a/src/emu/x64rund9.c
++++ b/src/emu/x64rund9.c
+@@ -203,30 +203,7 @@ uintptr_t RunD9(x64emu_t *emu, rex_t rex, uintptr_t addr)
+             break;
+ 
+         case 0xF5:  /* FPREM1 */
+-            {
+-                double x = ST0.d, y = ST1.d;
+-                int q = 0;
+-                if (isnan(x) || isnan(y)) {
+-                    ST0.d = fpu_quiet_nan(isnan(x) ? x : y);
+-                } else if (isinf(x) || y == 0.0) {
+-#if !defined(_WIN32) && !defined(__MINGW32__)
+-                    feraiseexcept(FE_INVALID);
+-#endif
+-                    ST0.q = X87_REAL_INDEFINITE_DOUBLE;
+-                } else {
+-#if defined(_WIN32) || defined(__MINGW32__)
+-                    q = (int)round(x / y);
+-                    ST0.d = x - (y * q);
+-#else
+-                    ST0.d = remquo(x, y, &q);
+-#endif
+-                }
+-                q &= 7;
+-                emu->sw.f.F87_C2 = 0;
+-                emu->sw.f.F87_C1 = q & 1;
+-                emu->sw.f.F87_C3 = (q >> 1) & 1;
+-                emu->sw.f.F87_C0 = (q >> 2) & 1;
+-            }
++            fpu_prem(emu, 1);
+             break;
+         case 0xF6:  /* FDECSTP */
+             emu->top = (emu->top - 1) & 7;
+@@ -239,41 +216,7 @@ uintptr_t RunD9(x64emu_t *emu, rex_t rex, uintptr_t addr)
+             emu->sw.f.F87_C1 = 0;
+             break;
+         case 0xF8:  /* FPREM */
+-            {
+-                int go = 1;
+-                if(fpu_ld80_raw_valid(emu, 0) && fpu_ld80_raw_valid(emu, 1)) {
+-                    // try a full precision fpre alternative
+-                    if(full_ld_fprem(emu))
+-                        go = 0;
+-                }
+-                if(go) {
+-                    double x = ST0.d, y = ST1.d;
+-                    int64_t q = 0;
+-                    if (isnan(x) || isnan(y)) {
+-                        ST0.d = fpu_quiet_nan(isnan(x) ? x : y);
+-                        q = 0;
+-                    } else if (isinf(x) || y == 0.0) {
+-#if !defined(_WIN32) && !defined(__MINGW32__)
+-                        feraiseexcept(FE_INVALID);
+-#endif
+-                        ST0.q = X87_REAL_INDEFINITE_DOUBLE;
+-                        q = 0;
+-                    } else {
+-#if defined(_WIN32) || defined(__MINGW32__)
+-                        q = (int64_t)trunc(x / y);
+-                        ST0.d = x - (y * q);
+-#else
+-                        ST0.d = fmod(x, y);
+-                        q = (int64_t)trunc(x / y);
+-#endif
+-                    }
+-                    q &= 7;
+-                    emu->sw.f.F87_C2 = 0;
+-                    emu->sw.f.F87_C1 = q & 1;
+-                    emu->sw.f.F87_C3 = (q >> 1) & 1;
+-                    emu->sw.f.F87_C0 = (q >> 2) & 1;
+-                }
+-            }
++            fpu_prem(emu, 0);
+             break;
+         case 0xF9:  /* FYL2XP1 */
+             // Using the log1p instead of log2(ST0+1) can avoid losing precision much,
+diff --git a/src/emu/x87emu_private.c b/src/emu/x87emu_private.c
+index d562b9d7..7293295c 100644
+--- a/src/emu/x87emu_private.c
++++ b/src/emu/x87emu_private.c
+@@ -266,34 +266,60 @@ const char* PrintLD(void* ld, const char* prefix)
+     return buf;
+ }
+ 
+-int full_ld_fprem(x64emu_t* emu)
++// FPREM (toward zero) and FPREM1 (to nearest): the exact remainder in one step (C2 = 0) and the three low bits of
++// the quotient's magnitude in C0, C3, C1. Long division of the mantissas: no math library, no rounding anywhere.
++static uint64_t prem_split(double d, int* e)
+ {
+-    #pragma pack(push, 1)
+-    struct {
+-        FPU_t f;
+-        int16_t b;
+-    } a;
+-    struct {
+-        FPU_t f;
+-        int16_t b;
+-    } b;
+-    #pragma pack(pop)
+-    memcpy(&a, &STld(0).ld, sizeof(a));
+-    memcpy(&b, &STld(1).ld, sizeof(b));
+-    if((a.b&0x8000) || (b.b&0x8000))
+-        return 0;   // one value is negative, abort (not that if both values are engative, it should be doable, but not handled for now)
+-    if((a.b==0x7fff) || (b.b==0x7fff))
+-        return 0;   // one value is inf or nan, abort
+-    if(!a.b || !b.b)
+-        return 0;   // one value is denormal, abort
+-    if((a.b<BIAS80) || (b.b<BIAS80) ||  (a.b>=b.b))
+-        return 0;   // only case corectly computed is when a mod b = a becasue b is bigger than a, and the value is big already
+-    //ST0 will not change in that case...
++    uint64_t u;
++    memcpy(&u, &d, 8);
++    uint64_t m = u & 0x000fffffffffffffULL;
++    *e = (u >> 52) & 0x7ff;
++    if(*e) return m | (1ULL << 52);
++    for(*e = 1; !(m >> 52); --*e) m <<= 1;    // denormal (m is not 0 here)
++    return m;
++}
++static double prem_join(uint64_t m, int e)    // m * 2^(e-1075), exactly representable
++{
++    if(!m) return 0.0;
++    while(!(m >> 52)) { m <<= 1; --e; }
++    if(e > 0) m = ((uint64_t)e << 52) | (m & 0x000fffffffffffffULL);
++    else m >>= 1 - e;
++    double d;
++    memcpy(&d, &m, 8);
++    return d;
++}
++void fpu_prem(x64emu_t* emu, int nearest)
++{
++    double x = ST0.d, y = ST1.d;
++    unsigned q = 0;
++    if(isnan(x) || isnan(y))
++        ST0.d = fpu_quiet_nan(isnan(x) ? x : y);
++    else if(isinf(x) || y == 0.0)
++        ST0.q = X87_REAL_INDEFINITE_DOUBLE;
++    else if(x != 0.0 && !isinf(y)) {
++        int ex, ey;
++        uint64_t mx = prem_split(x, &ex), my = prem_split(y, &ey);
++        int n = ex - ey, sub = 0;
++        uint64_t m = mx;
++        for(int i = n; i >= 0; --i) {
++            q <<= 1;
++            if(m >= my) { m -= my; q |= 1; }
++            if(i) m <<= 1;
++        }
++        double r = n < 0 ? fabs(x) : prem_join(m, ey);
++        if(nearest) {
++            // above half of |y|, or half of it with an odd quotient: one more |y|
++            if(n >= 0) sub = 2 * m > my || (2 * m == my && (q & 1));
++            else if(n == -1) sub = mx > my;
++        }
++        if(sub) { r -= fabs(y); ++q; }
++        if(n >= 0 || sub)                     // else ST0 stays as it is, all 80 bits of it
++            ST0.d = signbit(x) ? -r : r;
++    }
+     emu->sw.f.F87_C2 = 0;
+-    emu->sw.f.F87_C1 = a.f.q & 1;
+-    emu->sw.f.F87_C3 = (a.f.q >> 1) & 1;
+-    emu->sw.f.F87_C0 = (a.f.q >> 2) & 1;
+-    return 1;
++    emu->sw.f.F87_C1 = q & 1;
++    emu->sw.f.F87_C3 = (q >> 1) & 1;
++    emu->sw.f.F87_C0 = (q >> 2) & 1;
+ }
+ 
+ void fpu_loadenv(x64emu_t* emu, char* p, int b16)
+diff --git a/src/emu/x87emu_private.h b/src/emu/x87emu_private.h
+index d085e11a..ad51f65e 100644
+--- a/src/emu/x87emu_private.h
++++ b/src/emu/x87emu_private.h
+@@ -456,7 +456,7 @@ void fpu_xsave_mask(x64emu_t* emu, void* ed, int is32bits, uint64_t mask);
+ void fpu_xrstor(x64emu_t* emu, void* ed, int is32bits);
+ void fpu_xrstor_mask(x64emu_t* emu, void* ed, int is32bits, uint64_t mask);
+ 
+-int full_ld_fprem(x64emu_t* emu);    // try full precision fprem on ST0/ST1, result in ST0. Return 0 if it fails
++void fpu_prem(x64emu_t* emu, int nearest);  // FPREM, FPREM1 on ST0/ST1
+ 
+ uint32_t cvtf16_32(uint16_t v);
+ uint16_t cvtf32_16(uint32_t v, uint8_t rounding);

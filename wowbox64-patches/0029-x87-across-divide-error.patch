@@ -1,0 +1,23 @@
+The x87 and MMX registers survive a division by zero that the program handles.
+
+The translated DIV/IDIV raises that exception from C, without writing the cached x87 (and MMX) registers back first:
+the handler saw stale values and, after continuing, every value on the FPU stack was gone (NaN). Access violations and
+illegal instructions were fine. Stock builds too. Found by fuzz.py (group 64), tested with faultfpu.c.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_helper.c b/src/dynarec/arm64/dynarec_arm64_helper.c
+index bf40dc07..f0d26a9c 100644
+--- a/src/dynarec/arm64/dynarec_arm64_helper.c
++++ b/src/dynarec/arm64/dynarec_arm64_helper.c
+@@ -648,6 +648,12 @@ void call_c(dynarec_arm_t* dyn, int ninst, arm64_consts_t fnc, int reg, int ret,
+     #endif
+     if(savereg==0)
+         savereg = x87pc;
++    // The divide-by-zero exception is raised from C: the handler has to see the x87 and MMX registers, and they
++    // must still be there when it continues. Written out without forgetting the cache (this path does not return).
++    if(fnc==const_native_div0) {
++        x87_purgecache(dyn, ninst, 1, x1, x2, x3);
++        mmx_purgecache(dyn, ninst, 1, x1);
++    }
+     if(saveflags) {
+         STRx_U12(xFlags, xEmu, offsetof(x64emu_t, eflags));
+     }

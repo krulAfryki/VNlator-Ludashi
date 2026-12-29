@@ -5,7 +5,9 @@
 # A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
 # ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
 # is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
-# ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below).
+# ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below), then
+# "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029, fixed-expected/).
+# A stock044.dll next to the first DLL gets the same tests; it is expected to fail some.
 # Every phase prints free memory and the largest process; below 1 GB free the Windows processes are killed.
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -87,6 +89,20 @@ if [ "${ONLY:-}" = fuzz ]; then
   # Random x86 programs (fuzz.c) with each preset, against values from an x86 PC (fuzz-expected.txt, "fuzz.py expect").
   # "fuzz <dll> <preset>: PASS" or the first seed of each block of 1000 that differs; then on an x86 PC:
   # fuzz.py run --presets <preset> --groups <g> --seeds <first>:1000 <dll>. "join: PASS 0" is patches 0021 and 0022.
+  # Each line of fixed-expected/<test>.txt (values of an x86 PC) must be among the lines the test prints.
+  fixed() {
+    local t out n
+    for t in fpu lock16 fsmoffs joinflags faultfpu; do
+      out=$(run 30 $t.exe)
+      n=$(grep -Fxvf <(printf '%s\n' "$out") "$here/fixed-expected/$t.txt" | wc -l) || true
+      if [ "$n" = 0 ]; then echo "test $t $1 $2: PASS"
+      else echo "test $t $1 $2: FAIL $n of $(wc -l < "$here/fixed-expected/$t.txt")"
+        { grep -Fxvf <(printf '%s\n' "$out") "$here/fixed-expected/$t.txt" | head -3 | sed 's/^/  missing /'; } || true
+      fi
+    done
+  }
+  stock="$(dirname "$1")/stock044.dll"
+  [ -f "$stock" ] && [ "$(basename "$1")" != stock044.dll ] || stock=
   for dll in "$@"; do
     name=$(basename "$dll" .dll)
     cp "$dll" "$c/windows/system32/xtajit.dll"
@@ -113,11 +129,22 @@ if [ "${ONLY:-}" = fuzz ]; then
           [ "$got" = "$sum" ] || bad="$bad groups=$g,first=$first"
         done < "$here/fuzz-expected.txt"
         echo "fuzz $name $p: ${bad:-PASS}"
+        fixed "$name" $p
       )
     done
     mode full
     echo "join $name $(run 60 join.exe | tail -4 | tr '\n' ' ')"
   done
+  # stock 0.4.4 for comparison, in the presets the app uses most (its memory order is barriers: STRONGMEM=1)
+  if [ -n "$stock" ]; then
+    cp "$stock" "$c/windows/system32/xtajit.dll"
+    for p in perf full; do
+      ( export BOX64_DYNAREC_SAFEFLAGS=1. BOX64_DYNAREC_BIGBLOCK=3.
+        mode $([ $p = perf ] && echo none || echo full)
+        phase "stock044 tests $p"
+        fixed stock044 $([ $p = perf ] && echo perf || echo tso) )
+    done
+  fi
   phase end
   exit 0
 fi

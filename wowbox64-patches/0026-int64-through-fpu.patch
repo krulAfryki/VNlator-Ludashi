@@ -1,0 +1,83 @@
+64 bit integers through the FPU keep all their bits across translated and interpreted code.
+
+FILD m64 remembers the integer beside the double, and FISTP m64 stores it back unchanged (compilers and Delphi's
+Move copy memory that way). Two holes rounded it to 53 bits. The translated code wrote the two fields of that memory
+in the opposite order of the C structure, so a FILD and a FISTP of which one was interpreted never matched (stock builds
+too; upstream main has the same structure). And a FILD that ended a block, or came before an instruction only the
+interpreter knows, did not remember the integer at all. Found by fuzz.py (seed 6330 after 2234), tested with fpu.c
+(ext: int64/split).
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_helper.c b/src/dynarec/arm64/dynarec_arm64_helper.c
+index 1eb647f0..bf40dc07 100644
+--- a/src/dynarec/arm64/dynarec_arm64_helper.c
++++ b/src/dynarec/arm64/dynarec_arm64_helper.c
+@@ -1042,6 +1042,18 @@ static int x87_is_stcached(dynarec_arm_t* dyn, int st)
+             return 1;
+     return 0;
+ }
++// An integer (FILD m64) that leaves its register for the emulated stack as a double: keep its 64 bits too, as the
++// translated FILD does, so that a FISTP later (next block, interpreter) stores them unchanged. idx = physical ST index,
++// dbl = its double value, ll = the integer. idx is kept.
++static void x87_keep_ll(dynarec_arm_t* dyn, int ninst, int dbl, int ll, int idx)
++{
++    ADDx_REG_LSL(idx, xEmu, idx, 4);    // fpu_ll is 2 i64
++    VSTR64_U12(dbl, idx, offsetof(x64emu_t, fpu_ll));
++    VSTR64_U12(ll, idx, offsetof(x64emu_t, fpu_ll) + 8);
++    SUBx_REG(idx, idx, xEmu);
++    LSRx_IMM(idx, idx, 4);
++}
++
+ void x87_purgecache(dynarec_arm_t* dyn, int ninst, int next, int s1, int s2, int s3)
+ {
+     int ret = 0;
+@@ -1123,6 +1135,7 @@ void x87_purgecache(dynarec_arm_t* dyn, int ninst, int next, int s1, int s2, int
+                             int scratch = fpu_get_scratch(dyn, ninst);
+                             SCVTFDD(scratch, dyn->n.x87reg[i]);
+                             VSTR64_REG_LSL3(scratch, s1, s3);    // save the value
++                            x87_keep_ll(dyn, ninst, scratch, dyn->n.x87reg[i], s3);
+                             fpu_free_reg(dyn, scratch);
+                         }
+                         break;
+@@ -1395,6 +1408,7 @@ void x87_forget(dynarec_arm_t* dyn, int ninst, int s1, int s2, int st)
+         int scratch = fpu_get_scratch(dyn, ninst);
+         SCVTFDD(scratch, reg);
+         VSTR64_REG_LSL3(scratch, s1, s2);
++        x87_keep_ll(dyn, ninst, scratch, reg, s2);
+         fpu_free_reg(dyn, scratch);
+     } else {
+         VSTR64_REG_LSL3(reg, s1, s2);
+@@ -1500,6 +1514,7 @@ void x87_free(dynarec_arm_t* dyn, int ninst, int s1, int s2, int s3, int st)
+             int scratch = fpu_get_scratch(dyn, ninst);
+             SCVTFDD(scratch, reg);
+             VSTR64_REG_LSL3(scratch, s1, s2);
++            x87_keep_ll(dyn, ninst, scratch, reg, s2);
+             fpu_free_reg(dyn, scratch);
+         } else {
+             VSTR64_REG_LSL3(reg, s1, s2);
+@@ -2234,7 +2249,11 @@ static void unloadCache(dynarec_arm_t* dyn, int ninst, int stack_cnt, int s1, in
+             if(t==NEON_CACHE_ST_F) {
+                 FCVT_D_S(i, i);
+             } else if (t==NEON_CACHE_ST_I64) {
+-                SCVTFDD(i, i);
++                int scratch = fpu_get_scratch(dyn, ninst);
++                SCVTFDD(scratch, i);
++                x87_keep_ll(dyn, ninst, scratch, i, s3);
++                FMOVD(i, scratch);
++                fpu_free_reg(dyn, scratch);
+             }
+             VSTR64_REG_LSL3(i, s2, s3);
+             break;
+diff --git a/src/include/regs.h b/src/include/regs.h
+index fad69c1c..c8bc64fb 100644
+--- a/src/include/regs.h
++++ b/src/include/regs.h
+@@ -153,8 +153,8 @@ typedef struct {
+ } fpu_ld_t;
+ 
+ typedef struct {
+-	int64_t			sq;
+ 	int64_t			sref;
++	int64_t			sq;
+ } fpu_ll_t;
+ 
+ typedef union {

@@ -45,7 +45,7 @@ and x87/SSE state. `fuzz.py run --presets tso,compat --groups 1 --seeds 1:40000 
 WoWBox64 under qemu (`WINE_A64`, `QEMU_A64`), shrinks a differing seed and prints it. Knobs keep what a preset gives
 up on purpose out of the comparison (head of `fuzz.c`). `fuzz-expected.txt` holds this PC's values for
 `ONLY=fuzz arm-run.sh` (`fuzz.py expect --seeds 1:5000 > fuzz-expected.txt`, again after any change to `fuzz.c`).
-`join.c` is the fixed test of patches 0021 and 0022. qemu shows nothing about memory order or LRCPC3.
+`join.c` is the fixed test of patches 0021 and 0022; `fpu.c`, `lock16.c`, `fsmoffs.c`, `joinflags.c` and `faultfpu.c` those of 0023-0029 (compare with `fixed.py`; `arm-run.sh` `ONLY=fuzz` checks them against `fixed-expected/`, written by `fixed.py --expect` with all six presets). qemu shows nothing about memory order or LRCPC3.
 
 Groups 1, 2, 8, 16 agree in every preset apart from the open items of `wowbox64-patches/README.md`. Groups 4 (x87)
 and 32 (SSE float) still report differences in the strict presets that are not sorted out: the last bit of x87

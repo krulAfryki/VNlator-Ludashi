@@ -529,15 +529,12 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 
 ## Open work
 
-- [ ] WoWBox64 hang with exceptions in several threads (branch `fix/excepthang`): patch 0030 fixes a proven endless loop (the fault handler's walk to a
-      block while others translate; shown under qemu with the walk slowed down). **Not shown to be the ~2 % hang of `smcthreads except` on real ARM**: a second,
-      rarer hang (at HLT, seen twice under qemu) is open. Next: ARM lab, `ONLY=block BLOCK_MODE=except`, with and without 0030, both with
-      `tools/vnlab/wowbox64/hang-diag.patch`; a HANG now prints where each thread stands.
+- WoWBox64 hang with exceptions in several threads: **fixed by patch 0030** (ARM lab run 22, 6 machines, `smcthreads except`: 10 hangs in 480 processes without it,
+      0 in 480 with it; the walk met changed marks 119 times there). Seen twice under qemu and not on ARM: a hang at HLT; a HANG now prints where each thread stands.
 - [ ] Owner: "Last start" on the game page after a failed start: does it show the right ending and reasons, and nothing after a normal session? Tests that draw with Compose call `ComposeQueue.wake()` first.
 - [ ] Owner: audit 3 (`tools/vnlab/research/night/audit3.md`, lab only): `winmm/0005` (waveOut position no longer 100 ms ahead: lip sync, voice-timed text)
       and `winegstreamer/0020` (XviD/MJPEG AVI now drawn as RGB32 with GDI). Open and real: the last ~85 ms of every xWMA sound are missing (cause not found).
-- [ ] WoWBox64 random x86 tests (`fuzz.c`), open: 16-bit misaligned `LOCK` (`x64run66f0.c`), x87/SSE float
-      differences in the strict presets (`tools/vnlab/wowbox64/README.md`).
+- [ ] WoWBox64 random x86 tests (`fuzz.c`; patches 0021-0029, fixed tests in `arm-run.sh` `ONLY=fuzz`, not yet on real ARM), open: seeds 207368/207900, two qemu runs that ended without output, x87/SSE float differences (`tools/vnlab/wowbox64/README.md`).
 - [ ] Owner (build 119/120 or later): a game that repeats short sounds quickly (clicks, voices) and one with CD music: `dsound/0002` (a sound restarted just as it ended stayed silent in 1 of 4 cases,
       our own `dsound/0001`), `mcicda/0003` (last 0.16 s of a track). Recordings against vanilla: `tools/vnlab/research/night/sound-check.md`; the phone's sound output is not in the lab.
 - [ ] Owner: a game that plays its sound or voices with MCI `waveaudio` and stops/pauses them (`mciwave/0001`, lab only; `mciwave.dll` is new in the patch set).

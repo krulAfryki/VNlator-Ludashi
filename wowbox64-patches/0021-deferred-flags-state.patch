@@ -1,19 +1,18 @@
-Keep the deferred flags state right around C calls and at jumps.
+Keep the deferred flags state right around C calls.
 
-"Deferred flags: none, but not stored yet" is a state of the code generator. Two places lost the store:
+"Deferred flags: none, but not stored yet" is a state of the code generator. A call into C stored it and called the
+state "stored". Where the call is on a path that normally does not run, the normal path then never stored it: the zero
+divisor checks of DIVSS and FIDIV (on since 0002) and of DIV/IDIV, and instructions done in C (FSIN, stock builds too).
+The flags of an older CMP came back over those of a later TEST, AND, BSF and the like once the block had ended. The
+state now stays "not stored yet" after a call, so code behind it stores again where it needs to.
 
-A call into C stores it and called the state "stored". Where the call is on a path that normally does not run, the
-normal path then never stored it: the zero divisor checks of DIVSS and FIDIV (on since 0002). The flags of an older
-CMP came back over those of a later TEST, AND, BSF and the like once the block had ended.
-
-A jump got no store when the target's recorded state said "not stored yet" too, or when the target was marked as not
-needing the old state, but the code behind the target is generated with the state of the path that falls into it: after
-DIV/IDIV, POPF or an instruction done in C (FSIN). Here the FSIN case fails in the stock builds too.
+Jumps need nothing: a target that is generated as "not stored yet" stores it itself. Loop bodies are the same as
+without this patch (bench.c blit, decode, unal, ftol: same instruction counts).
 
 Found with tools/vnlab/wowbox64/fuzz.c, tested with join.c.
 
 diff --git a/src/dynarec/arm64/dynarec_arm64_helper.c b/src/dynarec/arm64/dynarec_arm64_helper.c
-index 9813cec6..1eb647f0 100644
+index 060c6582..1eb647f0 100644
 --- a/src/dynarec/arm64/dynarec_arm64_helper.c
 +++ b/src/dynarec/arm64/dynarec_arm64_helper.c
 @@ -642,7 +642,7 @@ void call_c(dynarec_arm_t* dyn, int ninst, arm64_consts_t fnc, int reg, int ret,
@@ -43,39 +42,3 @@ index 9813cec6..1eb647f0 100644
      #if STEP == 0
      dyn->insts[ninst].nat_flags_op = NAT_FLAG_OP_UNUSABLE;
      #endif
-@@ -2440,9 +2440,12 @@ static void flagsCacheTransform(dynarec_arm_t* dyn, int ninst)
-     int jmp = dyn->insts[ninst].x64.jmp_insts;
-     if(jmp<0)
-         return;
--    if(dyn->insts[ninst].f_exit==dyn->insts[jmp].f_entry)  // Flags are fully known; nothing more to do
-+    if(dyn->insts[ninst].f_exit==status_none_pending || dyn->insts[jmp].df_notneeded) {
-+        if(dyn->insts[ninst].f_exit!=status_none)
-+            FORCE_DFNONE();
-         return;
--    if(dyn->insts[jmp].df_notneeded && !(dyn->insts[jmp].f_entry == status_none && dyn->insts[ninst].f_exit != status_none))
-+    }
-+    if(dyn->insts[ninst].f_exit==dyn->insts[jmp].f_entry)  // Flags are fully known; nothing more to do
-         return;
-     MESSAGE(LOG_DUMP, "\tFlags fetch ---- ninst=%d -> %d\n", ninst, jmp);
-     int go_fetch = 0;
-diff --git a/src/dynarec/dynarec_native_functions.c b/src/dynarec/dynarec_native_functions.c
-index 7c4a3dd1..a0eef515 100644
---- a/src/dynarec/dynarec_native_functions.c
-+++ b/src/dynarec/dynarec_native_functions.c
-@@ -825,10 +825,14 @@ static int flagsCacheNeedsTransform(dynarec_native_t* dyn, int ninst) {
-     if(jmp<0)
-         return 0;
-     // df_none is now a defered information
-+    // A pending "no deferred flags" is stored before the jump: code generated behind the target may take it as stored
-+    // already (the path that falls into the target stored it, as IDIV does), and then nothing ever stores it.
-+    if(dyn->insts[ninst].f_exit==status_none_pending)
-+        return 1;
-+    if(dyn->insts[jmp].df_notneeded)
-+        return dyn->insts[ninst].f_exit != status_none;
-     if(dyn->insts[ninst].f_exit==dyn->insts[jmp].f_entry)
-         return 0;
--    if(dyn->insts[jmp].df_notneeded)
--        return dyn->insts[jmp].f_entry == status_none && dyn->insts[ninst].f_exit != status_none;
-     if((dyn->insts[jmp].f_entry==status_none_pending) && (dyn->insts[ninst].f_exit!=status_none_pending))
-         return 1;
-     switch (dyn->insts[jmp].f_entry) {
