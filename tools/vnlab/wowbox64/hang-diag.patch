@@ -2,10 +2,9 @@ For test builds only (not applied by build-wowbox64.sh). Reports where a thread 
 (smcthreads.exe does when it hangs), and a walk to a block that ran into changed marks (patch 0030).
 
 diff --git a/src/custommem.c b/src/custommem.c
-index 9e8c9808..8b9e000b 100644
 --- a/src/custommem.c
 +++ b/src/custommem.c
-@@ -1700,8 +1700,12 @@ static dynablock_t* findDynablock(uintptr_t addr)
+@@ -1700,8 +1700,12 @@
          while((uintptr_t)sub<addr) {
              blockmark_t* n = NEXT_BLOCK(sub);
              // no next one, or outside of the chunk: the marks changed while we walked
@@ -20,10 +19,62 @@ index 9e8c9808..8b9e000b 100644
                  // found it!
                  if(!sub->next.fill) return NULL; // empty space?
 diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
-index 1ba75fae..7f8d5ac4 100644
 --- a/wine/wow64/threads.c
 +++ b/wine/wow64/threads.c
-@@ -358,6 +358,23 @@ static int stopped_well(HANDLE thread, uint32_t tid, guest_regs_t* regs, int* fr
+@@ -357,6 +357,44 @@
+     LONG priority, base_priority;
+ } thread_info_t;
+ 
++// DIAG: what the last look found, for get_context to put into Dr0-Dr3 (suspend.c prints them with a stale context)
++static uint32_t diag_info[4];
++static void diag_look(HANDLE thread, uint32_t tid, const CONTEXT* c)
++{
++    thread_info_t info;
++    memset(diag_info, 0, sizeof(diag_info));
++    if (NtQueryInformationThread(thread, ThreadBasicInformation, &info, sizeof(info), NULL) || !info.teb)
++        return;
++    box_thread_t* guest = info.teb->TlsSlots[WOW64_TLS_EMU];
++    if (!guest)
++        return;
++    uintptr_t pc = c->Pc, image = (uintptr_t)&__ImageBase;
++    const IMAGE_NT_HEADERS* nt = (const IMAGE_NT_HEADERS*)(image + __ImageBase.e_lfanew);
++    uintptr_t end = image + nt->OptionalHeader.SizeOfImage;
++    int locked = owns_lock(tid, NULL), where = 6;
++    if (locked)         // it stands with a lock, maybe this one: do not wait for it
++        where = 0;
++    else
++        box_mutex_lock(&my_context->mutex_dyndump);
++    if (!where) {}
++    else if (FindDynablockFromNativeAddress((void*)pc))
++        where = 1;
++    else if (WITHIN(pc, arm64_next, arm64_next_stored) || WITHIN(pc, arm64_next_invalid, arm64_next_invalid_stored)
++             || WITHIN(pc, arm64_epilog, arm64_epilog_stored))
++        where = 2;
++    else if (WITHIN(pc, arm64_crc, arm64_x31_hash_end))
++        where = 3;
++    else if (WITHIN(pc, BTCpuResetToConsistentState, (char*)BTCpuResetToConsistentState + 2048))
++        where = 4;
++    else if (WITHIN(pc, image, end))
++        where = 5;
++    if (!locked)
++        box_mutex_unlock(&my_context->mutex_dyndump);
++    diag_info[1] = guest->in_box | guest->in_fault << 1 | guest->sleeping << 2 | locked << 3 | where << 8;
++    diag_info[2] = WITHIN(pc, image, end) ? pc - image : pc;
++    diag_info[3] = WITHIN(c->Lr, image, end) ? c->Lr - image : c->Lr;
++}
++
+ // Looks at a thread that was told to stop. False when it must run on a little: it holds a lock (it stopped just after
+ // taking one, before it saw the gate) or its registers are on the way from one place to the other. A thread is only left
+ // stopped where this is true, so what it is found to hold later is what it holds now.
+@@ -368,6 +406,7 @@
+     // Wine stops a thread some time after NtSuspendThread returns: this waits for it
+     if (NtGetContextThread(thread, &context))
+         return 1;
++    diag_look(thread, tid, &context);   // DIAG
+     if (owns_lock(tid, NULL))
+         return 0;
+     // Asked now that the thread stands: one that is just starting has no TEB yet, one that ends frees it
+@@ -379,6 +418,23 @@
          return 1;
      box_mutex_lock(&my_context->mutex_dyndump);     // translated blocks come and go under it
      *from = find_registers(guest, &context, regs);
@@ -47,3 +98,29 @@ index 1ba75fae..7f8d5ac4 100644
      box_mutex_unlock(&my_context->mutex_dyndump);
      return *from != UNCLEAR && *from != RELOADING;
  }
+@@ -496,7 +552,8 @@
+     box_mutex_lock(&stop_lock);
+     close_gate(tid);
+     // Stop it while it is read. A thread the program has stopped stands well already (stop_thread).
+-    for (int i = 0;; ++i) {
++    int i;  // DIAG
++    for (i = 0;; ++i) {
+         stopped = NT_SUCCESS(NtSuspendThread(thread, NULL));
+         if (!stopped || stopped_well(thread, tid, &regs, &from) || i == ATTEMPTS)
+             break;
+@@ -507,6 +564,15 @@
+     NTSTATUS status = Wow64SystemServiceEx(id, args);
+     if (NT_SUCCESS(status) && from != IN_CPU_AREA)
+         put_registers(ULongToPtr(args[1]), &regs);
++    {   // DIAG
++        WOW64_CONTEXT* ctx = ULongToPtr(args[1]);
++        if (NT_SUCCESS(status) && (ctx->ContextFlags & WOW64_CONTEXT_DEBUG_REGISTERS) == WOW64_CONTEXT_DEBUG_REGISTERS) {
++            ctx->Dr0 = 0xd1a60000 | from | stopped << 4 | (i > 255 ? 255 : i) << 8;
++            ctx->Dr1 = diag_info[1];
++            ctx->Dr2 = diag_info[2];
++            ctx->Dr3 = diag_info[3];
++        }
++    }
+     if (stopped)
+         NtResumeThread(thread, NULL);
+     open_gate();

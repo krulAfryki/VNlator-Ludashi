@@ -134,8 +134,8 @@ jobs:
     timeout-minutes: 10
     strategy:
       matrix:
-        # Both with diagnostics (hang-diag.patch). no30: without that patch.
-        variant: [no30, with30]
+        # Both with diagnostics (hang-diag.patch). no30: without that patch. old30: its first version.
+        variant: [no30, old30, new30]
     steps:
       - uses: actions/checkout@v4
       - name: Build
@@ -144,7 +144,10 @@ jobs:
             no30)
               rm wowbox64-patches/0030-*.patch
               awk '/^diff --git a\/wine\/wow64\/threads.c/{p=1}p' tools/vnlab/wowbox64/hang-diag.patch > wowbox64-patches/9999-diag.patch ;;
-            with30)
+            old30)
+              f=$(ls wowbox64-patches/0030-*.patch); awk '/^diff --git a\/wine/{exit}1' "$f" > t && mv t "$f"
+              cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
+            new30)
               cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
             base9) rm wowbox64-patches/001*.patch ;;
             base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
@@ -213,8 +216,8 @@ jobs:
         shell: bash
         run: |
           lscpu | grep -E "Model name" || true
-          ONLY=block BLOCK_MODE=except BLOCK_SECONDS=5 RUNS=40 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
-            built/no30.dll built/with30.dll | tee result.txt
+          ONLY=stale RUNS=6 SMC_RUNS=3 BLOCK_SECONDS=10 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
+            built/no30.dll built/old30.dll built/new30.dll | tee result.txt
       - uses: actions/upload-artifact@v4
         if: always()
         with:
