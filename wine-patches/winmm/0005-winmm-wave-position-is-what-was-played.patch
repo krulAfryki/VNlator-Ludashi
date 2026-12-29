@@ -1,0 +1,29 @@
+winmm: waveOutGetPosition reports what was played
+
+It returned the frames given to the 100 ms device buffer, so it ran 75-100 ms ahead of the sound
+(stock Wine too). Windows never reports more than was played. Lip sync, text timed to the voice and
+an MCI position come from it. The frames still waiting in the buffer are now taken off.
+Test: tools/vnlab/repro/winmm-wavepos.c (position - time: 73..98 ms before).
+
+diff --git a/dlls/winmm/waveform.c b/dlls/winmm/waveform.c
+--- a/dlls/winmm/waveform.c
++++ b/dlls/winmm/waveform.c
+@@ -1898,6 +1898,18 @@
+     sample_rate = device->orig_fmt->nSamplesPerSec;
+     bytes_per_sec = device->orig_fmt->nAvgBytesPerSec;
+ 
++    /* Windows reports what was played. played_frames counts what was given to
++     * our device buffer, so take off what is still waiting there. */
++    if(device->render && device->device){
++        UINT32 pad;
++
++        if(SUCCEEDED(IAudioClient_GetCurrentPadding(device->client, &pad))){
++            if(sample_rate != device->samples_per_sec)
++                pad = MulDiv(pad, sample_rate, device->samples_per_sec);
++            played_frames -= min(pad, played_frames);
++        }
++    }
++
+     LeaveCriticalSection(&device->lock);
+ 
+     return WINMM_FramesToMMTime(time, played_frames, sample_rate, bytes_per_sec);
