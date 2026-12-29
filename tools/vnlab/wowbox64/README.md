@@ -37,6 +37,22 @@
 - Settings: `PREFIX_ENV="BOX64_DYNAREC_X87DOUBLE=1. BOX64_LOG=1."` (the dot: see
   `wowbox64-patches/README.md`).
 
+## Random code against this PC (`fuzz.c`, `fuzz.py`)
+
+`fuzz.exe` generates legal 32-bit instruction sequences from a seed (groups: 1 integer, 2 strings, 4 x87, 8 MMX,
+16 SSE integer, 32 SSE float), runs each with three start states and prints a hash of registers, defined flags, memory
+and x87/SSE state. `fuzz.py run --presets tso,compat --groups 1 --seeds 1:40000 <dll>...` compares this PC with
+WoWBox64 under qemu (`WINE_A64`, `QEMU_A64`), shrinks a differing seed and prints it. Knobs keep what a preset gives
+up on purpose out of the comparison (head of `fuzz.c`). `fuzz-expected.txt` holds this PC's values for
+`ONLY=fuzz arm-run.sh` (`fuzz.py expect --seeds 1:5000 > fuzz-expected.txt`, again after any change to `fuzz.c`).
+`join.c` is the fixed test of patches 0021 and 0022. qemu shows nothing about memory order or LRCPC3.
+
+Groups 1, 2, 8, 16 agree in every preset apart from the open items of `wowbox64-patches/README.md`. Groups 4 (x87)
+and 32 (SSE float) still report differences in the strict presets that are not sorted out: the last bit of x87
+results (double instead of 80 bits, also when stored as float with a rounding mode), signalling NaN and overflow on
+x87 loads, `FIMUL`/`FDIVRP` giving infinity where x86 does not (seed 783, stock too), NaN signs of `DPPS`, the last bit
+under a non-default MXCSR.
+
 ## Games
 
 ```sh

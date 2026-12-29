@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Builds bench.exe, litmus.exe, cpu.exe, seh-first.exe, suspend.exe, smcthreads.exe,
-# faultregs.exe, rep.exe, exc.exe and unal.exe for arm-run.sh
+# faultregs.exe, rep.exe, exc.exe, unal.exe, fuzz.exe and join.exe for arm-run.sh
 # with GCC (Clang turns MMX code into SSE2). Usage: build-exes.sh <out dir>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out=$1; mkdir -p "$out"
@@ -14,6 +14,8 @@ i686-w64-mingw32-gcc -O1 -march=i686 -msse2 -static "$here/smcthreads.c" -o "$ou
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/faultregs.c" -o "$out/faultregs.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/rep.c" -o "$out/rep.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/exc.c" -o "$out/exc.exe"
+i686-w64-mingw32-gcc -O2 -march=i686 -msse2 -mfpmath=sse -mstackrealign -static "$here/fuzz.c" -o "$out/fuzz.exe"
+i686-w64-mingw32-gcc -O1 -march=i686 -msse2 -static "$here/join.c" -o "$out/join.exe"
 gen=$(mktemp -d)                        # unal.c is large and generated
 (cd "$gen" && python3 -I "$here/unal/gen.py" > unal.c)
 for f in "$gen/unal.c" "$here/unal/main.c"; do
