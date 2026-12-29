@@ -1,10 +1,14 @@
-// Plays a real xWMA file through XAudio2 2.9: whole, a 0.5 s loop played 3 times, from the middle, and
-// Result 2026-12-29: whole and seek play sample for sample but the last 85 ms are silent although FAudio hands
-// them to its mixer (cause not found); PlayLength 4800 is cut too; a loop region repeats the whole buffer (FAudio
-// does that on purpose). PCM of the same file is complete. File: fate-suite.ffmpeg.org/xwma/ergon.xwma.
-// stream end callbacks. Record the sink and compare with xwma-check.py.
+// Plays a real xWMA file through XAudio2 2.9 and records what arrives. Modes:
+//   whole, short (PlayLength 0.1 s), seek (2 s from the middle), loop (0.5 s loop, 3 times), twice (two buffers)
+//   split   the file as three buffers of packets, queued together: one stream, must play without a seam
+//   starve  the same, each buffer submitted only when the one before has ended (a seam is expected)
+//   late    the whole file, and again after it has ended
+//   flush   1 s of the file, Stop, FlushSourceBuffers, then "seek"
+//   pause   Stop after 1 s, Start again 0.5 s later
+// Record the sink monitor and compare with xwma-check.py (whole, short, seek, loop, twice) or by hand.
+// File: fate-suite.ffmpeg.org/xwma/ergon.xwma; a PCM wav of it shows what FAudio does without WMA.
 // Build: i686-w64-mingw32-g++ -O2 -static xwma-check.cpp -o xwma-check.exe -lole32
-// Usage: xwma-check.exe file.xwma|file.wav whole|loop|seek|short|twice (a PCM wav shows what FAudio does without WMA)
+// Usage: xwma-check.exe file.xwma|file.wav mode
 #include <windows.h>
 #include <xaudio2.h>
 #include <stdio.h>
@@ -15,18 +19,28 @@
 struct Cb : IXAudio2VoiceCallback
 {
     volatile LONG ends = 0, loops = 0, streams = 0;
+    IXAudio2SourceVoice *voice = 0;
+    std::string log;
+    void note(const char *what, void *context = 0)
+    {
+        char line[64];
+        XAUDIO2_VOICE_STATE st = {};
+        if (voice) voice->GetState(&st, 0);
+        snprintf(line, sizeof(line), " %s %d @%u q%u;", what, (int)(INT_PTR)context, (unsigned)st.SamplesPlayed, (unsigned)st.BuffersQueued);
+        log += line;
+    }
     void STDMETHODCALLTYPE OnVoiceProcessingPassStart(UINT32) override {}
     void STDMETHODCALLTYPE OnVoiceProcessingPassEnd() override {}
-    void STDMETHODCALLTYPE OnStreamEnd() override { streams++; }
-    void STDMETHODCALLTYPE OnBufferStart(void *) override {}
-    void STDMETHODCALLTYPE OnBufferEnd(void *) override { ends++; }
+    void STDMETHODCALLTYPE OnStreamEnd() override { streams++; note("stream end"); }
+    void STDMETHODCALLTYPE OnBufferStart(void *c) override { note("start", c); }
+    void STDMETHODCALLTYPE OnBufferEnd(void *c) override { ends++; note("end", c); }
     void STDMETHODCALLTYPE OnLoopEnd(void *) override { loops++; }
     void STDMETHODCALLTYPE OnVoiceError(void *, HRESULT hr) override { printf("FAIL voice error %#lx\n", hr); }
 } cb;
 
 int main(int argc, char **argv)
 {
-    static BYTE file[4 << 20], fmt[64];
+    static BYTE file[16 << 20], fmt[64];
     BYTE *data = 0, *dpds = 0;
     DWORD size, data_size = 0, dpds_size = 0, p;
     std::string mode = argc > 2 ? argv[2] : "whole";
@@ -64,22 +78,73 @@ int main(int argc, char **argv)
     }
     else if (mode == "seek") { b.PlayBegin = 7 * rate + 123; b.PlayLength = 2 * rate; expect = 2 * rate; }
     else if (mode == "short") { b.PlayLength = rate / 10; expect = rate / 10; }
-    if (mode == "twice")
-    {
-        b.Flags = 0;
-        s->SubmitSourceBuffer(&b, packets ? &w : NULL);
-        b.Flags = XAUDIO2_END_OF_STREAM;
-        expect = 2 * total;
-    }
-    hr = s->SubmitSourceBuffer(&b, packets ? &w : NULL);
-    printf("INFO submit %#lx\n", hr);
     DWORD t = GetTickCount();
-    s->Start(0);
     XAUDIO2_VOICE_STATE st;
-    do { Sleep(5); s->GetState(&st, 0); } while (st.BuffersQueued && GetTickCount() - t < 45000);
+    cb.voice = s;
+    auto wait = [&] { do { Sleep(5); s->GetState(&st, 0); } while (st.BuffersQueued && GetTickCount() - t < 45000); };
+    if (mode == "split" || mode == "starve")
+    {
+        static UINT32 part[3][4096];
+        UINT32 first = 0;
+        s->Start(0);
+        for (int i = 0; i < 3; i++)
+        {
+            UINT32 end = packets * (i + 1) / 3, before = first ? cum[first - 1] : 0, n;
+            for (n = 0; first + n < end; n++) part[i][n] = cum[first + n] - before;
+            XAUDIO2_BUFFER c = {i == 2 ? XAUDIO2_END_OF_STREAM : 0u, (end - first) * wf->nBlockAlign, data + first * wf->nBlockAlign};
+            XAUDIO2_BUFFER_WMA cw = {part[i], n};
+            c.pContext = (void *)(INT_PTR)(i + 1);
+            hr = s->SubmitSourceBuffer(&c, &cw);
+            if (FAILED(hr)) printf("FAIL submit %#lx\n", hr);
+            first = end;
+            if (mode == "starve") wait();
+        }
+        wait();
+    }
+    else
+    {
+        if (mode == "twice")
+        {
+            b.Flags = 0;
+            b.pContext = (void *)1;
+            s->SubmitSourceBuffer(&b, packets ? &w : NULL);
+            b.Flags = XAUDIO2_END_OF_STREAM;
+            b.pContext = (void *)2;
+            expect = 2 * total;
+        }
+        hr = s->SubmitSourceBuffer(&b, packets ? &w : NULL);
+        printf("INFO submit %#lx\n", hr);
+        s->Start(0);
+        if (mode == "late")
+        {
+            wait();
+            Sleep(300);
+            s->SubmitSourceBuffer(&b, packets ? &w : NULL);
+        }
+        if (mode == "flush" || mode == "pause")
+        {
+            Sleep(1000);
+            s->Stop(0);
+            Sleep(200);
+            s->GetState(&st, 0);
+            printf("INFO stopped at %u\n", (unsigned)st.SamplesPlayed);
+            if (mode == "flush")
+            {
+                s->FlushSourceBuffers();
+                Sleep(100);
+                b.PlayBegin = 7 * rate + 123;
+                b.PlayLength = 2 * rate;
+                s->SubmitSourceBuffer(&b, packets ? &w : NULL);
+            }
+            Sleep(200);
+            s->Start(0);
+        }
+        wait();
+    }
     printf("INFO done after %lu ms (%u), played %u (expected %u), buffer ends %ld, loop ends %ld, stream ends %ld\n",
            GetTickCount() - t, expect * 1000 / rate, (unsigned)st.SamplesPlayed, (unsigned)expect,
            cb.ends, cb.loops, cb.streams);
+    printf("INFO calls:%s\n", cb.log.c_str());
     Sleep(1500);
     xa->Release();
     return 0;

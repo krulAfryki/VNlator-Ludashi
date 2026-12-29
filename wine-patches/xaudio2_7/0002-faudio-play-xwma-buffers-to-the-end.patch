@@ -1,0 +1,375 @@
+faudio: play xWMA buffers to their end
+
+The WMAv2 decoder of the host (FFmpeg through GStreamer, which leaves the
+priming samples in) starts every stream with two frames which are not part of
+the sound and not counted in the packet sizes of the buffer. They were played,
+and the same number of frames was cut off at the end. Drop them, and get the
+last frames out by draining the decoder. A queued buffer which continues the
+stream (a xWMA file split into pieces) is decoded without a break.
+
+---
+--- a/libs/faudio/src/FAudio.c	2026-12-29 16:10:46.348078284 +0000
++++ b/libs/faudio/src/FAudio.c	2026-12-29 16:11:31.108223429 +0000
+@@ -2960,6 +2960,10 @@
+ 
+ 	voice->src.flush_buffer_count += voice->src.queued_buffer_count - offset;
+ 	voice->src.queued_buffer_count = offset;
++#ifdef HAVE_WMADEC
++	if (voice->src.wmadec)
++		FAudio_WMADEC_flush(voice);
++#endif /* HAVE_WMADEC */
+ 
+ 	FAudio_PlatformUnlockMutex(voice->src.bufferLock);
+ 	LOG_MUTEX_UNLOCK(voice->audio, voice->src.bufferLock)
+--- a/libs/faudio/src/FAudio_internal.h	2026-12-29 16:10:46.348132370 +0000
++++ b/libs/faudio/src/FAudio_internal.h	2026-12-29 16:11:31.107532415 +0000
+@@ -805,6 +805,7 @@
+ uint32_t FAudio_WMADEC_init(FAudioSourceVoice *pSourceVoice, uint32_t type);
+ void FAudio_WMADEC_free(FAudioSourceVoice *voice);
+ void FAudio_WMADEC_end_buffer(FAudioSourceVoice *voice);
++void FAudio_WMADEC_flush(FAudioSourceVoice *voice);
+ #endif /* HAVE_WMADEC */
+ 
+ /* Platform Functions */
+--- a/libs/faudio/src/FAudio_platform_win32_wmadec.c	2026-12-29 16:10:46.348009039 +0000
++++ b/libs/faudio/src/FAudio_platform_win32_wmadec.c	2026-12-29 16:47:46.473022703 +0000
+@@ -28,24 +28,55 @@
+ 	size_t output_size;
+ 	size_t input_pos;
+ 	size_t input_size;
+-	bool eos;
++	bool eos; /* the end of the stream has been pushed out of the decoder */
++
++	/* The decoder runs one stream across buffers which continue each other. */
++	uint32_t type;
++	bool used, stream, active, next_stale;
++	size_t skip_bytes; /* priming output still to be dropped */
++	size_t total_bytes; /* decoded size of the current buffer */
++	const uint8_t *next_data; /* following buffer, partly fed to the decoder */
++	size_t next_input_pos;
++	size_t tail_pos; /* input position in the packet of silence */
+ };
+ 
+-static void send_eos(struct FAudioWMADEC *decoder)
++/* The WMAv2 decoder puts two frames of priming before the sound, which the
++ * packet sizes of a xWMA buffer do not include. */
++static uint32_t decoder_delay(uint32_t type, uint32_t rate)
+ {
+-	HRESULT hr;
++	if (type != FAUDIO_FORMAT_WMAUDIO2) return 0;
++	return 2 * (rate <= 16000 ? 512 : rate <= 22050 ? 1024 : 2048);
++}
++
++/* The first packet of a stream has sequence number 0 and no bits which belong to
++ * a packet before it. */
++static bool starts_stream(const FAudioBuffer *buffer)
++{
++	const uint8_t *data = buffer->pAudioData;
++
++	return buffer->AudioBytes < 3 || (!(data[0] >> 4) && !data[1] && !(data[2] & 0xc0));
++}
+ 
+-	if (decoder->eos)
+-		return;
++/* The next queued buffer, if it goes on with the stream of the current one. */
++static struct queued_buffer *next_in_stream(FAudioSourceVoice *voice)
++{
++	struct queued_buffer *next;
++
++	if (	voice->src.wmadec->type == FAUDIO_FORMAT_XMAUDIO2 ||
++		voice->src.queued_buffer_count < 2 ||
++		(voice->src.queued_buffers[0].buffer.Flags & FAUDIO_END_OF_STREAM)	)
++	{
++		return NULL;
++	}
+ 
+-	hr = IMFTransform_ProcessMessage(decoder->decoder, MFT_MESSAGE_NOTIFY_END_OF_STREAM, 0);
+-	FAudio_assert(!FAILED(hr) && "Failed to send EOS!");
+-	decoder->eos = true;
++	next = &voice->src.queued_buffers[1];
++	return starts_stream(&next->buffer) ? NULL : next;
+ }
+ 
+ static HRESULT FAudio_WMAMF_ProcessInput(
+ 	FAudioVoice *voice,
+-	FAudioBuffer *buffer
++	FAudioBuffer *buffer,
++	size_t *input_pos
+ ) {
+ 	struct FAudioWMADEC *impl = voice->src.wmadec;
+ 	IMFMediaBuffer *media_buffer;
+@@ -54,9 +85,9 @@
+ 	BYTE *copy_buf;
+ 	HRESULT hr;
+ 
+-	copy_size = (DWORD)min(buffer->AudioBytes - impl->input_pos, impl->input_size);
++	copy_size = (DWORD)min(buffer->AudioBytes - *input_pos, impl->input_size);
+ 	if (!copy_size) return S_FALSE;
+-	LOG_INFO(voice->audio, "pushing %lx bytes at %Ix", copy_size, impl->input_pos);
++	LOG_INFO(voice->audio, "pushing %lx bytes at %Ix", copy_size, *input_pos);
+ 
+ 	hr = MFCreateSample(&sample);
+ 	FAudio_assert(!FAILED(hr) && "Failed to create sample!");
+@@ -71,7 +102,7 @@
+ 		&copy_size
+ 	);
+ 	FAudio_assert(!FAILED(hr) && "Failed to lock buffer bytes!");
+-	FAudio_memcpy(copy_buf, buffer->pAudioData + impl->input_pos, copy_size);
++	FAudio_memcpy(copy_buf, buffer->pAudioData + *input_pos, copy_size);
+ 	hr = IMFMediaBuffer_Unlock(media_buffer);
+ 	FAudio_assert(!FAILED(hr) && "Failed to unlock buffer bytes!");
+ 
+@@ -88,10 +119,39 @@
+ 		return hr;
+ 	}
+ 
+-	impl->input_pos += copy_size;
++	*input_pos += copy_size;
+ 	return S_OK;
+ };
+ 
++/* Gets the last frames of a stream out of the decoder. The host's WMA decoder
++ * (gst-libav) gives nothing back for WMAv1/v2 when drained, so feed it a packet
++ * of silent frames: sequence number 0, two frames, everything else zero. */
++static HRESULT FAudio_WMAMF_PushTail(FAudioVoice *voice)
++{
++	struct FAudioWMADEC *impl = voice->src.wmadec;
++	FAudioBuffer packet;
++	uint8_t *data;
++	HRESULT hr;
++
++	if (impl->type != FAUDIO_FORMAT_WMAUDIO2)
++	{
++		hr = IMFTransform_ProcessMessage(impl->decoder, MFT_MESSAGE_COMMAND_DRAIN, 0);
++		impl->eos = true;
++		return FAILED(hr) ? hr : S_OK;
++	}
++
++	if (!(data = voice->audio->pMalloc(impl->input_size))) return E_OUTOFMEMORY;
++	FAudio_zero(data, impl->input_size);
++	data[0] = 2;
++	FAudio_zero(&packet, sizeof(packet));
++	packet.pAudioData = data;
++	packet.AudioBytes = impl->input_size;
++	hr = FAudio_WMAMF_ProcessInput(voice, &packet, &impl->tail_pos);
++	voice->audio->pFree(data);
++	impl->eos = impl->tail_pos != 0;
++	return hr;
++}
++
+ static HRESULT FAudio_WMAMF_ProcessOutput(
+ 	FAudioVoice *voice,
+ 	FAudioBuffer *buffer
+@@ -141,8 +201,13 @@
+ 			);
+ 			FAudio_assert(impl->output_buf && "Failed to resize output buffer!");
+ 		}
+-		FAudio_memcpy(impl->output_buf + impl->output_pos, copy_buf, copy_size);
+-		impl->output_pos += copy_size;
++		{
++			DWORD skip = (DWORD)min(impl->skip_bytes, copy_size);
++
++			impl->skip_bytes -= skip;
++			FAudio_memcpy(impl->output_buf + impl->output_pos, copy_buf + skip, copy_size - skip);
++			impl->output_pos += copy_size - skip;
++		}
+ 		LOG_INFO(voice->audio, "pulled %lx bytes at %Ix", copy_size, impl->output_pos);
+ 		hr = IMFMediaBuffer_Unlock(media_buffer);
+ 		FAudio_assert(!FAILED(hr) && "Failed to unlock buffer bytes!");
+@@ -163,7 +228,7 @@
+ 
+ 	LOG_FUNC_ENTER(voice->audio)
+ 
+-	if (!impl->output_pos)
++	if (!impl->active)
+ 	{
+ 		if (wfx->Format.wFormatTag == FAUDIO_FORMAT_EXTENSIBLE)
+ 		{
+@@ -175,6 +240,9 @@
+ 				impl->output_size,
+ 				output_sizes[wma->PacketCount - 1]
+ 			);
++			impl->total_bytes = output_sizes[wma->PacketCount - 1] /
++				(voice->src.format->nChannels * voice->src.format->wBitsPerSample / 8) *
++				(voice->src.format->nChannels * sizeof(float));
+ 		}
+ 		else
+ 		{
+@@ -187,6 +255,7 @@
+ 				voice->src.format->nChannels *
+ 				(voice->src.format->wBitsPerSample / 8)
+ 			);
++			impl->total_bytes = 0;
+ 		}
+ 
+ 		impl->output_buf = voice->audio->pRealloc(
+@@ -195,14 +264,30 @@
+ 		);
+ 		FAudio_assert(impl->output_buf && "Failed to allocate output buffer!");
+ 
+-		LOG_INFO(voice->audio, "sending BOS to %p", impl->decoder);
+-		hr = IMFTransform_ProcessMessage(
+-			impl->decoder,
+-			MFT_MESSAGE_NOTIFY_START_OF_STREAM,
+-			0
+-		);
+-		FAudio_assert(!FAILED(hr) && "Failed to notify decoder stream start!");
+-		FAudio_WMAMF_ProcessInput(voice, &buffer->buffer);
++		if (!impl->stream)
++		{
++			if (impl->used)
++			{
++				hr = IMFTransform_ProcessMessage(impl->decoder, MFT_MESSAGE_COMMAND_FLUSH, 0);
++				FAudio_assert(!FAILED(hr) && "Failed to flush decoder!");
++			}
++			LOG_INFO(voice->audio, "sending BOS to %p", impl->decoder);
++			hr = IMFTransform_ProcessMessage(
++				impl->decoder,
++				MFT_MESSAGE_NOTIFY_START_OF_STREAM,
++				0
++			);
++			FAudio_assert(!FAILED(hr) && "Failed to notify decoder stream start!");
++			/* No priming to drop when a stream is taken up in the middle. */
++			impl->skip_bytes = !starts_stream(&buffer->buffer) ? 0 :
++				(size_t) decoder_delay(impl->type, voice->src.format->nSamplesPerSec) *
++				voice->src.format->nChannels * sizeof(float);
++			impl->output_pos = 0;
++			impl->input_pos = 0;
++			impl->tail_pos = 0;
++			impl->eos = false;
++		}
++		impl->used = impl->stream = impl->active = true;
+ 	}
+ 
+ 	samples_pos = voice->src.curBufferOffset * voice->src.format->nChannels * sizeof(float);
+@@ -214,14 +299,28 @@
+ 		if (FAILED(hr)) goto error;
+ 		if (hr == S_OK) continue;
+ 
+-		hr  = FAudio_WMAMF_ProcessInput(voice, &buffer->buffer);
++		hr = FAudio_WMAMF_ProcessInput(voice, &buffer->buffer, &impl->input_pos);
+ 		if (FAILED(hr)) goto error;
+ 		if (hr == S_OK) continue;
+ 
+ 		if (impl->eos)
+ 			break;
+ 
+-		send_eos(impl);
++		/* The end of this buffer is still in the decoder: push it out with
++		 * the following data of the stream, or drain the decoder. */
++		{
++			struct queued_buffer *next = next_in_stream(voice);
++
++			if (next)
++			{
++				impl->next_data = next->buffer.pAudioData;
++				hr = FAudio_WMAMF_ProcessInput(voice, &next->buffer, &impl->next_input_pos);
++				if (FAILED(hr)) goto error;
++				if (hr == S_OK) continue;
++			}
++		}
++
++		if (FAILED(hr = FAudio_WMAMF_PushTail(voice))) goto error;
+ 	}
+ 
+ 	if (impl->output_pos > samples_pos)
+@@ -293,6 +392,7 @@
+ 
+ 	if (!(impl = voice->audio->pMalloc(sizeof(*impl)))) return -1;
+ 	FAudio_memset(impl, 0, sizeof(*impl));
++	impl->type = type;
+ 
+ 	hr = create_wma_decoder(&decoder);
+ 	if (FAILED(hr))
+@@ -584,19 +684,6 @@
+ 	FAudio_PlatformLockMutex(voice->audio->sourceLock);
+ 	LOG_MUTEX_LOCK(voice->audio, voice->audio->sourceLock)
+ 
+-	send_eos(impl);
+-	if (impl->output_pos)
+-	{
+-		LOG_INFO(voice->audio, "sending DRAIN to %p", impl->decoder);
+-		hr = IMFTransform_ProcessMessage(
+-			impl->decoder,
+-			MFT_MESSAGE_COMMAND_DRAIN,
+-			0
+-		);
+-		FAudio_assert(!FAILED(hr) && "Failed to send DRAIN!");
+-		impl->output_pos = 0;
+-	}
+-
+ 	if (impl->output_sample) IMFSample_Release(impl->output_sample);
+ 	IMFTransform_Release(impl->decoder);
+ 	voice->audio->pFree(impl->output_buf);
+@@ -612,19 +699,68 @@
+ void FAudio_WMADEC_end_buffer(FAudioSourceVoice *voice)
+ {
+ 	struct FAudioWMADEC *impl = voice->src.wmadec;
++	struct queued_buffer *buffer = &voice->src.queued_buffers[0];
++	struct queued_buffer *next;
++	size_t frame = voice->src.format->nChannels * sizeof(float);
+ 	HRESULT hr;
+ 
+ 	LOG_FUNC_ENTER(voice->audio)
+ 
+-	send_eos(impl);
++	/* Keep the decoder running if the next buffer continues this one, which
++	 * was played up to its end. */
++	next = next_in_stream(voice);
++	if (	impl->active && next && !impl->eos && !impl->next_stale &&
++		(!impl->next_input_pos || impl->next_data == next->buffer.pAudioData) &&
++		(!buffer->buffer.PlayLength ||
++		 (buffer->buffer.PlayBegin + buffer->buffer.PlayLength) * frame == impl->total_bytes) &&
++		impl->output_pos >= impl->total_bytes	)
++	{
++		while (impl->input_pos < buffer->buffer.AudioBytes)
++		{
++			hr = FAudio_WMAMF_ProcessOutput(voice, &buffer->buffer);
++			if (FAILED(hr)) break;
++			if (hr == S_OK) continue;
++			if (FAudio_WMAMF_ProcessInput(voice, &buffer->buffer, &impl->input_pos) != S_OK) break;
++		}
++		impl->output_pos -= impl->total_bytes;
++		FAudio_memmove(impl->output_buf, impl->output_buf + impl->total_bytes, impl->output_pos);
++		impl->input_pos = impl->next_input_pos;
++	}
++	else
++	{
++		impl->stream = false;
++		impl->output_pos = 0;
++		impl->input_pos = 0;
++	}
+ 
+-	impl->output_pos = 0;
+-	impl->input_pos = 0;
++	impl->next_input_pos = 0;
++	impl->next_stale = false;
++	impl->active = false;
+ 	impl->eos = false;
+ 
+ 	LOG_FUNC_EXIT(voice->audio)
+ }
+ 
++/* Buffers were removed from the queue: all of them, or all but the current one. */
++void FAudio_WMADEC_flush(FAudioSourceVoice *voice)
++{
++	struct FAudioWMADEC *impl = voice->src.wmadec;
++
++	if (!voice->src.queued_buffer_count)
++	{
++		impl->stream = impl->active = false;
++		impl->output_pos = 0;
++		impl->input_pos = 0;
++		impl->next_input_pos = 0;
++		impl->next_stale = false;
++		impl->eos = false;
++	}
++	else if (impl->next_input_pos)
++	{
++		impl->next_stale = true;
++	}
++}
++
+ #else /* HAVE_WMADEC */
+ 
+ void decode_wma(FAudioVoice *voice, struct queued_buffer *buffer, float *dst, uint32_t sample_count)

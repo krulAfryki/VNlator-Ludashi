@@ -1,0 +1,33 @@
+wmadmod: drain and flush the WMA decoder transform
+
+IMFTransform::ProcessMessage was a stub, so the frames the decoder keeps back
+never came out and a flush left old data behind. FAudio needs both for xWMA.
+
+---
+--- a/dlls/winegstreamer/wma_decoder.c	2026-12-29 16:10:46.349743195 +0000
++++ b/dlls/winegstreamer/wma_decoder.c	2026-12-29 16:11:31.108514847 +0000
+@@ -525,8 +525,22 @@
+ 
+ static HRESULT WINAPI transform_ProcessMessage(IMFTransform *iface, MFT_MESSAGE_TYPE message, ULONG_PTR param)
+ {
+-    FIXME("iface %p, message %#x, param %p stub!\n", iface, message, (void *)param);
+-    return S_OK;
++    struct wma_decoder *decoder = impl_from_IMFTransform(iface);
++
++    TRACE("iface %p, message %#x, param %p.\n", iface, message, (void *)param);
++
++    switch (message)
++    {
++        case MFT_MESSAGE_COMMAND_DRAIN:
++            return decoder->wg_transform ? wg_transform_drain(decoder->wg_transform) : MF_E_TRANSFORM_TYPE_NOT_SET;
++
++        case MFT_MESSAGE_COMMAND_FLUSH:
++            return decoder->wg_transform ? wg_transform_flush(decoder->wg_transform) : MF_E_TRANSFORM_TYPE_NOT_SET;
++
++        default:
++            FIXME("Ignoring message %#x.\n", message);
++            return S_OK;
++    }
+ }
+ 
+ static HRESULT WINAPI transform_ProcessInput(IMFTransform *iface, DWORD id, IMFSample *sample, DWORD flags)
