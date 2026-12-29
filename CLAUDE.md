@@ -533,7 +533,8 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       0 in 480 with it; the walk met changed marks 119 times there). Seen twice under qemu and not on ARM: a hang at HLT; a HANG now prints where each thread stands.
 - [ ] Owner: "Last start" on the game page after a failed start: does it show the right ending and reasons, and nothing after a normal session? Tests that draw with Compose call `ComposeQueue.wake()` first.
 - [ ] Owner: audit 3 (`tools/vnlab/research/night/audit3.md`, lab only): `winmm/0005` (waveOut position no longer 100 ms ahead: lip sync, voice-timed text)
-      and `winegstreamer/0020` (XviD/MJPEG AVI now drawn as RGB32 with GDI). Open and real: the last ~85 ms of every xWMA sound are missing (cause not found).
+      and `winegstreamer/0020` (XviD/MJPEG AVI now drawn as RGB32 with GDI). Also a game with xWMA voices/music (XAudio2 or XACT): line ends no longer cut
+      (`xaudio2_7/0002`; lab only).
 - [ ] WoWBox64 random x86 tests (`fuzz.c`; patches 0021-0029, fixed tests in `arm-run.sh` `ONLY=fuzz`, not yet on real ARM), open: seeds 207368/207900, two qemu runs that ended without output, x87/SSE float differences (`tools/vnlab/wowbox64/README.md`).
 - [ ] Owner (build 119/120 or later): a game that repeats short sounds quickly (clicks, voices) and one with CD music: `dsound/0002` (a sound restarted just as it ended stayed silent in 1 of 4 cases,
       our own `dsound/0001`), `mcicda/0003` (last 0.16 s of a track). Recordings against vanilla: `tools/vnlab/research/night/sound-check.md`; the phone's sound output is not in the lab.

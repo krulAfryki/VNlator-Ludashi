@@ -12,14 +12,33 @@ Lab only (x86 Wine 11.9, i386, Xvfb, PulseAudio null sink). Nothing was run on a
 Tests with these: winmm `wave mci` 1 failure before and after (`mci.c:1019`, the lab's slow sink); quartz `avisplit filtergraph vmr7 vmr9`
 13 failures before and after, the same lines; amstream 0; VNprobe `ds. mci audio` 65 pass, 2 warn (no MIDI synth), 0 fail; `engine.` 50 pass, 2 warn.
 
+## xWMA lost its end (fixed after the audit)
+
+Cause: gst-libav sets `SKIP_MANUAL` for WMAv1/v2 (1.24 and 1.26 source), so FFmpeg's decoder leaves its two priming frames (4096 samples at
+32-48 kHz) in the output. The packet sizes of a xWMA buffer do not count them: FAudio played them and cut as much off the end. On drain gst-libav
+returns no last frame for these codecs. Fix: `xaudio2_7/0002` + `winegstreamer/0021`. Recorded before -> after (`ergon.xwma`, 960512 frames):
+
+| Case | Before | After |
+|---|---|---|
+| whole, last frame heard | 956422 | 960511 |
+| `PlayLength` 4800, frames heard | 2200 | 4795 |
+| 2 s from the middle (96000) | ends at 91910 | 96006 |
+| two buffers back to back | second starts with the first one's last 4096 frames | exact, no seam |
+| one stream in three buffers, queued | cut end, shifted | exact, no seam |
+| 22050 Hz (FATE `wma2-22050-stereo` rewrapped as xWMA) | 4041 frames of 48 kHz short | full length (see below) |
+
+Loops, buffer and stream callbacks and `SamplesPlayed` as before. PCM and float recordings match the file, ADPCM is the same before and after. WMAPro
+(FATE samples rewrapped) was complete before for one buffer; two buffers or three pieces are exact now too. Wine tests xaudio2_7/2_8,
+xactengine3_7, mf transform, mfplat, mfreadwrite, qasf, wmvcore: same results without and with the patches.
+In the 22050 Hz sample the last ~33 ms are all there but faded slightly differently from FFmpeg's own decode (up to 0.12 at a
+peak of 0.18): the silent packet's block length is not always the one the last frame expects. `ergon` is identical to the end.
+Not proven: the phone's GStreamer (only its source was read), 44.1 kHz and mono WMAv2 (no sample with FAudio's codec flags), Windows' own
+output. Left: a stream in several buffers whose next one is queued only after the one before has ended has a short disturbance at each seam (as
+before). XACT streaming of WMA wave banks submits the whole seek table with each piece (FAudio, not looked into). A loop region still repeats
+the whole buffer (FAudio does that on purpose; Windows not checked).
+
 ## Real, not fixed
 
-* **xWMA loses the end** (XAudio2/XACT voices and music). `tools/vnlab/repro/xwma-check.cpp` with fate-suite's `xwma/ergon.xwma`: sample exact
-  up to 956416 of 960000 frames, then silence; `PlayLength` 4800 gives 46 of 100 ms; a 2 s part from the middle loses its end too. PCM of the same
-  file is complete. FAudio's log shows that it decodes and hands over all 960512 frames, so the loss is later; cause not found. Tried and dropped,
-  no effect: `MFT_MESSAGE_COMMAND_DRAIN` in FAudio and in `wma_decoder.c` (its `ProcessMessage` is a stub).
-  A loop region in an xWMA buffer repeats the whole buffer (12 s instead of 4.5 s): FAudio does that on purpose ("WMA only supports looping
-  the whole buffer"); what Windows does was not checked.
 * **PNG and MS RLE AVI, raw YVU9 AVI: wrong colours** (`avi-colours.cpp`: `e827c3`, `0048d8`, `3360e1` for `c83c28`), also with RGB32. GStreamer 1.24
   alone converts PNG and MS RLE to YV12 correctly and swaps U and V for YVU9. No commercial VN is known to play such AVIs through DirectShow.
 * **UtVideo and zlib AVI: no picture** (`RenderFile` 0x80040218). Not looked into. UtVideo comes with a few doujin works' own codec installers;
