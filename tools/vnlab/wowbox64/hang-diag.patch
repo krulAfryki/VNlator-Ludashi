@@ -1,0 +1,49 @@
+For test builds only (not applied by build-wowbox64.sh). Reports where a thread that another one looks at really is
+(smcthreads.exe does when it hangs), and a walk to a block that ran into changed marks (patch 0030).
+
+diff --git a/src/custommem.c b/src/custommem.c
+index 9e8c9808..8b9e000b 100644
+--- a/src/custommem.c
++++ b/src/custommem.c
+@@ -1700,8 +1700,12 @@ static dynablock_t* findDynablock(uintptr_t addr)
+         while((uintptr_t)sub<addr) {
+             blockmark_t* n = NEXT_BLOCK(sub);
+             // no next one, or outside of the chunk: the marks changed while we walked
+-            if(n<=sub || (uintptr_t)n>end)
++            if(n<=sub || (uintptr_t)n>end) {
++                static int said;    // DIAG
++                if(said++<20) printf_log(LOG_NONE, "[DIAG] walk on changed marks: tid %04x pc %p mark %p next %p chunk %p\n",
++                    (unsigned)(uintptr_t)((HANDLE*)NtCurrentTeb())[9], (void*)addr, sub, n, bl->block);
+                 return NULL;
++            }
+             if((uintptr_t)n>addr) {
+                 // found it!
+                 if(!sub->next.fill) return NULL; // empty space?
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index 1ba75fae..7f8d5ac4 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -358,6 +358,23 @@ static int stopped_well(HANDLE thread, uint32_t tid, guest_regs_t* regs, int* fr
+         return 1;
+     box_mutex_lock(&my_context->mutex_dyndump);     // translated blocks come and go under it
+     *from = find_registers(guest, &context, regs);
++    {
++        static int said;    // DIAG: where a thread that somebody looks at really is
++        if (said++ < 40) {
++            dynablock_t* db = FindDynablockFromNativeAddress((void*)context.Pc);
++            printf_log(LOG_NONE, "[DIAG] tid %04x pc %p lr %p x0 %p x27 %p emu %p from %d image %p in_box %d in_fault %d sleeping %d interp %d\n",
++                tid, (void*)context.Pc, (void*)context.Lr, (void*)context.X0, (void*)context.X27, &guest->emu, *from,
++                &__ImageBase, guest->in_box, guest->in_fault, guest->sleeping, guest->emu.interpreting);
++            if (db) {
++                printf_log(LOG_NONE, "[DIAG]  db %p x64 %p+%zx isize %d block %p size %zx done %d gone %d always_test %d dirty %d hash %x\n",
++                    db, db->x64_addr, (size_t)db->x64_size, db->isize, db->block, (size_t)db->size, db->done, db->gone,
++                    db->always_test, db->dirty, db->hash);
++                uint32_t* c = (uint32_t*)context.Pc;
++                for (int i = -16; i < 16; i += 4)
++                    printf_log(LOG_NONE, "[DIAG]  %p: %08x %08x %08x %08x\n", c + i, c[i], c[i+1], c[i+2], c[i+3]);
++            }
++        }
++    }
+     box_mutex_unlock(&my_context->mutex_dyndump);
+     return *from != UNCLEAR && *from != RELOADING;
+ }

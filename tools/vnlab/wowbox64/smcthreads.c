@@ -22,6 +22,20 @@ typedef int (__cdecl *fn_t)(void);
 static unsigned char* mem;
 static volatile LONG stop, errors, rounds, faults_seen;
 static int image;
+// Where each thread of mode except stands, for the report of a hang: the last step reached, rounds done, exceptions its
+// handler saw, the kind of exception and the address it is raised at.
+enum { AT_START, AT_WRITE, AT_FLUSH, AT_RUN, AT_HANDLER, AT_HANDLED, AT_CHECKED, AT_END };
+static const char* const steps[] = { "start", "writing code", "FlushInstructionCache", "running the code",
+                                     "in the exception handler", "handler returned", "checked", "ended" };
+static volatile struct { unsigned step, k, seen, code, addr, page; DWORD tid; } state[MAXT];
+// No compiler TLS: its first use in a thread allocates, inside the exception handler.
+static int self(void)
+{
+    DWORD tid = GetCurrentThreadId();
+    for (int t = 0; t < MAXT; ++t) if (state[t].tid == tid) return t;
+    return -1;
+}
+#define STEP(x) do { if (me >= 0) state[me].step = (x); } while (0)
 
 static void fail(const char* what, unsigned a, unsigned b)
 {
@@ -202,6 +216,8 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS* p)
     EXCEPTION_RECORD* r = p->ExceptionRecord;
     CONTEXT* c = p->ContextRecord;
     expect_t* e = TlsGetValue(tls);
+    int me = self();
+    if (me >= 0) { state[me].step = AT_HANDLER; state[me].seen++; }
     if (e && e->unlock && r->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && r->ExceptionInformation[0] == 1) {
         // the registers as they were before the instruction, or between two turns of REP
         if (r->ExceptionInformation[1] != e->addr) fail("fault address", r->ExceptionInformation[1], e->addr);
@@ -254,6 +270,7 @@ static LONG CALLBACK veh(EXCEPTION_POINTERS* p)
     c->Eip += e->len;
     c->Eax += 1;
     c->EFlags &= ~0x100;
+    STEP(AT_HANDLED);
     return EXCEPTION_CONTINUE_EXECUTION;
 }
 static DWORD WINAPI except_thread(void* arg)
@@ -269,7 +286,11 @@ static DWORD WINAPI except_thread(void* arg)
     expect_t e = {0};
     TlsSetValue(tls, &e);
     unsigned char* page = mem + PAGE * (t / 4) + 1024 * (t % 4);
+    int me = t;
+    state[t].tid = GetCurrentThreadId();    // also set by the main thread, which may be late
+    state[t].page = (unsigned)(UINT_PTR)page;
     for (unsigned k = 0; !stop; ++k) {
+        state[t].k = k; STEP(AT_WRITE);
         int w = (k + t) % 5;
         unsigned char* p = page + (k % 7);
         unsigned* espv = (unsigned*)(page + 512);
@@ -286,16 +307,21 @@ static DWORD WINAPI except_thread(void* arg)
         }
         e.addr = (unsigned)(UINT_PTR)p + (w == 4 ? 1 : 0);   // a trap reports the instruction after
         e.len = kind[w].len; e.code = kind[w].code; e.esp = (unsigned)(UINT_PTR)espv;
+        state[t].code = kind[w].code; state[t].addr = e.addr;
         memcpy(p, kind[w].b, kind[w].n); p += kind[w].n;
         *p++ = 0x5d; *p++ = 0x5f; *p++ = 0x5e; *p++ = 0x5b; *p++ = 0xc3;   // pop ebp edi esi ebx; ret
+        STEP(AT_FLUSH);
         flush(page, 512);
         unsigned want = R_EAX_V + 1, before = e.count;
+        STEP(AT_RUN);
         unsigned r = ((fn_t)(page + (k % 7)))();
         if (r != want) fail("handler result", r, want);
         if (e.count != before + 1) fail("handler count", e.count - before, 1);
         e.code = 0;
+        STEP(AT_CHECKED);
         InterlockedIncrement(&rounds);
     }
+    STEP(AT_END);
     return 0;
 }
 
@@ -475,6 +501,49 @@ static const char* known_failure(const char* name)
     return NULL;
 }
 
+// CPU time of a thread in ms: a thread that spins gets more, one that waits does not.
+static unsigned cpu_ms(HANDLE h)
+{
+    FILETIME c, e, k, u;
+    if (!GetThreadTimes(h, &c, &e, &k, &u)) return 0;
+    return (unsigned)((((unsigned long long)k.dwHighDateTime << 32 | k.dwLowDateTime)
+                       + ((unsigned long long)u.dwHighDateTime << 32 | u.dwLowDateTime)) / 10000);
+}
+
+// The threads that did not end: where they stand, whether they use the CPU, and their registers. Looked at twice, 2 s
+// apart. WoWBox64 0.4.5-vn gives the registers a thread really has (patch 0009).
+static void report_hang(const HANDLE* h)
+{
+    printf("  mem=%p, %d threads, main thread %04lx\n", mem, nthreads, GetCurrentThreadId());
+    for (int look = 0; look < 2; ++look) {
+        unsigned before[MAXT];
+        for (int t = 0; t < nthreads; ++t) before[t] = cpu_ms(h[t]);
+        Sleep(2000);
+        for (int t = 0; t < nthreads; ++t) {
+            if (WaitForSingleObject(h[t], 0) != WAIT_TIMEOUT) continue;
+            unsigned used = cpu_ms(h[t]) - before[t];
+            printf("  look %d: thread %d (%04lx) %s, round %u, exception %08x at %08x, handler ran %u times, page %08x,"
+                   " %u ms CPU in 2 s\n", look, t, state[t].tid, state[t].step <= AT_END ? steps[state[t].step] : "?",
+                   state[t].k, state[t].code, state[t].addr, state[t].seen, state[t].page, used);
+            CONTEXT c = {0};
+            c.ContextFlags = CONTEXT_CONTROL | CONTEXT_INTEGER;
+            if (SuspendThread(h[t]) == (DWORD)-1) { printf("    cannot suspend: %lu\n", GetLastError()); continue; }
+            if (GetThreadContext(h[t], &c)) {
+                printf("    eip=%08lx esp=%08lx ebp=%08lx eax=%08lx ebx=%08lx ecx=%08lx edx=%08lx esi=%08lx edi=%08lx flags=%08lx\n",
+                       c.Eip, c.Esp, c.Ebp, c.Eax, c.Ebx, c.Ecx, c.Edx, c.Esi, c.Edi, c.EFlags);
+                unsigned stack[8]; SIZE_T got = 0;
+                if (ReadProcessMemory(GetCurrentProcess(), (void*)(UINT_PTR)c.Esp, stack, sizeof(stack), &got))
+                    printf("    stack %08x %08x %08x %08x %08x %08x %08x %08x\n", stack[0], stack[1], stack[2], stack[3],
+                           stack[4], stack[5], stack[6], stack[7]);
+            } else printf("    no context: %lu\n", GetLastError());
+            ResumeThread(h[t]);
+        }
+    }
+    printf("  modules: exe %p ntdll %p kernelbase %p\n", GetModuleHandleA(NULL), GetModuleHandleA("ntdll.dll"),
+           GetModuleHandleA("kernelbase.dll"));
+    fflush(stdout);
+}
+
 static int run_mode(const char* name, int seconds)
 {
     int m = 0;
@@ -494,7 +563,9 @@ static int run_mode(const char* name, int seconds)
     if (getenv("SMC_THREADS")) nthreads = atoi(getenv("SMC_THREADS")) & ~1;
     if (nthreads < 2 || nthreads > MAXT) return 2;
     for (int t = 0; t < nthreads; ++t) {
-        h[t] = CreateThread(NULL, 0, modes[m].fn, (void*)(INT_PTR)t, 0, NULL);
+        DWORD tid;
+        h[t] = CreateThread(NULL, 0, modes[m].fn, (void*)(INT_PTR)t, 0, &tid);
+        state[t].tid = tid;
     }
     // The main thread stays busy, with code of its own that it rewrites now and then.
     unsigned char* mine = mem + PAGE * (PAGES - 1);
@@ -512,6 +583,7 @@ static int run_mode(const char* name, int seconds)
     int hung = WaitForMultipleObjects(nthreads, h, TRUE, 30000) == WAIT_TIMEOUT;
     printf("%s %s %s rounds=%ld errors=%ld\n", hung ? "HANG" : errors ? "FAIL" : "PASS", name, image ? "image" : "alloc", rounds, errors);
     fflush(stdout);
+    if (hung) report_hang(h);
     ExitProcess(hung ? 4 : errors ? 1 : 0);
 }
 
