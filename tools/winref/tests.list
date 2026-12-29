@@ -16,3 +16,4 @@ font-mapper|120|probes\font-mapper.exe
 writeforf|30|probes\writeforf.exe
 cmd-forf|60|forf.bat
 nls-gdi|120|probes\nls-gdi.exe
+group-affinity|60|probes\group-affinity.exe
