@@ -536,7 +536,7 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
 - [ ] **Owner: check the 30 December work.** Leave a game on a still picture for another app and come back (not black); Majikoi and White Album 2 openings; a Yuzusoft movie: pause, skip;
       Ever17 (sprites, `wined3d/0002`); a RAR/7z with Japanese names; an installer "for all users" appears in the library; a splash screen or launcher that is not rectangular;
       a game started from the home screen; rumble in two games in a row; a longer session on 0.4.5-vn (34 patches).
-- [ ] GDI text drawn right after a DirectDraw update of the primary is painted over in the lab (0-8 of 20 kept; Windows 20 of 20, probe `w7-ddgdi`): see `research/s30/gdiperf.md`.
+- [ ] GDI text drawn right after a DirectDraw update of the primary is painted over in the lab (0-11 of 20 kept; Windows 20 of 20, probe `w7-ddgdi`). A working fix waits in `tools/vnlab/trial/`; its cost per update must be measured on a phone first: see `research/s30/gdiperf.md`.
 - [ ] MUSICA!: black full-screen start on X++, late Expose after a shrink (Windows never sends WM_PAINT late, probe `w2-paint-d3d9`): see `research/s30/engines4.md`.
 - [ ] x87 code runs about 5x slower than native on WoWBox64 (other code 1.4-3.4x), trial patch `tools/vnlab/wowbox64/trial/`; FEXCore against WoWBox64 on real ARM: workflow
       `fexbox-lab.yml` on `experimental`, report `research/s30/fexbox.md`. The default emulator for 32-bit games is the owner's decision.
