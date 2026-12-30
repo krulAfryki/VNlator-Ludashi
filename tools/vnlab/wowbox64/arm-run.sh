@@ -4,8 +4,9 @@
 # ONLY=stale: suspend gc/nest and smcthreads except on each DLL in turn (see below).
 # ONLY=block: only smcthreads' block mode (or BLOCK_MODE) on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
 # A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
-# ONLY=tso (about 3 minutes): rep.c, exc.c and unal on each DLL in each memory order; "rep|exc|unal <dll> <mode>: PASS 0"
-# is a pass, FAIL n or "no answer" a failure (patches 0017-0020).
+# CALLRET=1 or 2 (default 0) sets BOX64_DYNAREC_CALLRET for any of the modes.
+# ONLY=tso (about 3 minutes): rep.c, movs.c, exc.c and unal on each DLL in each memory order; "<test> <dll> <mode>: PASS 0"
+# is a pass, FAIL n or "no answer" a failure (patches 0017-0020, 0032, 0033; stock builds fail movs).
 # ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below), then
 # "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029 and 0031, fixed-expected/).
 # A stock044.dll next to the first DLL gets the same tests; it is expected to fail some.
@@ -57,7 +58,7 @@ run() { timeout -k 5 "$1" "$W/loader/wine" "C:\\t\\$2" ${3:-} 2>/dev/null | tr -
 
 # What the app sends for "Performance (TSO)" (Box64PresetManager, WowBox64Env); STRONGMEM varies below (1a0: 1 with ALIGNMENT=0).
 export BOX64_DYNAREC_SAFEFLAGS=1. BOX64_DYNAREC_FASTNAN=1. BOX64_DYNAREC_FASTROUND=1. BOX64_DYNAREC_X87DOUBLE=1. \
-  BOX64_DYNAREC_BIGBLOCK=3. BOX64_DYNAREC_FORWARD=512. BOX64_DYNAREC_CALLRET=0. BOX64_DYNAREC_WAIT=1. BOX64_AVX=0. BOX64_MMAP32=1.
+  BOX64_DYNAREC_BIGBLOCK=3. BOX64_DYNAREC_FORWARD=512. BOX64_DYNAREC_CALLRET=${CALLRET:-0}. BOX64_DYNAREC_WAIT=1. BOX64_AVX=0. BOX64_MMAP32=1.
 cp "$1" "$c/windows/system32/xtajit.dll"
 for dll in "$@"; do cp "$dll" "$c/windows/system32/xtajit.dll"; echo "log $(basename "$dll" .dll)"; BOX64_LOG=1. BOX64_NOBANNER=0. timeout 60 "$W/loader/wine" 'C:\t\cpu.exe' cpu.unaligned 2>&1 | tr -d '\r' | head -40; done
 lscpu | grep -E "Model name|^CPU\(s\)" || true
@@ -177,7 +178,7 @@ if [ "${ONLY:-}" = tso ]; then
     for m in $(modes "$name"); do
       mode "$m"
       phase "$name tso $m"
-      for t in rep exc unal; do
+      for t in rep movs exc unal; do
         out=$(run 90 $t.exe)
         { echo "$out" | grep -E "^(BAD|EXCEPTION)" | head -8; } | sed "s/^/  /" || true
         summary=$(echo "$out" | grep -E "^$t: " | cut -d' ' -f2- || true)

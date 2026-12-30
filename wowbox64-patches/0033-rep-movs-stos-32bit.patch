@@ -1,0 +1,46 @@
+32-bit code: copy and fill with 32 byte vector blocks in REP MOVS and REP STOS, as 64-bit code does.
+
+Upstream's vector paths were off for 32-bit programs, which copied one element per loop (memcpy and memset of
+statically linked C runtimes, old blitters): about 6 ARM instructions per dword. The same code now runs for them;
+it stops at page edges, so the registers at a fault are as before. Tested with movs.c.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_00.c b/src/dynarec/arm64/dynarec_arm64_00.c
+index 98bb39e5..c3e2efb7 100644
+--- a/src/dynarec/arm64/dynarec_arm64_00.c
++++ b/src/dynarec/arm64/dynarec_arm64_00.c
+@@ -1879,7 +1879,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                     MOVw_REG(xRSI, xRSI);
+                 }
+                 TBNZ_MARK2(xFlags, F_DF);
+-                const int vector_copy = !rex.is67 && !rex.is32bits && !rex.seg;
++                const int vector_copy = !rex.is67 && !rex.seg;
+                 const int lower = vector_copy ? fpu_get_scratch(dyn, ninst) : -1;
+                 const int upper = vector_copy ? fpu_get_scratch(dyn, ninst) : -1;
+                 if (vector_copy) {
+@@ -2027,7 +2027,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                 TBNZ_MARK2(xFlags, F_DF);
+                 const int element_shift = 2 + rex.w;
+                 const int stride = 1 << element_shift;
+-                if (!rex.is67 && !rex.is32bits && !rex.seg) {
++                if (!rex.is67 && !rex.seg) {
+                     const int page_shift = 12;
+                     const int copy_shift = 5;
+                     const int count_shift = copy_shift - element_shift;
+@@ -2426,7 +2426,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                     MOVw_REG(xRDI, xRDI);
+                 }
+                 TBNZ_MARK2(xFlags, F_DF);
+-                const int vector_fill = !rex.is67 && !rex.is32bits;
++                const int vector_fill = !rex.is67;
+                 const int fill = vector_fill ? fpu_get_scratch(dyn, ninst) : -1;
+                 if (vector_fill) {
+                     LSRx(x2, xRCX, 6);
+@@ -2533,7 +2533,7 @@ uintptr_t dynarec64_00(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                     MOVw_REG(xRDI, xRDI);
+                 }
+                 TBNZ_MARK2(xFlags, F_DF);
+-                if (!rex.is67 && !rex.is32bits) {
++                if (!rex.is67) {
+                     const int element_shift = 2 + rex.w;
+                     const int elements_per_store = 32 >> element_shift;
+                     const int fill = fpu_get_scratch(dyn, ninst);
