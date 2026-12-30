@@ -76,9 +76,13 @@ jobs:
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
           yes | "$sdk/sdkmanager" --licenses > /dev/null || true
           "$sdk/sdkmanager" "platform-tools" "emulator" "system-images;android-$API;google_apis;x86_64" > /dev/null
+          # Runners set XDG_CONFIG_HOME, which moves the default place of the virtual device.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
           echo no | "$sdk/avdmanager" create avd --force --name test --device pixel_6 \
             --package "system-images;android-$API;google_apis;x86_64"
-          cfg="$HOME/.android/avd/test.avd/config.ini"
+          cfg="$ANDROID_AVD_HOME/test.avd/config.ini"
           sed -i '/^disk.dataPartition.size=/d;/^hw.ramSize=/d;/^hw.keyboard=/d;/^vm.heapSize=/d' "$cfg"
           printf 'disk.dataPartition.size=16G\nhw.ramSize=8192\nhw.keyboard=yes\nvm.heapSize=512\n' >> "$cfg"
           "$ANDROID_HOME/emulator/emulator" -accel-check
