@@ -153,4 +153,58 @@ class GameArchiveImportTest {
         assertEquals(japanese, GameArchiveImport.likelyCharset(zip("j.zip", "windows-31j")))
         assertEquals(japanese, GameArchiveImport.likelyCharset(cp932Zip("a.zip", "a" to "a")))
     }
+
+    /** Stands in for 7-Zip: prints [listing] for `l`, [data] for `x`. The real program is not in the unit test job. */
+    private fun sevenZip(listing: String, data: String = "", exit: Int = 0, messages: String = ""): (Array<String>) -> ProcessBuilder {
+        val dir = temporary.newFolder()
+        File(dir, "list").writeText("Path = a.rar\nType = Rar\n$messages\n----------\n$listing")
+        File(dir, "data").writeText(data)
+        return { arguments ->
+            ProcessBuilder("sh", "-c", "[ $1 = l ] && cat list || cat data; exit $exit", "7zz", arguments[0]).directory(dir)
+        }
+    }
+
+    private fun item(path: String, size: Int, vararg more: String) =
+        "Path = $path\nFolder = -\nSize = $size\nEncrypted = -\n" + more.joinToString("") { "$it\n" } + "\n"
+
+    @Test fun rarIsUnpackedThroughSevenZip() {
+        val rar = temporary.newFile("game.part1.rar")
+        // A 7z has no "Folder" line, only attributes: a read-only or hidden folder is "RD" or "HD".
+        val listing = item("起動.exe", 2) + "Path = data\nFolder = +\nSize = 0\n\n" + item("data/a.txt", 3) + item("__MACOSX/x", 4) +
+            "Path = save\nSize = 0\nAttributes = HD\n\n"
+        val parent = temporary.newFolder()
+        val result = GameArchiveImport.extract(rar, japanese, parent, sevenZip = sevenZip(listing, "MZabcjunk"))
+        assertEquals("game", result.name)
+        assertEquals("MZ", File(result, "起動.exe").readText())
+        assertEquals("abc", File(result, "data/a.txt").readText())
+        assertFalse(File(result, "__MACOSX").exists())
+        assertTrue(File(result, "save").isDirectory)
+    }
+
+    @Test fun rarProblemsLeaveNothingBehind() {
+        val rar = temporary.newFile("bad.rar")
+        val parent = temporary.newFolder()
+        fun problem(tool: (Array<String>) -> ProcessBuilder) =
+            problemOf { GameArchiveImport.extract(rar, japanese, parent, sevenZip = tool) }
+        assertEquals(GameArchiveImport.Problem.UNSAFE_PATH, problem(sevenZip(item("..\\out.exe", 1), "x")))
+        assertEquals(GameArchiveImport.Problem.UNSAFE_PATH, problem(sevenZip(item("link", 1, "Symbolic Link = /sdcard"), "x")))
+        assertEquals(GameArchiveImport.Problem.UNSAFE_PATH, problem(sevenZip(item("link", 1, "Attributes = A lrwxrwxrwx"), "x")))
+        assertEquals(GameArchiveImport.Problem.ENCRYPTED, problem(sevenZip("Path = a\nSize = 1\nEncrypted = +\n")))
+        assertEquals(GameArchiveImport.Problem.MISSING_PART,
+            problem(sevenZip(item("a", 1), "x", 2, "ERROR = Missing volume : bad.part2.rar")))
+        // Too little data, too much data, and a checksum error that 7-Zip reports with its exit code.
+        assertEquals(GameArchiveImport.Problem.DAMAGED, problem(sevenZip(item("a", 5), "xy")))
+        assertEquals(GameArchiveImport.Problem.DAMAGED, problem(sevenZip(item("a", 1), "xy")))
+        val crcError = sevenZip(item("a", 1), "x", 2)
+        val listed = sevenZip(item("a", 1), "x")
+        assertEquals(GameArchiveImport.Problem.DAMAGED, problem { if (it[0] == "l") listed(it) else crcError(it) })
+        assertEquals(emptyList<String>(), parent.list()!!.toList())
+    }
+
+    @Test fun onlyTheFirstVolumeOfARarIsOffered() {
+        for (name in listOf("a.rar", "a.part1.rar", "a.part01.RAR", "a.7z", "a.7z.001"))
+            assertTrue(name, GameArchiveImport.isSupported(File(name)))
+        for (name in listOf("a.part2.rar", "a.part11.rar", "a.r00", "a.7z.002"))
+            assertFalse(name, GameArchiveImport.isSupported(File(name)))
+    }
 }

@@ -18,12 +18,14 @@ object GameScanner {
         "unins", "uninst", "アンインスト", "インストール", "設定", "setup", "config", "setting", "vcredist", "vc_redist",
         "dxsetup", "dxwebsetup", "directx", "dotnet", "ndp4", "crashhandler", "crashreport", "crashpad", "crashsender",
         "redist", "oalinst", "xnafx", "physx", "notification_helper", "破損チェック", "ファイルチェック", "サポートツール",
-        "アップデート", "update", "unwise", "wmfdist", "認証", "ユーザー登録", "ユーザ登録", "マニュアル"
+        "アップデート", "update", "unwise", "wmfdist", "認証", "ユーザー登録", "ユーザ登録", "マニュアル",
+        // BGI's installer and updaters, Visual Art's log tool, file checkers.
+        "forinstalling", "esufor", "pcinformationviewer", "tracelog", "filechk"
     )
     private val EXCLUDED_NAMES = setOf(
         "install", "installer", "bhvc", "python", "pythonw", "zsync", "zsyncmake", "ffmpeg", "createdump", "elevate",
         "7z", "7za", "unzip", "touchup", "cleanup", "register", "activation", "steamcmd",
-        "manual", "readme", "_isdel"
+        "manual", "readme", "_isdel", "checking"
     )
     private val EXCLUDED_DIRS = listOf("redist", "directx", "vcredist", "__installer", "support", "dotnet")
     private val ENGINE_EXES = setOf(
@@ -36,7 +38,7 @@ object GameScanner {
         val segments = lower.split('/')
         if (segments.dropLast(1).any { dir -> EXCLUDED_DIRS.any(dir::contains) }) return true
         val stem = segments.last().removeSuffix(".exe")
-        return stem in EXCLUDED_NAMES || stem.endsWith("conf") || EXCLUDED_PARTS.any(stem::contains)
+        return stem in EXCLUDED_NAMES || stem.endsWith("conf") || stem.endsWith("cfg") || EXCLUDED_PARTS.any(stem::contains)
     }
 
     private fun normalize(text: String) = text.lowercase(Locale.ROOT).filter(Char::isLetterOrDigit)
@@ -92,8 +94,10 @@ object GameScanner {
         }
         val ranked = rank(folder.name, exes, dataDirs)
         if (ranked.isEmpty()) return null
-        return Game(folder, ShortcutCreator.sanitizeName(NameGuess.clean(folder.name).ifEmpty { folder.name }), ranked.map { File(folder, it.path) },
-            VnEngine.forFolder(folder))
+        val candidates = ranked.map { File(folder, it.path) }
+        // Often the game lies a folder or two down, where the engine's files are.
+        val engine = VnEngine.forFolder(folder) ?: VnEngine.gameDirOf(candidates.first())?.let(VnEngine::forFolder)
+        return Game(folder, ShortcutCreator.sanitizeName(NameGuess.clean(folder.name).ifEmpty { folder.name }), candidates, engine)
     }
 
     /** One game per immediate subfolder of [root] that has a usable executable. */

@@ -59,6 +59,19 @@ class NameGuessTest {
         "Baldr Sky 1.0.2/game.exe" to "Baldr Sky",
     )
 
+    @Test fun trialMarksLeaveNoFragments() = expect(
+        "【天獄のヴィネア Trial Edition】/AdvHD.exe" to "天獄のヴィネア",
+        "鍵を隠したカゴのトリ-TRIAL VERSION-/ExHIBIT.exe" to "鍵を隠したカゴのトリ",
+        "x/tenkiame-trial.exe" to "tenkiame",
+        "KindredSpiritsDemo/game.exe" to "Kindred Spirits",
+        "蛟の巫女・体験版/game.exe" to "蛟の巫女",
+        "ひぐらしのなく頃に お試し読み版/game.exe" to "ひぐらしのなく頃に",
+        "ナマイキデレーション体験版WEB Ver/game.exe" to "ナマイキデレーション",
+        "ヤキモチストリーム体験版WEBバージョン/game.exe" to "ヤキモチストリーム",
+        "Demonbane/game.exe" to "Demonbane",
+        "Trials of Mana/game.exe" to "Trials of Mana",
+    )
+
     @Test fun japaneseTitlesStay() = expect(
         "素晴らしき日々/BGI.exe" to "素晴らしき日々",
         "[ensemble] 乙女が恋する花園 DL版/game.exe" to "乙女が恋する花園",

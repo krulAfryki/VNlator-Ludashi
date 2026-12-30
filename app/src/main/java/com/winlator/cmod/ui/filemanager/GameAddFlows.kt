@@ -301,7 +301,7 @@ class GameAddFlows(private val activity: AppCompatActivity, private val host: Ho
         work.execute {
             try {
                 var shown = 0L
-                val result = GameArchiveImport.extract(archive, charset, cancelled = cancelled::get) { done, total ->
+                val result = GameArchiveImport.extract(archive, charset, cancelled = cancelled::get, sevenZip = sevenZip(activity)) { done, total ->
                     val now = System.currentTimeMillis()
                     if (now - shown >= 150) {
                         shown = now

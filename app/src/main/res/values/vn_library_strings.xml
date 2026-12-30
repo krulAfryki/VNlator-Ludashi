@@ -43,6 +43,8 @@
     <string name="vnlib_archive_encrypted">Password protected archives are not supported</string>
     <string name="vnlib_archive_unsupported">This archive uses a compression method that is not supported (%1$s)</string>
     <string name="vnlib_archive_empty">The archive has no files</string>
+    <string name="vnlib_archive_missing_part">A part of the archive is missing: %1$s</string>
+    <string name="vnlib_archive_damaged">%1$s is damaged or not complete. Download it again.</string>
     <string name="vnlib_archive_failed">Extraction failed: %1$s</string>
     <string name="vnlib_lookup_title">Look up new games on VNDB</string>
     <string name="vnlib_lookup_summary">When a game is added, its guessed name is sent to vndb.org and you pick the entry whose title and cover it gets.</string>

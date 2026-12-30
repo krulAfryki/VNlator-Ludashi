@@ -147,7 +147,9 @@ class ContainersSettingsActivity : AppCompatActivity() {
     }
 
     private fun refresh() {
-        containersState.value = ContainerManager(this).containers.toList()
+        val manager = ContainerManager(this)
+        manager.removeLeftoversAsync()
+        containersState.value = manager.containers.toList()
     }
 
     private fun duplicateContainer(id: Int) {

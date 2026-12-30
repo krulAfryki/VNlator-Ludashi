@@ -159,6 +159,20 @@ class GameStartTest {
         assertFalse(JapaneseGame.isJapaneseArchive(file("plain.exe", pe(listOf(".text")))))
     }
 
+    @Test fun kanaNamesMarkAJapaneseRelease() {
+        // A CMVS trial: the exe is called in kana, its only resources are the tool's English version info.
+        val named = File(tmp.newFolder("nora"), "ノラと皇女.exe").apply { writeBytes(peWithLanguages(0x409)) }
+        assertTrue(JapaneseGame.isJapaneseFolder(named))
+        // ExHibit: no resources, ASCII files, the game's folder is called in Japanese.
+        val inside = File(tmp.newFolder("鍵を隠したカゴのトリ"), "ExHIBIT.exe").apply { writeBytes(pe(listOf(".text"))) }
+        assertTrue(JapaneseGame.isJapaneseFolder(inside))
+        // An English program in such a folder, and a Steam copy, stay as they are.
+        val english = File(inside.parentFile, "tool.exe").apply { writeBytes(peWithLanguages(0x409)) }
+        assertFalse(JapaneseGame.isJapaneseFolder(english))
+        File(named.parentFile, "steam_api.dll").writeText("x")
+        assertFalse(JapaneseGame.isJapaneseFolder(named))
+    }
+
     @Test fun japaneseFolderNames() {
         assertTrue(JapaneseGame.hasKana(listOf("data.xp3", "はじめに.txt")))
         assertTrue(JapaneseGame.hasKana(listOf("セットアップ.exe")))

@@ -36,16 +36,19 @@ object JapaneseGame {
     }
 
     /**
-     * For programs whose resources name no language (installers, engines without dialogs): Japanese when files next to
-     * it have kana in their names. A Steam copy is left alone, its English text may be Unicode-only code that breaks
-     * under the Japanese code page.
+     * Judged by names: a program called in kana is a Japanese release even when its resources are the English ones of
+     * the development tool. Programs whose resources name no language (installers, engines without dialogs) are Japanese
+     * when their folder or the files next to them have kana names. A Steam copy is left alone, its English text may be
+     * Unicode-only code that breaks under the Japanese code page.
      */
     @JvmStatic
     fun isJapaneseFolder(exe: File?): Boolean {
-        val names = exe?.parentFile?.list() ?: return false
+        val folder = exe?.parentFile ?: return false
+        val names = folder.list() ?: return false
         if (names.any { it.startsWith("steam_api", true) }) return false
+        if (exe.isFile && exe.name.endsWith(".exe", true) && hasKana(listOf(exe.nameWithoutExtension), halfWidth = false)) return true
         val neutral = try { resourceLanguages(exe).none { (it and 0x3ff) != 0 } } catch (e: Exception) { false }
-        return neutral && hasKana(names.asList())
+        return neutral && hasKana(names.asList() + folder.name)
     }
 
     /**

@@ -52,7 +52,11 @@ object NameGuess {
             """english|eng|japanese|jpn|jp|chinese|chs|cht|multi\d*|steam|gog|dlsite|fanza|r-?18\+?|18\+|adult|uncensored|""" +
             """decensored|patched|patch|repack|portable|cracked|crack|fitgirl|dodi|goldberg|hd|complete|trial|win32|win64|""" +
             """x86|x64|ver|installed)""" + AFTER, RegexOption.IGNORE_CASE)
-    private val JAPANESE_MARKS = Regex("""DL版|ダウンロード版|パッケージ版|通常版|初回限定版|初回版|体験版|製品版|Windows版|Win版|英語版|18禁版?""")
+    /** "Trial Edition" and the like, with the hyphens that set them off ("Title-TRIAL VERSION-", "title-trial"). */
+    private val TRIAL = Regex(
+        "-?" + BEFORE + """(?:trial|demo)(?:[ ._](?:edition|version|ver))?""" + AFTER + """(?:-(?![\p{L}\p{N}]))?""",
+        RegexOption.IGNORE_CASE)
+    private val JAPANESE_MARKS = Regex("""・?体験版\s*(?i:web)\s*(?i:ver\.?|版|バージョン)?|・?(?:体験版|お試し(?:読み)?版)|DL版|ダウンロード版|パッケージ版|通常版|初回限定版|初回版|製品版|Windows版|Win版|英語版|18禁版?""")
     private val GROUPS = Regex("""-(?:codex|skidrow|darksiders|tenoke|rune|fckdrm|plaza|tinyiso)\s*$""", RegexOption.IGNORE_CASE)
     private val CAMEL = Regex("""(?<=\p{Ll})(?=\p{Lu})|(?<=\p{Lu})(?=\p{Lu}\p{Ll}{2})""")
 
@@ -72,11 +76,11 @@ object NameGuess {
     }
 
     private fun strip(raw: String): String {
-        var text = raw.replace(GROUPS, " ").replace(VERSIONS, " ").replace('_', ' ').replace(Regex("""(?<!\d)\.|\.(?!\d)"""), " ")
+        var text = raw.replace(GROUPS, " ").replace(VERSIONS, " ").replace(TRIAL, " ").replace('_', ' ').replace(Regex("""(?<!\d)\.|\.(?!\d)"""), " ")
         if (' ' !in text.trim() && text.count { it == '-' } >= 2) text = text.replace('-', ' ')
         text = text.trim()
         if (' ' !in text) text = text.replace(CAMEL, " ")
-        text = text.replace(JAPANESE_MARKS, " ").replace(VERSIONS, " ").replace(MARKS, " ")
+        text = text.replace(JAPANESE_MARKS, " ").replace(VERSIONS, " ").replace(TRIAL, " ").replace(MARKS, " ")
         text = text.replace(Regex("""\s+"""), " ").trim()
         // Separators left over where a mark was.
         while (true) {
@@ -171,11 +175,22 @@ object NameGuess {
             when {
                 have.isEmpty() -> 0.0
                 have == wanted -> 1.0
+                otherNumber(query, name) -> 0.8 * dice(wanted, have)
                 have in wanted || wanted in have -> 0.5 + 0.45 * minOf(have.length, wanted.length) / maxOf(have.length, wanted.length)
                 else -> 0.5 * dice(wanted, have)
             }
         } ?: 0.0
     }
+
+    /** "Title 2" against "Title": one name extends the other and their numbers differ, so it is another part of a series. */
+    fun otherNumber(a: String, b: String): Boolean {
+        val first = key(a)
+        val second = key(b)
+        if (first !in second && second !in first) return false
+        return NUMBER.findAll(first).map { it.value }.toList() != NUMBER.findAll(second).map { it.value }.toList()
+    }
+
+    private val NUMBER = Regex("[0-9]+")
 
     /** A fit good enough to tick without asking. */
     fun strong(query: String, names: List<String>) = key(query).length >= 2 && similarity(query, names) >= 0.85

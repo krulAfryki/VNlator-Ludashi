@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 import com.winlator.cmod.R
 import com.winlator.cmod.container.Container
 import com.winlator.cmod.core.GameArchiveImport
+import com.winlator.cmod.core.unpack.SevenZip
 import com.winlator.cmod.core.GameScanner
 import com.winlator.cmod.ui.ThemedAlertHost
 import com.winlator.cmod.ui.theme.ThemedDialogTitle
@@ -126,6 +127,9 @@ private fun Picker(label: String, options: List<String>, onPick: (Int) -> Unit) 
     }
 }
 
+internal fun sevenZip(context: Context): ((Array<String>) -> ProcessBuilder)? =
+    if (SevenZip.isAvailable(context)) { arguments -> SevenZip.newProcess(context, *arguments) } else null
+
 internal fun archiveError(context: Context, error: Exception): String {
     val problem = (error as? GameArchiveImport.ArchiveProblem)?.problem
     return context.getString(
@@ -135,6 +139,8 @@ internal fun archiveError(context: Context, error: Exception): String {
             GameArchiveImport.Problem.ENCRYPTED -> R.string.vnlib_archive_encrypted
             GameArchiveImport.Problem.UNSUPPORTED -> R.string.vnlib_archive_unsupported
             GameArchiveImport.Problem.EMPTY -> R.string.vnlib_archive_empty
+            GameArchiveImport.Problem.MISSING_PART -> R.string.vnlib_archive_missing_part
+            GameArchiveImport.Problem.DAMAGED -> R.string.vnlib_archive_damaged
             GameArchiveImport.Problem.CANCELLED -> R.string.ui_cancelled
             else -> R.string.vnlib_archive_failed
         },
@@ -152,7 +158,9 @@ internal fun showArchiveDialog(activity: AppCompatActivity, archive: File, onExt
         val selected = charset.value
         val preview by produceState<Result<GameArchiveImport.Preview>?>(null, selected) {
             value = null
-            value = withContext(Dispatchers.IO) { runCatching { GameArchiveImport.preview(archive, selected) } }
+            value = withContext(Dispatchers.IO) {
+                runCatching { GameArchiveImport.preview(archive, selected, sevenZip = sevenZip(activity)) }
+            }
         }
         ThemedDialogTitle(stringResource(R.string.vnlib_extract_here))
         Text(archive.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)

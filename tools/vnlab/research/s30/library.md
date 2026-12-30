@@ -1,6 +1,6 @@
 # Outside the running game: library, files, import, install (2026-12-30, branch s30/library)
 
-Host unit tests: all 409 pass (`:app:testDebugUnitTest`), `test_locales.py` OK. Nothing run on a phone.
+Round one (409 unit tests passed then).
 
 ## Fixed (worst first)
 
@@ -25,14 +25,32 @@ Host unit tests: all 409 pass (`:app:testDebugUnitTest`), `test_locales.py` OK. 
 6. Removing a game on its page left the `.lnk`, so it came back (test `ShortcutRemoveTest`). The scanner no longer offers
    `UNWISE`, `wmfdist`, activation/registration tools, manuals and readme programs.
 
+## Round two (2026-12-30): all 430 unit tests pass after merging s30/batch, `test_locales.py` OK. Nothing run on a phone.
+
+7. **RAR and BCJ2/PPMd 7z are unpacked** by the 7-Zip the APK already ships (`lib7zz.so`), not by libarchive as first planned:
+   no APK growth, no new source or licence, solid RAR4 works [tested: over libarchive's 139 test archives the files equal 7-Zip's
+   own extraction, except one zip with links, which is read by the old zip path; 7-Zip run under qemu]. The app still writes every
+   file itself (path checks, names, progress, cancel, cleanup); links refused; encrypted, damaged and missing-part archives get a
+   message. Limits: zstd inside 7z is "not supported"; a 7z with encrypted headers ended 7-Zip under qemu with any password
+   (reported as a failure; phone not checked). The libarchive version is in commit f0e87bf if it is wanted after all.
+8. **Import picks** [tested: file lists of 79 trial trees, 217 exes]: games were picked right; more helper programs are skipped,
+   engine found one folder down, trial marks leave no fragments in search names, releases whose own exe is kana-named get the
+   Japanese locale.
+9. **A container copy or removal killed half way** was listed as a container: now built and removed under hidden names
+   (`ContainerCopyTest`, failed before: `xuser-2` existed during the copy).
+10. **VNDB** (`VndbMatchTest`, fails on the old code): "Title 2" was a "sure" fit (ticked, or linked by "Match covers") for
+    "Title" when the sequel was not among the results; "Match covers" took VNDB's first close result over the exact one;
+    "Log by ID" read the number in any text (`Steins;Gate 0`, a release link `r123`) as an id.
+
+Audited, nothing proven wrong [source]: updater (digest, signer, package, version checked; delta falls back), component installer
+(session gate, undo journal), component downloads (length checked, partial file removed), disc import (ISO/cue reading, killed
+imports cleaned), patch updates (hashes, staging).
+
 ## Not fixed
-- **RAR** cannot be unpacked (common for Japanese downloads); it needs a new library (licence choice). No menu entry, no message.
-- **BCJ2 7z** would need an own 7z reader (commons-compress has no multi-stream coders).
-- A container duplicate killed half way looks like a finished container.
+- A zip using LZMA or PPMd is still "not supported" (not routed to 7-Zip).
 - The shortcut editor reads every shortcut (with icons) on the UI thread; not measured.
-- Looked at and found sound: save backup/restore, font import, `.reg` path fix, container/shortcut settings writes. Only read, not
-  run. Not looked at: VNDB, updater, disc import beyond reading the code, component installer beyond its downloads.
+- Newer SiglusEngine programs with several resource languages are not judged Japanese; no evidence they fail without it.
 
 ## Owner check
-File manager: paste into the same folder, Replace, move, delete a folder. Install something from a disc into Program Files and start
+Unpack a RAR (and a .part1.rar set) with Japanese names; duplicate a container. File manager: paste into the same folder, Replace, move, delete a folder. Install something from a disc into Program Files and start
 the entry it creates.

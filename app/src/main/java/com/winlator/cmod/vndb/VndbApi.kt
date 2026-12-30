@@ -216,7 +216,9 @@ object VndbApi {
 
     /** Accepts "v17", "17", or a https://vndb.org/v17 link. */
     fun parseVnId(input: String): String? {
-        val match = Regex("""(?:vndb\.org/)?v?(\d+)""", RegexOption.IGNORE_CASE).find(input.trim()) ?: return null
+        // The whole input: a title with a number in it ("Steins;Gate 0") or a release link (r123) is not an id.
+        val match = Regex("""(?:(?:https?://)?(?:www\.)?vndb\.org/v|v?)(\d+)(?:[/?#.].*)?""", RegexOption.IGNORE_CASE)
+            .matchEntire(input.trim()) ?: return null
         return "v" + match.groupValues[1]
     }
 

@@ -1,5 +1,6 @@
 package com.winlator.cmod.core
 
+import org.apache.commons.compress.PasswordRequiredException
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.zip.ZipFile
 import org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel
@@ -32,7 +33,7 @@ object GameArchiveImport {
         val encoding: String get() = names.firstOrNull { runCatching { Charset.isSupported(it) }.getOrDefault(false) } ?: "UTF-8"
     }
 
-    enum class Problem { UNSAFE_PATH, NO_SPACE, ENCRYPTED, UNSUPPORTED, EMPTY, CANCELLED, RENAME }
+    enum class Problem { UNSAFE_PATH, NO_SPACE, ENCRYPTED, UNSUPPORTED, EMPTY, CANCELLED, RENAME, MISSING_PART, DAMAGED }
 
     class ArchiveProblem(val problem: Problem, val detail: String = "") : IOException("$problem $detail")
 
@@ -46,8 +47,50 @@ object GameArchiveImport {
 
     private fun baseName(file: File) = if (isSplit(file)) file.name.dropLast(4) else file.name
 
+    private val RAR_PART = Regex("""\.part(\d+)\.rar$""", RegexOption.IGNORE_CASE)
+
     fun isZip(file: File) = baseName(file).endsWith(".zip", true)
-    fun isSupported(file: File) = isZip(file) || baseName(file).endsWith(".7z", true)
+    private fun isSevenZ(file: File) = baseName(file).endsWith(".7z", true)
+
+    /** The file to start from: of a RAR in volumes that is "name.part1.rar", or "name.rar" before "name.r00". */
+    private fun isRar(file: File) = file.name.endsWith(".rar", true) &&
+        RAR_PART.find(file.name)?.let { it.groupValues[1].trimStart('0') == "1" } != false
+
+    fun isSupported(file: File) = isZip(file) || isSevenZ(file) || isRar(file)
+
+    /** The folder name when the archive has no single folder of its own. */
+    private fun title(file: File) = if (isRar(file) && RAR_PART.containsMatchIn(file.name)) file.name.replace(RAR_PART, "")
+        else baseName(file).substringBeforeLast('.')
+
+    /** Null when the Java readers do the job: every zip, and a 7z when there is no 7-Zip (unit tests). */
+    private fun reader(archive: File, sevenZip: ((Array<String>) -> ProcessBuilder)?): SevenZipReader? = when {
+        isZip(archive) -> null
+        sevenZip != null -> SevenZipReader(sevenZip, archive)
+        isSevenZ(archive) -> null
+        else -> throw ArchiveProblem(Problem.UNSUPPORTED, "RAR")
+    }
+
+    private fun failure(messages: String, archive: File) = ArchiveProblem(
+        when {
+            "encrypted" in messages || "Wrong password" in messages -> Problem.ENCRYPTED
+            "Unsupported" in messages -> Problem.UNSUPPORTED
+            else -> Problem.DAMAGED
+        }, if ("Unsupported" in messages) "7-Zip" else archive.name
+    )
+
+    /** The listing of [archive], or the reason why it cannot be unpacked. */
+    private fun list(reader: SevenZipReader, archive: File): List<SevenZipReader.Item> {
+        val listing = reader.list()
+        val missing = Regex("Missing volume : (.+)").find(listing.messages)
+        if (missing != null) throw ArchiveProblem(Problem.MISSING_PART, missing.groupValues[1].trim())
+        if (listing.exitCode != 0) {
+            // 7-Zip says nothing useful about a 7z whose list of names is encrypted; the Java reader does.
+            if (isSevenZ(archive) && runCatching { openSevenZ(archive).close() }.exceptionOrNull() is PasswordRequiredException)
+                throw ArchiveProblem(Problem.ENCRYPTED, archive.name)
+            throw failure(listing.messages, archive)
+        }
+        return listing.items
+    }
 
     private fun channel(archive: File): SeekableByteChannel {
         if (!isSplit(archive)) return FileChannel.open(archive.toPath(), StandardOpenOption.READ)
@@ -95,7 +138,10 @@ object GameArchiveImport {
         }
     }.getOrDefault(NameCharset.JAPANESE)
 
-    fun preview(archive: File, charset: NameCharset, limit: Int = 12): Preview {
+    fun preview(
+        archive: File, charset: NameCharset, limit: Int = 12,
+        sevenZip: ((Array<String>) -> ProcessBuilder)? = null
+    ): Preview {
         val names = ArrayList<String>()
         var count = 0
         var bytes = 0L
@@ -104,7 +150,10 @@ object GameArchiveImport {
             bytes += entry.size.coerceAtLeast(0)
             if (names.size < limit) names.add(entry.name)
         }
-        if (isZip(archive)) {
+        val reader = reader(archive, sevenZip)
+        if (reader != null) {
+            for (item in list(reader, archive)) add(Entry(item.name, item.isDirectory, item.size))
+        } else if (isZip(archive)) {
             openZip(archive, charset).use { zip ->
                 for (e in zip.entriesInPhysicalOrder) add(Entry(e.name, e.isDirectory, e.size))
             }
@@ -147,10 +196,12 @@ object GameArchiveImport {
         archive: File, charset: NameCharset, parent: File = archive.parentFile!!,
         cancelled: () -> Boolean = { false },
         freeSpace: (File) -> Long = { it.usableSpace },
+        sevenZip: ((Array<String>) -> ProcessBuilder)? = null,
         progress: (done: Long, total: Long) -> Unit = { _, _ -> }
     ): File {
+        val reader = reader(archive, sevenZip)
         val zip = if (isZip(archive)) openZip(archive, charset) else null
-        val seven = if (zip == null) openSevenZ(archive) else null
+        val seven = if (zip == null && reader == null) openSevenZ(archive) else null
         try {
             val entries = ArrayList<Entry>()
             val zipEntries = zip?.entriesInPhysicalOrder?.toList().orEmpty()
@@ -160,6 +211,14 @@ object GameArchiveImport {
                 entries.add(Entry(e.name, e.isDirectory, e.size))
             }
             seven?.entries?.forEach { entries.add(Entry(it.name, it.isDirectory, it.size)) }
+            val items = reader?.let { list(it, archive) }.orEmpty()
+            for (item in items) {
+                if (item.isEncrypted) throw ArchiveProblem(Problem.ENCRYPTED, item.name)
+                // A link is how an archive writes outside its folder; games have none.
+                if (item.isLink) throw ArchiveProblem(Problem.UNSAFE_PATH, item.name)
+                if (item.size < 0) throw ArchiveProblem(Problem.UNSUPPORTED, item.name)
+                entries.add(Entry(item.name, item.isDirectory, item.size))
+            }
 
             // Every name is checked before the first byte is written.
             val segments = entries.map { safeSegments(it.name) }
@@ -169,7 +228,7 @@ object GameArchiveImport {
             if (total + SPACE_MARGIN > freeSpace(parent)) throw ArchiveProblem(Problem.NO_SPACE)
 
             val topFolder = commonTopFolder(kept.map { segments[it] to entries[it].isDirectory })
-            val name = ShortcutCreator.sanitizeName(topFolder ?: baseName(archive).substringBeforeLast('.'))
+            val name = ShortcutCreator.sanitizeName(topFolder ?: title(archive))
             // Left over from extractions that were killed; they are hidden and can take gigabytes.
             parent.listFiles().orEmpty().filter { it.name.startsWith(TEMP_PREFIX) }.forEach { FileOps.delete(it) }
             val temp = File(parent, TEMP_PREFIX + name)
@@ -199,7 +258,34 @@ object GameArchiveImport {
                         }
                     }
                 }
-                if (zip != null) {
+                if (reader != null) {
+                    // Too little or too much data; 7-Zip's messages, complete only after it ended, say why.
+                    var broken = false
+                    val result = reader.stream { input ->
+                        // Listing order, so every entry takes its own bytes, skipped ones too.
+                        for ((index, entry) in entries.withIndex()) {
+                            if (cancelled()) throw ArchiveProblem(Problem.CANCELLED)
+                            val file = if (segments[index].isEmpty()) null else target(index)
+                            if (entry.isDirectory) file?.mkdirs()
+                            else {
+                                var left = entry.size
+                                val read = { into: ByteArray ->
+                                    if (left == 0L) -1 else {
+                                        val length = input.read(into, 0, minOf(into.size.toLong(), left).toInt())
+                                        // 7-Zip stops writing a file it cannot decode (zstd inside a 7z).
+                                        if (length < 0) broken = true else left -= length
+                                        length
+                                    }
+                                }
+                                if (file != null) write(file, read) else while (read(buffer) >= 0) Unit
+                                if (broken) return@stream
+                            }
+                        }
+                        if (input.read() >= 0) broken = true
+                    }
+                    // Checksum errors are only reported here.
+                    if (broken || result.exitCode != 0) throw failure(result.messages, archive)
+                } else if (zip != null) {
                     for (index in kept) {
                         if (cancelled()) throw ArchiveProblem(Problem.CANCELLED)
                         val file = target(index) ?: continue

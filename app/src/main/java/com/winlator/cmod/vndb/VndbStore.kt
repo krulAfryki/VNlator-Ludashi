@@ -6,6 +6,7 @@ import android.graphics.BitmapFactory
 import android.os.Environment
 import com.winlator.cmod.container.Shortcut
 import com.winlator.cmod.core.FileUtils
+import com.winlator.cmod.core.NameGuess
 import com.winlator.cmod.ui.library.LibraryImageCache
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -138,10 +139,10 @@ object VndbLinks {
 /** Library-wide VNDB helpers: bulk cover matching and the "Playing" auto label. */
 private fun normalizeTitle(text: String): String = buildString { text.lowercase().forEach { if (Character.isLetterOrDigit(it)) append(it) } }
 
-private fun isConfidentMatch(term: String, vn: VndbVn): Boolean {
+internal fun VndbLinks.isConfidentMatch(term: String, vn: VndbVn): Boolean {
     val wanted = normalizeTitle(term)
     if (wanted.length < 3) return false
-    return listOfNotNull(vn.title, vn.altTitle).map(::normalizeTitle).any { candidate ->
+    return listOfNotNull(vn.title, vn.altTitle).filterNot { NameGuess.otherNumber(term, it) }.map(::normalizeTitle).any { candidate ->
         candidate == wanted || (
             (candidate.contains(wanted) || wanted.contains(candidate)) &&
                 minOf(candidate.length, wanted.length).toDouble() / maxOf(candidate.length, wanted.length) >= 0.6
@@ -149,8 +150,12 @@ private fun isConfidentMatch(term: String, vn: VndbVn): Boolean {
     }
 }
 
+/** The best fitting of [results], when it fits well enough to link without asking. VNDB's order alone is not enough. */
+internal fun VndbLinks.pickMatch(term: String, results: List<VndbVn>): VndbVn? =
+    VndbAddGame.rank(term, results).firstOrNull { isConfidentMatch(term, it) }
+
 private fun findMatch(term: String, token: String?): VndbVn? =
-    VndbApi.search(VndbFilters(query = term), 1, token, pageSize = 5).items.firstOrNull { isConfidentMatch(term, it) }
+    VndbLinks.pickMatch(term, VndbApi.search(VndbFilters(query = term), 1, token, pageSize = 5).items)
 
 fun VndbLinks.matchLibrary(
     context: Context,

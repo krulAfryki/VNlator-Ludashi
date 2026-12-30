@@ -43,6 +43,8 @@
     <string name="vnlib_archive_encrypted">Arquivos protegidos por senha não são suportados</string>
     <string name="vnlib_archive_unsupported">Este arquivo usa um método de compressão não suportado (%1$s)</string>
     <string name="vnlib_archive_empty">O arquivo está vazio</string>
+    <string name="vnlib_archive_missing_part">Falta uma parte do arquivo compactado: %1$s</string>
+    <string name="vnlib_archive_damaged">%1$s está danificado ou incompleto. Baixe novamente.</string>
     <string name="vnlib_archive_failed">Falha na extração: %1$s</string>
     <string name="vnlib_lookup_title">Buscar jogos novos no VNDB</string>
     <string name="vnlib_lookup_summary">Ao adicionar um jogo, o nome presumido é enviado ao vndb.org e você escolhe a entrada que dá o título e a capa.</string>

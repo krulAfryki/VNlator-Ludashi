@@ -29,6 +29,11 @@ import java.util.concurrent.Executors;
 import java.util.function.BooleanSupplier;
 
 public class ContainerManager {
+    // Folders that are not (or no longer) whole containers. Their names do not start with "xuser-", so they are never listed.
+    private static final String COPYING = ".copying-";
+    private static final String REMOVING = ".removing-";
+    /** Held while folders are created, copied or removed, so none of those is taken for a leftover. */
+    private static final Object FILES = new Object();
     private final ArrayList<Container> containers = new ArrayList<>();
     private int maxContainerId = 0;
     private final File homeDir;
@@ -107,6 +112,22 @@ public class ContainerManager {
         }
     }
 
+    /** Deletes what a copy or removal left behind when the app was killed during it. */
+    public void removeLeftoversAsync() {
+        Executors.newSingleThreadExecutor().execute(this::removeLeftovers);
+    }
+
+    void removeLeftovers() {
+        synchronized (FILES) {
+            File[] files = homeDir.listFiles();
+            if (files == null) return;
+            for (File file : files) {
+                String name = file.getName();
+                if (name.startsWith(COPYING) || name.startsWith(REMOVING)) FileUtils.delete(file);
+            }
+        }
+    }
+
     public void createContainerAsync(final JSONObject data, ContentsManager contentsManager, Callback<Container> callback) {
         final Handler handler = new Handler();
         Executors.newSingleThreadExecutor().execute(() -> {
@@ -149,6 +170,12 @@ public class ContainerManager {
     }
 
     private Container createContainer(JSONObject data, ContentsManager contentsManager) {
+        synchronized (FILES) {
+            return createLocked(data, contentsManager);
+        }
+    }
+
+    private Container createLocked(JSONObject data, ContentsManager contentsManager) {
         try {
             int id = findNextContainerId();
             data.put("id", id);
@@ -190,9 +217,19 @@ public class ContainerManager {
 
 
     private boolean duplicateContainer(Container srcContainer) {
+        synchronized (FILES) {
+            removeLeftovers();
+            return duplicateLocked(srcContainer);
+        }
+    }
+
+    private boolean duplicateLocked(Container srcContainer) {
         int id = findNextContainerId();
 
-        File dstDir = new File(homeDir, ImageFs.USER + "-" + id);
+        // The copy gets its container name only when it is whole: a copy killed half way has the source's
+        // settings file and would otherwise be listed as a finished container.
+        File target = new File(homeDir, ImageFs.USER + "-" + id);
+        File dstDir = new File(homeDir, COPYING + id);
         if (!dstDir.mkdirs()) return false;
 
         // Use the refactored copy method that doesn't require a Context for File operations
@@ -217,6 +254,11 @@ public class ContainerManager {
         }
         dstContainer.setWineVersion(srcContainer.getWineVersion());
         dstContainer.saveData();
+        if (!dstContainer.getConfigFile().isFile() || !dstDir.renameTo(target)) {
+            FileUtils.delete(dstDir);
+            return false;
+        }
+        dstContainer.setRootDir(target);
 
         maxContainerId = Math.max(maxContainerId, id);
         containers.add(dstContainer);
@@ -226,7 +268,14 @@ public class ContainerManager {
 
     /** The caller must hold the container (ContainerSessionGate). */
     public boolean removeContainer(Container container) {
-        if (!FileUtils.delete(container.getRootDir())) return false;
+        synchronized (FILES) {
+            removeLeftovers();
+            // Renamed first: a half deleted container must not stay in the list.
+            File rootDir = container.getRootDir();
+            File doomed = new File(homeDir, REMOVING + rootDir.getName());
+            if (rootDir.renameTo(doomed)) FileUtils.delete(doomed);
+            else if (!FileUtils.delete(rootDir)) return false;
+        }
         containers.remove(container);
         return true;
     }
