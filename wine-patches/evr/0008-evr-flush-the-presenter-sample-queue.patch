@@ -1,0 +1,114 @@
+evr/presenter: drop scheduled samples on MFVP_MESSAGE_FLUSH.
+
+The message was unsupported, so samples waiting for their time stayed queued across a seek. A sample
+from before a backward seek is not due for the length of the jump, blocks the ones behind it, and keeps
+one of the three allocator samples busy.
+
+diff --git a/dlls/evr/presenter.c b/dlls/evr/presenter.c
+--- a/dlls/evr/presenter.c
++++ b/dlls/evr/presenter.c
+@@ -66,6 +66,7 @@
+     unsigned int back;
+     IMFSample *last_presented;
+     CRITICAL_SECTION cs;
++    unsigned int flush_count;
+ };
+ 
+ struct streaming_thread
+@@ -455,11 +456,14 @@
+     LeaveCriticalSection(&queue->cs);
+ }
+ 
+-static BOOL video_presenter_sample_queue_pop(struct video_presenter *presenter, IMFSample **sample)
++static BOOL video_presenter_sample_queue_pop(struct video_presenter *presenter, IMFSample **sample,
++        unsigned int *flush_count)
+ {
+     struct sample_queue *queue = &presenter->thread.queue;
+ 
+     EnterCriticalSection(&queue->cs);
++    if (flush_count)
++        *flush_count = queue->flush_count;
+     if (queue->used)
+     {
+         *sample = queue->samples[queue->front];
+@@ -479,7 +483,7 @@
+     struct sample_queue *queue = &presenter->thread.queue;
+     IMFSample *sample;
+ 
+-    while (video_presenter_sample_queue_pop(presenter, &sample))
++    while (video_presenter_sample_queue_pop(presenter, &sample, NULL))
+         IMFSample_Release(sample);
+ 
+     free(queue->samples);
+@@ -514,6 +518,38 @@
+             NULL, NULL, 0);
+ }
+ 
++/* Put back a sample that was popped but is not due yet, unless the queue was flushed meanwhile. */
++static void video_presenter_sample_queue_return(struct video_presenter *presenter, IMFSample *sample,
++        unsigned int flush_count)
++{
++    struct sample_queue *queue = &presenter->thread.queue;
++
++    EnterCriticalSection(&queue->cs);
++    if (queue->flush_count == flush_count)
++        video_presenter_sample_queue_push(presenter, sample, TRUE);
++    LeaveCriticalSection(&queue->cs);
++}
++
++/* Drop the samples that wait for their time. After a seek they would block newer ones, and they
++ * keep allocator samples busy. */
++static void video_presenter_flush(struct video_presenter *presenter)
++{
++    struct sample_queue *queue = &presenter->thread.queue;
++    IMFSample *sample;
++
++    presenter->flags &= ~PRESENTER_MIXER_HAS_INPUT;
++
++    if (!queue->size)
++        return;
++
++    EnterCriticalSection(&queue->cs);
++    queue->flush_count++;
++    LeaveCriticalSection(&queue->cs);
++
++    while (video_presenter_sample_queue_pop(presenter, &sample, NULL))
++        IMFSample_Release(sample);
++}
++
+ static void video_presenter_sample_present(struct video_presenter *presenter, IMFSample *sample)
+ {
+     IDirect3DSurface9 *surface, *backbuffer;
+@@ -558,10 +594,11 @@
+     unsigned int wait = 0;
+     IMFSample *sample;
+     MFTIME systime;
++    unsigned int flush_count;
+     BOOL present;
+     HRESULT hr;
+ 
+-    while (video_presenter_sample_queue_pop(presenter, &sample))
++    while (video_presenter_sample_queue_pop(presenter, &sample, &flush_count))
+     {
+         present = TRUE;
+         wait = 0;
+@@ -586,7 +623,7 @@
+         if (present)
+             video_presenter_sample_present(presenter, sample);
+         else
+-            video_presenter_sample_queue_push(presenter, sample, TRUE);
++            video_presenter_sample_queue_return(presenter, sample, flush_count);
+ 
+         IMFSample_Release(sample);
+ 
+@@ -1013,6 +1050,10 @@
+         case MFVP_MESSAGE_ENDSTREAMING:
+             hr = video_presenter_end_streaming(presenter);
+             break;
++        case MFVP_MESSAGE_FLUSH:
++            video_presenter_flush(presenter);
++            hr = S_OK;
++            break;
+         case MFVP_MESSAGE_PROCESSINPUTNOTIFY:
+             presenter->flags |= PRESENTER_MIXER_HAS_INPUT;
+             hr = video_presenter_process_input(presenter);

@@ -1,0 +1,123 @@
+mf/session: keep an allocator sample that the transform did not fill.
+
+When the transform in front of the EVR needs more input, the sample taken from the allocator for its
+output was released unused. The allocator then reports a free sample, the session pulls again, gets
+NEED_MORE_INPUT again, and so on: a busy loop on the session work queue (which also asks the source
+for more samples each round) until input arrives. Keep the sample for the next pull.
+
+diff --git a/dlls/mf/session.c b/dlls/mf/session.c
+--- a/dlls/mf/session.c
++++ b/dlls/mf/session.c
+@@ -218,6 +218,7 @@
+             IMFVideoSampleAllocatorNotify notify_cb;
+             IMFVideoSampleAllocator *allocator;
+             IMFVideoSampleAllocatorCallback *allocator_cb;
++            IMFSample *spare_sample; /* allocated, but the transform had no output for it */
+         } sink;
+         struct
+         {
+@@ -786,6 +787,13 @@
+         IMFMediaEvent_Release(event);
+ }
+ 
++static void sink_node_drop_spare_sample(struct topo_node *node)
++{
++    if (node->u.sink.spare_sample)
++        IMFSample_Release(node->u.sink.spare_sample);
++    node->u.sink.spare_sample = NULL;
++}
++
+ static void release_topo_node(struct topo_node *node)
+ {
+     unsigned int i;
+@@ -809,6 +817,7 @@
+                 IMFMediaEventGenerator_Release(node->u.transform.event_source);
+             break;
+         case MF_TOPOLOGY_OUTPUT_NODE:
++            sink_node_drop_spare_sample(node);
+             if (node->u.sink.allocator)
+                 IMFVideoSampleAllocator_Release(node->u.sink.allocator);
+             if (node->u.sink.allocator_cb)
+@@ -1107,6 +1116,7 @@
+     {
+         if (node->type == MF_TOPOLOGY_OUTPUT_NODE)
+         {
++            sink_node_drop_spare_sample(node);
+             if (node->u.sink.requests)
+             {
+                 node->u.sink.requests--; /* session_request_sample will increment this back */
+@@ -1124,7 +1134,10 @@
+     LIST_FOR_EACH_ENTRY(node, &session->presentation.nodes, struct topo_node, entry)
+     {
+         if (node->type == MF_TOPOLOGY_OUTPUT_NODE)
++        {
++            sink_node_drop_spare_sample(node);
+             IMFStreamSink_Flush(node->object.sink_stream);
++        }
+         else
+             session_flush_transform_node(node);
+     }
+@@ -3572,7 +3585,15 @@
+ 
+     if (topo_node->type == MF_TOPOLOGY_OUTPUT_NODE && topo_node->u.sink.allocator)
+     {
+-        hr = IMFVideoSampleAllocator_AllocateSample(topo_node->u.sink.allocator, sample);
++        if ((*sample = topo_node->u.sink.spare_sample))
++        {
++            topo_node->u.sink.spare_sample = NULL;
++            hr = S_OK;
++        }
++        else
++        {
++            hr = IMFVideoSampleAllocator_AllocateSample(topo_node->u.sink.allocator, sample);
++        }
+     }
+     else
+     {
+@@ -3753,6 +3774,29 @@
+     }
+ }
+ 
++/* A sample taken from the sink's allocator and released unused is reported back as free, and the
++ * session would pull again for it, get nothing again, and loop until more input arrives. Keep it
++ * for the next pull instead. */
++static void transform_node_keep_output_samples(const struct media_session *session, struct topo_node *node,
++        MFT_OUTPUT_DATA_BUFFER *buffers)
++{
++    struct topo_node *down_node;
++    DWORD input;
++    UINT i;
++
++    for (i = 0; i < node->u.transform.output_count; ++i)
++    {
++        if (!buffers[i].pSample || !(down_node = session_get_topo_node_output(session, node, i, &input)))
++            continue;
++        if (down_node->type != MF_TOPOLOGY_OUTPUT_NODE || !down_node->u.sink.allocator
++                || down_node->u.sink.spare_sample)
++            continue;
++
++        down_node->u.sink.spare_sample = buffers[i].pSample;
++        buffers[i].pSample = NULL;
++    }
++}
++
+ static BOOL transform_node_markin_need_more_input(const struct media_session *session, struct topo_node *node, MFT_OUTPUT_DATA_BUFFER *buffers)
+ {
+     BOOL need_more_input, drop_sample, have_duration, have_time;
+@@ -3903,6 +3947,8 @@
+     }
+ 
+ done:
++    if (hr == MF_E_TRANSFORM_NEED_MORE_INPUT)
++        transform_node_keep_output_samples(session, node, buffers);
+     release_output_samples(node, buffers);
+     free(buffers);
+ 
+@@ -4024,6 +4070,7 @@
+ 
+             if (SUCCEEDED(hr) && topo_node->u.sink.allocator)
+             {
++                sink_node_drop_spare_sample(topo_node);
+                 if (SUCCEEDED(hr = IMFVideoSampleAllocator_UninitializeSampleAllocator(topo_node->u.sink.allocator)))
+                     hr = IMFVideoSampleAllocator_InitializeSampleAllocator(topo_node->u.sink.allocator, 4, media_type);
+             }
