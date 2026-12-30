@@ -1,0 +1,176 @@
+user32: Note which DCs the application takes, for ddraw.
+
+__wine_app_dcs() tells how many are held and calls a hook when one is taken.
+
+diff --git a/dlls/user32/user32.spec b/dlls/user32/user32.spec
+--- a/dlls/user32/user32.spec
++++ b/dlls/user32/user32.spec
+@@ -233,7 +233,7 @@
+ @ stdcall ArrangeIconicWindows(long) NtUserArrangeIconicWindows
+ @ stdcall AttachThreadInput(long long long) NtUserAttachThreadInput
+ @ stdcall BeginDeferWindowPos(long) NtUserBeginDeferWindowPos
+-@ stdcall BeginPaint(long ptr) NtUserBeginPaint
++@ stdcall BeginPaint(long ptr)
+ @ stdcall BlockInput(long)
+ @ stdcall BringWindowToTop(long)
+ @ stdcall BroadcastSystemMessage(long ptr long long long) BroadcastSystemMessageA
+@@ -462,7 +462,7 @@
+ # @ stub EndDeferWindowPosEx
+ @ stdcall EndDialog(long long)
+ @ stdcall EndMenu() NtUserEndMenu
+-@ stdcall EndPaint(long ptr) NtUserEndPaint
++@ stdcall EndPaint(long ptr)
+ @ stub EndTask
+ # @ stub EnterReaderModeHelper
+ @ stdcall EnumChildWindows(long ptr long)
+@@ -542,8 +542,8 @@
+ @ stdcall GetCursorFrameInfo(long long long ptr ptr)
+ @ stdcall GetCursorInfo(ptr) NtUserGetCursorInfo
+ @ stdcall GetCursorPos(ptr)
+-@ stdcall GetDC(long) NtUserGetDC
+-@ stdcall GetDCEx(long long long) NtUserGetDCEx
++@ stdcall GetDC(long)
++@ stdcall GetDCEx(long long long)
+ # @ stub GetDCompositionHwndBitmap
+ # @ stub GetDesktopID
+ @ stdcall GetDesktopWindow()
+@@ -700,7 +700,7 @@
+ # @ stub GetWindowCompositionAttribute
+ # @ stub GetWindowCompositionInfo
+ @ stdcall GetWindowContextHelpId(long) NtUserGetWindowContextHelpId
+-@ stdcall GetWindowDC(long) NtUserGetWindowDC
++@ stdcall GetWindowDC(long)
+ @ stdcall GetWindowDisplayAffinity(long ptr) NtUserGetWindowDisplayAffinity
+ @ stdcall GetWindowDpiAwarenessContext(long)
+ @ stdcall GetWindowDpiHostingBehavior(long)
+@@ -983,7 +983,7 @@
+ @ stdcall RegisterWindowMessageA(str)
+ @ stdcall RegisterWindowMessageW(wstr)
+ @ stdcall ReleaseCapture() NtUserReleaseCapture
+-@ stdcall ReleaseDC(long long) NtUserReleaseDC
++@ stdcall ReleaseDC(long long)
+ # @ stub ReleaseDwmHitTestWaiters
+ @ stdcall RemoveClipboardFormatListener(long) NtUserRemoveClipboardFormatListener
+ # @ stub RemoveInjectionDevice
+@@ -1230,3 +1230,6 @@
+ @ varargs wsprintfW(wstr wstr)
+ @ stdcall wvsprintfA(ptr str ptr)
+ @ stdcall wvsprintfW(ptr wstr ptr)
++
++# for ddraw
++@ cdecl __wine_app_dcs(ptr)
+diff --git a/dlls/user32/win.c b/dlls/user32/win.c
+--- a/dlls/user32/win.c
++++ b/dlls/user32/win.c
+@@ -1856,3 +1856,111 @@
+ {
+     return TileWindows( parent, flags, NULL, 0, NULL );
+ }
++
++
++/* DCs of windows and of the desktop which the application (not one of Wine's
++ * own DLLs) has taken for drawing with GDI. ddraw shows its updates of the
++ * primary surface from another thread; it has to wait for that only when the
++ * application may draw over them. */
++static LONG app_dcs;
++static void (CDECL *app_dc_hook)(void);
++
++static BOOL called_by_app( void *caller )
++{
++    WCHAR path[MAX_PATH], *name;
++    void *module;
++
++    if (!RtlPcToFileHeader( caller, &module )) return TRUE;
++    if (memcmp( (char *)module + sizeof(IMAGE_DOS_HEADER), "Wine builtin DLL", 16 )) return TRUE;
++    /* builtin libraries which draw on behalf of the application */
++    if (!GetModuleFileNameW( module, path, ARRAY_SIZE(path) )) return FALSE;
++    name = wcsrchr( path, '\\' );
++    name = name ? name + 1 : path;
++    return !wcsnicmp( name, L"mfc", 3 ) || !wcsicmp( name, L"gdiplus.dll" );
++}
++
++static void app_dc_taken(void)
++{
++    void (CDECL *hook)(void) = app_dc_hook;
++
++    InterlockedIncrement( &app_dcs );
++    if (hook) hook();
++}
++
++static void app_dc_released(void)
++{
++    LONG count = app_dcs;
++    while (count > 0 && InterlockedCompareExchange( &app_dcs, count - 1, count ) != count) count = app_dcs;
++}
++
++/***********************************************************************
++ *		__wine_app_dcs (USER32.@)
++ *
++ * How many such DCs are held. "hook" is called whenever one is taken.
++ */
++LONG CDECL __wine_app_dcs( void (CDECL *hook)(void) )
++{
++    if (hook) app_dc_hook = hook;
++    return app_dcs;
++}
++
++/***********************************************************************
++ *		GetDC (USER32.@)
++ */
++HDC WINAPI GetDC( HWND hwnd )
++{
++    HDC hdc = NtUserGetDC( hwnd );
++    if (hdc && called_by_app( __builtin_return_address(0) )) app_dc_taken();
++    return hdc;
++}
++
++/***********************************************************************
++ *		GetDCEx (USER32.@)
++ */
++HDC WINAPI GetDCEx( HWND hwnd, HRGN clip, DWORD flags )
++{
++    HDC hdc = NtUserGetDCEx( hwnd, clip, flags );
++    if (hdc && called_by_app( __builtin_return_address(0) )) app_dc_taken();
++    return hdc;
++}
++
++/***********************************************************************
++ *		GetWindowDC (USER32.@)
++ */
++HDC WINAPI GetWindowDC( HWND hwnd )
++{
++    HDC hdc = NtUserGetWindowDC( hwnd );
++    if (hdc && called_by_app( __builtin_return_address(0) )) app_dc_taken();
++    return hdc;
++}
++
++/***********************************************************************
++ *		ReleaseDC (USER32.@)
++ */
++INT WINAPI ReleaseDC( HWND hwnd, HDC hdc )
++{
++    /* A window's own DC stays usable after it has been released. */
++    if (called_by_app( __builtin_return_address(0) )
++            && !(hwnd && (GetClassLongW( hwnd, GCL_STYLE ) & (CS_OWNDC | CS_CLASSDC))))
++        app_dc_released();
++    return NtUserReleaseDC( hwnd, hdc );
++}
++
++/***********************************************************************
++ *		BeginPaint (USER32.@)
++ */
++HDC WINAPI BeginPaint( HWND hwnd, PAINTSTRUCT *ps )
++{
++    HDC hdc = NtUserBeginPaint( hwnd, ps );
++    if (hdc && called_by_app( __builtin_return_address(0) )) app_dc_taken();
++    return hdc;
++}
++
++/***********************************************************************
++ *		EndPaint (USER32.@)
++ */
++BOOL WINAPI EndPaint( HWND hwnd, const PAINTSTRUCT *ps )
++{
++    if (called_by_app( __builtin_return_address(0) )) app_dc_released();
++    return NtUserEndPaint( hwnd, ps );
++}

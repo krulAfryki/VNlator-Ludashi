@@ -1,0 +1,134 @@
+ddraw: Wait for a present of the primary if the application draws with GDI.
+
+GDI drawing right after a Blt, Unlock or Flip was painted over by the present.
+
+diff --git a/dlls/ddraw/ddraw.c b/dlls/ddraw/ddraw.c
+--- a/dlls/ddraw/ddraw.c
++++ b/dlls/ddraw/ddraw.c
+@@ -376,6 +376,7 @@
+ 
+     TRACE("Destroying the swapchain.\n");
+ 
++    ddraw->unwaited_present = 0;
+     wined3d_swapchain_decref(ddraw->wined3d_swapchain);
+ 
+     for (i = 0; i < ddraw->numConvertedDecls; ++i)
+diff --git a/dlls/ddraw/ddraw_private.h b/dlls/ddraw/ddraw_private.h
+--- a/dlls/ddraw/ddraw_private.h
++++ b/dlls/ddraw/ddraw_private.h
+@@ -135,6 +135,9 @@
+ 
+     unsigned int frames;
+     DWORD prev_frame_time;
++
++    /* Thread which presented the primary without waiting for it, or 0. */
++    DWORD unwaited_present;
+ };
+ 
+ #define DDRAW_WINDOW_CLASS_NAME "DirectDrawDeviceWnd"
+@@ -143,6 +146,7 @@
+ void ddraw_d3dcaps1_from_7(D3DDEVICEDESC *caps1, D3DDEVICEDESC7 *caps7);
+ HRESULT ddraw_get_d3dcaps(const struct ddraw *ddraw, D3DDEVICEDESC7 *caps);
+ void ddraw_update_lost_surfaces(struct ddraw *ddraw);
++void ddraw_wait_presents(DWORD thread);
+ 
+ static inline void ddraw_set_swapchain_window(struct ddraw *ddraw, HWND window)
+ {
+diff --git a/dlls/ddraw/main.c b/dlls/ddraw/main.c
+--- a/dlls/ddraw/main.c
++++ b/dlls/ddraw/main.c
+@@ -938,3 +938,22 @@
+ 
+     return TRUE;
+ }
++
++/* Waits for presents which "thread" has issued and not waited for. */
++void ddraw_wait_presents(DWORD thread)
++{
++    struct ddraw *ddraw;
++
++    wined3d_mutex_lock();
++    LIST_FOR_EACH_ENTRY(ddraw, &global_ddraw_list, struct ddraw, ddraw_list_entry)
++    {
++        if (ddraw->unwaited_present != thread || !ddraw->primary || !ddraw->wined3d_swapchain)
++            continue;
++        ddraw->unwaited_present = 0;
++        /* Setting the palette which the swapchain has waits for wined3d's
++         * command thread and changes nothing else. */
++        wined3d_swapchain_set_palette(ddraw->wined3d_swapchain, ddraw->primary->palette
++                ? ddraw->primary->palette->wined3d_palette : NULL);
++    }
++    wined3d_mutex_unlock();
++}
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -62,6 +62,44 @@
+  * applications from drawing to the screen while we've locked the frontbuffer.
+  * We'd like to do this in wined3d instead, but for that to work wined3d needs
+  * to support windowless rendering first. */
++static LONG (CDECL *p_wine_app_dcs)(void (CDECL *hook)(void));
++static DWORD unwaited_thread;
++
++/* The application takes a DC to draw with GDI: what it presented before has
++ * to be on the screen first. Only for the thread which presented, another one
++ * may own a window which the thread holding the ddraw lock is sending to. */
++static void CDECL ddraw_app_dc_taken(void)
++{
++    if (unwaited_thread == GetCurrentThreadId())
++    {
++        unwaited_thread = 0;
++        ddraw_wait_presents(GetCurrentThreadId());
++    }
++}
++
++/* A present is executed by wined3d's command thread, after the call which
++ * asked for it has returned, and would paint over GDI drawing which follows
++ * that call (text over a picture). Wait for it, but only if the application
++ * draws with GDI: now if it holds a DC, else when it takes one. */
++static void ddraw_surface_presented(struct ddraw_surface *surface)
++{
++    static BOOL initialised;
++
++    if (!initialised)
++    {
++        HMODULE module;
++
++        initialised = TRUE;
++        /* user32 keeps a pointer to us. */
++        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
++                (const WCHAR *)ddraw_app_dc_taken, &module))
++            p_wine_app_dcs = (void *)GetProcAddress(GetModuleHandleA("user32.dll"), "__wine_app_dcs");
++    }
++    surface->ddraw->unwaited_present = unwaited_thread = GetCurrentThreadId();
++    if (p_wine_app_dcs && p_wine_app_dcs(ddraw_app_dc_taken))
++        ddraw_app_dc_taken();
++}
++
+ /* Writes to the primary (Blt, Unlock, palette changes) used to be drawn
+  * straight into the swapchain's front buffer. With EGL, and on any window
+  * system without a real front buffer, front buffer rendering is emulated:
+@@ -100,8 +138,10 @@
+         return DD_OK;
+ 
+     TRACE("Presenting %s to %s.\n", wine_dbgstr_rect(&src), wine_dbgstr_rect(&dst));
+-    return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
+-            ddraw->swapchain_window, 0, 0);
++    if (SUCCEEDED(hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
++            ddraw->swapchain_window, 0, 0)))
++        ddraw_surface_presented(surface);
++    return hr;
+ }
+ 
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+@@ -194,7 +234,9 @@
+                 ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ), surface->sub_resource_idx, rect, 0,
+                 NULL, WINED3D_TEXF_POINT)))
+         {
+-            hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, rect, rect, NULL, swap_interval, 0);
++            if (SUCCEEDED(hr = wined3d_swapchain_present(ddraw->wined3d_swapchain,
++                    rect, rect, NULL, swap_interval, 0)))
++                ddraw_surface_presented(surface);
+             ddraw->flags |= DDRAW_SWAPPED;
+         }
+         return hr;

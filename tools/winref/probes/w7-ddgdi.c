@@ -185,7 +185,10 @@ int main(int argc, char **argv)
     int trials = argc > 1 ? atoi(argv[1]) : 20, i, method, kind;
     WNDCLASSA wc = {0};
 
-    wc.style = CS_OWNDC; wc.lpfnWndProc = proc; wc.lpszClassName = "ddgdi"; wc.hInstance = GetModuleHandleA(NULL);
+    /* A kind other than "kept" alone: no DC is held and the window has no DC of its own. */
+    int hold = argc <= 2 || !strcmp(argv[2], "kept");
+
+    wc.style = hold ? CS_OWNDC : 0; wc.lpfnWndProc = proc; wc.lpszClassName = "ddgdi"; wc.hInstance = GetModuleHandleA(NULL);
     RegisterClassA(&wc);
     for (i = 0; i < 4; i++)
     {
@@ -198,7 +201,7 @@ int main(int argc, char **argv)
         wnd = CreateWindowExA(WS_EX_TOPMOST, "ddgdi", "ddgdi", WS_POPUP | WS_VISIBLE, 0, 0, 640, 480,
                 NULL, NULL, wc.hInstance, NULL);
         SetForegroundWindow(wnd); pump();
-        kept_dc = GetDC(wnd);
+        kept_dc = hold ? GetDC(wnd) : NULL;
         if (FAILED(hr = setup(full)))
             printf("%s %d: setup hr=%08lx\n", full ? "full" : "windowed", bpp, hr);
         else

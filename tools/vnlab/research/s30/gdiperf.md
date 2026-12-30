@@ -154,3 +154,23 @@ Not done: waiting only once the game has taken a window/desktop DC (user32 hook)
 **Decision: not shipped.** The patch is in `tools/vnlab/trial/` (copy it to `wine-patches/ddraw/0004-...` to build it). It makes the game's thread wait for every
 present. If a present is held back on the phone (frame limiter, vsync), a game that updates the primary in many small pieces would stall once per piece; nobody has
 measured that on a phone, and no game with lost text has been reported. Measure first (Ever17, Majikoi, a game that draws text letter by letter), then ship.
+
+## Round 5: the wait only for games which draw with GDI (`ddraw/0004` + `user32/0010`)
+
+Trigger: `user32` counts DCs from `GetDC`, `GetDCEx`, `GetWindowDC`, `BeginPaint` called by anything but Wine's own
+DLLs (MFC and gdiplus count; a `CS_OWNDC`/`CS_CLASSDC` DC stays counted after `ReleaseDC`). While one is held, ddraw
+waits right after presenting. Otherwise it waits inside the next `GetDC` (same thread as the present), before the
+game gets the DC, so also the first text is safe. A game which never takes a DC never waits.
+`w7-ddgdi`: 56/56 cases 20/20 with a kept DC in the window; 42/42 without one (`w7-ddgdi 20 fresh|paint|screen`).
+ddraw tests equal (111590 checks, 169 failures), user32 `dce`, `msg` equal; `eccheck.sh ddraw user32` EC-OK.
+Pure DirectDraw, ms per 100 frames (min of 7), without -> with: 344 -> 340, with 4 ms game work 538 -> 525, full
+screen 428 -> 430, 20 pieces per frame (20 frames) 1072 -> 1006.
+Limits: games which keep a window DC, or leak one, pay the wait (+2-3 ms per update in the lab) as do all their
+updates; `CreateDC("DISPLAY")` and a DC taken on another thread than the presenting one, after the present, are not
+waited for. Xvfb only for this version (the unconditional wait was also right on X++); not run on a phone.
+
+**Decision on round 5: not shipped, kept in `tools/vnlab/trial/` (two patches, used together; `check-arm64ec-dlls.py` then needs `__wine_app_dcs` in `NEW_EXPORTS`).**
+To solve first: (1) `called_by_app` uses `RtlPcToFileHeader`/`GetModuleFileNameW`, which take the loader lock in every `GetDC`/`BeginPaint` of every program: a thread
+inside `DllMain` which sends a message to a painting thread would hang. `VirtualQuery` and the PE's export name need no lock. (2) The hook takes the ddraw lock inside
+`GetDC`: with a second thread in `SetCooperativeLevel`/`SetWindowPos` holding it and waiting for this thread's window, both wait. (3) In 64-bit programs the return address
+is in a thunk of user32 itself, so the wait never happens there. Vanilla Wine loses the text as well and no game has been reported: do this when one is.
