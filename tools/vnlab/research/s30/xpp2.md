@@ -66,6 +66,14 @@ Not testable there: AHardwareBuffer frames (DRI3/Present, so no alias layers), A
 - VMR9, D3D9, GL (`ds.play.vmr9`, `timing.*`): per frame MIT-SHM PutImage, XSync, GetGeometry: that is the lab's Mesa software
   driver. The phone's Zink/Turnip path (DRI3) and DXVK cannot be reproduced here, so this says nothing about them.
 
+## Third round: what winex11 really sends for GDI calls (stopped early, no code change)
+[tested in the lab] A Win32 program (InvertRect, DrawFocusRect, PatBlt invert, BitBlt AND/OR/XOR, ScrollWindowEx, dashed and
+R2_NOT/XOR pens, Rectangle/Ellipse, StretchBlt, clipped ExtTextOut and BitBlt) drawn on a plain window and on a parent's DC over a
+D3D9 child (wined3d): X++ and Xvfb screenshots are equal except the cursor (fit window off). Wine sends for this only PutImage,
+CopyArea, SetClipRectangles and two PolyFillRectangle per run: no line, arc or text requests (it draws into its own surface).
+Not finished: drawing into the D3D child's own DC, a movie child, StretchBlt on a clipped DC, the hot-path timings.
+The first entry of CLAUDE.md's key findings is out of date (those gaps were closed by 660e7f2, see below).
+
 ## Core drawing gaps from the earlier notes
 
 Already closed on 2026-12-24 (660e7f2): PolyLine/PolySegment clip and raster function, PutImage raster function, CopyArea clip,
