@@ -1,0 +1,41 @@
+mfplat: do not clear large system memory buffers twice.
+
+The source reader and the media session allocate a new buffer for every converted video frame
+(3.7 MB for 720p RGB32). calloc() of such a block gets fresh zero pages from the system, so the
+memset that followed _aligned_malloc() is not needed.
+
+diff --git a/dlls/mfplat/buffer.c b/dlls/mfplat/buffer.c
+--- a/dlls/mfplat/buffer.c
++++ b/dlls/mfplat/buffer.c
+@@ -43,6 +43,7 @@
+     LONG refcount;
+ 
+     BYTE *data;
++    void *data_block;
+     DWORD max_length;
+     DWORD current_length;
+ 
+@@ -173,7 +174,7 @@
+         }
+         DeleteCriticalSection(&buffer->cs);
+         free(buffer->_2d.linear_buffer);
+-        _aligned_free(buffer->data);
++        free(buffer->data_block);
+         free(buffer);
+     }
+ 
+@@ -1361,9 +1362,12 @@
+         alignment++;
+     }
+ 
+-    if (!(buffer->data = _aligned_malloc(max_length, alignment)))
++    /* A buffer is often allocated for every video frame, and a large calloc() block is
++     * made of fresh pages that don't have to be cleared again. */
++    if (max_length > ~(SIZE_T)0 - alignment
++            || !(buffer->data_block = calloc(1, (SIZE_T)max_length + alignment)))
+         return E_OUTOFMEMORY;
+-    memset(buffer->data, 0, max_length);
++    buffer->data = (BYTE *)(((UINT_PTR)buffer->data_block + alignment - 1) & ~(UINT_PTR)(alignment - 1));
+ 
+     buffer->IMFMediaBuffer_iface.lpVtbl = vtbl;
+     buffer->refcount = 1;
