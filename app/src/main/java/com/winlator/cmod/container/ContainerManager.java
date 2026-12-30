@@ -283,6 +283,7 @@ public class ContainerManager {
     /** Cheap check for the start page: does not read the shortcuts or decode their pictures. */
     public boolean hasShortcuts() {
         for (Container container : containers) {
+            adoptPublicLinks(container.getDesktopDir());
             String[] names = container.getDesktopDir().list();
             if (names == null) continue;
             for (String name : names) if (name.endsWith(".desktop") || name.endsWith(".lnk")) return true;
@@ -290,10 +291,28 @@ public class ContainerManager {
         return false;
     }
 
+    /**
+     * Installers that install "for all users" (the prefix user is an administrator, so most do) put their
+     * shortcut on C:\\users\\Public\\Desktop. It is moved to the user's desktop, where the library looks.
+     */
+    static void adoptPublicLinks(File desktopDir) {
+        File users = desktopDir.getParentFile().getParentFile();
+        File[] links = new File(users, "Public/Desktop").listFiles((dir, name) -> name.endsWith(".lnk"));
+        if (links == null) return;
+        for (File link : links) {
+            String base = link.getName().substring(0, link.getName().length() - 4);
+            File target = new File(desktopDir, link.getName());
+            // A game of that name is in the library already: leave the link where the installer put it.
+            if (target.exists() || new File(desktopDir, base + ".desktop").exists()) continue;
+            if (desktopDir.isDirectory() || desktopDir.mkdirs()) link.renameTo(target);
+        }
+    }
+
     public ArrayList<Shortcut> loadShortcuts() {
         ArrayList<Shortcut> shortcuts = new ArrayList<>();
         for (Container container : containers) {
             File desktopDir = container.getDesktopDir();
+            adoptPublicLinks(desktopDir);
             ArrayList<File> files = new ArrayList<>();
             File[] desktopFiles = desktopDir.listFiles();
             if (desktopFiles != null) files.addAll(Arrays.asList(desktopFiles));
