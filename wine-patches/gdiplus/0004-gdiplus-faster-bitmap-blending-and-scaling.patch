@@ -1,0 +1,373 @@
+gdiplus: faster bitmap blending, colour matrices and scaled drawing
+
+Same pixels as before. 32-bit bitmap targets are blended row by row instead of with
+GdipBitmapGetPixel/SetPixel for every pixel, fades use lookup tables, opaque colours
+skip divisions and the per-pixel floor/ceil no longer switches the x87 control word.
+
+--- a/dlls/gdiplus/gdiplus.c
++++ b/dlls/gdiplus/gdiplus.c
+@@ -453,6 +453,13 @@
+         for (x=0; x<width; x++)
+         {
+             BYTE alpha=src[3];
++            if (alpha == 0xff || !alpha)
++            {
++                *(DWORD *)dst = alpha ? *(const DWORD *)src : 0;
++                src += 4;
++                dst += 4;
++                continue;
++            }
+             *dst++ = (*src++ * alpha + 127) / 255;
+             *dst++ = (*src++ * alpha + 127) / 255;
+             *dst++ = (*src++ * alpha + 127) / 255;
+--- a/dlls/gdiplus/gdiplus_private.h
++++ b/dlls/gdiplus/gdiplus_private.h
+@@ -200,6 +200,15 @@
+     if (bg_alpha == 0) return fg;
+ 
+     a = bg_alpha + fg_alpha;
++
++    if (a == 0xff) /* opaque background: divide by a constant */
++    {
++        b = ((bg&0xff)*bg_alpha + (fg&0xff)*fg_alpha)/0xff;
++        g = (((bg>>8)&0xff)*bg_alpha + ((fg>>8)&0xff)*fg_alpha)/0xff;
++        r = (((bg>>16)&0xff)*bg_alpha + ((fg>>16)&0xff)*fg_alpha)/0xff;
++        return 0xff000000|(r<<16)|(g<<8)|b;
++    }
++
+     b = ((bg&0xff)*bg_alpha + (fg&0xff)*fg_alpha)/a;
+     g = (((bg>>8)&0xff)*bg_alpha + ((fg>>8)&0xff)*fg_alpha)/a;
+     r = (((bg>>16)&0xff)*bg_alpha + ((fg>>16)&0xff)*fg_alpha)/a;
+--- a/dlls/gdiplus/graphics.c
++++ b/dlls/gdiplus/graphics.c
+@@ -41,6 +41,11 @@
+ #include "wine/debug.h"
+ #include "wine/list.h"
+ 
++/* SSE3 only for its float to integer store (fisttp); floating point math stays on the x87. */
++#ifdef __i386__
++#pragma GCC target ("sse3")
++#endif
++
+ WINE_DEFAULT_DEBUG_CHANNEL(gdiplus);
+ 
+ /* looks-right constants */
+@@ -157,6 +162,23 @@
+ 
+ static ARGB blend_colors(ARGB start, ARGB end, REAL position);
+ 
++/* floor() and ceil() to an integer for the per-pixel loops. The C library forms switch the
++ * x87 rounding mode twice for each value, which costs far more than the rest of the work
++ * when the code is emulated; a truncating store (SSE3) with a correction does not. */
++static inline INT floor_int(double x)
++{
++    INT i = (INT)x;
++    if (i != INT_MIN && (double)i > x) i--;
++    return i;
++}
++
++static inline INT ceil_int(double x)
++{
++    INT i = (INT)x;
++    if (i != INT_MIN && (double)i < x) i++;
++    return i;
++}
++
+ static void init_hatch_palette(ARGB *hatch_palette, ARGB fore_color, ARGB back_color)
+ {
+     /* Pass the center of a 45-degree diagonal line with width of one unit through the
+@@ -511,41 +533,69 @@
+     return stat;
+ }
+ 
+-/* Draw ARGB data to the given graphics object */
+-static GpStatus alpha_blend_bmp_pixels(GpGraphics *graphics, INT dst_x, INT dst_y,
+-    const BYTE *src, INT src_width, INT src_height, INT src_stride, const PixelFormat fmt)
++/* Blend a run of ARGB pixels into a bitmap. Same result as GdipBitmapGetPixel/SetPixel
++ * for every pixel, but 32-bit RGB and ARGB targets are accessed directly. */
++static void bitmap_blend_row(GpBitmap *bitmap, INT x, INT y, const ARGB *src, INT count,
++    CompositingMode comp_mode, BOOL premult)
+ {
+-    GpBitmap *dst_bitmap = (GpBitmap*)graphics->image;
+-    INT x, y;
+-    CompositingMode comp_mode = graphics->compmode;
++    BOOL direct = bitmap->format == PixelFormat32bppARGB || bitmap->format == PixelFormat32bppRGB;
++    DWORD alpha_or = 0, mask = 0xffffffff, *dst = NULL;
++    ARGB dst_color, src_color;
++    INT i = 0;
+ 
+-    for (y=0; y<src_height; y++)
++    if (direct)
+     {
+-        for (x=0; x<src_width; x++)
++        if (y < 0 || y >= bitmap->height) return;
++        if (bitmap->format == PixelFormat32bppRGB)
+         {
+-            ARGB dst_color, src_color;
+-            src_color = ((ARGB*)(src + src_stride * y))[x];
++            alpha_or = 0xff000000;
++            mask = 0x00ffffff;
++        }
++        if (x < 0) i = -x;
++        if (count > (INT)bitmap->width - x) count = (INT)bitmap->width - x;
++        dst = (DWORD *)(bitmap->bits + bitmap->stride * y);
++    }
+ 
+-            if (comp_mode == CompositingModeSourceCopy)
+-            {
+-                if (!(src_color & 0xff000000))
+-                    GdipBitmapSetPixel(dst_bitmap, x+dst_x, y+dst_y, 0);
+-                else
+-                    GdipBitmapSetPixel(dst_bitmap, x+dst_x, y+dst_y, src_color);
+-            }
++    for (; i < count; i++)
++    {
++        src_color = src[i];
++
++        if (comp_mode == CompositingModeSourceCopy)
++        {
++            if (!(src_color & 0xff000000))
++                src_color = 0;
++        }
++        else
++        {
++            if (!(src_color & 0xff000000))
++                continue;
++
++            if (direct)
++                dst_color = dst[x + i] | alpha_or;
+             else
+-            {
+-                if (!(src_color & 0xff000000))
+-                    continue;
++                GdipBitmapGetPixel(bitmap, x + i, y, &dst_color);
+ 
+-                GdipBitmapGetPixel(dst_bitmap, x+dst_x, y+dst_y, &dst_color);
+-                if (fmt & PixelFormatPAlpha)
+-                    GdipBitmapSetPixel(dst_bitmap, x+dst_x, y+dst_y, color_over_fgpremult(dst_color, src_color));
+-                else
+-                    GdipBitmapSetPixel(dst_bitmap, x+dst_x, y+dst_y, color_over(dst_color, src_color));
+-            }
++            src_color = premult ? color_over_fgpremult(dst_color, src_color)
++                                : color_over(dst_color, src_color);
+         }
++
++        if (direct)
++            dst[x + i] = src_color & mask;
++        else
++            GdipBitmapSetPixel(bitmap, x + i, y, src_color);
+     }
++}
++
++/* Draw ARGB data to the given graphics object */
++static GpStatus alpha_blend_bmp_pixels(GpGraphics *graphics, INT dst_x, INT dst_y,
++    const BYTE *src, INT src_width, INT src_height, INT src_stride, const PixelFormat fmt)
++{
++    GpBitmap *dst_bitmap = (GpBitmap*)graphics->image;
++    INT y;
++
++    for (y=0; y<src_height; y++)
++        bitmap_blend_row(dst_bitmap, dst_x, y + dst_y, (const ARGB*)(src + src_stride * y),
++                         src_width, graphics->compmode, !!(fmt & PixelFormatPAlpha));
+ 
+     return Ok;
+ }
+@@ -742,7 +792,18 @@
+     INT start_a, end_a, final_a;
+     INT pos;
+ 
+-    pos = gdip_round(position * 0xff);
++    pos = floor_int(position * 0xff + 0.5);
++
++    /* two opaque colors: the divisor is known, no alpha to carry */
++    if (((start & end) >> 24) == 0xff && (UINT)pos <= 0xff)
++    {
++        UINT inv = pos ^ 0xff;
++
++        return 0xff000000 |
++            ((((start >> 16) & 0xff) * inv + ((end >> 16) & 0xff) * pos) / 0xff) << 16 |
++            ((((start >> 8) & 0xff) * inv + ((end >> 8) & 0xff) * pos) / 0xff) << 8 |
++            (((start & 0xff) * inv + (end & 0xff) * pos) / 0xff);
++    }
+ 
+     start_a = ((start >> 24) & 0xff) * (pos ^ 0xff);
+     end_a = ((end >> 24) & 0xff) * pos;
+@@ -839,7 +900,7 @@
+ static ARGB transform_color(ARGB color, int matrix[5][5])
+ {
+     int val[5], res[4];
+-    int i, j;
++    int i;
+     unsigned char a, r, g, b;
+ 
+     val[0] = ((color >> 16) & 0xff); /* red */
+@@ -850,10 +911,9 @@
+ 
+     for (i=0; i<4; i++)
+     {
+-        res[i] = 0;
+-
+-        for (j=0; j<5; j++)
+-            res[i] += matrix[j][i] * val[j];
++        /* unrolled: this runs once per pixel */
++        res[i] = matrix[0][i] * val[0] + matrix[1][i] * val[1] + matrix[2][i] * val[2]
++                 + matrix[3][i] * val[3] + matrix[4][i] * val[4];
+     }
+ 
+     a = min(max(res[3] / 256, 0), 255);
+@@ -875,6 +935,42 @@
+     return (r == g) && (g == b);
+ }
+ 
++/* TRUE if no output channel depends on another input channel (fades, tints, brightness) */
++static BOOL color_matrix_is_diagonal(int matrix[5][5])
++{
++    int i, j;
++
++    for (i=0; i<4; i++)
++        for (j=0; j<4; j++)
++            if (i != j && matrix[j][i]) return FALSE;
++
++    return TRUE;
++}
++
++static void apply_diagonal_color_matrix(int matrix[5][5], BYTE *data, UINT width,
++    UINT height, INT stride)
++{
++    BYTE table[4][256];
++    UINT x, y;
++    int i, v;
++
++    /* table[i] belongs to channel i of transform_color: red, green, blue, alpha */
++    for (i=0; i<4; i++)
++        for (v=0; v<256; v++)
++            table[i][v] = min(max((matrix[i][i] * v + matrix[4][i] * 255) / 256, 0), 255);
++
++    for (y=0; y<height; y++)
++    {
++        ARGB *row = (ARGB*)(data + stride * y);
++        for (x=0; x<width; x++)
++        {
++            ARGB color = row[x];
++            row[x] = ((DWORD)table[3][color >> 24] << 24) | (table[0][(color >> 16) & 0xff] << 16)
++                     | (table[1][(color >> 8) & 0xff] << 8) | table[2][color & 0xff];
++        }
++    }
++}
++
+ /* returns preferred pixel format for the applied attributes */
+ PixelFormat apply_image_attributes(const GpImageAttributes *attributes, LPBYTE data,
+     UINT width, UINT height, INT stride, ColorAdjustType type, PixelFormat fmt)
+@@ -975,7 +1071,12 @@
+         if (colormatrices->flags == ColorMatrixFlagsAltGray)
+             identity = (round_color_matrix(&colormatrices->graymatrix, gray_matrix) && identity);
+ 
+-        if (!identity)
++        if (!identity && colormatrices->flags == ColorMatrixFlagsDefault &&
++            width * height > 256 && color_matrix_is_diagonal(color_matrix))
++        {
++            apply_diagonal_color_matrix(color_matrix, data, width, height, stride);
++        }
++        else if (!identity)
+         {
+             for (y=0; y<height; y++)
+             {
+@@ -1168,25 +1269,41 @@
+         ARGB top, bottom;
+         float x_offset;
+ 
+-        leftxf = floorf(point->X);
+-        leftx = (INT)leftxf;
+-        rightx = (INT)ceilf(point->X);
+-        topyf = floorf(point->Y);
+-        topy = (INT)topyf;
+-        bottomy = (INT)ceilf(point->Y);
++        leftx = floor_int(point->X);
++        leftxf = leftx;
++        rightx = ceil_int(point->X);
++        topy = floor_int(point->Y);
++        topyf = topy;
++        bottomy = ceil_int(point->Y);
+ 
+         if (leftx == rightx && topy == bottomy)
+             return sample_bitmap_pixel(src_rect, bits, width, height,
+                 leftx, topy, attributes);
+ 
+-        topleft = sample_bitmap_pixel(src_rect, bits, width, height,
+-            leftx, topy, attributes);
+-        topright = sample_bitmap_pixel(src_rect, bits, width, height,
+-            rightx, topy, attributes);
+-        bottomleft = sample_bitmap_pixel(src_rect, bits, width, height,
+-            leftx, bottomy, attributes);
+-        bottomright = sample_bitmap_pixel(src_rect, bits, width, height,
+-            rightx, bottomy, attributes);
++        if (leftx >= src_rect->X && topy >= src_rect->Y && leftx >= 0 && topy >= 0 &&
++            rightx < src_rect->X + src_rect->Width && bottomy < src_rect->Y + src_rect->Height &&
++            rightx < (INT)width && bottomy < (INT)height)
++        {
++            /* all four inside the image: no wrapping to apply */
++            const ARGB *row = (const ARGB*)bits + (topy - src_rect->Y) * src_rect->Width - src_rect->X;
++
++            topleft = row[leftx];
++            topright = row[rightx];
++            row += (bottomy - topy) * src_rect->Width;
++            bottomleft = row[leftx];
++            bottomright = row[rightx];
++        }
++        else
++        {
++            topleft = sample_bitmap_pixel(src_rect, bits, width, height,
++                leftx, topy, attributes);
++            topright = sample_bitmap_pixel(src_rect, bits, width, height,
++                rightx, topy, attributes);
++            bottomleft = sample_bitmap_pixel(src_rect, bits, width, height,
++                leftx, bottomy, attributes);
++            bottomright = sample_bitmap_pixel(src_rect, bits, width, height,
++                rightx, bottomy, attributes);
++        }
+ 
+         x_offset = point->X - leftxf;
+         top = blend_colors(topleft, topright, x_offset);
+@@ -1211,7 +1328,7 @@
+             break;
+         }
+         return sample_bitmap_pixel(src_rect, bits, width, height,
+-            floorf(point->X + pixel_offset), floorf(point->Y + pixel_offset), attributes);
++            floor_int(point->X + pixel_offset), floor_int(point->Y + pixel_offset), attributes);
+     }
+ 
+     }
+@@ -4547,30 +4664,9 @@
+ static void bitmap_scanline_span_fill(GpBitmap *dst_bitmap, const DWORD *src_row, int row_x,
+     int start_x, int end_x, int y, CompositingMode comp_mode)
+ {
+-    int x;
+-
+-    for (x = start_x; x < end_x; x++)
+-    {
+-        ARGB dst_color, src_color;
+-
+-        src_color = src_row[x - row_x];
+-
+-        if (comp_mode == CompositingModeSourceCopy)
+-        {
+-            if (!(src_color & 0xff000000))
+-                GdipBitmapSetPixel(dst_bitmap, x, y, 0);
+-            else
+-                GdipBitmapSetPixel(dst_bitmap, x, y, src_color);
+-        }
+-        else
+-        {
+-            if (!(src_color & 0xff000000))
+-                continue;
+-
+-            GdipBitmapGetPixel(dst_bitmap, x, y, &dst_color);
+-            GdipBitmapSetPixel(dst_bitmap, x, y, color_over(dst_color, src_color));
+-        }
+-    }
++    if (end_x > start_x)
++        bitmap_blend_row(dst_bitmap, start_x, y, (const ARGB*)src_row + (start_x - row_x),
++                         end_x - start_x, comp_mode, FALSE);
+ }
+ 
+ static GpStatus SOFTWARE_GdipFillPath(GpGraphics *graphics, GpBrush *brush, GpPath *path)
