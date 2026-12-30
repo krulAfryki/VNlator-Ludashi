@@ -102,4 +102,3 @@ Notes for runs:
 - `0035-locked-atomics-order-by-themselves.patch`: no extra barriers around locked instructions done by a full-barrier
   atomic (`locklit.c`). Run 28: correct on six machines, per locked add 9.5 -> 5.3 ns, about 0.2 % of a core in a game:
   left out, the gain is too small for a change of memory order.
-- `x87-truncate-first.patch`: FISTP tests "round toward zero" first and rounds in one step (`fist.c`, the FEX lab).

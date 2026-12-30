@@ -1,0 +1,26 @@
+No pause at the end of a process that has one thread.
+
+Every process ends its threads with NtTerminateProcess(0), and since patch 0008 that waited 50 ms for them to be gone
+before their locks were given back, also when there was no other thread. Start of a hello program on real ARM: 103 ms
+against 50 ms with box64 0.4.4 and 56 ms with FEXCore. Launchers and helper programs pay it every time.
+
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index 61a90b1c..fa499baf 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -452,11 +452,14 @@ static NTSTATUS stop_thread(UINT id, UINT* args, int terminate)
+ static NTSTATUS end_other_threads(UINT id, UINT* args)
+ {
+     LARGE_INTEGER time = {.QuadPart = -500000};
++    ULONG alone = 0;    // asked before: afterwards the others count as ended while they may still run
++    NtQueryInformationThread((HANDLE)(LONG_PTR)-2, ThreadAmILastThread, &alone, sizeof(alone), NULL);
+     box_mutex_lock(&stop_lock);
+     close_gate(ALL_OTHERS);
+     NTSTATUS status = Wow64SystemServiceEx(id, args);
+     if (NT_SUCCESS(status)) {
+-        NtDelayExecution(FALSE, &time);    // they end some time after the call returns
++        if (!alone)
++            NtDelayExecution(FALSE, &time);    // they end some time after the call returns
+         for (int k = 0; k < 16 && locks[k]; ++k)
+             if (locks[k]->owner && locks[k]->owner != gate_keeper)
+                 release(locks[k]);
