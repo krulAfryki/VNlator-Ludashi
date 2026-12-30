@@ -1,0 +1,50 @@
+ddraw: Wait until a present of the primary has been executed.
+
+GDI drawing on the window right after a Blt, Unlock or Flip was painted over by the present
+which wined3d's command thread executed afterwards.
+
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -62,6 +62,17 @@
+  * applications from drawing to the screen while we've locked the frontbuffer.
+  * We'd like to do this in wined3d instead, but for that to work wined3d needs
+  * to support windowless rendering first. */
++/* A present is executed by wined3d's command thread. GDI drawing which the
++ * application does after a Blt or Flip has to end up on top of it (text over a
++ * picture), so wait until the present is done. Setting the palette which the
++ * swapchain already has waits for the command thread and changes nothing
++ * else. */
++static void ddraw_surface_wait_present(struct ddraw_surface *surface)
++{
++    wined3d_swapchain_set_palette(surface->ddraw->wined3d_swapchain,
++            surface->palette ? surface->palette->wined3d_palette : NULL);
++}
++
+ /* Writes to the primary (Blt, Unlock, palette changes) used to be drawn
+  * straight into the swapchain's front buffer. With EGL, and on any window
+  * system without a real front buffer, front buffer rendering is emulated:
+@@ -100,8 +111,10 @@
+         return DD_OK;
+ 
+     TRACE("Presenting %s to %s.\n", wine_dbgstr_rect(&src), wine_dbgstr_rect(&dst));
+-    return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
+-            ddraw->swapchain_window, 0, 0);
++    if (SUCCEEDED(hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
++            ddraw->swapchain_window, 0, 0)))
++        ddraw_surface_wait_present(surface);
++    return hr;
+ }
+ 
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+@@ -194,7 +207,9 @@
+                 ddraw_surface_get_any_texture(surface, DDRAW_SURFACE_READ), surface->sub_resource_idx, rect, 0,
+                 NULL, WINED3D_TEXF_POINT)))
+         {
+-            hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, rect, rect, NULL, swap_interval, 0);
++            if (SUCCEEDED(hr = wined3d_swapchain_present(ddraw->wined3d_swapchain,
++                    rect, rect, NULL, swap_interval, 0)))
++                ddraw_surface_wait_present(surface);
+             ddraw->flags |= DDRAW_SWAPPED;
+         }
+         return hr;

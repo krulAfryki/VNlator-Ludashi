@@ -1,7 +1,7 @@
 /* DirectDraw patterns of old 2D games. usage: gdiperf-ddraw.exe scenario bpp width height frames
  * Build: i686-w64-mingw32-gcc -O2 -I<dir with valgrind/*.h> gdiperf-ddraw.c -lddraw -lgdi32 -ldxguid -static
  * glyphs/glyphs_lock/strips write "pieces" (argv[6], default 100) small pieces per frame straight to the primary;
- * argv[7] = ms of sleep after each frame (default 0). "cpu" is the process time of all threads.
+ * argv[7] = ms of sleep after each frame (default 0), argv[8] = ms of busy work before each frame. "cpu" is the process time of all threads.
  * Warms up, then measures "frames" frames between callgrind client requests; prints ms and a hash of the screen. */
 #define COBJMACROS
 #define INITGUID
@@ -18,7 +18,15 @@ static HWND wnd;
 static int W = 640, H = 480, bpp = 32;
 static RECT winrect;
 static PALETTEENTRY entries[256];
-static int pieces = 100, pause_ms;
+static int pieces = 100, pause_ms, busy_ms;
+
+/* stands for the game's own work of a frame */
+static void busy(void)
+{
+    LARGE_INTEGER f, a, b;
+    QueryPerformanceFrequency(&f); QueryPerformanceCounter(&a);
+    do QueryPerformanceCounter(&b); while (b.QuadPart - a.QuadPart < f.QuadPart * busy_ms / 1000);
+}
 static int full;
 
 static DWORD cpu_ms(void)
@@ -156,6 +164,7 @@ int main(int argc, char **argv)
     bpp = atoi(argv[2]); W = atoi(argv[3]); H = atoi(argv[4]); frames = atoi(argv[5]);
     if (argc > 6) pieces = atoi(argv[6]);
     if (argc > 7) pause_ms = atoi(argv[7]);
+    if (argc > 8) busy_ms = atoi(argv[8]);
     full = !strcmp(name, "flip") || !strcmp(name, "flip_sys") || !strcmp(name, "lock_back") || !strcmp(name, "pal_fade") || !strncmp(name, "fs_", 3) || bpp != 32;
     wc.lpfnWndProc = DefWindowProcA; wc.lpszClassName = "dd"; wc.hInstance = GetModuleHandleA(0); RegisterClassA(&wc);
     SetRect(&winrect, 0, 0, W, H);
@@ -198,7 +207,7 @@ int main(int argc, char **argv)
     Sleep(300);
     c0 = cpu_ms(); t0 = GetTickCount();
     CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS;
-    for (i = 0; i < frames; i++) { frame(name, 6 + i); pump(); if (pause_ms) Sleep(pause_ms); }
+    for (i = 0; i < frames; i++) { if (busy_ms) busy(); frame(name, 6 + i); pump(); if (pause_ms) Sleep(pause_ms); }
     { DDSURFACEDESC2 l = { sizeof(l) }; RECT one = {0, 0, 1, 1}; CHECK(IDirectDrawSurface7_Lock(full ? back : vid, &one, &l, DDLOCK_WAIT, NULL)); IDirectDrawSurface7_Unlock(full ? back : vid, &one); }
     CALLGRIND_DUMP_STATS_AT("m"); CALLGRIND_STOP_INSTRUMENTATION;
     t1 = GetTickCount(); c1 = cpu_ms();

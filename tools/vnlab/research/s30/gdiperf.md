@@ -135,3 +135,22 @@ the game that wait per Blt), and check vanilla Wine and X++ first (not done; Xvf
 wined3d tracks validity per whole surface; uploading a rect needs a new "valid except this box" state that every
 writer of the surface must clear (core code, stale textures if one is missed). The gain is one native copy of
 0.6-1.2 MB inside Mesa per presented frame. Not worth that risk.
+
+## Round 4: GDI text after a DirectDraw update, fixed (`ddraw/0004`)
+
+Windows keeps the text (probe `tools/winref/probes/w7-ddgdi.c`, run 12: 20/20; 16/32 bit full screen had no data).
+Lab before (Blt, BltFast, Unlock, Flip; window and desktop DC): our set 0-11 of 20, vanilla 11.9 0-17, X++ 0-14.
+The present is now waited for (`wined3d_swapchain_set_palette` with the palette already set = command thread sync).
+After: 20/20 in all 56 cases on Xvfb and on X++; with 200 trials 53 of 53 cases 200/200 (run stopped there).
+ddraw tests equal (111590 checks, 169 failures, same lines); `eccheck.sh ddraw` EC-OK;
+`gdiperf-presentwait.c` (other thread presents while the window thread moves, sleeps, draws): 24 runs, no hang.
+
+Cost, ms per 100 frames, min of 7, today -> fix (csmt=0): one Blt per frame 307 -> 343 (372); the same with 4 ms
+of game work 502 -> 789 (755), full screen 424 -> 630 (628): the present no longer overlaps the game's work, about
++2-3 ms per update here. Bursts, per run: 100x1 289 -> 225, 20x20 797 -> 902, 3x200 1673 -> 1352 (noisy, no cost seen).
+Flip without game work 218 -> 208; with a real vsync Flip now waits for the swap (not measurable on Xvfb).
+Not done: waiting only once the game has taken a window/desktop DC (user32 hook) to spare pure DirectDraw games.
+
+**Decision: not shipped.** The patch is in `tools/vnlab/trial/` (copy it to `wine-patches/ddraw/0004-...` to build it). It makes the game's thread wait for every
+present. If a present is held back on the phone (frame limiter, vsync), a game that updates the primary in many small pieces would stall once per piece; nobody has
+measured that on a phone, and no game with lost text has been reported. Measure first (Ever17, Majikoi, a game that draws text letter by letter), then ship.
