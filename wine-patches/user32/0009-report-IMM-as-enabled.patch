@@ -1,0 +1,35 @@
+user32: Report IMM as enabled.
+
+Windows (10, 11 and Server, English too) answers 1 to GetSystemMetrics(SM_IMMENABLED);
+Wine answers 0 in win32u (unix side, not rebuilt here). A Japanese program that asks
+may conclude that it cannot use the input method functions.
+
+--- a/dlls/user32/sysparams.c
++++ b/dlls/user32/sysparams.c
+@@ -435,6 +435,8 @@
+  */
+ INT WINAPI GetSystemMetrics( INT index )
+ {
++    /* East Asian support is always installed on Windows, programs may require it */
++    if (index == SM_IMMENABLED) return TRUE;
+     return NtUserGetSystemMetrics( index );
+ }
+ 
+@@ -444,6 +446,7 @@
+  */
+ INT WINAPI GetSystemMetricsForDpi( INT index, UINT dpi )
+ {
++    if (index == SM_IMMENABLED) return TRUE;
+     return NtUserGetSystemMetricsForDpi( index, dpi );
+ }
+ 
+--- a/dlls/user32/tests/sysparams.c
++++ b/dlls/user32/tests/sysparams.c
+@@ -2956,6 +2956,7 @@
+     /* SM_CMONITORS */
+     /* SM_SAMEDISPLAYFORMAT */
+     /* SM_IMMENABLED */
++    ok( GetSystemMetrics( SM_IMMENABLED ), "IMM is not enabled\n" );
+     /* SM_CXFOCUSBORDER */
+     /* SM_CYFOCUSBORDER */
+     /* SM_TABLETPC */
