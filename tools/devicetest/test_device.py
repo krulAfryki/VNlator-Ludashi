@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import time
+import struct
 import unittest
 import zipfile
 from types import SimpleNamespace
@@ -109,6 +110,17 @@ class DeviceTest(unittest.TestCase):
             self.assertFalse(report.step("hang", hang, 0, 1))
             self.assertTrue(report.step("next", lambda: "ran", 0, 5))
         self.assertEqual(report.steps[0]["detail"], "not done after 1 s")
+
+
+class Colours(unittest.TestCase):
+    def test_shares_of_a_raw_capture(self):
+        width, height = 40, 20
+        blue, red = bytes((32, 64, 128, 255)), bytes((200, 60, 40, 255))
+        pixels = blue * (width * height // 2) + red * (width * height // 2)
+        raw = struct.pack("<IIII", width, height, 1, 0) + pixels
+        self.assertEqual(device.colour_shares(raw, ((32, 64, 128), (200, 60, 40), (0, 0, 0)), step=1), [0.5, 0.5, 0.0])
+        with self.assertRaises(ValueError):
+            device.colour_shares(b"Error: no display", ((0, 0, 0),))
 
 
 if __name__ == "__main__":

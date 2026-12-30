@@ -18,7 +18,13 @@ from device import PKG, Skip, StepError, q, sh, shell
 
 SDCARD = "/sdcard/Download/VNTest"  # the file manager starts in Download
 DATA = f"/data/data/{PKG}"
-HOMES = f"{DATA}/files/imagefs/home"
+IMAGEFS = f"{DATA}/files/imagefs"
+HOMES = f"{IMAGEFS}/home"
+# The stand-in game of the X server tests (xclient.c) and the colours of its picture.
+X_PROGRAM = f"{IMAGEFS}/usr/bin/vnxtest.exe"
+X_SOCKET = f"{IMAGEFS}/usr/tmp/.X11-unix/X0"
+X_BEAT = "/sdcard/Download/vntest-x.txt"
+BLUE, RED, GREEN = (32, 64, 128), (200, 60, 40), (40, 200, 80)
 PREFS = f"{DATA}/shared_prefs/{PKG}_preferences.xml"
 # Never tapped by the screen crawler: destructive, long downloads, or leaving the app for good.
 DENY = re.compile(r"reinstall|delete|remove|install|download|update|check for|reset|uninstall|clear|"
@@ -35,6 +41,8 @@ class Smoke:
         self.report = device.Report(self.out, self.ui, self.watcher, time.time() + args.minutes * 60)
         self.strings = device.load_strings(args.res)
         self.wine_seen = False  # once a Wine process has been seen, later runs get their full time
+        self.no_guest = None  # why Wine cannot run here, once that is known
+        self.beat = "/sdcard/Download/vntest-win32.txt"  # where the running program reports
 
     # ------------------------------------------------------------ helpers
 
@@ -395,6 +403,10 @@ class Smoke:
         self.open_file_manager("VNTest", "work", "src")
         self.file_action("rename_me.txt", "ui_rename")
         self.ui.shot("rename_prompt")
+        field = [n for n in self.ui.tree().walk() if "EditText" in n.cls and n.visible()]
+        if not field:
+            raise StepError("the rename box has no text field: " + str(self.ui.texts()[:20]))
+        self.ui.tap_xy(*field[0].center, wait=1)
         shell("input keyevent 123; for i in $(seq 1 30); do input keyevent 67; done; input text renamed.txt", 60)
         self.ui.tap("OK", wait=2)
         if self.read(f"{src}/renamed.txt") != "rename":
@@ -424,7 +436,7 @@ class Smoke:
         shell(f"rm -rf {q(drive_c)}/aaa_*; mkdir -p {sentinel} {drive_c}/aaa_folder {drive_c}/aaa_copy_of; "
               f"echo keep > {sentinel}/keep.txt; ln -s {sentinel} {drive_c}/aaa_folder/link; "
               f"echo x > {drive_c}/aaa_folder/x.txt; chown -h -R {owner} {drive_c}/aaa_*; "
-              f"restorecon -R {drive_c}/aaa_precious {drive_c}/aaa_folder {drive_c}/aaa_copy_of", 60)
+              f"chcon -h -R \"$(stat -c %C {q(drive_c)})\" {drive_c}/aaa_*; ls -laZ {drive_c}/aaa_folder", 60)
         self.open_file_manager()
         self.ui.tap(r"Drive [CD]:", wait=2)
         self.ui.shot("drive_sheet")
@@ -441,6 +453,8 @@ class Smoke:
         self.ui.tap("aaa_copy_of", wait=2)
         self.paste()
         intact("copy")
+        if not self.exists(f"{drive_c}/aaa_copy_of/aaa_folder/x.txt"):
+            raise StepError("the folder with a link was not copied: " + shell(f"ls -lR {q(drive_c)}/aaa_copy_of", 20))
         link = shell(f"ls -l {drive_c}/aaa_copy_of/aaa_folder", 20)
         self.go_up()
         self.file_action("aaa_folder", "ui_delete")
@@ -459,6 +473,8 @@ class Smoke:
         src = f"{SDCARD}/work/src"
         self.open_file_manager("VNTest", "work", "src")
         self.file_action("nihongo.zip", "vnlib_extract_japanese")
+        self.ui.shot("zip_preview")
+        self.ui.tap(self.S("vnlib_extract"), last=True, wait=2)
         time.sleep(6)
         self.ui.shot("zip_extracted")
         listing = shell(f"find {src}", 30)
@@ -543,6 +559,8 @@ class Smoke:
             self.ui.tap(self.S("play"), wait=3)
 
     def run_test_program(self, folder, kind, seconds):
+        if self.no_guest:
+            raise Skip(self.no_guest)
         heartbeat = f"/sdcard/Download/vntest-{kind}.txt"
         shell(f"rm -f {heartbeat}", 20)
         self.play(folder)
@@ -628,7 +646,7 @@ class Smoke:
 
     def pause_resume(self):
         self.in_session()
-        heartbeat = "/sdcard/Download/vntest-win32.txt"
+        heartbeat = self.beat
         self.open_sidebar()
         self.ui.tap(self.S("ui_pause"), wait=2)
         self.ui.shot("paused")
@@ -690,11 +708,185 @@ class Smoke:
         self.open_containers()
         self.ui.tap(self.S("run"), wait=5)
         beat, names = self.watch_session("desktop", 240, None)
+        refused = self.translator_refusal()
+        if refused and not names & {"wineserver", "explorer.exe"}:
+            self.no_guest = "Wine cannot start in this emulator, not the app's fault: " + refused
+            raise Skip(self.no_guest)
         if "XServerDisplayActivity" not in self.ui.foreground()[1]:
             raise StepError(f"session closed by itself; processes seen: {sorted(names)}")
         if not any(n.endswith(".exe") or n == "wineserver" for n in names):
             raise StepError("no Wine process appeared")
         return f"processes: {sorted(names)}"
+
+    def translator_refusal(self):
+        """The arm64 translator is started through binfmt_misc, inherits the guest's LD_PRELOAD of arm64
+        libraries and its own x86_64 loader refuses them. A phone has no translator."""
+        lines = shell("logcat -d | grep -E 'CANNOT LINK EXECUTABLE.*ndk_translation' | tail -1", 60).strip()
+        return lines[lines.find("CANNOT"):][:300] if "CANNOT" in lines else ""
+
+    def why_it_ended(self):
+        """After a session that ended at once the app has to say something."""
+        if not self.no_guest:
+            raise Skip("the desktop did not end at once")
+        self.start_app()
+        wanted = "|".join(self.S(n) for n in ("vn_session_ended_title",))
+        node = self.ui.find(wanted, timeout=20)
+        texts = self.ui.texts()
+        self.ui.shot("why_it_ended")
+        if node is None:
+            raise StepError(f"nothing was said about the session that died: {texts[:20]}")
+        said = " | ".join(t for t in texts if "started" in t or "closed" in t)
+        self.ui.tap(self.S("ok"), timeout=3, required=False)
+        return said[:300]
+
+    def container_env(self, add=None, remove=()):
+        """Changes environment variables of the first container, as the user can in its settings."""
+        home = next(iter(self.containers()), None)
+        if not home:
+            raise Skip("no container")
+        shell(f"am force-stop {PKG}", 30)
+        data = self.containers()[home]
+        env = dict(v.split("=", 1) for v in data.get("envVars", "").split() if "=" in v)
+        for name in remove:
+            env.pop(name, None)
+        env.update(add or {})
+        data["envVars"] = " ".join(f"{k}={v}" for k, v in env.items())
+        local = os.path.join(self.out, "container.json")
+        with open(local, "w") as f:
+            json.dump(data, f)
+        sh(["push", local, "/data/local/tmp/vn-container.json"], 60)
+        # Written over the old file, which keeps its owner and label.
+        shell(f"cat /data/local/tmp/vn-container.json > {q(home + '/.container')}", 30)
+        os.remove(local)
+
+    def wine_without_preload(self):
+        """Is Wine itself able to run under the translator? Without the two preloaded helper libraries,
+        which only the translator cannot take."""
+        if not self.no_guest:
+            raise Skip("Wine started with them")
+        wine = f"{IMAGEFS}/opt/wine-11.9-arm64ec/bin/wine"
+        direct = shell(f"cd {IMAGEFS} && LD_LIBRARY_PATH={IMAGEFS}/usr/lib {wine} --version 2>&1 | tail -3", 90).strip()
+        self.container_env(add={"LD_PRELOAD": ""})
+        shell("logcat -c", 30)
+        self.open_containers()
+        self.ui.tap(self.S("run"), wait=5)
+        beat, names = self.watch_session("desktop_no_preload", 150, None)
+        if names & {"wineserver", "explorer.exe"}:
+            self.no_guest = None
+            self.report.note("Wine runs under the translator only with LD_PRELOAD cleared: no System V shared "
+                             "memory and no controller input, and nothing here says anything about speed")
+            return f"Wine runs: {sorted(names)}; wine --version: {direct}"
+        lines = shell("logcat -d | grep -E 'CANNOT|berberis|ndk_translation|Fatal signal' | tail -3", 60).strip()
+        self.container_env(remove=("LD_PRELOAD",))
+        raise Skip(f"Wine does not run under the translator either. wine --version: {direct[:200]}; {lines[:400]}")
+
+    # ------------------------------------------------------------ X server without Wine
+
+    def x_colours(self, name):
+        self.ui.shot(name)
+        code, raw = sh(["exec-out", "screencap"], 60, binary=True)
+        if code != 0:
+            raise StepError("screencap failed")
+        return device.colour_shares(raw, (BLUE, RED, GREEN))
+
+    def x_picture(self, name, what):
+        """The still picture of the stand-in game is on the screen: mostly blue, the box red or green."""
+        blue, red, green = self.x_colours(name)
+        if blue < 0.15 or red + green < 0.015:
+            raise StepError(f"{what}: the picture is not there (blue {blue:.0%}, red {red:.1%}, green {green:.1%})")
+        return f"blue {blue:.0%}, box {red + green:.1%}"
+
+    def x_start(self):
+        program = os.path.join(self.args.programs, "vnxtest.exe")
+        if not os.path.exists(program):
+            raise Skip("vnxtest.exe was not built (no Android NDK)")
+        sh(["push", program, "/data/local/tmp/vnxtest.exe"], 120)
+        owner = shell(f"stat -c %U:%G {IMAGEFS}/usr/bin", 20).strip()
+        shell(f"cp /data/local/tmp/vnxtest.exe {X_PROGRAM}; chown {owner} {X_PROGRAM}; chmod 755 {X_PROGRAM}; "
+              f"chcon \"$(stat -c %C {IMAGEFS}/usr/bin)\" {X_PROGRAM}; rm -f {X_BEAT}", 60)
+        self.container_env(add={"GUEST_PROGRAM_LAUNCHER_COMMAND": f"{X_PROGRAM};{X_SOCKET};{X_BEAT}"})
+        self.open_containers()
+        self.ui.tap(self.S("run"), wait=5)
+        end = time.time() + 120
+        while time.time() < end and "window ok" not in self.read(X_BEAT):
+            time.sleep(5)
+            self.report.check_crashes("X server")
+        if "window ok" not in self.read(X_BEAT):
+            raise StepError("the stand-in game did not open its window: " + self.read(X_BEAT)[-400:])
+        time.sleep(5)
+        return self.x_picture("x_start", "first picture") + "; " + self.read(X_BEAT).splitlines()[1]
+
+    def x_session(self):
+        self.in_session()
+        if "window ok" not in self.read(X_BEAT):
+            raise Skip("the stand-in game is not running")
+
+    def x_input(self):
+        self.x_session()
+        w, h = self.ui.size()
+        self.ui.tap_xy(w // 2, h // 2, wait=1)
+        self.ui.tap_xy(w // 2, h // 2, wait=1)
+        shell("input text ab", 20)
+        time.sleep(5)
+        beat = self.read(X_BEAT)
+        self.x_picture("x_after_tap", "after a tap")
+        missing = [n for n in ("click ", "key ") if n not in beat]
+        if missing:
+            raise StepError(f"did not reach the program: {missing}: " + beat[-300:])
+        return "tap and keys arrive"
+
+    def x_after_menus(self):
+        self.x_session()
+        self.ui.back(2)
+        if self.ui.find(self.S("ui_exit"), timeout=1):
+            self.ui.back(2)
+        return self.x_picture("x_after_menus", "after the sidebar and HUD")
+
+    def x_rotate(self):
+        self.x_session()
+        out = []
+        for value in (1, 0):
+            self.rotation(value)
+            time.sleep(4)
+            out.append(self.x_picture(f"x_rotation_{value}", f"rotation {value}"))
+        return "; ".join(out)
+
+    def x_leave_and_return(self):
+        """Home for a while, then back: the game draws nothing by itself, so the app has to keep the picture."""
+        self.x_session()
+        out = []
+        for seconds in (5, 30):
+            shell("input keyevent 3", 20)
+            time.sleep(seconds)
+            shell(f"am start -n {PKG}/.XServerDisplayActivity", 30)
+            time.sleep(8)
+            out.append(self.x_picture(f"x_back_after_{seconds}s", f"back after {seconds} s"))
+        # The screen off and on, which destroys the surface in another way.
+        shell("input keyevent 223", 20)
+        time.sleep(8)
+        shell("input keyevent 224; input keyevent 82", 20)
+        time.sleep(8)
+        out.append(self.x_picture("x_after_screen_off", "after screen off and on"))
+        return "; ".join(out)
+
+    def x_screenshot(self):
+        self.x_session()
+        shell("rm -rf /sdcard/Pictures/VNlator", 30)
+        self.open_sidebar()
+        self.ui.tap(self.S("ui_screen"), wait=2)
+        self.ui.tap(self.S("vn_screenshot"), scroll=True, wait=5)
+        files = shell("find /sdcard/Pictures/VNlator -name '*.png'", 30).split()
+        self.ui.back(2)
+        if not files:
+            raise StepError("no screenshot file")
+        sh(["pull", files[0], os.path.join(self.out, "game_screenshot.png")], 60)
+        return files[0]
+
+    def x_end(self):
+        shell(f"rm -f {X_PROGRAM}", 30)
+        self.stop_session()
+        self.container_env(remove=("GUEST_PROGRAM_LAUNCHER_COMMAND",))
+        return "container restored"
 
     # ------------------------------------------------------------ screens
 
@@ -892,7 +1084,25 @@ class Smoke:
                                                            "enable_box64_logs": True}), 30, 60)
             # The real question first, while there is time: does Wine run under the translator?
             step("container desktop", self.desktop, 420, 300)
+            step("the app says why the session ended", self.why_it_ended, 60, 60)
             self.stop_session()
+            step("Wine under the translator without preloads", self.wine_without_preload, 300, 240)
+            self.stop_session()
+
+            # The app's own X server and game screen with a native stand-in game: no Wine needed.
+            self.beat = X_BEAT
+            step("X server: window and picture", self.x_start, 200, 180)
+            step("X server: tap and keys", self.x_input, 30, 60)
+            step("X server: sidebar panels", self.sidebar_panels, 200, 150)
+            step("X server: HUD on and off", self.sidebar_hud, 200, 150)
+            step("X server: picture after menus", self.x_after_menus, 30, 60)
+            step("X server: pause and resume", self.pause_resume, 90, 90)
+            step("X server: rotation", self.x_rotate, 60, 90)
+            step("X server: Home and back, screen off", self.x_leave_and_return, 90, 150)
+            step("X server: screenshot", self.x_screenshot, 60, 90)
+            step("X server: exit", self.exit_session, 60, 120)
+            step("X server: restore container", self.x_end, 30, 60)
+            self.beat = "/sdcard/Download/vntest-win32.txt"
             step("64-bit x86 program", lambda: self.run_test_program("vntest64", "win64", 180), 300, 210)
             self.stop_session()
             step("32-bit program", lambda: self.run_test_program("vntest32", "win32", 240), 300, 240)
