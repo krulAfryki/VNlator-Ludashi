@@ -80,7 +80,7 @@ void WindowTree::DestroyWindow(WindowNode* window, bool releaseResource) {
     for (auto entry = retained.rbegin(); entry != retained.rend(); ++entry) {
         auto* node = entry->get();
         RemoveCompositeWindow(node);
-        UnmapWindow(node, false);
+        node->mapped = false; // X sends UnmapNotify for the destroyed window only, not for its inferiors.
         RevertFocus(node);
         ReleaseWindowGrabs(node);
 

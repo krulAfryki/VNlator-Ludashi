@@ -747,6 +747,20 @@ int main(int argc, char** argv) {
         std::string line, command; int a{}, b{};
         if (!std::getline(std::cin, line)) break;
         std::istringstream parser(line); parser >> command >> a >> b;
+        // What the app's UI and HUD threads call through JNI, with the same locking (for stress tests).
+        if (command == "app") {
+            auto& screen = server.GetScreen();
+            if (a == 0) server.UpdateSurface(b ? new ANativeWindow : nullptr);
+            else if (a == 1) screen.SetFitWindow(b);
+            else if (a == 2) screen.SetOptions(b & 1, b & 2, b & 4 ? 30 : 0, 60.f);
+            else if (a == 3) screen.SetMagnifierZoom(1.f + b % 3);
+            else if (a == 4) { ludashi::x11::NativeVisualOptions v; v.filter = b; screen.SetVisualOptions(v); screen.VisualState(); }
+            else if (a == 5) { int32_t x, y, r[4]; server.PointerDevice().Position(x, y); screen.FitRect(r); screen.LastError(); screen.HasStartupContent(); screen.SetDiagnostics(b & 1); }
+            else if (a == 6) { auto lock = server.Lock(); screen.SetHudEnabled(b & 1); screen.DescribeFrames(); screen.HudFrames(); screen.HudWindow(); }
+            else if (a == 7) screen.SetFrameTimeline(b);
+            std::cout << "input" << std::endl;
+            continue;
+        }
         {
             auto lock = server.Lock();
             auto& mouse = server.PointerDevice();

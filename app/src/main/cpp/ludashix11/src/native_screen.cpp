@@ -850,8 +850,9 @@ void NativeScreen::StartupWindowUpdated(u32 id) {
     if (!resource || resource->GetType() != ObjectKind::WindowNode) return;
     auto* window = resource->As<WindowNode>();
     if (!window->IsMapped() || window->GetWidth() <= 1 || window->GetHeight() <= 1) return;
-    const auto atom = server.Atoms().Find("WM_HINTS");
-    const auto* hints = atom >= 0 ? window->GetProperty(atom) : nullptr;
+    // XA_WM_HINTS, a predefined atom: no name lookup, this runs for every drawing request until the game shows content.
+    constexpr u32 wmHints = 35;
+    const auto* hints = window->GetProperty(wmHints);
     u32 group{};
     if (hints && hints->format == 32 && hints->GetData().size() >= 9 * sizeof(u32))
         memcpy(&group, hints->GetData().data() + 8 * sizeof(u32), sizeof(group));

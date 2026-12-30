@@ -46,7 +46,8 @@ void PointerInput::Position(int32_t& x, int32_t& y) {
 
 void PointerInput::WarpTo(int16_t nextX, int16_t nextY) {
     auto guard = display.Lock();
-    UpdatePosition(nextX, nextY);
+    // X keeps a warped pointer on the screen (the app's own touch moves may overshoot the edges).
+    UpdatePosition(std::clamp<int>(nextX, 0, width - 1), std::clamp<int>(nextY, 0, height - 1));
 }
 
 void PointerInput::AnchorTo(int16_t nextX, int16_t nextY) {

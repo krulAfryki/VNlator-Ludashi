@@ -149,7 +149,8 @@ void WindowNode::Move(s32 parentX, s32 parentY, s32 deltaWidth, s32 deltaHeight)
             dx += deltaWidth * s32(position % 3) / 2;
             dy += deltaHeight * s32(position / 3) / 2;
         }
-        if (parent) {
+        // As X: only for a window that moved relative to its parent.
+        if (parent && (dx != parentX || dy != parentY)) {
             xEvent event{};
             event.u.u.type = GravityNotify;
             event.u.gravity.window = id;

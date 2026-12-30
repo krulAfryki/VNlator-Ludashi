@@ -123,7 +123,8 @@ void WindowTree::RevertFocus(WindowNode* window) {
     FocusInOutNotify(window, next, pointer, root_window.get(),
                      grab_keyboard_window ? NotifyWhileGrabbed : NotifyNormal);
     focus_window = next;
-    focus_revert_to = RevertToNone;
+    // X: only a revert to the parent changes the revert-to (to None).
+    if (focus_revert_to == RevertToParent) focus_revert_to = RevertToNone;
 }
 
 } // namespace ludashi::x11
