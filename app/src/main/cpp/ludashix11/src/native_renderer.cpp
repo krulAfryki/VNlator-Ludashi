@@ -178,10 +178,12 @@ public:
             LudashiRenderer* renderer;
             NativeFrame* frame;
             const NativeFrameLatch* latch;
-        } binding{this, &frame, &latch};
+            bool latched;
+        } binding{this, &frame, &latch, false};
         context->nativeFrameReadyData = &binding;
         context->nativeFrameReady = [](void* value) {
             auto& b = *static_cast<Binding*>(value);
+            b.latched = true;
             if (*b.latch) (*b.latch)(*b.frame);
             b.renderer->UpdateScene(*b.frame);
             // CPU pixels are copied into the window texture during UpdateScene. Drop the
@@ -197,7 +199,15 @@ public:
             ~ClearBinding() { context->nativeFrameReady = nullptr; context->nativeFrameReadyData = nullptr; }
         } clearBinding{context.get()};
         const u64 serial = context->slotSerial[slot];
-        context->renderFrame();
+        // After a surface change the first call only rebuilds the swapchain (two when the
+        // acquire reports it out of date first). This session has no render thread to come
+        // back for the frame, so a still picture would stay black until the next change.
+        // Only while the frame is untouched: a failure after the late latch is not repeated.
+        for (int attempt = 0; attempt < 3; ++attempt) {
+            context->renderFrame();
+            if (binding.latched || context->slotSerial[slot] != serial ||
+                (!context->fbResized.load() && !context->needsRender.load())) break;
+        }
         if (context->slotSerial[slot] == serial) return false;
         // Retain precisely the scene sampled after acquire, through its GPU fence.
         {

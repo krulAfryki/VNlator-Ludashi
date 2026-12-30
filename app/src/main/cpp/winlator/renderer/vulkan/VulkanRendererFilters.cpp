@@ -408,8 +408,9 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
         vk_.CmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
         vk_.CmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeLayout,
                                   0, 1, &cursorDS, 0, nullptr);
-        float cx = (float)std::max(0, (int)ptrX - curHotX);
-        float cy = (float)std::max(0, (int)ptrY - curHotY);
+        // Negative near the left and top edges: the scissor cuts off what is outside.
+        float cx = (float)((int)ptrX - curHotX);
+        float cy = (float)((int)ptrY - curHotY);
         WindowPushConstants pc{};
         pc.ndcX0 = (ox + cx * sx) / cw * 2.0f - 1.0f;
         pc.ndcY0 = (oy + cy * sy) / ch * 2.0f - 1.0f;

@@ -51,7 +51,15 @@ int main() {
     renderer->VisualOptions(options);
     ludashi::x11::NativeFrame frame;
     frame.frameGenSourceFrames = 41;
+    // The first draw after a surface change only rebuilds the swapchain: the frame must
+    // still be submitted, nothing comes back for it.
+    context->fbResized = true;
     if (!renderer->Draw(frame)) return 1;
+    // A failed submit after the late latch is not repeated with the same frame.
+    int failedLatches{};
+    context->submitFails = true;
+    if (renderer->Draw(frame, [&](ludashi::x11::NativeFrame&) { ++failedLatches; }) || failedLatches != 1) return 16;
+    context->fbResized = false;
     if (context->sourceFrames != 41) return 25;
     options.frameGen = false;
     // The screen worker drains registered frames before this operation.

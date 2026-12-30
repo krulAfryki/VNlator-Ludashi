@@ -88,11 +88,16 @@ public:
         boundImages.clear();
         for (const auto& entry : boundScene) boundImages.push_back(entry.id);
     }
+    std::atomic<bool> fbResized{false}, needsRender{false};
+    bool submitFails{};
     void renderFrame() {
+        needsRender = false;
         if (acquireFails) return;
+        if (fbResized) { fbResized = false; needsRender = true; return; }  // rebuilds the swapchain
         acquireEntered = true;
         while (acquireBlocked.load()) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         if (nativeFrameReady) nativeFrameReady(nativeFrameReadyData);
+        if (submitFails) { submitFails = false; fbResized = true; return; }
         auto& fence = fences[currentFrame];
         { std::lock_guard lock(fence.mutex); fence.signaled = false; }
         slotSerial[currentFrame] = ++serial;
