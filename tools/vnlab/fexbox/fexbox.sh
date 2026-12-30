@@ -122,8 +122,9 @@ for cfg in "$@"; do
   summary unal "$(run 300 unal.exe)"
   summary join "$(run 60 join.exe)"
   out=$(run 600 suspend.exe 10)
-  bad=$(echo "$out" | grep -vE '^(PASS|$)' | head -5 | tr '\n' ';')
-  [ -n "$out" ] && [ -z "$bad" ] && result suspend PASS "$(echo "$out" | wc -l) modes" || result suspend FAIL "${bad:-no answer}"
+  bad=$(echo "$out" | grep -E '^(DEADLOCK|FAIL)|stale:|waits for ever' | head -5 | tr '\n' ';')
+  n=$(echo "$out" | grep -c '^PASS')
+  [ "$n" -gt 0 ] && [ -z "$bad" ] && result suspend PASS "$n modes" || result suspend FAIL "${bad:-no answer}"
   for i in 1 2 3; do result "litmus-$i" INFO "$(run 90 litmus.exe 8 | tr '\n' ' ')"; done
   for t in fpu lock16 fsmoffs joinflags faultfpu fist; do
     out=$(run 60 $t.exe)

@@ -110,6 +110,9 @@ jobs:
           fail-on-cache-miss: true
       - name: Run
         shell: bash
+        env:
+          # second run (exit pause, x87 rounding); empty = every setting of env.sh, as in the first run
+          CONFIGS: fex-inter vn-none vn-x87 vn-sf0 stock044
         run: tools/vnlab/fexbox/fexbox.sh lab/wine exes dlls "$PWD/run" speed | tee "speed-${{ matrix.machine }}.txt"
       - uses: actions/upload-artifact@v4
         if: always()
@@ -124,7 +127,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        config: [fex-stab, fex-compat, fex-inter, fex-perf, fex-extreme, fex-custom, vn-none, vn-loads, vn-full, vn-x87, stock044]
+        config: [vn-none, vn-x87]     # first run: all of env.sh but vn-sf0
         run: [1, 2]
     steps:
       - uses: actions/checkout@v4

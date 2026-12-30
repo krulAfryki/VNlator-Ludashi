@@ -36,7 +36,8 @@ for path in sys.argv[1:]:
             tests[p[1]][p[2]].append((p[3], ' '.join(p[4:]), name))
 
 files = sorted({f for f, _ in speed})
-configs = [c for c in 'fex-stab fex-compat fex-inter fex-perf fex-extreme fex-custom vn-none vn-loads vn-full vn-x87 stock044'.split()]
+configs = [c for c in 'fex-stab fex-compat fex-inter fex-perf fex-extreme fex-custom vn-none vn-loads vn-full vn-x87 vn-sf0 stock044'.split()
+           if c in {k[1] for k in speed} or c in tests]
 
 
 def table(title, keys, cell):
