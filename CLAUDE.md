@@ -107,8 +107,8 @@ on a phone). After adding a DLL to `MODULES` run that script once with `--update
 
 - **X++ dropped or misdrew core X requests (2026-12 sweep, host tests).** GC clip rectangles were ignored by PutImage, raster functions other than
   copy were drawn as copies, FillPoly/arcs/points/CopyPlane were missing, depth-1 images had the wrong layout, and `CopyArea` with a source
-  partly outside failed. Each has a test in `ludashix11/tests`. Left: PolyLine/PolySegment ignore clip and raster function, PutImage ignores the
-  raster function, plain CopyArea ignores the clip, dashed lines are solid, core text requests are ignored (no core fonts).
+  partly outside failed. Each has a test in `ludashix11/tests`. Clip and raster functions of lines, PutImage and CopyArea followed
+  on 2026-12-24; a comparison of GDI drawing with Xvfb found no difference (`research/s30/xpp2.md`). Left: core text requests are ignored (no core fonts; Wine sends none).
 - **Wine 11.9's DirectMusic is broken** (its own `dmime` test crashes: no default instruments, wrong channels). `wine-patches/dmusic/0001` backports
   the upstream rework; the whole dmime and dmusic test files pass with it.
 
