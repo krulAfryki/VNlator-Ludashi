@@ -2,30 +2,50 @@ VNnlator: MessageBox answers Esc and the close button like Windows.
 
 On Windows a box with only OK returns IDOK for both, and a box without a Cancel button (Yes/No,
 Abort/Retry/Ignore) ignores them and greys its close button. Wine returned IDCANCEL in every case, so
-"Quit? Yes/No" tested with `== IDNO` took the Yes path on Esc. The only OK button has the id IDCANCEL,
-as on Windows.
+"Quit? Yes/No" tested with `== IDNO` took the Yes path on Esc.
+
+As on Windows, a CBT hook at activation still finds the only OK button as IDOK (translation patches relabel
+it that way) and it has the id IDCANCEL afterwards; the default button id is the focused button's; a box
+that cannot be created returns 0.
 
 ---
---- a/dlls/user32/msgbox.c	2026-12-30 01:13:53.735619537 +0000
-+++ b/dlls/user32/msgbox.c	2026-12-30 01:13:53.804280501 +0000
-@@ -179,6 +179,16 @@
+--- a/dlls/user32/msgbox.c	2026-12-30 03:35:06.323202791 +0000
++++ b/dlls/user32/msgbox.c	2026-12-30 03:36:14.563897874 +0000
+@@ -213,6 +213,13 @@
+         NtUserDestroyWindow(GetDlgItem(hwnd, IDHELP));
+     }
  
-     if (hItem) SetWindowLongW(hItem, GWL_STYLE, GetWindowLongW(hItem, GWL_STYLE) | WS_GROUP);
- 
-+    /* Esc and the close button send IDCANCEL. The only OK button has that id on Windows and
-+     * returns IDOK; other boxes without a Cancel button cannot be closed that way. */
++    /* Esc and the close button send IDCANCEL. A box with only OK returns IDOK for that, other boxes
++     * without a Cancel button cannot be closed that way. */
 +    if ((lpmb->dwStyle & MB_TYPEMASK) == MB_OK)
-+    {
-+        SetWindowLongPtrW(hItem, GWLP_ID, IDCANCEL);
 +        SetPropA(hwnd, "WINE_MSGBOX_OKONLY", (HANDLE)1);
-+    }
 +    else if (!GetDlgItem(hwnd, IDCANCEL))
 +        NtUserEnableMenuItem(NtUserGetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_GRAYED);
 +
-     /* Set the icon */
-     switch(lpmb->dwStyle & MB_ICONMASK) {
-     case MB_ICONEXCLAMATION:
-@@ -342,8 +352,11 @@
+     /* Position everything */
+     GetWindowRect(hwnd, &rect);
+     borheight = rect.bottom - rect.top;
+@@ -308,6 +315,7 @@
+ 	hItem = GetDlgItem(hwnd, buttonOrder[i]);
+ 	if (GetWindowLongW(hItem, GWL_STYLE) & WS_VISIBLE) {
+ 	    if (buttons++ == ((lpmb->dwStyle & MB_DEFMASK) >> 8)) {
++		SendMessageW( hwnd, DM_SETDEFID, buttonOrder[i], 0 );
+ 		NtUserSetFocus(hItem);
+ 		SendMessageW( hItem, BM_SETSTYLE, BS_DEFPUSHBUTTON, TRUE );
+ 	    }
+@@ -317,6 +325,11 @@
+ 	}
+     }
+ 
++    /* The only OK button gets the id IDCANCEL on Windows, but still has IDOK when a CBT hook sees the
++     * activation (the focus change above). */
++    if ((lpmb->dwStyle & MB_TYPEMASK) == MB_OK && (hItem = GetDlgItem(hwnd, IDOK)))
++        SetWindowLongPtrW(hItem, GWLP_ID, IDCANCEL);
++
+     HeapFree( GetProcessHeap(), 0, buffer );
+ }
+ 
+@@ -342,8 +355,11 @@
     case WM_COMMAND:
      switch (LOWORD(wParam))
      {
@@ -38,3 +58,22 @@ as on Windows.
       case IDABORT:
       case IDRETRY:
       case IDIGNORE:
+@@ -543,6 +559,7 @@
+     NtUserModifyUserStartupInfoFlags( STARTF_USESHOWWINDOW, 0 );
+     ret=DialogBoxIndirectParamW(msgbox->hInstance, tmplate,
+                                 msgbox->hwndOwner, MSGBOX_DlgProc, (LPARAM)msgbox);
++    if (ret == -1) ret = 0;
+ 
+     if ((msgbox->dwStyle & MB_TASKMODAL) && (msgbox->hwndOwner==NULL))
+     {
+--- a/dlls/user32/tests/dialog.c	2026-12-30 03:38:30.353373504 +0000
++++ b/dlls/user32/tests/dialog.c	2026-12-30 03:38:30.356298960 +0000
+@@ -2291,7 +2291,7 @@
+     pNtUserModifyUserStartupInfoFlags( STARTF_USESHOWWINDOW, STARTF_USESHOWWINDOW );
+     hook = SetWindowsHookExA( WH_CBT, msgbox_hook_proc2, NULL, GetCurrentThreadId() );
+     ret = MessageBoxA(NULL, "Text", "MSGBOX caption", msgbox_type);
+-    todo_wine ok(!ret, "got %d\n", ret); /* Wine returns -1 here. */
++    ok(!ret, "got %d\n", ret);
+     UnhookWindowsHookEx( hook );
+ 
+     hwnd = CreateWindowA( "static", "overlapped2", WS_OVERLAPPED, 0, 0, 0, 0, NULL, NULL, GetModuleHandleW(NULL), NULL );

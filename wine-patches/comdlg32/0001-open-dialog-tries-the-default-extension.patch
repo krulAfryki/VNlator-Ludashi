@@ -1,0 +1,30 @@
+VNnlator: open dialog appends the default extension before checking that the file exists.
+
+With OFN_FILEMUSTEXIST and lpstrDefExt "sav", typing "data01" for data01.sav showed "file does not exist":
+the check ran before the extension was added. Windows opens data01.sav.
+
+---
+--- a/dlls/comdlg32/filedlg.c	2026-12-30 03:39:02.163362913 +0000
++++ b/dlls/comdlg32/filedlg.c	2026-12-30 03:39:02.182074562 +0000
+@@ -2614,6 +2614,21 @@
+   else
+     nOpenAction = ONOPEN_BROWSE;
+ 
++  /* Open dialog: a name typed without extension may exist only with the default one */
++  if (!(fodInfos->DlgInfos.dwDlgProp & FODPROP_SAVEDLG) && fodInfos->defext && *fodInfos->defext &&
++      (fodInfos->ofnInfos->Flags & OFN_FILEMUSTEXIST) && !*PathFindExtensionW(lpstrPathAndFile) &&
++      !PathFileExistsW(lpstrPathAndFile))
++  {
++      int len = lstrlenW(lpstrPathAndFile);
++
++      if (len + lstrlenW(fodInfos->defext) + 1 < MAX_PATH)
++      {
++          lstrcatW(lpstrPathAndFile, L".");
++          lstrcatW(lpstrPathAndFile, fodInfos->defext);
++          if (!PathFileExistsW(lpstrPathAndFile)) lpstrPathAndFile[len] = 0;
++      }
++  }
++
+   nOpenAction = FILEDLG95_ValidatePathAction(lpstrPathAndFile, &lpsf, hwnd,
+                                              fodInfos->ofnInfos->Flags,
+                                              fodInfos->DlgInfos.dwDlgProp & FODPROP_SAVEDLG,

@@ -3,6 +3,7 @@
 #include <prsht.h>
 /* Property sheets (engine settings windows): page notifications, button order and return values. */
 static int step, apply_ret;
+static INT_PTR (WINAPI *pSheet)(LPCPROPSHEETHEADERA);
 static HWND sheet;
 static const char *psn(int c)
 {
@@ -42,13 +43,16 @@ static void run(const char *label, int aret)
     h.dwSize = sizeof(h); h.dwFlags = PSH_PROPSHEETPAGE; h.pszCaption = "cap"; h.nPages = 2; h.ppsp = p;
     step = 0; apply_ret = aret; sheet = 0; msglog[0] = 0;
     t = SetTimer(NULL, 0, 250, timer);
-    r = PropertySheetA(&h);
+    r = pSheet(&h);
     KillTimer(NULL, t);
     flushlog(label); P("%s: ret=%d", label, (int)r);
 }
 int main(void)
 {
-    InitCommonControls();
+    HMODULE m = LoadLibraryA("comctl32.dll");
+    void (WINAPI *init)(void) = (void *)GetProcAddress(m, "InitCommonControls");
+    pSheet = (void *)GetProcAddress(m, "PropertySheetA");
+    init();
     run("ok", PSNRET_NOERROR);
     run("cancel", -99);
     return 0;
