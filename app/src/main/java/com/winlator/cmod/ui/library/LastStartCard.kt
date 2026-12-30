@@ -225,6 +225,7 @@ private fun text(reason: LastStart.Reason, report: LastStart.Report): String {
         LastStart.Why.WINE_FUNCTION -> stringResource(R.string.vn_ls_wine_function, a)
         LastStart.Why.OLD_PROGRAM -> stringResource(R.string.vn_ls_old_program, a)
         LastStart.Why.PREFIX -> stringResource(R.string.vn_ls_prefix)
+        LastStart.Why.NOT_STARTED -> stringResource(R.string.vn_ls_not_started, a)
         LastStart.Why.PROTECTION -> Protection.entries.firstOrNull { it.name == a }?.let { stringResource(it.text, it.label) } ?: ""
         LastStart.Why.TOOL -> stringResource(R.string.vn_ls_tool, a)
         LastStart.Why.PATCH_FOLDER -> stringResource(R.string.vn_ls_patch_folder, a, reason.b)

@@ -21,7 +21,7 @@ object LastStart {
 
     /** A line of Wine that says why something could not be loaded or done. */
     data class Line(val kind: Kind, val a: String, val b: String = "") {
-        enum class Kind { GAME_DLL, BAD_DLL, WINE_FUNCTION, LOAD_FAILED, PREFIX }
+        enum class Kind { GAME_DLL, BAD_DLL, WINE_FUNCTION, LOAD_FAILED, PREFIX, NOT_STARTED }
     }
 
     /** Collects those lines from the guest output (printed with every log off). */
@@ -41,7 +41,11 @@ object LastStart {
             private val STUB = Regex("""wine: Call from \S+ to unimplemented function (\S+?), aborting""")
             private val MAIN = Regex("""wine: failed to create main module for .*, status ([0-9a-fA-F]+)""")
 
+            /** Android's loader refused to start Wine at all: a damaged or incomplete set of system files. */
+            private val LINKER = Regex("""CANNOT LINK EXECUTABLE (.+)""")
+
             fun parse(line: String): Line? {
+                LINKER.find(line)?.let { return Line(Line.Kind.NOT_STARTED, it.groupValues[1].take(240)) }
                 if (line.contains("import_dll")) {
                     NOT_FOUND.find(line)?.let { m ->
                         // Runtimes the app knows are reported by [MissingRuntime]; Wine's own programs are not the game.
@@ -104,7 +108,7 @@ object LastStart {
 
     // The order is the strength of a reason: what comes first explains the failure best.
     enum class Why {
-        EXE_GONE, UNREADABLE, DAMAGED, DISK_FULL, MESSAGE, COMPONENT, BAD_DLL, GAME_DLL, WINE_FUNCTION, OLD_PROGRAM, PREFIX,
+        EXE_GONE, UNREADABLE, DAMAGED, DISK_FULL, NOT_STARTED, MESSAGE, COMPONENT, BAD_DLL, GAME_DLL, WINE_FUNCTION, OLD_PROGRAM, PREFIX,
         PROTECTION, TOOL, PATCH_FOLDER, NOT_UNPACKED, UNFINISHED, EMPTY_FILES, GARBLED, NAMES, LOCALE, LOAD_FAILED, DDRAW,
         INSTALLER, LONG_PATH, NOEXEC, VULKAN, COM, FONTS
     }
@@ -112,7 +116,7 @@ object LastStart {
     data class Reason(val why: Why, val a: String = "", val b: String = "")
 
     /** With one of these another emulator setting cannot help. */
-    private val NOT_THE_EMULATOR = setOf(Why.EXE_GONE, Why.UNREADABLE, Why.DAMAGED, Why.DISK_FULL, Why.MESSAGE, Why.COMPONENT,
+    private val NOT_THE_EMULATOR = setOf(Why.EXE_GONE, Why.UNREADABLE, Why.DAMAGED, Why.DISK_FULL, Why.NOT_STARTED, Why.MESSAGE, Why.COMPONENT,
         Why.BAD_DLL, Why.GAME_DLL, Why.OLD_PROGRAM, Why.PREFIX, Why.TOOL, Why.PATCH_FOLDER, Why.NOT_UNPACKED, Why.UNFINISHED,
         Why.EMPTY_FILES)
 
@@ -135,6 +139,7 @@ object LastStart {
             Line.Kind.WINE_FUNCTION -> Reason(Why.WINE_FUNCTION, line.a)
             Line.Kind.LOAD_FAILED -> Reason(Why.LOAD_FAILED, line.a)
             Line.Kind.PREFIX -> Reason(Why.PREFIX)
+            Line.Kind.NOT_STARTED -> Reason(Why.NOT_STARTED, line.a)
         })
         if (f.crash == CrashWatch.Kind.INVALID_PARAMETER && f.locale.startsWith("ja_")) out.add(Reason(Why.LOCALE))
         if (f.ddraw && report.end != End.MESSAGE) out.add(Reason(Why.DDRAW))

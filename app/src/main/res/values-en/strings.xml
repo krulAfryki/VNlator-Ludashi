@@ -363,4 +363,11 @@
     <string name="vn_refresh_auto">Automatic</string>
     <string name="vn_refresh_note">Automatic uses the lowest rate the game needs and saves battery. Applies to all games.</string>
     <string name="vn_refresh_single">This screen offers only one refresh rate.</string>
+    <string name="vn_storage_refused_title">Access to all files was not allowed</string>
+    <string name="vn_storage_refused_message">Without it, games outside the Download folder, on an SD card or on a USB drive may not be visible. You can also allow it later in Android\'s settings for this app.</string>
+    <string name="vn_storage_allow">Allow access</string>
+    <string name="vn_storage_continue">Continue without it</string>
+    <string name="vn_storage_none">Without storage access your games cannot be opened. Allow it in Android\'s settings for this app.</string>
+    <string name="vn_ls_not_started">The program that runs Windows games could not be started. Android reported: %1$s\n\nReinstall the system files (Settings, Reinstall Imagefs). If it stays like this, share the log.</string>
+    <string name="vn_session_desktop_quick_exit">The desktop closed after %1$d seconds. If you did not close it yourself, it probably failed to start.</string>
 </resources>

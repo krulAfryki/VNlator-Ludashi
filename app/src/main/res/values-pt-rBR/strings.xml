@@ -316,4 +316,11 @@
     <string name="vn_refresh_auto">Automática</string>
     <string name="vn_refresh_note">Automática usa a menor taxa que o jogo precisa e economiza bateria. Vale para todos os jogos.</string>
     <string name="vn_refresh_single">Esta tela oferece só uma taxa de atualização.</string>
+    <string name="vn_storage_refused_title">O acesso a todos os arquivos não foi permitido</string>
+    <string name="vn_storage_refused_message">Sem ele, jogos fora da pasta Download, em um cartão SD ou em um pendrive podem não aparecer. Você também pode permitir depois nas configurações do Android para este app.</string>
+    <string name="vn_storage_allow">Permitir acesso</string>
+    <string name="vn_storage_continue">Continuar sem ele</string>
+    <string name="vn_storage_none">Sem acesso ao armazenamento, seus jogos não podem ser abertos. Permita nas configurações do Android para este app.</string>
+    <string name="vn_ls_not_started">O programa que executa jogos do Windows não pôde ser iniciado. O Android informou: %1$s\n\nReinstale os arquivos do sistema (Configurações, Reinstalar ImageFS). Se continuar assim, compartilhe o log.</string>
+    <string name="vn_session_desktop_quick_exit">A área de trabalho fechou depois de %1$d segundos. Se você não a fechou, ela provavelmente não conseguiu iniciar.</string>
 </resources>

@@ -271,8 +271,9 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
         } else if (requestCode == PERMISSION_WRITE_EXTERNAL_STORAGE_REQUEST_CODE) {
             if (grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED)
                 requestAppPermissions();
-            else
-                finish();
+            else // Closing here left a user who once refused with an app that closes after installing.
+                com.winlator.cmod.ui.ThemedAlertHost.info(this, getString(R.string.vn_storage_refused_title),
+                        getString(R.string.vn_storage_none));
         }
     }
 

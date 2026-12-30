@@ -81,6 +81,7 @@ public class OnboardingActivity extends AppCompatActivity {
     private static final int REQUEST_LOCAL_COMPONENT = 822;
     private static final int REQUEST_ALL_FILES = 823;
     private static final int REQUEST_LOCAL_DRIVER = 824;
+    private static final int REQUEST_STORAGE_ONLY = 825;
 
     private final OkHttpClient http = new OkHttpClient();
     private final ExecutorService io = Executors.newSingleThreadExecutor();
@@ -821,7 +822,9 @@ public class OnboardingActivity extends AppCompatActivity {
             composeController.updateInstallProgress("Installing " + localDisplayName(uri), -1);
             io.execute(() -> installLocalDriverPackage(uri, localDisplayName(uri), "driver-local"));
         } else if (requestCode == REQUEST_ALL_FILES) {
-            continuePermissionFlow();
+            // Refused: say what it means. Asking again at once would bring the settings page back for ever.
+            if (!allFilesAllowed()) explainAllFilesRefused();
+            else continuePermissionFlow();
         }
     }
 
@@ -858,13 +861,39 @@ public class OnboardingActivity extends AppCompatActivity {
         continuePermissionFlow();
     }
 
+    /** Overridden by tests: Robolectric cannot take the access away. */
+    boolean allFilesAllowed() {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager();
+    }
+
     private void continuePermissionFlow() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+        if (!allFilesAllowed()) {
             Intent intent = new Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
                     Uri.parse("package:" + getPackageName()));
             startActivityForResult(intent, REQUEST_ALL_FILES);
             return;
         }
+        askForNotifications();
+    }
+
+    private void explainAllFilesRefused() {
+        com.winlator.cmod.ui.ThemedAlertHost.choice(this, getString(R.string.vn_storage_refused_title),
+                getString(R.string.vn_storage_refused_message), java.util.Arrays.asList(
+                        new com.winlator.cmod.ui.ThemedAlertHost.Option(getString(R.string.vn_storage_allow), this::continuePermissionFlow),
+                        new com.winlator.cmod.ui.ThemedAlertHost.Option(getString(R.string.vn_storage_continue), this::continueWithoutAllFiles)));
+    }
+
+    /** The plain storage permission still shows the games' folders to an app of this target version. */
+    private void continueWithoutAllFiles() {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE,
+                    Manifest.permission.READ_EXTERNAL_STORAGE}, REQUEST_STORAGE_ONLY);
+            return;
+        }
+        askForNotifications();
+    }
+
+    private void askForNotifications() {
         if (Build.VERSION.SDK_INT >= 33
                 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, REQUEST_NOTIFICATIONS);
@@ -879,6 +908,10 @@ public class OnboardingActivity extends AppCompatActivity {
         if (requestCode == REQUEST_STORAGE) {
             if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) continuePermissionFlow();
             else Toast.makeText(this, "Storage access is required to manage games.", Toast.LENGTH_LONG).show();
+        } else if (requestCode == REQUEST_STORAGE_ONLY) {
+            if (results.length == 0 || results[0] != PackageManager.PERMISSION_GRANTED)
+                Toast.makeText(this, R.string.vn_storage_none, Toast.LENGTH_LONG).show();
+            askForNotifications();
         } else if (requestCode == REQUEST_NOTIFICATIONS) {
             finishOnboarding();
         }

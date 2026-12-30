@@ -530,6 +530,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         com.winlator.cmod.core.GuestFiles.INSTANCE.register(new File(container.getRootDir(), ".wine"));
 
         ProcessHelper.removeAllDebugCallbacks();
+        ProcessHelper.addDebugCallback(line -> {
+            com.winlator.cmod.core.LastStart.Line said = com.winlator.cmod.core.LastStart.Lines.Companion.parse(line);
+            if (said != null && said.getKind() == com.winlator.cmod.core.LastStart.Line.Kind.NOT_STARTED) cannotStart = said.getA();
+        });
         // Games that need a Microsoft runtime Wine lacks (mfc140u.dll, ...) do not start; offer it.
         if (!isHelperRun()) startDDrawWatch();
         if (testSession != null) testSession.start();
@@ -1196,6 +1200,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private long guestStartedAt;
+    /** What Android's loader said when it could not start Wine. */
+    private volatile String cannotStart;
     private String missingRuntimeLabel;
 
     /** The game (or everything in the container) ended by itself. */
@@ -1228,13 +1234,15 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void recordSessionEnd() {
-        if (sessionEndRecorded || shortcut == null || isHelperRun()) return;
+        if (sessionEndRecorded || isHelperRun()) return;
         sessionEndRecorded = true;
         long duration = android.os.SystemClock.elapsedRealtime() - guestStartedAt;
         com.winlator.cmod.core.LastSession.recordGuestExit(this, shortcutName, shortcut, duration, missingRuntimeLabel,
                 ddrawFailed || ddrawWatch != null && ddrawWatch.getLoaded() ? com.winlator.cmod.core.LastSession.DDRAW_USED
                         : ddrawNamed ? com.winlator.cmod.core.LastSession.DDRAW_NAMED : "",
-                crashWatch.atEnd(), lc_all, gameMessage.garbled() != null ? gameMessage.garbled() : gameMessage.atEnd(duration));
+                crashWatch.atEnd(), lc_all, gameMessage.garbled() != null ? gameMessage.garbled() : gameMessage.atEnd(duration),
+                // Later in a session the line can come from a small helper program: Wine itself was running.
+                duration < 20_000 ? cannotStart : null);
     }
 
     private com.winlator.cmod.core.StartPhases startPhases;

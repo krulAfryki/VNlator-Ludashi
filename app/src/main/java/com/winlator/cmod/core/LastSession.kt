@@ -40,8 +40,8 @@ object LastSession {
      */
     @JvmStatic
     fun recordGuestExit(context: Context, game: String?, shortcut: Shortcut?, durationMs: Long, missing: String?, ddraw: String,
-                        crash: CrashWatch.Kind?, locale: String?, message: String?) {
-        if (!isWorthTelling(durationMs, missing, crash, message)) return
+                        crash: CrashWatch.Kind?, locale: String?, message: String?, notStarted: String? = null) {
+        if (notStarted == null && !isWorthTelling(durationMs, missing, crash, message)) return
         val entry = JSONObject()
             .put("game", game.orEmpty())
             .put("shortcut", shortcut?.file?.path.orEmpty())
@@ -52,6 +52,8 @@ object LastSession {
             .put("crash", crash?.name.orEmpty())
             .put("locale", locale.orEmpty())
             .put("message", message.orEmpty())
+            .put("notStarted", notStarted.orEmpty())
+            .put("desktop", shortcut == null)
         // commit(): the process exits right after the session.
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, entry.toString()).commit()
     }
@@ -65,6 +67,10 @@ object LastSession {
         val game = entry.optString("game").ifEmpty { activity.getString(R.string.vn_the_game) }
         val missing = entry.optString("missing")
         val settings = PreferenceManager.getDefaultSharedPreferences(activity)
+        // Nothing of the game ran, so no setting of the game can help.
+        val notStarted = entry.optString("notStarted")
+        if (notStarted.isNotEmpty()) return ThemedAlertHost.info(activity, activity.getString(R.string.vn_session_ended_title),
+            activity.getString(R.string.vn_ls_not_started, notStarted))
         val said = entry.optString("message")
         val cause = GameMessage.kindOf(said)
         GameMessage.readable(said)?.let { if (offerJapaneseLocale(activity, findShortcut(activity, entry), game, it, entry.optString("locale"))) return }
@@ -86,6 +92,7 @@ object LastSession {
             }
         }
         val message = if (missing.isNotEmpty()) activity.getString(R.string.vn_session_missing, game, missing)
+        else if (entry.optBoolean("desktop")) activity.getString(R.string.vn_session_desktop_quick_exit, entry.optLong("seconds"))
         else activity.getString(R.string.vn_session_quick_exit, game, entry.optLong("seconds"))
         val title = activity.getString(R.string.vn_session_ended_title)
         if (missing.isNotEmpty() || VnMediaDebug.isFullEnabled(settings)) return ThemedAlertHost.info(activity, title, message)

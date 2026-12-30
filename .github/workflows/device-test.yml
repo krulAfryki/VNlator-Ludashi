@@ -1,0 +1,128 @@
+name: Device test (Android emulator)
+
+# Installs a debug APK in an Android emulator (x86_64 image with arm64 translation, KVM) and runs
+# tools/devicetest/smoke.py against it. The APK is the artifact of a "Build debug APK" run: the newest
+# green one of the branches below, or the run given by hand. Report, logs and screenshots: artifact.
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run:
+        description: "Run id of 'Build debug APK' (empty: newest green one of ccr-abf9c2bb-2ys1tw or experimental)"
+        default: ""
+      api:
+        description: "Android API level of the google_apis x86_64 image"
+        default: "34"
+  push:
+    branches:
+      - experimental
+    paths:
+      - ".github/workflows/device-test.yml"
+      - "tools/devicetest/**"
+
+permissions:
+  contents: read
+  actions: read   # download the APK artifact of another run
+
+concurrency:
+  group: device-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  emulator:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 65
+    env:
+      API: ${{ inputs.api || '34' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Make room on the disk
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/.ghcup /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
+
+      - name: Allow KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          ls -l /dev/kvm
+
+      - name: Test programs
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends gcc-mingw-w64-i686 gcc-mingw-w64-x86-64
+          bash tools/devicetest/build-testwin.sh "$RUNNER_TEMP/programs"
+
+      - name: Fetch the APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APK_RUN: ${{ inputs.apk_run }}
+        run: |
+          run="$APK_RUN"
+          if [ -z "$run" ]; then
+            run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --status success --limit 60 \
+              --json databaseId,headBranch,createdAt --jq \
+              '[.[] | select(.headBranch == "ccr-abf9c2bb-2ys1tw" or .headBranch == "experimental")] | sort_by(.createdAt) | last | .databaseId // empty')
+          fi
+          [ -n "$run" ] || { echo "::error::no green Build debug APK run found"; exit 1; }
+          gh run view "$run" --repo "$GITHUB_REPOSITORY" --json number,headBranch,headSha \
+            --jq '"APK of build \(.number), \(.headBranch) \(.headSha)"' | tee "$RUNNER_TEMP/apk-source.txt"
+          gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'VNnlator-debug-*' --dir "$RUNNER_TEMP/apk"
+          find "$RUNNER_TEMP/apk" -name '*.apk' -exec ls -l {} +
+
+      - name: Emulator and system image
+        run: |
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          yes | "$sdk/sdkmanager" --licenses > /dev/null || true
+          "$sdk/sdkmanager" "platform-tools" "emulator" "system-images;android-$API;google_apis;x86_64" > /dev/null
+          # Runners set XDG_CONFIG_HOME, which moves the default place of the virtual device.
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          echo "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" >> "$GITHUB_ENV"
+          echo no | "$sdk/avdmanager" create avd --force --name test --device pixel_6 \
+            --package "system-images;android-$API;google_apis;x86_64"
+          cfg="$ANDROID_AVD_HOME/test.avd/config.ini"
+          sed -i '/^disk.dataPartition.size=/d;/^hw.ramSize=/d;/^hw.keyboard=/d;/^vm.heapSize=/d' "$cfg"
+          printf 'disk.dataPartition.size=16G\nhw.ramSize=8192\nhw.keyboard=yes\nvm.heapSize=512\n' >> "$cfg"
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+
+      - name: Boot
+        timeout-minutes: 12
+        run: |
+          adb="$ANDROID_HOME/platform-tools/adb"
+          mkdir -p "$RUNNER_TEMP/out"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -cores "$(nproc)" -memory 8192 -camera-back none -camera-front none \
+            > "$RUNNER_TEMP/out/emulator.log" 2>&1 &
+          "$adb" wait-for-device
+          for i in $(seq 1 120); do
+            [ "$("$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+            sleep 5
+          done
+          [ "$("$adb" shell getprop sys.boot_completed | tr -d '\r')" = 1 ] || { tail -50 "$RUNNER_TEMP/out/emulator.log"; exit 1; }
+          "$adb" root
+          sleep 5
+          "$adb" wait-for-device
+          "$adb" shell 'id; getprop ro.product.cpu.abilist'
+
+      - name: Smoke test
+        timeout-minutes: 45
+        run: |
+          cp "$RUNNER_TEMP/apk-source.txt" "$RUNNER_TEMP/out/"
+          apk=$(find "$RUNNER_TEMP/apk" -name '*.apk' | head -1)
+          code=0
+          ADB="$ANDROID_HOME/platform-tools/adb" python3 -u tools/devicetest/smoke.py \
+            --apk "$apk" --programs "$RUNNER_TEMP/programs" --out "$RUNNER_TEMP/out" --minutes 38 || code=$?
+          cat "$RUNNER_TEMP/out/report.md" >> "$GITHUB_STEP_SUMMARY" 2>/dev/null || true
+          exit $code
+
+      - name: Upload report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-${{ github.run_number }}
+          path: |
+            ${{ runner.temp }}/out
+          retention-days: 14
+          if-no-files-found: warn

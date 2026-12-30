@@ -153,4 +153,16 @@ class LastStartTest {
         recorder.end(false, true, null, GameMessage { now }, false, emptyList())
         assertNull(reread(s)) // it went on for a long while after
     }
+
+    /** The line of a run where Android's loader refused Wine's libraries (device test, emulator). */
+    @Test fun wineThatCannotBeStartedIsNotTheEmulatorsFault() {
+        val line = "CANNOT LINK EXECUTABLE \"/system/bin/x\": \"/data/a/libandroid-sysvshm.so\" is for EM_AARCH64 (183) instead of EM_X86_64 (62)"
+        val parsed = LastStart.Lines.parse(line)!!
+        assertEquals(Line.Kind.NOT_STARTED, parsed.kind)
+        val report = LastStart.Report(LastStart.End.EARLY, LastStart.Facts(0, true, false, lines = listOf(parsed)))
+        val reasons = LastStart.reasons(report, emptyList())
+        assertEquals(LastStart.Why.NOT_STARTED, reasons.first().why)
+        assertEquals(false, LastStart.mayTryNextSetup(report, reasons))
+        assertEquals(report, LastStart.fromJson(LastStart.toJson(report)))
+    }
 }
