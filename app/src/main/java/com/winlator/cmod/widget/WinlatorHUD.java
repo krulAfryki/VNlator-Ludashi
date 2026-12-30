@@ -825,9 +825,12 @@ public class WinlatorHUD extends View {
     @Override
     protected void onWindowVisibilityChanged(int visibility) {
         super.onWindowVisibilityChanged(visibility);
-        if (visibility == VISIBLE && userEnabled) {
-            uiHandler.removeCallbacks(redrawRunnable);
-            redrawScheduled = false;
+        uiHandler.removeCallbacks(redrawRunnable);
+        redrawScheduled = false;
+        // Nothing to show: /proc and the GPU (a sample every millisecond) are not read behind another app's back.
+        if (visibility != VISIBLE) stopStatsThread();
+        else if (userEnabled) {
+            startStatsThread();
             uiHandler.postDelayed(this::ensureVisible, 150);
         }
     }

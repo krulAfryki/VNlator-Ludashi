@@ -64,9 +64,39 @@ public class TouchpadView extends View {
         postDelayed(directPress, CLICK_DELAYED_TIME);
     }
 
+    private boolean directReleaseDue;
     private final Runnable directRelease = () -> {
+        directReleaseDue = false;
         if (continueClick) getXServer().injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
     };
+    // A tap on the touchpad lets go of the button a little after the click.
+    private boolean leftReleaseDue, rightReleaseDue;
+    private final Runnable leftRelease = () -> {
+        leftReleaseDue = false;
+        getXServer().injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
+        fingerPointerButtonLeft = null;
+    };
+    private final Runnable rightRelease = () -> {
+        rightReleaseDue = false;
+        getXServer().injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
+        fingerPointerButtonRight = null;
+    };
+    /** Between a release brought forward and the next press: longer than a frame of a game that polls the button. */
+    private static final int BETWEEN_CLICKS = 20;
+
+    /**
+     * A new finger while the last tap still holds the button: let go now. Otherwise the next tap (quick tapping
+     * through text) found the button down and the game saw one click for two.
+     */
+    private void endPendingClicks() {
+        Runnable[] releases = {directReleaseDue ? directRelease : null, leftReleaseDue ? leftRelease : null,
+                rightReleaseDue ? rightRelease : null};
+        for (Runnable release : releases) {
+            if (release == null) continue;
+            removeCallbacks(release);
+            postDelayed(release, BETWEEN_CLICKS);
+        }
+    }
     private final int touchSlop;
     private static final Byte CLICK_DELAYED_TIME = 50;
     private static final int DIRECT_CLICK_HOLD_TIME = CLICK_DELAYED_TIME + 90;
@@ -307,6 +337,9 @@ public class TouchpadView extends View {
         continueClick = false;
         removeCallbacks(directPress);
         removeCallbacks(directRelease);
+        removeCallbacks(leftRelease);
+        removeCallbacks(rightRelease);
+        directReleaseDue = leftReleaseDue = rightReleaseDue = false;
         if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT))
             xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
         if (xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_RIGHT))
@@ -331,6 +364,7 @@ public class TouchpadView extends View {
             case MotionEvent.ACTION_DOWN:
             case MotionEvent.ACTION_POINTER_DOWN:
                 if (event.isFromSource(InputDevice.SOURCE_MOUSE)) return true;
+                endPendingClicks();
                 scrollAccumY = 0;
                 scrolling = false;
                 fingers[pointerId] = new Finger(event.getX(actionIndex), event.getY(actionIndex));
@@ -400,6 +434,7 @@ public class TouchpadView extends View {
             case 1:
                 if (simTouchScreen) {
                     // Held long enough for engines that read the button once per frame.
+                    directReleaseDue = true;
                     postDelayed(directRelease, DIRECT_CLICK_HOLD_TIME);
                 }
                 else if (finger1.isTap()) pressPointerButtonLeft(finger1);
@@ -491,19 +526,15 @@ public class TouchpadView extends View {
 
     private void releasePointerButtonLeft(final Finger finger) {
         if (pointerButtonLeftEnabled && finger == fingerPointerButtonLeft && xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_LEFT)) {
-            postDelayed(() -> {
-                xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_LEFT);
-                fingerPointerButtonLeft = null;
-            }, 90);
+            leftReleaseDue = true;
+            postDelayed(leftRelease, 90);
         }
     }
 
     private void releasePointerButtonRight(final Finger finger) {
         if (pointerButtonRightEnabled && finger == fingerPointerButtonRight && xServer.pointer.isButtonPressed(Pointer.Button.BUTTON_RIGHT)) {
-            postDelayed(() -> {
-                xServer.injectPointerButtonRelease(Pointer.Button.BUTTON_RIGHT);
-                fingerPointerButtonRight = null;
-            }, 90);
+            rightReleaseDue = true;
+            postDelayed(rightRelease, 90);
         }
     }
 

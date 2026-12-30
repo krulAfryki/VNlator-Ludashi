@@ -244,6 +244,11 @@ public final class NativeX11View extends XServerRendererView implements SurfaceH
         startDisplayListener();
         updateOptions();
     }
+    @Override protected void onWindowVisibilityChanged(int visibility) {
+        super.onWindowVisibilityChanged(visibility);
+        removeCallbacks(hudCheck);
+        if (visibility == VISIBLE && hudMode != 0) post(hudCheck);
+    }
     @Override protected void onDetachedFromWindow() {
         stopDisplayListener();
         super.onDetachedFromWindow();

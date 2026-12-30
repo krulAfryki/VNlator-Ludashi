@@ -154,7 +154,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
     private static final HashMap<String, Boolean> WINE_XRANDR_SUPPORT_CACHE = new HashMap<>();
     private final AtomicBoolean exiting = new AtomicBoolean(false);
     private final Object startupLock = new Object();
-    private boolean launchCancelled;
 
     public static String NOTIFICATION_CHANNEL_ID = "Winlator";
     public static int NOTIFICATION_ID = -1;
@@ -634,7 +633,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 .getBoolean("remove_loading_bar_when_booting_games", false);
         preloaderDialog.setLaunchCancel(() -> {
             if (exiting.get()) return;
-            launchCancelled = true;
             preloaderDialog.close();
             exit();
         });
@@ -929,7 +927,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     /** The guest is stopped because the app is not visible (not because the user paused it). */
-    private boolean guestSuspended = false;
+    private volatile boolean guestSuspended = false;
 
     private void suspendGuest() {
         if (guestSuspended) return;
@@ -1381,12 +1379,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
         savePlaytimeData();
         handler.removeCallbacks(savePlaytimeRunnable);
 
-        if (launchCancelled) {
-            new Thread(() -> {
-                synchronized (startupLock) { }
-                runOnUiThread(this::finishExit);
-            }, "CancelGameLaunch").start();
-        } else finishExit();
+        // The setup thread holds startupLock until Wine is started; stopping beside it would leave what it starts
+        // afterwards running (Exit from the notification or "another game" while still loading).
+        new Thread(() -> {
+            synchronized (startupLock) { }
+            runOnUiThread(this::finishExit);
+        }, "EndGameLaunch").start();
     }
 
     /** Android destroyed the activity without our exit: Wine must not keep running without a screen. */
@@ -1401,6 +1399,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         final boolean lease = ownsPrefixLease;
         ownsPrefixLease = false;
         new Thread(() -> {
+            synchronized (startupLock) { }
             stopWineProcesses();
             if (lease) com.winlator.cmod.core.ContainerSessionGate.stop(containerId);
         }, "OrphanedSession").start();
@@ -1500,7 +1499,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
             com.winlator.cmod.core.ContainerSessionGate.stop(container.id);
             ownsPrefixLease = false;
         }
-        if (environment != null && exiting.compareAndSet(false, true)) stopOrphanedSession();
+        // Also while the game is still being prepared: the setup thread must not start Wine without a screen.
+        if (exiting.compareAndSet(false, true) && environment != null) stopOrphanedSession();
         super.onDestroy();
     }
 
@@ -1808,6 +1808,10 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (devInputDir.exists() || devInputDir.mkdirs()) {
 
         }
+
+        // The app left the screen while the game was being prepared: Wine would run (and be heard) in the
+        // background, as there was nothing to pause when onStop came. It starts when the app is back.
+        while (guestSuspended && !exiting.get()) android.os.SystemClock.sleep(200);
 
         if (exiting.get()) return;
         guestStartedAt = android.os.SystemClock.elapsedRealtime();

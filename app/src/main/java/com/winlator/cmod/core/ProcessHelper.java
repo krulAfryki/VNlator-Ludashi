@@ -67,6 +67,9 @@ public abstract class ProcessHelper {
     public static void terminateAllWineProcesses() {
         for (String process : listRunningWineProcesses()) {
             terminateProcess(Integer.parseInt(process));
+            // A paused (stopped) process never handles SIGTERM: wineserver would be killed later without saving the
+            // registry (tools/vnlab/repro/wineserver-stop.sh).
+            Process.sendSignal(Integer.parseInt(process), SIGCONT);
         }
     }
 
