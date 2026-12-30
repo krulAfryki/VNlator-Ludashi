@@ -1,0 +1,92 @@
+Round to an integer for FISTP with one instruction when rounding toward zero.
+
+FISTP and the qword FISTP of _ftol rounded in two steps (FRINTZ, then FRINT32Z/FRINT64Z), after three taken branches
+on the rounding control. With rounding toward zero in the control word (every (int) cast of the compilers of the time)
+the second step alone gives the same result: two bit tests and that one instruction. The other three modes run as many
+instructions as before. Same values for every input, including NaN and out of range. FPSR.IXC can now be set, nothing
+reads it without clearing it first. ARM flags are not touched.
+
+diff --git a/src/dynarec/arm64/dynarec_arm64_db.c b/src/dynarec/arm64/dynarec_arm64_db.c
+index 2a69fff1..2d8ee317 100644
+--- a/src/dynarec/arm64/dynarec_arm64_db.c
++++ b/src/dynarec/arm64/dynarec_arm64_db.c
+@@ -207,8 +207,7 @@ uintptr_t dynarec64_DB(dynarec_arm_t* dyn, uintptr_t addr, uintptr_t ip, int nin
+                     if (BOX64ENV(sse_flushto0)) {
+                         FRINT32XD(s0, v1);
+                     } else {
+-                        emit_x87_round_value(dyn, ninst, s0, v1, 0);
+-                        FRINT32ZD(s0, s0);
++                        emit_x87_round_frint(dyn, ninst, s0, v1, 32);
+                     }
+                     FCVTZSwD(x5, s0);
+                     STW(x5, wback, fixedaddress);
+diff --git a/src/dynarec/arm64/dynarec_arm64_helper.c b/src/dynarec/arm64/dynarec_arm64_helper.c
+index 33fd6e57..3430ed16 100644
+--- a/src/dynarec/arm64/dynarec_arm64_helper.c
++++ b/src/dynarec/arm64/dynarec_arm64_helper.c
+@@ -3290,6 +3290,32 @@ void emit_x87_round_value(dynarec_arm_t* dyn, int ninst, int dest, int src, int
+     MARKF;
+ }
+ 
++// FRINT32Z/FRINT64Z of src rounded by the control word, for a double. Rounding toward zero is what these
++// instructions do by themselves, and it is what compilers set for every (int) cast: one instruction after two bit
++// tests. The other modes round first, as before. Leaves the ARM flags alone (they can hold the x86 flags).
++#define FRINTZ_INT(d, n)                  \
++    do {                                  \
++        if (bits == 64) FRINT64ZD(d, n);  \
++        else FRINT32ZD(d, n);             \
++    } while (0)
++void emit_x87_round_frint(dynarec_arm_t* dyn, int ninst, int dest, int src, int bits)
++{
++    LDRH_U12(x5, xEmu, offsetof(x64emu_t, cw));
++    TBZ(x5, 10, 4 * 4);     // nearest or up
++    TBZ(x5, 11, 8 * 4);     // down
++    FRINTZ_INT(dest, src);  // toward zero
++    B(GETMARKF2 - dyn->native_size);
++    TBNZ(x5, 11, 3 * 4);
++    FRINTRRD(dest, src, 0); // nearest
++    B(4 * 4);
++    FRINTRRD(dest, src, 1); // up
++    B(2 * 4);
++    FRINTRRD(dest, src, 2); // down
++    FRINTZ_INT(dest, dest);
++    MARKF2;
++}
++#undef FRINTZ_INT
++
+ int emit_x87_integer_store_value(dynarec_arm_t* dyn, int ninst, int src, int bits, int single, int truncate)
+ {
+     const int result = fpu_get_scratch(dyn, ninst);
+@@ -3298,9 +3324,11 @@ int emit_x87_integer_store_value(dynarec_arm_t* dyn, int ninst, int src, int bit
+             FRINT64ZD(result, src);
+         } else if (BOX64ENV(sse_flushto0)) {
+             FRINT64XD(result, src);
+-        } else {
++        } else if (single) {
+             emit_x87_round_value(dyn, ninst, result, src, single);
+             FRINT64ZD(result, result);
++        } else {
++            emit_x87_round_frint(dyn, ninst, result, src, 64);
+         }
+         VFCVTZSd(result, result);
+         return result;
+diff --git a/src/dynarec/arm64/dynarec_arm64_helper.h b/src/dynarec/arm64/dynarec_arm64_helper.h
+index 4a5e4c46..e4e982dc 100644
+--- a/src/dynarec/arm64/dynarec_arm64_helper.h
++++ b/src/dynarec/arm64/dynarec_arm64_helper.h
+@@ -1377,6 +1377,7 @@
+ #define emit_crc32c_fallback STEPNAME(emit_crc32c_fallback)
+ #define emit_x87_integer_store_value STEPNAME(emit_x87_integer_store_value)
+ #define emit_x87_round_value STEPNAME(emit_x87_round_value)
++#define emit_x87_round_frint STEPNAME(emit_x87_round_frint)
+ 
+ #define x87_do_push         STEPNAME(x87_do_push)
+ #define x87_do_push_empty   STEPNAME(x87_do_push_empty)
+@@ -1563,6 +1564,7 @@ void emit_aes_keygenassist(dynarec_arm_t* dyn, int ninst, int dest, int src, uin
+ void emit_crc32c_fallback(dynarec_arm_t* dyn, int ninst, int dest, int src, int bytes);
+ int emit_x87_integer_store_value(dynarec_arm_t* dyn, int ninst, int src, int bits, int single, int truncate);
+ void emit_x87_round_value(dynarec_arm_t* dyn, int ninst, int dest, int src, int single);
++void emit_x87_round_frint(dynarec_arm_t* dyn, int ninst, int dest, int src, int bits);
+ 
+ // x87 helper
+ // cache of the local stack counter, to avoid update at every call, return old internal stack counter

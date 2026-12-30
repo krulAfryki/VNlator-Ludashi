@@ -98,6 +98,39 @@ int main(void)
         memset(page + 1024, 0, 1024);
         CALL("GetDIBits", GetDIBits(dc, bitmap, 0, 16, page + 1024, &bi, DIB_RGB_COLORS) == 16, !memcmp(page + 1024, data, 3));
     }
+    /* calls into win32u with the pointer in a structure, or with a buffer over several pages (patch 0038) */
+    HWND window = CreateWindowExA(0, "STATIC", "w", 0, 0, 0, 1, 1, HWND_MESSAGE, NULL, NULL, NULL);
+    static unsigned char pixels[0x2000];
+    for (unsigned i = 0; i < sizeof pixels; i++) pixels[i] = (unsigned char)(i * 5 + 3);
+    HBITMAP tall = CreateBitmap(64, 32, 1, 32, pixels);
+    for (int round = 0; round < 3; round++) {
+        WCHAR *name = (WCHAR *)(page + 512);
+        CALL("GetClassNameW", GetClassNameW(window, name, 64) == 6, !lstrcmpiW(name, L"Static"));
+        CALL("RealGetWindowClassW", RealGetWindowClassW(window, name, 64) == 6, !lstrcmpiW(name, L"Static"));
+        /* from the middle of the first page to near the end of the third, where code stays */
+        arm(k);
+        unsigned char *far_code = page + 0x2f80;
+        unsigned value = ++k;
+        far_code[0] = 0xb8; memcpy(far_code + 1, &value, 4); far_code[5] = 0xc3;
+        ((unsigned (*)(void))far_code)();
+        if (GetBitmapBits(tall, sizeof pixels, page + 0xf00) != sizeof pixels || memcmp(page + 0xf00, pixels, sizeof pixels)) {
+            fails++; printf("BAD GetBitmapBits over several pages\n");
+        }
+        if (((unsigned (*)(void))far_code)() != value) { fails++; printf("BAD GetBitmapBits: code behind the buffer changed\n"); }
+        /* last: when it fails, the user lock stays held and the next message call ends the process */
+        ICONINFOEXW *icon = (ICONINFOEXW *)(page + 512);
+        MSG msg;
+        arm(k);
+        memset(icon, 0, sizeof *icon);
+        icon->cbSize = sizeof *icon;
+        arm(++k);
+        if (!GetIconInfoExW(LoadCursorW(NULL, (const WCHAR *)IDC_ARROW), icon)) { fails++; printf("BAD GetIconInfoExW\n"); }
+        printf("messages after GetIconInfoExW\n");
+        fflush(stdout);
+        PeekMessageA(&msg, NULL, 0, 0, PM_NOREMOVE);
+        still(k, "GetIconInfoExW");
+    }
+    DestroyWindow(window);
     /* a page the program made read-only must still refuse */
     memset(page + 256, 0, 0x1000 - 256);
     arm(k);

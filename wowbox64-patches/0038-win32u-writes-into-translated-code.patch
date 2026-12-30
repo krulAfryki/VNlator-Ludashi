@@ -1,0 +1,105 @@
+Let win32u write into pages with translated code where the pointer is in a structure.
+
+Patch 0034 lifts the protection where the arguments point. Three win32u results are written elsewhere: GetClassNameW
+and RealGetWindowClassW write through the buffer of a UNICODE_STRING, GetIconInfoExW too, and GetBitmapBits can be
+longer than a page. They failed, and after GetIconInfoExW the user lock stayed held, so the program ended at its next
+message call ("BUG: holding USER lock"). The calls are known by number, read from the stubs of the 32 bit win32u at
+its first call. Tested with syswrite.c.
+
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index fa499baf..438802ea 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -564,10 +564,71 @@ static void unprotect_buffers(const UINT* args)
+     }
+ }
+ 
++// win32u writes three results where unprotect_outputs() does not look: through the buffer of a UNICODE_STRING, and into
++// bitmap bits longer than a page. A failure there cannot be retried (the calls return any value), and after a fault in
++// NtUserGetIconInfo the user lock stays held: the program ends at the next message call.
++static UINT id_get_class_name = ~0u, id_get_icon_info = ~0u, id_get_bitmap_bits = ~0u;
++
++// The number of a system call, as the stub of the 32 bit ntdll and win32u has it: mov eax, number
++static UINT stub_id(HMODULE module, const char* name)
++{
++    const uint8_t* code = RtlFindExportedRoutineByName(module, name);
++    if (code && code[0] == 0xe8 && code[12] == 0xb8)    // position independent build: call, pop, mov edx first
++        code += 12;
++    return code && code[0] == 0xb8 ? *(const UINT*)(code + 1) : ~0u;
++}
++
++// The 32 bit win32u is loaded later than we are: at its first call, eip is in it.
++static void find_win32u_calls(ULONG eip)
++{
++    MEMORY_BASIC_INFORMATION info;
++    if (NtQueryVirtualMemory(NtCurrentProcess(), ULongToPtr(eip), MemoryBasicInformation, &info, sizeof(info), NULL)
++            || info.Type != MEM_IMAGE)
++        return;
++    UINT class_name = stub_id(info.AllocationBase, "NtUserGetClassName");
++    if (class_name == ~0u)
++        return;    // a program's own stub
++    id_get_icon_info = stub_id(info.AllocationBase, "NtUserGetIconInfo");
++    id_get_bitmap_bits = stub_id(info.AllocationBase, "NtGdiGetBitmapBits");
++    id_get_class_name = class_name;
++}
++
++static void unprotect_range(uintptr_t start, UINT size)
++{
++    if (!start || size > 0x4000000)
++        return;
++    for (uintptr_t page = start & ~(uintptr_t)0xfff; page < start + size && page < 0xfffff000; page += 0x1000)
++        unprotect_page(page);
++}
++
++// The buffer of the 32 bit UNICODE_STRING at addr.
++static void unprotect_string(UINT addr)
++{
++    struct { USHORT length, maximum_length; UINT buffer; } string;
++    if (addr && !NtReadVirtualMemory(NtCurrentProcess(), ULongToPtr(addr), &string, sizeof(string), NULL))
++        unprotect_range(string.buffer, string.maximum_length);
++}
++
++static void unprotect_win32u_outputs(UINT id, const UINT* args, ULONG eip)
++{
++    if (id_get_class_name == ~0u)
++        find_win32u_calls(eip);
++    if (id == id_get_class_name) {
++        unprotect_string(args[2]);
++    } else if (id == id_get_icon_info) {
++        unprotect_string(args[2]);
++        unprotect_string(args[3]);
++    } else if (id == id_get_bitmap_bits) {
++        unprotect_range(args[2], args[1]);
++    }
++}
++
+ NTSTATUS box_system_service(UINT id, UINT* args)
+ {
+     WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
+     unprotect_outputs(args, ((WOW64_CONTEXT*)(cpu + 1))->Eip);
++    if (id >> 12)
++        unprotect_win32u_outputs(id, args, ((WOW64_CONTEXT*)(cpu + 1))->Eip);
+     if (id == id_suspend)
+         return stop_thread(id, args, 0);
+     if (id == id_get_context)
+@@ -588,16 +649,12 @@ NTSTATUS box_system_service(UINT id, UINT* args)
+     return status;
+ }
+ 
+-// The number of a system call, as the stub of the 32 bit ntdll has it: mov eax, number
+ static UINT syscall_id(HMODULE ntdll32, const char* name)
+ {
+-    const uint8_t* code = RtlFindExportedRoutineByName(ntdll32, name);
+-    if (code && code[0] == 0xe8 && code[12] == 0xb8)    // position independent build: call, pop, mov edx first
+-        code += 12;
+-    if (code && code[0] == 0xb8)
+-        return *(const UINT*)(code + 1);
+-    printf_log(LOG_NONE, "[BOX64] %s not found, threads that stop each other can freeze\n", name);
+-    return ~0u;
++    UINT id = stub_id(ntdll32, name);
++    if (id == ~0u)
++        printf_log(LOG_NONE, "[BOX64] %s not found, threads that stop each other can freeze\n", name);
++    return id;
+ }
+ 
+ void box_threads_init(void)
