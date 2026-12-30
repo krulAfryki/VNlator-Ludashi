@@ -56,7 +56,7 @@ The row step is signed: it is negative for a sprite mirrored top to bottom.
 +                CKEY_ROW(WORD, ckey_v8hi);
 +                break;
 +            default:
-+                CKEY_ROW(DWORD, ckey_v4si);
++                CKEY_ROW(UINT, ckey_v4si);
 +                break;
 +        }
 +    }
