@@ -60,3 +60,10 @@ w3-shellfile|60|probes\w3-shellfile.exe
 w3-propsheet|60|probes\w3-propsheet.exe
 w3-mci|60|probes\w3-mci.exe
 w3-display|60|probes\w3-display.exe
+w4-launch|60|probes\w4-launch.exe
+w4-edit|60|probes\w4-edit.exe
+w4-gdifont|60|probes\w4-gdifont.exe
+w4-dib|60|probes\w4-dib.exe
+w4-crt|60|probes\w4-crt.exe
+w4-runtime|60|probes\w4-runtime.exe
+w4-ofnhook|60|probes\w4-ofnhook.exe
