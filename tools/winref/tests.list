@@ -54,3 +54,9 @@ w2-setwindowpos|60|probes\w2-setwindowpos.exe
 w2-shellexec|60|probes\w2-shellexec.exe
 w2-shfolder|60|probes\w2-shfolder.exe
 w2-timers|60|probes\w2-timers.exe
+w3-cbthook|60|probes\w3-cbthook.exe
+w3-instance|60|probes\w3-instance.exe
+w3-shellfile|60|probes\w3-shellfile.exe
+w3-propsheet|60|probes\w3-propsheet.exe
+w3-mci|60|probes\w3-mci.exe
+w3-display|60|probes\w3-display.exe

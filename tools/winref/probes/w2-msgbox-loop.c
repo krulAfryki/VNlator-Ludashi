@@ -19,14 +19,17 @@ static LRESULT CALLBACK gameproc(HWND h, UINT m, WPARAM wp, LPARAM lp)
             char cls[32]; GetClassNameA(k, cls, sizeof(cls));
             if (!strcmp(cls, "Button")) P("  button id=%d def=%ld focus=%d", GetDlgCtrlID(k), GetWindowLongA(k, GWL_STYLE) & 0xf, GetFocus() == k);
         }
+        P("  close greyed=%d", !!(GetMenuState(GetSystemMenu(box, FALSE), SC_CLOSE, MF_BYCOMMAND) & MF_GRAYED));
+        if (step > 4) EndDialog(box, -2);
         if (action == WM_CLOSE || action == WM_KEYDOWN)
         {
             /* A box without Cancel may ignore both: press a button the second time round. */
-            if (step++) PostMessageA(box, WM_COMMAND, GetDlgItem(box, IDNO) ? IDNO : GetDlgItem(box, IDIGNORE) ? IDIGNORE : IDOK, 0);
+            if (step++) PostMessageA(box, WM_COMMAND, GetDlgItem(box, IDNO) ? IDNO : GetDlgItem(box, IDIGNORE) ? IDIGNORE : GetDlgItem(box, IDOK) ? IDOK : IDCANCEL, 0);
             else if (action == WM_CLOSE) PostMessageA(box, WM_CLOSE, 0, 0);
             else PostMessageA(GetFocus(), WM_KEYDOWN, VK_ESCAPE, 1);
         }
-        else PostMessageA(box, WM_COMMAND, action, 0);
+        /* Windows ignores IDOK when the only button has the id IDCANCEL */
+        else { step++; PostMessageA(box, WM_COMMAND, GetDlgItem(box, action) ? action : IDCANCEL, 0); }
         ticks = 0;
         return 0;
     }
@@ -66,6 +69,7 @@ int main(void)
     run("abortretryignore", MB_ABORTRETRYIGNORE, IDIGNORE);
     KillTimer(a, 1);
     /* a WM_QUIT already in the queue */
+    step = 0;
     PostQuitMessage(7);
     r = MessageBoxA(a, "text", "cap", MB_OK);
     P("with pending quit: ret=%d", r);
