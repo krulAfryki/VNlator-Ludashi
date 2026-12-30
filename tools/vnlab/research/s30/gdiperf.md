@@ -96,3 +96,42 @@ code 5 before its first check, seen on the old build (2 of 4 runs), not on the n
 Who gains: only DirectDraw games that draw keyed sprites with Blt/BltFast. Games that compose frames themselves
 (most VN engines) see no change. Not run on a phone or under FEX/Box64; the arm64ec build was not compiled with
 llvm-mingw.
+
+# Round 3
+
+## 64-bit colour key check
+
+`gdiperf-ckey` built as a 64-bit program (mirror cases now with equal sizes) against 64-bit `wined3d.dll`: hashes
+equal without and with `wined3d/0002`; with `dst_pitch` made unsigned again it crashes (page fault). 1000 keyed
+blits: 872/968/984 ms -> 49/32/112 ms (8/16/32 bit).
+
+## Joining presents of small primary updates: built, measured, **left out**
+
+As bad as it reads (`gdiperf-ddraw.c`, x86 llvmpipe; 640x480 windowed, one present per piece), and joining presents
+(at once after 16 ms of silence, else by the next update or a timer) fixes it:
+
+| pieces per frame | presents per frame | wall ms | CPU ms |
+|---|---|---|---|
+| 20 glyphs, 30 frames | 20 -> 0.6 | 2419 -> 75 | 2650 -> 60 |
+| 200 glyphs, 10 frames | 200 -> 2.4 | 6228 -> 197 | 8800 -> 220 |
+| 60 strips 800x600, 10 frames | 60 -> 1.7 | 6804 -> 50 | 5330 -> 80 |
+
+The screen equalled the primary after every pause (`gdiperf-join.c`, 8/16/32 bit). But GDI drawing on the window
+after a burst is painted over by the late present. Kept, of 20, unpatched -> patched, GDI drawn 5 ms after a burst:
+32 bit windowed 7 -> 0, 16 bit windowed 4 -> 0, full screen 32/16/8 bit 11/14/9 -> 1/1/0 (100 ms after: 20 both).
+ddraw cannot see the game's GDI calls, so a delayed present cannot be ordered against them. Text drawn with GDI over
+a DirectDraw picture is common in old games: not worth it. The patch is in `gdiperf-ddraw-join.patch.txt` (not built;
+Lock-held, palette fade and focus cases were not worked on). ddraw tests were the same with it (111590 checks).
+
+## Found on the way: GDI text right after a Blt is already lost today
+
+With the current patches (`ddraw/0001`), GDI drawn on the window **immediately** after a Blt to the primary survives
+0-8 of 20 times; with `WINE_D3D_CONFIG=csmt=0` 100 of 100. The present is executed later by wined3d's command
+thread and paints over the text. Lead: make `ddraw_surface_present_primary` wait until the present is done (costs
+the game that wait per Blt), and check vanilla Wine and X++ first (not done; Xvfb only).
+
+## Partial Lock uploads the whole surface: not changed
+
+wined3d tracks validity per whole surface; uploading a rect needs a new "valid except this box" state that every
+writer of the surface must clear (core code, stale textures if one is missed). The gain is one native copy of
+0.6-1.2 MB inside Mesa per presented frame. Not worth that risk.

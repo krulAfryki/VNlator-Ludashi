@@ -1,7 +1,8 @@
 /* Random colour keyed system memory blits at 8, 16 and 32 bit (sizes, offsets, keys, mirroring, stretching,
  * destination keys): prints a running hash of the destination; run with two wined3d.dll builds and diff.
  * With argument "time": many large plain keyed blits, prints milliseconds.
- *   i686-w64-mingw32-gcc -O2 gdiperf-ckey.c -lddraw -lgdi32 -ldxguid -static */
+ *   i686-w64-mingw32-gcc -O2 gdiperf-ckey.c -lddraw -lgdi32 -ldxguid -static
+ * Also build it with x86_64-w64-mingw32-gcc: 64-bit pointers catch row steps that only wrap right in 32 bit. */
 #define COBJMACROS
 #define INITGUID
 #include <windows.h>
@@ -75,7 +76,7 @@ int main(int argc, char **argv)
             flags |= DDBLT_KEYSRC;
             sr.left = rnd(sw); sr.top = rnd(sh); sr.right = sr.left + 1 + rnd(sw - sr.left); sr.bottom = sr.top + 1 + rnd(sh - sr.top);
             dr.left = rnd(dw); dr.top = rnd(dh); dr.right = dr.left + 1 + rnd(dw - dr.left); dr.bottom = dr.top + 1 + rnd(dh - dr.top);
-            if (kind < 6) /* same size: the common case */
+            if (kind <= 6) /* same size: the common case, mirrored in kind 6 */
             {
                 int w = min(sr.right - sr.left, dr.right - dr.left), ht = min(sr.bottom - sr.top, dr.bottom - dr.top);
                 sr.right = sr.left + w; dr.right = dr.left + w; sr.bottom = sr.top + ht; dr.bottom = dr.top + ht;

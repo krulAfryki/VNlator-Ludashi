@@ -1,0 +1,255 @@
+ddraw: Join presents of updates to the primary which follow each other closely.
+
+Every Blt, Unlock or palette change on the primary presented the whole primary.
+Games drawing many small pieces per frame presented once per piece.
+
+diff --git a/dlls/ddraw/ddraw.c b/dlls/ddraw/ddraw.c
+--- a/dlls/ddraw/ddraw.c
++++ b/dlls/ddraw/ddraw.c
+@@ -387,6 +387,7 @@
+ 
+     wined3d_swapchain_decref(ddraw->wined3d_swapchain);
+     ddraw->wined3d_swapchain = NULL;
++    ddraw->present_pending = FALSE;
+ 
+     /* Free the d3d window if one was created. */
+     if (ddraw->d3d_window && ddraw->d3d_window != ddraw->dest_window)
+@@ -431,6 +432,12 @@
+     list_remove(&This->ddraw_list_entry);
+     wined3d_mutex_unlock();
+ 
++    if (This->present_timer)
++    {
++        SetThreadpoolTimer(This->present_timer, NULL, 0, 0);
++        CloseThreadpoolTimer(This->present_timer);
++    }
++
+     if (This->wined3d_swapchain)
+         ddraw_destroy_swapchain(This);
+     wined3d_device_decref(This->wined3d_device);
+@@ -688,6 +695,7 @@
+     TRACE("iface %p.\n", iface);
+ 
+     wined3d_mutex_lock();
++    ddraw_flush_present(ddraw);
+ 
+     if (!(ddraw->flags & DDRAW_RESTORE_MODE))
+     {
+@@ -1104,6 +1112,7 @@
+     }
+ 
+     wined3d_mutex_lock();
++    ddraw_flush_present(ddraw);
+ 
+     if (exclusive_ddraw && exclusive_ddraw != ddraw)
+     {
+@@ -2223,6 +2232,7 @@
+         return DD_OK;
+ 
+     wined3d_mutex_lock();
++    ddraw_flush_present(ddraw);
+     hr = wined3d_output_get_display_mode(ddraw->wined3d_output, &mode, NULL);
+     wined3d_mutex_unlock();
+     if (FAILED(hr))
+diff --git a/dlls/ddraw/ddraw_private.h b/dlls/ddraw/ddraw_private.h
+--- a/dlls/ddraw/ddraw_private.h
++++ b/dlls/ddraw/ddraw_private.h
+@@ -135,6 +135,11 @@
+ 
+     unsigned int frames;
+     DWORD prev_frame_time;
++
++    /* Joining of presents for updates of the primary. */
++    LARGE_INTEGER present_time;
++    BOOL present_pending;
++    PTP_TIMER present_timer;
+ };
+ 
+ #define DDRAW_WINDOW_CLASS_NAME "DirectDrawDeviceWnd"
+@@ -143,6 +148,8 @@
+ void ddraw_d3dcaps1_from_7(D3DDEVICEDESC *caps1, D3DDEVICEDESC7 *caps7);
+ HRESULT ddraw_get_d3dcaps(const struct ddraw *ddraw, D3DDEVICEDESC7 *caps);
+ void ddraw_update_lost_surfaces(struct ddraw *ddraw);
++BOOL ddraw_start_present_timer(struct ddraw *ddraw, LONGLONG delay_100ns);
++void ddraw_flush_present(struct ddraw *ddraw);
+ 
+ static inline void ddraw_set_swapchain_window(struct ddraw *ddraw, HWND window)
+ {
+diff --git a/dlls/ddraw/main.c b/dlls/ddraw/main.c
+--- a/dlls/ddraw/main.c
++++ b/dlls/ddraw/main.c
+@@ -31,6 +31,46 @@
+ WINE_DEFAULT_DEBUG_CHANNEL(ddraw);
+ 
+ static struct list global_ddraw_list = LIST_INIT(global_ddraw_list);
++static HINSTANCE ddraw_instance;
++
++static void CALLBACK ddraw_present_timer_proc(TP_CALLBACK_INSTANCE *instance, void *context, TP_TIMER *timer)
++{
++    struct ddraw *ddraw;
++
++    wined3d_mutex_lock();
++    /* The object may be gone by now. */
++    LIST_FOR_EACH_ENTRY(ddraw, &global_ddraw_list, struct ddraw, ddraw_list_entry)
++    {
++        if (ddraw == context)
++        {
++            ddraw_flush_present(ddraw);
++            break;
++        }
++    }
++    wined3d_mutex_unlock();
++}
++
++/* Called with the wined3d mutex held. */
++BOOL ddraw_start_present_timer(struct ddraw *ddraw, LONGLONG delay_100ns)
++{
++    TP_CALLBACK_ENVIRON environment;
++    ULARGE_INTEGER due;
++    FILETIME time;
++
++    if (!ddraw->present_timer)
++    {
++        memset(&environment, 0, sizeof(environment));
++        environment.Version = 1;
++        environment.RaceDll = ddraw_instance; /* keeps us loaded while the timer exists */
++        if (!(ddraw->present_timer = CreateThreadpoolTimer(ddraw_present_timer_proc, ddraw, &environment)))
++            return FALSE;
++    }
++    due.QuadPart = -delay_100ns;
++    time.dwLowDateTime = due.LowPart;
++    time.dwHighDateTime = due.HighPart;
++    SetThreadpoolTimer(ddraw->present_timer, &time, 0, 0);
++    return TRUE;
++}
+ 
+ static HINSTANCE instance;
+ 
+@@ -799,6 +839,7 @@
+  ***********************************************************************/
+ BOOL WINAPI DllMain(HINSTANCE inst, DWORD reason, void *reserved)
+ {
++    ddraw_instance = inst;
+     switch (reason)
+     {
+     case DLL_PROCESS_ATTACH:
+diff --git a/dlls/ddraw/surface.c b/dlls/ddraw/surface.c
+--- a/dlls/ddraw/surface.c
++++ b/dlls/ddraw/surface.c
+@@ -99,11 +99,60 @@
+     if (IsRectEmpty(&src) || IsRectEmpty(&dst))
+         return DD_OK;
+ 
++    ddraw->present_pending = FALSE;
++    QueryPerformanceCounter(&ddraw->present_time);
++
+     TRACE("Presenting %s to %s.\n", wine_dbgstr_rect(&src), wine_dbgstr_rect(&dst));
+     return wined3d_swapchain_present(ddraw->wined3d_swapchain, &src, &dst,
+             ddraw->swapchain_window, 0, 0);
+ }
+ 
++/* Some games draw the primary in many small pieces (text letter by letter,
++ * wipes in strips). One present costs far more than drawing a piece, so if
++ * the last one is less than DDRAW_PRESENT_INTERVAL ago, the piece is shown
++ * together with the following ones: by the next update after that time, or
++ * by a timer. */
++#define DDRAW_PRESENT_INTERVAL 16 /* ms */
++
++static HRESULT ddraw_surface_join_present(struct ddraw_surface *surface)
++{
++    struct ddraw *ddraw = surface->ddraw;
++    LARGE_INTEGER now, frequency;
++    LONGLONG since, interval;
++
++    QueryPerformanceFrequency(&frequency);
++    QueryPerformanceCounter(&now);
++    since = now.QuadPart - ddraw->present_time.QuadPart;
++    interval = frequency.QuadPart * DDRAW_PRESENT_INTERVAL / 1000;
++    if (surface != ddraw->primary || since >= interval)
++        return ddraw_surface_present_primary(surface);
++
++    if (!ddraw->present_pending)
++    {
++        if (!ddraw_start_present_timer(ddraw, (interval - since) * 10000000 / frequency.QuadPart))
++            return ddraw_surface_present_primary(surface);
++        ddraw->present_pending = TRUE;
++    }
++    return DD_OK;
++}
++
++/* Whether the primary reaches the screen through our swapchain. */
++static BOOL ddraw_presents_primary(struct ddraw *ddraw)
++{
++    return ddraw->swapchain_window && (!(ddraw->cooperative_level & DDSCL_EXCLUSIVE)
++            || ddraw->swapchain_window == GetForegroundWindow() || ddraw_gdi_is_front(ddraw));
++}
++
++/* Shows pieces which are still waiting. Called with the wined3d mutex held. */
++void ddraw_flush_present(struct ddraw *ddraw)
++{
++    if (!ddraw->present_pending)
++        return;
++    ddraw->present_pending = FALSE;
++    if (ddraw->primary && ddraw->wined3d_swapchain && ddraw_presents_primary(ddraw))
++        ddraw_surface_present_primary(ddraw->primary);
++}
++
+ HRESULT ddraw_surface_update_frontbuffer(struct ddraw_surface *surface,
+         const RECT *rect, BOOL read, unsigned int swap_interval)
+ {
+@@ -177,8 +226,7 @@
+      * frame, which means that the GDI drawing can only work correctly 50% of
+      * the time. Testing the game Windows 98 shows this exact behaviour; the
+      * buttons often fail to highlight correctly when you mouse over them. */
+-    if (ddraw->swapchain_window && (!(ddraw->cooperative_level & DDSCL_EXCLUSIVE)
+-            || ddraw->swapchain_window == GetForegroundWindow() || ddraw_gdi_is_front(ddraw)))
++    if (ddraw_presents_primary(ddraw))
+     {
+         /* Nothing to do, we control the frontbuffer, or at least the parts we
+          * care about. */
+@@ -186,7 +234,7 @@
+             return DD_OK;
+ 
+         if (!swap_interval)
+-            return ddraw_surface_present_primary(surface);
++            return ddraw_surface_join_present(surface);
+ 
+         dst_texture = wined3d_swapchain_get_back_buffer(ddraw->wined3d_swapchain, 0);
+ 
+@@ -196,6 +244,7 @@
+         {
+             hr = wined3d_swapchain_present(ddraw->wined3d_swapchain, rect, rect, NULL, swap_interval, 0);
+             ddraw->flags |= DDRAW_SWAPPED;
++            ddraw->present_pending = FALSE;
+         }
+         return hr;
+     }
+@@ -623,6 +672,9 @@
+ 
+     TRACE("surface %p.\n", surface);
+ 
++    if (surface == surface->ddraw->primary)
++        ddraw_flush_present(surface->ddraw);
++
+     /* The refcount test shows that the palette is detached when the surface
+      * is destroyed. */
+     ddraw_surface_set_palette(surface, NULL);
+@@ -1532,7 +1584,10 @@
+     }
+ 
+     if (dst_impl->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE)
++    {
+         hr = ddraw_surface_update_frontbuffer(dst_impl, NULL, FALSE, ddraw_swap_interval_from_flags(flags));
++        ddraw_flush_present(dst_impl->ddraw);
++    }
+     else
+         hr = DD_OK;
+ 
+@@ -4686,6 +4741,7 @@
+     if ((This->surface_desc.ddsCaps.dwCaps & DDSCAPS_PRIMARYSURFACE) && This->ddraw->wined3d_swapchain
+             && !(This->ddraw->cooperative_level & DDSCL_EXCLUSIVE))
+     {
++        ddraw_flush_present(This->ddraw);
+         clipWindow = NULL;
+         if(clipper) {
+             IDirectDrawClipper_GetHWnd(iclipper, &clipWindow);

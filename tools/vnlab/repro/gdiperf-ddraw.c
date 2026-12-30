@@ -1,5 +1,7 @@
 /* DirectDraw patterns of old 2D games. usage: gdiperf-ddraw.exe scenario bpp width height frames
  * Build: i686-w64-mingw32-gcc -O2 -I<dir with valgrind/*.h> gdiperf-ddraw.c -lddraw -lgdi32 -ldxguid -static
+ * glyphs/glyphs_lock/strips write "pieces" (argv[6], default 100) small pieces per frame straight to the primary;
+ * argv[7] = ms of sleep after each frame (default 0). "cpu" is the process time of all threads.
  * Warms up, then measures "frames" frames between callgrind client requests; prints ms and a hash of the screen. */
 #define COBJMACROS
 #define INITGUID
@@ -16,6 +18,15 @@ static HWND wnd;
 static int W = 640, H = 480, bpp = 32;
 static RECT winrect;
 static PALETTEENTRY entries[256];
+static int pieces = 100, pause_ms;
+static int full;
+
+static DWORD cpu_ms(void)
+{
+    FILETIME c, e, k, u;
+    GetProcessTimes(GetCurrentProcess(), &c, &e, &k, &u);
+    return (k.dwLowDateTime + u.dwLowDateTime) / 10000;
+}
 
 #define CHECK(x) do { HRESULT hr_ = (x); if (hr_ != DD_OK) { fprintf(stderr, "line %d: hr %08lx\n", __LINE__, hr_); ExitProcess(1); } } while (0)
 
@@ -97,6 +108,29 @@ static void frame(const char *name, int n)
     { draw_rect(sys, &small_, n); CHECK(IDirectDrawSurface7_BltFast(primary, small_.left, small_.top, sys, &small_, DDBLTFAST_WAIT)); }
     else if (!strcmp(name, "fs_lock"))     /* full screen: write straight into the primary */
     { draw_rect(primary, &small_, n); }
+    else if (!strcmp(name, "glyphs") || !strcmp(name, "glyphs_lock"))  /* text drawn letter by letter */
+    {
+        int i;
+        for (i = 0; i < pieces; i++)
+        {
+            int x = 20 + (i % 30) * 18, y = 20 + (i / 30) % 7 * 26;
+            SetRect(&r, x, y, x + 16, y + 24);
+            if (name[6]) { if (!full) OffsetRect(&r, winrect.left, winrect.top); draw_rect(primary, &r, n + i); }
+            else { RECT d = r; if (!full) OffsetRect(&d, winrect.left, winrect.top);
+                CHECK(IDirectDrawSurface7_Blt(primary, &d, (n & 1) ? bg : sys, &r, DDBLT_WAIT, NULL)); }
+        }
+    }
+    else if (!strcmp(name, "strips"))      /* wipe from one picture to another in strips */
+    {
+        int i;
+        for (i = 0; i < pieces; i++)
+        {
+            RECT d;
+            SetRect(&r, 0, i * H / pieces, W, (i + 1) * H / pieces);
+            d = r; if (!full) OffsetRect(&d, winrect.left, winrect.top);
+            CHECK(IDirectDrawSurface7_Blt(primary, &d, (n & 1) ? bg : sys, &r, DDBLT_WAIT, NULL));
+        }
+    }
     else if (!strcmp(name, "ckey_win"))    /* (d) video memory offscreen + keyed sprites, to the window */
     { CHECK(IDirectDrawSurface7_BltFast(vid, 0, 0, bg, NULL, DDBLTFAST_WAIT)); sprites(vid, n); present_window(vid, NULL); }
     else if (!strcmp(name, "ckey_sys"))    /* (d) the same with everything in system memory */
@@ -117,9 +151,11 @@ static void pump(void) { MSG m; while (PeekMessageA(&m, 0, 0, 0, PM_REMOVE)) { T
 
 int main(int argc, char **argv)
 {
-    const char *name = argv[1]; int frames, i, full; DDSURFACEDESC2 d = { sizeof(d) }; DDCOLORKEY ck = {0, 0};
-    DWORD t0, t1; WNDCLASSA wc = {0}; HDC screen; POINT pt = {0, 0};
+    const char *name = argv[1]; int frames, i; DDSURFACEDESC2 d = { sizeof(d) }; DDCOLORKEY ck = {0, 0};
+    DWORD t0, t1, c0, c1; WNDCLASSA wc = {0}; HDC screen; POINT pt = {0, 0};
     bpp = atoi(argv[2]); W = atoi(argv[3]); H = atoi(argv[4]); frames = atoi(argv[5]);
+    if (argc > 6) pieces = atoi(argv[6]);
+    if (argc > 7) pause_ms = atoi(argv[7]);
     full = !strcmp(name, "flip") || !strcmp(name, "flip_sys") || !strcmp(name, "lock_back") || !strcmp(name, "pal_fade") || !strncmp(name, "fs_", 3) || bpp != 32;
     wc.lpfnWndProc = DefWindowProcA; wc.lpszClassName = "dd"; wc.hInstance = GetModuleHandleA(0); RegisterClassA(&wc);
     SetRect(&winrect, 0, 0, W, H);
@@ -160,12 +196,12 @@ int main(int argc, char **argv)
 
     for (i = 0; i < 6; i++) { frame(name, i); pump(); }
     Sleep(300);
-    t0 = GetTickCount();
+    c0 = cpu_ms(); t0 = GetTickCount();
     CALLGRIND_START_INSTRUMENTATION; CALLGRIND_ZERO_STATS;
-    for (i = 0; i < frames; i++) { frame(name, 6 + i); pump(); }
+    for (i = 0; i < frames; i++) { frame(name, 6 + i); pump(); if (pause_ms) Sleep(pause_ms); }
     { DDSURFACEDESC2 l = { sizeof(l) }; RECT one = {0, 0, 1, 1}; CHECK(IDirectDrawSurface7_Lock(full ? back : vid, &one, &l, DDLOCK_WAIT, NULL)); IDirectDrawSurface7_Unlock(full ? back : vid, &one); }
     CALLGRIND_DUMP_STATS_AT("m"); CALLGRIND_STOP_INSTRUMENTATION;
-    t1 = GetTickCount();
+    t1 = GetTickCount(); c1 = cpu_ms();
 
     /* what is on the screen now */
     Sleep(500); pump();
@@ -176,7 +212,7 @@ int main(int argc, char **argv)
         bm = CreateDIBSection(mdc, &bi, 0, (void **)&bits, 0, 0); SelectObject(mdc, bm);
         BitBlt(mdc, 0, 0, W, H, screen, winrect.left, winrect.top, SRCCOPY); GdiFlush();
         for (i = 0; i < W * H; i++) h = (h ^ (bits[i] & 0xffffff)) * 1099511628211ULL;
-        printf("%s %d %dx%d frames=%d ms=%lu screen=%016llx centre=%06lx\n", name, bpp, W, H, frames, t1 - t0, h, bits[(H - 100) * W + 120] & 0xffffff);
+        printf("%s %d %dx%d frames=%d ms=%lu cpu=%lu screen=%016llx centre=%06lx\n", name, bpp, W, H, frames, t1 - t0, c1 - c0, h, bits[(H - 100) * W + 120] & 0xffffff);
     }
     fflush(stdout);
     IDirectDraw7_RestoreDisplayMode(dd);
