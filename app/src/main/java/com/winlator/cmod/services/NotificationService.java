@@ -48,6 +48,14 @@ public class NotificationService extends Service {
         return true;
     }
 
+    /** Ends what {@link #startKeepAlive} began. A stop before startForeground has run would crash the app, so it waits for that. */
+    public static void stopKeepAlive(android.content.Context context) {
+        final android.content.Context app = context.getApplicationContext();
+        final Intent service = new Intent(app, NotificationService.class);
+        if (isRunning) app.stopService(service);
+        else new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(() -> app.stopService(service), 3000);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         // Handle Exit before checking the notification permission. The action must still

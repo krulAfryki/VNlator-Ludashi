@@ -1487,7 +1487,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     protected void onDestroy() {
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
         if (startedKeepAlive && isFinishing())
-            stopService(new Intent(this, com.winlator.cmod.services.NotificationService.class));
+            com.winlator.cmod.services.NotificationService.stopKeepAlive(this);
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         com.winlator.cmod.core.VnPerfLog.stop();
