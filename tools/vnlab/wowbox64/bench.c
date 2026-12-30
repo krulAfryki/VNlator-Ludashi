@@ -416,11 +416,26 @@ static void audio(int n) {
     sink = o[5];
 }
 
+/* system calls, as timers, events and thread queries make them: two that Wine answers itself, two that ask wineserver */
+static void syscalls(int n) {
+    HANDLE ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    LARGE_INTEGER q;
+    DWORD code;
+    for (int k = 0; k < n * 100; k++) {
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        if (!(k & 7)) { SetEvent(ev); ResetEvent(ev); GetExitCodeThread(GetCurrentThread(), &code); }
+    }
+    CloseHandle(ev);
+}
+
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*f)(int); int n; } t[] = {
         {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"sse", sse, 4000}, {"ftol", ftol, 2000}, {"decode", decode, 240}, {"unal", unal, 80}, {"calls", calls, 40}, {"interp", interp, 40},
-        {"palpha", palpha, 80}, {"salpha", salpha, 160}, {"huff", huff, 400}, {"memsmall", memsmall, 160}, {"memlarge", memlarge, 200},
-        {"strings", strings, 80}, {"virt", virt, 80}, {"vm", vm, 40}, {"fscale", fscale, 400}, {"imath", imath, 400}, {"locks", locks, 200}, {"audio", audio, 100}};
+        {"palpha", palpha, 80}, {"salpha", salpha, 160}, {"huff", huff, 400}, {"memsmall", memsmall, 640}, {"memlarge", memlarge, 200},
+        {"strings", strings, 640}, {"virt", virt, 80}, {"vm", vm, 40}, {"fscale", fscale, 400}, {"imath", imath, 400}, {"locks", locks, 200}, {"audio", audio, 100}, {"syscalls", syscalls, 400}};
     for (int i = 0; i < W * H; i++) src[i] = i * 2654435761u;
     for (unsigned i = 0; i < sizeof packed; i++) packed[i] = (i * 2654435761u) >> 13;
     for (int i = 0; i < 3000; i++) pts[i] = (float)((i * 37) % 1000) / 7.0f;

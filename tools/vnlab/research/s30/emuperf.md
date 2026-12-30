@@ -29,13 +29,16 @@ gain cannot be measured here), vector string searches (engine strings are short)
 |---|---|---|
 | 0032 restartable `REP MOVS`, `POP mem` | Backport of box64 e2738036. Bug in our build and stock: a backwards `rep movsb`/`movsw` that faults on a write went on with ESI 512 too far and copied wrong data. Also ours (not upstream): with `SAFEFLAGS=0`, `rep movsb` with the destination under 8 bytes ahead of the source copied wrong bytes | `movs.c`: 86 failures before, 0 after |
 | 0033 vector `REP MOVS`/`STOS` for 32-bit | Upstream's 64-bit path, now also for 32-bit programs. `rep movsd` of the 640x360 blit 1,383,480 -> 183,870; 1-4 MB copy and fill loop 2,419,361 -> 924,944. Copies of 1-67 bytes: 3 % more instructions | `movs.c` (all distances -40..40, alignments, flags, faults); same checks pass on the host's x86 |
-| 0034 system calls into translated code | The task's open bug. `QueryPerformanceCounter`, `ReadProcessMemory` and other ntdll calls failed when the result went into a page with translated code. Now the call is made again after lifting the protection; no cost unless a call fails; Wine's DLLs untouched | `syswrite.c`: 9 failures before, 0 after; `smcthreads.c` output: failed in every run, now passes (before, it was listed as expected) |
+| 0034 system calls into translated code | The task's open bug. A system call whose result goes into a page with translated code failed or wrote nothing (ntdll: `QueryPerformanceCounter`, `ReadProcessMemory`; win32u: `GetKeyboardState`, `GetCursorPos`, `GetBitmapBits`, `GetDIBits`). Now the protection of the pages the arguments point into is lifted before the call; Wine's DLLs untouched | `syswrite.c`: 27 failures before, 0 after (and 0 on x86); `smcthreads.c` output: failed in every run, now passes |
 
-The first version of 0034 retried only when it found a protected page: with four threads it still failed, because
-another thread had lifted the protection first. It retries for ntdll's calls only, and not after calls that replace the
-context (`NtContinue` returns the restored EAX).
+The first version of 0034 (commit bd155f6) made the call again after a failure. That was wrong and is replaced: Wine has
+acted before it fails to write, so `ReleaseSemaphore(sem, 1, &previous)` released twice and `VirtualProtect(..., &old)`
+gave the new protection as the old one (both now in `syswrite.c`; with bd155f6 they fail). The number of arguments is
+read from the `ret n` of the calling stub, so no return address on the stack is taken for a pointer. Cost: one or two
+protection lookups per pointer argument on every system call; `bench.c` `syscalls` measures it on ARM (not run yet).
 
-Still failing after 0034 [source]: a win32u or Unix call writing into such a page from the Unix side.
+Still failing [source]: a Unix call writing into such a page, and a win32u call whose buffer is longer than a page and
+reaches code further in.
 
 ## Checks with 0032-0034 under qemu 10 [tested]
 
@@ -72,7 +75,12 @@ Speed of `bench.c` (`vn` time / `base` time per machine, best of 2 rounds; media
 
 The one real slowdown is `memsmall` without memory order: +0.3 ms on 2.2 ms for 640,000 `rep` instructions, about 2 ns
 per copy of a few bytes. The other rows are not moved by these patches (their code is not used there); single values are
-noisy (`calls` 0.80..1.27 between two rounds of one build, `vm` 0.52..1.16, `strings` is near the timer's 0.1 ms).
+noisy (`calls` 0.80..1.27 between two rounds of one build, `vm` 0.52..1.16).
+
+`strings` with all memory ordered, 1.13 (1.00..1.16): not from the patches. They change no code this loop uses: its
+translation has the same number of ARM instructions with and without them (686,445, qemu). The times are 0.9 or 1.1 ms
+in both builds (N2 `base` 1.1 / 1.1 / 0.9 ms in the three orders, `vn` 1.1 / 0.9 / 1.1), so it is how this loop falls in
+one process or another, not rounding alone. The next run times it with 8 times the iterations.
 The `micro` and `order_cost` output of this run is only in the job log, not in the result files; it does not depend on
 WoWBox64. Phones have Cortex cores; none was measured.
 
@@ -82,8 +90,36 @@ directions on V3 (the closer relative of a phone's big core). Against it: `CALLR
 `CALLRET=2` crashed `suspend wake` 18 of 18 times, `smcthreads span`/`mixed`/`restart` on several machines and `exc`
 once. `CALLRET=1` passed every test of the run, which has none that changes code behind a return.
 
+## ARM lab run 27 (52710637639): 0034 [tested on real ARM, 6 machines: two Neoverse V3, four N2]
+
+**0034: ship.** `vn` = 0001-0034, `base` = 0001-0033, `CALLRET=0`.
+
+Correctness, all six: `syswrite` 27 bad with `base`, 0 with `vn` in the three memory orders; `smcthreads` `vn` 0 failed
+(20 modes, `output` included; `base` fails `output` image and alloc); `suspend` 108/108 both; `fuzz` (6 presets),
+fixed-value tests, `join`, `movs`, `rep`, `exc`, `unal`, `smcret`, `seh-first`, `cpu.unaligned_threads` pass;
+`faultregs` and `cpu.*` show the same known lines as `base`. No new failure.
+
+Speed, `vn` time / `base` time per machine (N2 V3 N2 N2 V3 N2; best of 2 rounds):
+
+| Loop | no order | loads ordered | all ordered |
+|---|---|---|---|
+| `syscalls` (~44,000 calls) | 1.04 1.08 1.09 1.00 1.06 1.03 = **1.05 (1.00..1.09)** | 1.00 1.04 0.98 1.01 1.02 1.03 = **1.02 (0.98..1.04)** | 1.01 1.04 0.99 0.96 1.05 1.04 = **1.03 (0.96..1.05)** |
+| the other 22 loops, medians | 0.98..1.01 | 0.99..1.00 | 1.00..1.01 |
+
+`syscalls` takes 52-72 ms: the worst case adds 5.8 ms, about 130 ns per call. Single machines outside 0.95..1.05 in the
+other loops: `calls` 0.78..1.17 and `memsmall` 0.88..1.06 without order, `memlarge` 0.95..1.09 (no code of 0034 runs in
+them). Against run 26 (same machine models, `vn` of then): every loop's median within 2 % except `calls` (0.95, N2 without
+order), `ftol` (1.04), `vm` (0.88 N2, 1.21 V3 without order) and `strings` (0.84 N2, 1.12 V3 without order), all of them
+loops that 0034 does not touch.
+
+`strings` with 8 times the iterations (ms per run-26 iteration, N2 median): none 0.93, loads 0.93, all ordered 1.08,
+the same in `base` and `vn`. Run 26's 0.9 for the build without 0033 is not repeated here; the translated code is the
+same with and without 0032-0034.
+
+Locked instructions (`micro.c`, N2 / V3 ns per operation): `dmb; ldaddal; dmb` 9.5 / 10.1, `ldaddal` alone 5.3 / 5.6,
+`casal` 9.7 -> 6.0.
+
 ## Not checked
 
 - Anything on the phone.
-- 0034 on real ARM (it came after run 26; no change to translated code).
 - `CALLRET=1/2` in a game.

@@ -1,6 +1,6 @@
 /* System calls that write their results into a page holding code that has run (packed programs with code and data in
  * one writable section). WoWBox64 write-protects such pages; the kernel side cannot fault into its handler.
- * Passes under x86 Wine. Build: see build-exes.sh */
+ * The calls that change something check that they did so once. Passes under x86 Wine. Build: see build-exes.sh */
 #include <windows.h>
 #include <winternl.h>
 #include <stdio.h>
@@ -47,6 +47,10 @@ int main(void)
     HANDLE pipe_in, pipe_out;
     CreatePipe(&pipe_in, &pipe_out, NULL, 4096);
     WriteFile(pipe_out, data, 200, &n, NULL);
+    HANDLE sem = CreateSemaphoreA(NULL, 0, 100, NULL);
+    void *other = VirtualAlloc(NULL, 0x1000, MEM_COMMIT, PAGE_READWRITE);
+    HDC dc = CreateCompatibleDC(NULL);
+    HBITMAP bitmap = CreateBitmap(16, 16, 1, 32, data);
     unsigned k = 1;
     for (int round = 0; round < 3; round++) {
         LARGE_INTEGER *q = (LARGE_INTEGER *)(page + 512);
@@ -77,6 +81,22 @@ int main(void)
         DWORD len = 300;                                        /* answered by wineserver into the buffer */
         CALL("RegQueryValueEx", !RegQueryValueExA(key, "v", NULL, NULL, page + 1024, &len), len == 300 && !memcmp(page + 1024, data, 300));
         CALL("PeekNamedPipe", PeekNamedPipe(pipe_in, page + 1024, 200, (DWORD *)(page + 512), NULL, NULL), !memcmp(page + 1024, data, 200));
+        /* calls that change something before they write: not done twice */
+        LONG *before = (LONG *)(page + 512);
+        CALL("ReleaseSemaphore", ReleaseSemaphore(sem, 1, before), *before == 0);
+        if (WaitForSingleObject(sem, 0) != WAIT_OBJECT_0 || WaitForSingleObject(sem, 0) != WAIT_TIMEOUT) {
+            fails++; printf("BAD ReleaseSemaphore: released more than once\n");
+        }
+        DWORD *was = (DWORD *)(page + 512), back;
+        CALL("VirtualProtect", VirtualProtect(other, 0x1000, PAGE_READONLY, was), *was == PAGE_READWRITE);
+        VirtualProtect(other, 0x1000, PAGE_READWRITE, &back);
+        /* calls into win32u */
+        CALL("GetKeyboardState", GetKeyboardState(page + 1024) == 1, 1);
+        CALL("GetCursorPos", GetCursorPos((POINT *)(page + 512)) == 1, 1);
+        CALL("GetBitmapBits", GetBitmapBits(bitmap, 1024, page + 1024) == 1024, !memcmp(page + 1024, data, 1024));
+        BITMAPINFO bi = {{sizeof(BITMAPINFOHEADER), 16, -16, 1, 32}};
+        memset(page + 1024, 0, 1024);
+        CALL("GetDIBits", GetDIBits(dc, bitmap, 0, 16, page + 1024, &bi, DIB_RGB_COLORS) == 16, !memcmp(page + 1024, data, 3));
     }
     /* a page the program made read-only must still refuse */
     memset(page + 256, 0, 0x1000 - 256);

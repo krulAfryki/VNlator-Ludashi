@@ -16,7 +16,7 @@ i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/faultregs.c" -o "$out/faultr
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/rep.c" -o "$out/rep.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/movs.c" -o "$out/movs.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/exc.c" -o "$out/exc.exe"
-i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/syswrite.c" -o "$out/syswrite.exe"
+i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/syswrite.c" -o "$out/syswrite.exe" -lgdi32
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/smcret.c" -o "$out/smcret.exe"
 i686-w64-mingw32-gcc -O2 -march=i686 -msse2 -mfpmath=sse -mstackrealign -static "$here/fuzz.c" -o "$out/fuzz.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -msse2 -static "$here/join.c" -o "$out/join.exe"

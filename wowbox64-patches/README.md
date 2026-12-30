@@ -40,6 +40,7 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0031 x87 across a fault at a fresh start | A handled fault at a jump, a call, the instruction after a call or the last one before code that is already translated pushed the x87 values a second time: a value was lost, another appeared twice (stock too; upstream bug) | `faultfpu.c` (`written`) |
 | 0032 restartable REP MOVS, POP mem | A backwards `REP MOVSB`/`MOVSW` that faulted on a write (lazily committed or protected memory, a block writing into its own code) went on with ESI 512 bytes too far (stock too; backport of box64 e2738036). With `SAFEFLAGS=0`, `REP MOVSB` with the destination just ahead of the source (LZ77 run copy) copied wrong bytes (stock too, not upstream) | `movs.c` |
 | 0033 vector REP MOVS/STOS for 32-bit | Speed only: 32-bit programs copied and filled one element per loop, now 32 bytes (the path 64-bit code already had). ARM instructions executed for `bench.c` memcpy/memset of 1-4 MB: 2.4 M -> 0.9 M, the 640x360 blit's `rep movsd` 1.38 M -> 0.18 M. Real ARM (run 26, V3 and N2): 1-4 MB copy/fill 2.3-2.8x faster, the blit loop 1.2-1.4x, copies of 1-67 bytes 0-14 % slower (about 2 ns each) without memory order, equal with it | `movs.c` (correctness), `bench.c` |
+| 0034 system calls into translated code | A system call that writes its result into a page holding code that has run (`QueryPerformanceCounter`, `ReadProcessMemory`, `GetKeyboardState`, `GetBitmapBits`: packed programs with code and data in one section) failed with an access violation, or wrote nothing (stock too). The protection of the code pages the arguments point into is lifted before the call (the stub's `ret n` says how many arguments there are): a call that failed only at writing has already acted, so making it again would release a semaphore twice. Real ARM (run 27, 6 machines): `syswrite.c` 27 failures -> 0; a loop of system calls 0-9 % slower (median 1-5 %), other speed loops unchanged | `syswrite.c`, `smcthreads.c` output |
 
 ## Threads that stop each other (0008, 0009)
 
@@ -138,7 +139,8 @@ slower, as environment variables of the shortcut:
 
 ## Still wrong in every build (rare)
 
-- A system call of win32u (graphics, windows) or a Unix call that writes into such a page from the Unix side still fails.
+- A Unix call that writes into such a page from the Unix side still fails, and a graphics or window call whose buffer is
+  longer than a page and reaches code further in (0034).
 - x87, met only by broken or unusual code: unmasked FPU exceptions are mostly not raised (a Delphi `try`/`except` on
   `EZeroDivide` of floats does not fire); stack overflow and underflow are not emulated; `FNSAVE`'s tag word is
   rotated; an 80-bit value or a 64-bit integer can lose its low bit on the way through `FXCH`.
