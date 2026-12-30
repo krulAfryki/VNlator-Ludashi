@@ -2392,7 +2392,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
         String running = getIntent().getStringExtra("shortcut_path");
         boolean same = path != null && !path.isEmpty() ? path.equals(running)
                 : (running == null || running.isEmpty()) && container != null && id == container.id;
-        if (!same) confirmExit(R.string.vn_exit_for_other_game);
+        if (!same) confirmExit(intent.getBooleanExtra(com.winlator.cmod.core.OtherProgram.EXTRA, false)
+                ? R.string.vn_exit_for_other_program : R.string.vn_exit_for_other_game);
     }
 
     // Read-only diagnostics adapted from squalle0nhart's Ludashi Plus.

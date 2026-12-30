@@ -46,6 +46,7 @@
     <string name="vn_exit_title">Fechar %1$s?</string>
     <string name="vn_exit_message">O progresso não salvo no jogo será perdido.</string>
     <string name="vn_exit_for_other_game">Outro jogo foi iniciado. Feche este primeiro (o progresso não salvo será perdido) e depois inicie o outro pela biblioteca.</string>
+    <string name="vn_exit_for_other_program">Feche isto primeiro (o progresso não salvo será perdido) e depois escolha o programa de novo.</string>
     <string name="vn_direct_touch">Toque direto</string>
     <string name="vn_direct_touch_note">O toque clica onde você encosta; dois dedos clicam com o botão direito. Desligado: a tela é um touchpad.</string>
     <string name="vn_session_ended_title">Jogo fechado</string>

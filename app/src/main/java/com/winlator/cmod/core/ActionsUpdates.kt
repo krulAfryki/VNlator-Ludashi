@@ -152,8 +152,8 @@ internal object ActionsUpdates {
         }.getOrDefault(false)
     }
 
-    fun latest(current: Build?, installedHash: String? = null): Artifact? {
-        val runs = json("actions/workflows/$WORKFLOW/runs?status=completed&per_page=50").getJSONArray("workflow_runs")
+    fun latest(current: Build?, installedHash: String? = null, fetch: (String) -> JSONObject = ::json): Artifact? {
+        val runs = fetch("actions/workflows/$WORKFLOW/runs?status=completed&per_page=50").getJSONArray("workflow_runs")
         val candidates = (0 until runs.length()).mapNotNull { i ->
             val run = runs.getJSONObject(i)
             parseRun(run)?.let { run to it }
@@ -161,7 +161,7 @@ internal object ActionsUpdates {
             .thenByDescending { it.second.attempt })
         for ((run, build) in candidates) {
             if (current != null && !build.newerThan(current)) continue
-            val entries = json("actions/runs/" + run.getLong("id") + "/artifacts?per_page=100").getJSONArray("artifacts")
+            val entries = fetch("actions/runs/" + run.getLong("id") + "/artifacts?per_page=100").getJSONArray("artifacts")
             val matches = (0 until entries.length()).mapNotNull { parseArtifact(entries.getJSONObject(it), run, build) }
             if (matches.size == 1) {
                 val full = matches.single()
@@ -247,8 +247,24 @@ internal object ActionsUpdates {
         }
     }
 
+    private const val DOWNLOADED = "actions-update.done"
+
+    /** After the update was installed its APK, hundreds of MB, is of no more use. */
+    fun cleanUp(context: Context) {
+        val directory = File(context.cacheDir, "upstream-update")
+        val marker = File(directory, DOWNLOADED)
+        val lines = runCatching { marker.readLines() }.getOrNull() ?: return
+        val number = lines.getOrNull(2)?.toLongOrNull() ?: return
+        val attempt = lines.getOrNull(3)?.toLongOrNull() ?: return
+        val installed = installedBuild(context) ?: return
+        if (number > installed.number || number == installed.number && attempt > installed.attempt) return
+        File(directory, "actions-update.apk").delete()
+        marker.delete()
+    }
+
     fun download(activity: Context, artifact: Artifact, cancelled: AtomicBoolean,
-                 progress: (Long, Long) -> Unit, status: (String) -> Unit): File {
+                 progress: (Long, Long) -> Unit, status: (String) -> Unit,
+                 verify: (File) -> Unit = { validateApk(activity, it, artifact) }): File {
         // Only private APK staging files are changed; running Wine sessions are unaffected.
         val directory = File(activity.cacheDir, "upstream-update")
         val parts = File(directory, "actions-parts")
@@ -256,6 +272,12 @@ internal object ActionsUpdates {
         val work = File(parts, key)
         val zip = File(work, "artifact.zip")
         val apk = File(directory, "actions-update.apk")
+        // Android may have ended the app since the download finished: use that file instead of fetching it again.
+        val marker = File(directory, DOWNLOADED)
+        fun markerText() = "$key\n${apk.length()}\n${artifact.build.number}\n${artifact.build.attempt}\n"
+        if (apk.isFile && runCatching { marker.readText() }.getOrNull() == markerText() &&
+            runCatching { verify(apk) }.isSuccess) return apk
+        marker.delete()
         var success = false
         var invalid = false
         try {
@@ -293,8 +315,9 @@ internal object ActionsUpdates {
                     }
                     status("Rebuilding APK…")
                     check(ContentApkDelta.apply(File(activity.applicationInfo.sourceDir), patch, apk, cancelled) { _, _ -> checkCancelled(cancelled) })
-                    validateApk(activity, apk, artifact)
+                    verify(apk)
                     checkCancelled(cancelled)
+                    marker.writeText(markerText())
                     success = true
                     return apk
                 } catch (e: Exception) {
@@ -320,8 +343,9 @@ internal object ActionsUpdates {
             check(unpacked in 1..MAX_BYTES && directory.usableSpace >= unpacked + RESERVE) { "Invalid APK size or insufficient storage" }
             extract(zip, apk, MAX_BYTES, cancelled)
             status("Verifying APK…")
-            validateApk(activity, apk, artifact)
+            verify(apk)
             checkCancelled(cancelled)
+            marker.writeText(markerText())
             success = true
             return apk
         } finally {

@@ -198,6 +198,8 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             winlatorDir.mkdirs();
 
         containerManager = new ContainerManager(this);
+        android.content.Context app = getApplicationContext();
+        new Thread(() -> com.winlator.cmod.core.ActionsUpdates.INSTANCE.cleanUp(app), "UpdateCleanUp").start();
 
         Intent intent = getIntent();
         editInputControls = intent.getBooleanExtra("edit_input_controls", false);

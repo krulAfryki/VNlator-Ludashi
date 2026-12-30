@@ -2,6 +2,7 @@
 
 package com.winlator.cmod.ui.shortcut
 
+import androidx.compose.material3.CircularProgressIndicator
 import com.winlator.cmod.ui.uiOptionLabel
 import com.winlator.cmod.ui.uiStr
 
@@ -678,23 +679,14 @@ internal fun ShortcutEditorV2(fragment: Fragment, shortcut: Shortcut, close: () 
         }
     }
     if (copyDialog) {
-        val otherGames = remember { manager.loadShortcuts().filter { it.file.absolutePath != shortcut.file.absolutePath } }
-        ThemedAlertDialog(
-            onDismissRequest = { copyDialog = false },
-            title = { Text(uiStr(R.string.ui_preset_copy_settings_from_game)) },
-            text = {
-                LazyColumn {
-                    items(otherGames) { source ->
-                        TextButton(onClick = {
-                            importDialog = ShortcutPresetManager.effectiveSettings(source)
-                            presetGroups = ShortcutPresetManager.allGroups().toList()
-                            copyDialog = false
-                        }) { Text(source.name) }
-                    }
-                    if (otherGames.isEmpty()) item { Text(uiStr(R.string.ui_preset_no_other_games)) }
-                }
-            },
-            confirmButton = { DialogConfirmButton(onClick = { copyDialog = false }) { Text(uiStr(R.string.ui_preset_cancel)) } }
+        CopySettingsDialog(
+            load = { manager.loadShortcuts().filter { it.file.absolutePath != shortcut.file.absolutePath } },
+            onDismiss = { copyDialog = false },
+            onPick = { source ->
+                importDialog = ShortcutPresetManager.effectiveSettings(source)
+                presetGroups = ShortcutPresetManager.allGroups().toList()
+                copyDialog = false
+            }
         )
     }
     importDialog?.let { values ->
@@ -1602,4 +1594,22 @@ private fun VnTextScaleSlider(value: Int, onChanged: (Int) -> Unit) {
         )
         Text(uiStr(R.string.vn_text_size_hint), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
+}
+
+/** [load] reads every shortcut and its icon from storage: never on the UI thread. */
+@Composable
+internal fun CopySettingsDialog(load: () -> List<Shortcut>, onDismiss: () -> Unit, onPick: (Shortcut) -> Unit) {
+    val loaded by produceState<List<Shortcut>?>(null) { value = withContext(Dispatchers.IO) { load() } }
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(uiStr(R.string.ui_preset_copy_settings_from_game)) },
+        text = {
+            val otherGames = loaded
+            if (otherGames == null) CircularProgressIndicator() else LazyColumn {
+                items(otherGames) { source -> TextButton(onClick = { onPick(source) }) { Text(source.name) } }
+                if (otherGames.isEmpty()) item { Text(uiStr(R.string.ui_preset_no_other_games)) }
+            }
+        },
+        confirmButton = { DialogConfirmButton(onClick = onDismiss) { Text(uiStr(R.string.ui_preset_cancel)) } }
+    )
 }

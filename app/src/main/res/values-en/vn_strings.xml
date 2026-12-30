@@ -101,6 +101,7 @@
     <string name="vn_exit_title">Close %1$s?</string>
     <string name="vn_exit_message">Progress you have not saved in the game is lost.</string>
     <string name="vn_exit_for_other_game">Another game was started. Close this one first (progress you have not saved is lost), then start the other one from the library.</string>
+    <string name="vn_exit_for_other_program">Close this first (progress you have not saved is lost), then pick the program again.</string>
     <string name="vn_direct_touch">Direct touch</string>
     <string name="vn_direct_touch_note">Tap clicks where you touch, two fingers right-click. Off: the screen is a trackpad.</string>
     <string name="vn_session_ended_title">Game closed</string>

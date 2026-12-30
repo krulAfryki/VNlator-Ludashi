@@ -66,11 +66,41 @@ emulator, presets and environment are the game's, a program outside every drive 
 names pass through unchanged (same path as games). Fixed: each run counted as playing a game called after the program, in play
 time, play count and the reading statistics, and could make a save backup under that name (`HelperRunPlaytimeTest`).
 
-Seen, not fixed (no test):
+Seen then, fixed in round four:
 - Shortcut editor, "copy settings from game": loads every shortcut on the UI thread (about 0.7 s for 300 games on the PC).
 - Tapping "Update Wine patches, WoWBox64" twice runs two downloads into the same staging folders [source].
 - A setting a helper run stores (screen size offer, emulator that worked) goes into its temporary entry and is lost [source].
 - Picking a second program for a game while the first still runs returns to the first one without a word [source].
+
+## Round four (2026-12-30): 448 unit tests pass after merging s30/batch, locale test passes. Nothing run on a phone.
+
+Fixed, each with a test [tested]; the tests for the first two, the rotation one and the settings one were also seen failing:
+- "Copy settings from game" loads in the background (`CopySettingsDialogTest`).
+- "Update Wine patches, WoWBox64": one download at a time; the result is shown by the Settings screen that is open when it
+  ends, also a recreated one (`BackgroundActionTest`; the fragment wiring itself is read, not tested).
+- "Run program": sidebar and screen settings changed during it are written to the game (`HelperRunSettingsTest`); nothing
+  else of the run is. A second program while the first runs now says to close it first (one entry per program; the popup
+  itself is not tested).
+- Storage screen: turning the phone rebuilt it and cancelled a running backup or restore without a message
+  (`StorageRotationTest`: the screen was replaced before, is kept now).
+- Updater: a downloaded APK was thrown away and fetched again when Android had ended the app before "Install"
+  (`ActionsLatestTest`); it is deleted once that build is installed (clean-up read, not tested).
+
+Updater, checked and left as is:
+- A cancelled run is never offered, also with an artifact (126 cancelled / 127 newest: `ActionsLatestTest`).
+- A FAILED run IS offered when its APK job uploaded an artifact: on purpose (comment in `parseRun`), so a red X++ host test
+  does not hide builds. That also covers a red unit-test job. Decide if that is wanted.
+- Signer, package, build identity and digest are checked before install; space is checked before the full download;
+  interrupted parts are resumed [source]. The "delta" path looks for a job `android-apk` that only upstream's `build.yml`
+  has: dead code here, harmless.
+
+Rotation / process death, read: main, game, container settings and onboarding screens handle rotation themselves; unpack and
+disc import write to a hidden or `.part` folder and clean it next time. Not fixed: a file picker answered after Android ended
+the app loses the pick (MainActivity replaces the restored screen); unsaved editor changes are lost with the process.
+
+Narrow screen (360x640 and 640x360, font 1.3, en and pt-BR, PNGs looked at): storage, second program, not-started, damaged
+archive popups and the "Last start" card wrap correctly. Landscape: the second button of the storage question is below the
+fold (the body scrolls, the first button is visibly cut). The Settings row text was not rendered.
 
 ## Owner check
 Unpack a RAR (and a .part1.rar set) with Japanese names; duplicate a container. File manager: paste into the same folder, Replace, move, delete a folder. Install something from a disc into Program Files and start

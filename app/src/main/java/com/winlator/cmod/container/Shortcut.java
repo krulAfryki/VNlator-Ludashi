@@ -31,6 +31,8 @@ public class Shortcut {
     public File iconFile;
     public final String wmClass;
     private final JSONObject extraData = new JSONObject();
+    /** Of a "Run program" entry: the kept settings as last written to the game's own shortcut. */
+    private final java.util.HashMap<String, String> passedOn = new java.util.HashMap<>();
     private Bitmap coverArt;
     private String customCoverArtPath;
 
@@ -110,6 +112,7 @@ public class Shortcut {
 
         this.icon = icon;
         this.iconFile = iconFile;
+        for (String key : com.winlator.cmod.core.OtherProgram.GAME_SETTINGS) passedOn.put(key, getExtra(key, null));
 
         if (execArgs.contains("wine ")) {
             // The first " wine " is the command; the game's path may contain the word again.
@@ -254,6 +257,22 @@ public class Shortcut {
         // Exported shortcuts launched by a frontend can rely on this instead of an Intent extra.
         if (containerIdLine != null) content.append(containerIdLine).append('\n');
         FileUtils.writeString(file, content.toString());
+        passToGame();
+    }
+
+    /** What the player changes while another program runs with a game's settings is meant for the game. */
+    private void passToGame() {
+        String path = getExtra(com.winlator.cmod.core.OtherProgram.SOURCE);
+        if (path.isEmpty() || !new File(path).isFile()) return;
+        Shortcut game = null;
+        for (String key : com.winlator.cmod.core.OtherProgram.GAME_SETTINGS) {
+            String value = getExtra(key, null);
+            if (java.util.Objects.equals(value, passedOn.get(key))) continue;
+            passedOn.put(key, value);
+            if (game == null) game = new Shortcut(container, new File(path));
+            game.putExtra(key, value);
+        }
+        if (game != null) game.saveData();
     }
 
     public void genUUID() {

@@ -125,11 +125,14 @@ public class SettingsFragment extends Fragment {
         if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).setDetailMode(false);
         ((AppCompatActivity) requireActivity()).getSupportActionBar().setTitle(R.string.settings);
         refreshCompose();
+        com.winlator.cmod.core.BackgroundAction.patchUpdate.attach(result -> com.winlator.cmod.ui.ThemedAlertHost.info(
+                (AppCompatActivity) requireActivity(), getString(R.string.update_vn_patches), result));
     }
 
     @Override
     public void onPause() {
         if (getActivity() instanceof MainActivity) ((MainActivity) getActivity()).setDetailMode(false);
+        com.winlator.cmod.core.BackgroundAction.patchUpdate.detach();
         super.onPause();
     }
 
@@ -590,16 +593,8 @@ public class SettingsFragment extends Fragment {
             public void onUpdateVnPatches() {
                 Context context = requireContext().getApplicationContext();
                 android.widget.Toast.makeText(context, R.string.update_vn_patches_checking, android.widget.Toast.LENGTH_SHORT).show();
-                new Thread(() -> {
-                    String result = com.winlator.cmod.core.VnUpdates.update(context);
-                    android.app.Activity activity = getActivity();
-                    if (activity == null) return;
-                    activity.runOnUiThread(() -> {
-                        if (!isAdded()) return;
-                        com.winlator.cmod.ui.ThemedAlertHost.info((androidx.appcompat.app.AppCompatActivity) requireActivity(),
-                                getString(R.string.update_vn_patches), result);
-                    });
-                }, "VnPatchUpdate").start();
+                // A second tap while it runs only shows the message again.
+                com.winlator.cmod.core.BackgroundAction.patchUpdate.start(() -> com.winlator.cmod.core.VnUpdates.update(context));
             }
 
             @Override

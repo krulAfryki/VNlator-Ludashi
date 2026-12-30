@@ -13,16 +13,27 @@ import java.io.IOException
 
 /**
  * Runs another program (an update or translation patch, an installer, an uninstaller, a config tool) with a game's
- * own settings: its container, locale, environment and wrappers. The shortcut itself is not changed.
+ * own settings: its container, locale, environment and wrappers. Only settings changed while it runs ([GAME_SETTINGS]) reach the
+ * shortcut.
  */
 object OtherProgram {
     /** Shortcut extra of such a run: the app does not judge it like a game (start help, playtime status). */
     const val EXTRA = "helperRun"
 
+    /** Shortcut extra of such a run: the game's shortcut file. */
+    const val SOURCE = "helperFor"
+
+    /** What the sidebar and the screen offer save; changes during such a run go to the game. */
+    @JvmField
+    val GAME_SETTINGS = listOf("screenSize", ScreenAdvisor.FIT_WINDOW, "fullscreenStretched", "displayMode", "hideCursor",
+        "simTouchScreen", "hudMode", "frameGen", "frameGenEngine", "frameGenMultiplier", "frameGenTargetRate",
+        "frameGenFlowScale", "graphicsFpsPreset", "graphicsFilterMode", "graphicsPostFXMode", "graphicsSharpness",
+        "graphicsColorMode")
+
     private val EXTENSIONS = setOf("exe", "msi", "bat", "cmd")
 
     /** Extras of the game that must not apply to the other program. */
-    private val GAME_ONLY = setOf("execArgs", "wmClass", EXTRA)
+    private val GAME_ONLY = setOf("execArgs", "wmClass", EXTRA, SOURCE)
 
     /** Folders, then programs, each sorted by name; hidden entries left out. */
     fun list(dir: File): Pair<List<File>, List<File>> {
@@ -35,7 +46,7 @@ object OtherProgram {
      * The game's desktop entry made to start [program]. [locale] is written when the shortcut sets none, so that a
      * patcher of a Japanese game runs in the same code page as the game.
      */
-    fun desktopEntry(shortcutText: String, winePrefix: String, program: String, locale: String?): String {
+    fun desktopEntry(shortcutText: String, winePrefix: String, program: String, locale: String?, source: String? = null): String {
         val extras = LinkedHashMap<String, String>()
         val entry = mutableListOf<String>()
         var section = ""
@@ -55,6 +66,7 @@ object OtherProgram {
         }
         if (locale != null && extras["lc_all"].isNullOrEmpty()) extras["lc_all"] = locale
         extras[EXTRA] = "1"
+        if (source != null) extras[SOURCE] = source
         return buildString {
             append("[Desktop Entry]\n")
             append("Name=").append(File(program).name).append('\n')
@@ -89,6 +101,10 @@ object OtherProgram {
         ThemedAlertHost.actions(activity, activity.getString(R.string.vn_other_title, dir.name), items)
     }
 
+    /** One file per program, so that the running session can tell a second program from the one it runs. */
+    fun entryName(shortcut: File, program: File): String =
+        "${shortcut.nameWithoutExtension} (other program ${Integer.toHexString(program.absolutePath.hashCode())}).desktop"
+
     private fun run(activity: AppCompatActivity, shortcut: Shortcut, program: File) {
         val container = shortcut.container
         val windows = GameStatsLoader.windowsPath(container, program)
@@ -106,13 +122,14 @@ object OtherProgram {
                             || JapaneseGame.isJapaneseEngine(exe))
                     } == true
                     try {
-                        val temp = File(activity.cacheDir, shortcut.file.nameWithoutExtension + " (other program).desktop")
+                        val temp = File(activity.cacheDir, entryName(shortcut.file, program))
                         temp.writeText(desktopEntry(shortcut.file.readText(),
                             File(container.rootDir, ".wine").path, program.absolutePath,
-                            if (japanese) JapaneseGame.LOCALE else null))
+                            if (japanese) JapaneseGame.LOCALE else null, shortcut.file.absolutePath))
                         activity.runOnUiThread {
                             activity.startActivity(Intent(activity, XServerDisplayActivity::class.java)
                                 .putExtra("container_id", container.id)
+                                .putExtra(EXTRA, true)
                                 .putExtra("shortcut_path", temp.absolutePath))
                         }
                     } catch (e: IOException) {
