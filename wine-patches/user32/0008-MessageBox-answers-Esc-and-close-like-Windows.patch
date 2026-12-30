@@ -1,0 +1,40 @@
+VNnlator: MessageBox answers Esc and the close button like Windows.
+
+On Windows a box with only OK returns IDOK for both, and a box without a Cancel button (Yes/No,
+Abort/Retry/Ignore) ignores them and greys its close button. Wine returned IDCANCEL in every case, so
+"Quit? Yes/No" tested with `== IDNO` took the Yes path on Esc. The only OK button has the id IDCANCEL,
+as on Windows.
+
+---
+--- a/dlls/user32/msgbox.c	2026-12-30 01:13:53.735619537 +0000
++++ b/dlls/user32/msgbox.c	2026-12-30 01:13:53.804280501 +0000
+@@ -179,6 +179,16 @@
+ 
+     if (hItem) SetWindowLongW(hItem, GWL_STYLE, GetWindowLongW(hItem, GWL_STYLE) | WS_GROUP);
+ 
++    /* Esc and the close button send IDCANCEL. The only OK button has that id on Windows and
++     * returns IDOK; other boxes without a Cancel button cannot be closed that way. */
++    if ((lpmb->dwStyle & MB_TYPEMASK) == MB_OK)
++    {
++        SetWindowLongPtrW(hItem, GWLP_ID, IDCANCEL);
++        SetPropA(hwnd, "WINE_MSGBOX_OKONLY", (HANDLE)1);
++    }
++    else if (!GetDlgItem(hwnd, IDCANCEL))
++        NtUserEnableMenuItem(NtUserGetSystemMenu(hwnd, FALSE), SC_CLOSE, MF_BYCOMMAND | MF_GRAYED);
++
+     /* Set the icon */
+     switch(lpmb->dwStyle & MB_ICONMASK) {
+     case MB_ICONEXCLAMATION:
+@@ -342,8 +352,11 @@
+    case WM_COMMAND:
+     switch (LOWORD(wParam))
+     {
+-     case IDOK:
+      case IDCANCEL:
++      if (GetPropA(hwnd, "WINE_MSGBOX_OKONLY")) wParam = IDOK;
++      else if (!GetDlgItem(hwnd, IDCANCEL)) break;
++      /* fall through */
++     case IDOK:
+      case IDABORT:
+      case IDRETRY:
+      case IDIGNORE:
