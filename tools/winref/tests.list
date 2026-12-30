@@ -70,3 +70,10 @@ w4-ofnhook|60|probes\w4-ofnhook.exe
 w5-ansi|60|probes\w5-ansi.exe
 w5-ofntmpl|60|probes\w5-ofntmpl.exe
 w2-paint-d3d9|90|probes\w2-paint-d3d9.exe
+w6-gdi|60|probes\w6-gdi.exe
+w6-mode|60|probes\w6-mode.exe
+w6-pacing|150|probes\w6-pacing.exe
+w6-paint|60|probes\w6-paint.exe
+w6-input|60|probes\w6-input.exe
+w6-ime|60|probes\w6-ime.exe
+w6-folders|60|probes\w6-folders.exe
