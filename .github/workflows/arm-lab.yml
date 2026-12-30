@@ -8,6 +8,7 @@ on:
       - experimental
     paths:
       - "tools/vnlab/wowbox64/**"
+      - "wowbox64-patches/**"
       - ".github/workflows/arm-lab.yml"
 
 permissions:
@@ -20,6 +21,7 @@ concurrency:
 jobs:
   # "[micro]" in the commit message: only this job. GitHub hands out different ARM processors, so ask for several.
   micro:
+    if: "!contains(github.event.head_commit.message, '[smc]')"
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 10
     strategy:
@@ -36,7 +38,7 @@ jobs:
 
 
   dll:
-    if: "!contains(github.event.head_commit.message, '[micro]')"
+    if: "!contains(github.event.head_commit.message, '[micro]') && !contains(github.event.head_commit.message, '[smc]')"
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:
@@ -44,11 +46,18 @@ jobs:
       - uses: actions/cache@v4
         id: dll
         with:
-          path: vn.tzst
-          key: arm-lab-wowbox64-${{ hashFiles('wowbox64-patches/*.patch', '.github/scripts/build-wowbox64.sh') }}
+          path: |
+            vn.tzst
+            base.tzst
+          key: arm-lab-wowbox64-base31-${{ hashFiles('wowbox64-patches/*.patch', '.github/scripts/build-wowbox64.sh') }}
       - if: steps.dll.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ninja-build
+          # base: patches up to 0031 only, to compare speed and results with the newer ones
+          mkdir ../newer
+          for p in wowbox64-patches/*.patch; do n=${p##*/}; [ "${n%%-*}" -le 31 ] || mv "$p" ../newer/; done
+          .github/scripts/build-wowbox64.sh "$PWD/base.tzst"
+          mv ../newer/*.patch wowbox64-patches/
           .github/scripts/build-wowbox64.sh "$PWD/vn.tzst"
       - name: Test programs
         run: |
@@ -59,17 +68,18 @@ jobs:
           name: wowbox64-vn
           path: |
             vn.tzst
+            base.tzst
             exes
           retention-days: 3
 
   arm:
     needs: dll
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
-        machine: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+        machine: [1, 2, 3, 4, 5, 6]
     env:
       LLVM: llvm-mingw-20260311-ucrt-ubuntu-22.04-aarch64
     steps:
@@ -116,9 +126,118 @@ jobs:
           gcc -O1 tools/vnlab/wowbox64/ldapur-check.c -o check && ./check
           gcc -O2 -DORDER_COST_MAIN app/src/main/cpp/winlator/memory_order_cost.c -o cost -lpthread && ./cost && ./cost
           gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro && ./micro
-          tools/vnlab/wowbox64/arm-run.sh lab/wine exes "$PWD/run" dlls/stock044.dll dlls/vn045.dll | tee result.txt
+          tar --zstd -xf base.tzst -C dlls --transform 's,.*/,,;s,wowbox64.dll,base045.dll,'
+          run=tools/vnlab/wowbox64/arm-run.sh
+          set +e    # one run that fails must not skip the others
+          # new patches: correctness with the app's CALLRET=0, speed against the build without them
+          ONLY=fuzz $run lab/wine exes "$PWD/run-fuzz" dlls/vn045.dll | tee result.txt
+          ONLY=tso $run lab/wine exes "$PWD/run-tso" dlls/stock044.dll dlls/base045.dll dlls/vn045.dll | tee -a result.txt
+          $run lab/wine exes "$PWD/run" dlls/base045.dll dlls/vn045.dll | tee -a result.txt
+          # is CALLRET=1 or 2 safe and faster? The same tests again.
+          for cr in 1 2; do
+            CALLRET=$cr ONLY=fuzz $run lab/wine exes "$PWD/run-fuzz$cr" dlls/vn045.dll | sed "s/^/callret$cr /" | tee -a result.txt
+            CALLRET=$cr ONLY=tso $run lab/wine exes "$PWD/run-tso$cr" dlls/vn045.dll | sed "s/^/callret$cr /" | tee -a result.txt
+            CALLRET=$cr $run lab/wine exes "$PWD/run-cr$cr" dlls/vn045.dll | sed "s/^/callret$cr /" | tee -a result.txt
+          done
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: arm-lab-result-${{ matrix.machine }}
+          path: result.txt
+
+  # "[smc]" in the commit message: only one mode of smcthreads, on builds with single patches left out or added.
+  smcdll:
+    if: "contains(github.event.head_commit.message, '[smc]')"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      matrix:
+        # Both with diagnostics (hang-diag.patch). no30: without that patch. old30: its first version.
+        variant: [no30, old30, new30]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: |
+          case "${{ matrix.variant }}" in
+            no30)
+              rm wowbox64-patches/0030-*.patch
+              awk '/^diff --git a\/wine\/wow64\/threads.c/{p=1}p' tools/vnlab/wowbox64/hang-diag.patch > wowbox64-patches/9999-diag.patch ;;
+            old30)
+              f=$(ls wowbox64-patches/0030-*.patch); awk '/^diff --git a\/wine/{exit}1' "$f" > t && mv t "$f"
+              cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
+            new30)
+              cp tools/vnlab/wowbox64/hang-diag.patch wowbox64-patches/9999-diag.patch ;;
+            base9) rm wowbox64-patches/001*.patch ;;
+            base13|wide13) rm wowbox64-patches/001[4-9]-*.patch ;;
+          esac
+          case "${{ matrix.variant }}" in
+            wide*) cp tools/vnlab/wowbox64/smc-widen.patch wowbox64-patches/9999-widen.patch ;;
+          esac
+          sudo apt-get update -q && sudo apt-get install -y -q ninja-build gcc-mingw-w64-i686 g++-mingw-w64-i686
+          .github/scripts/build-wowbox64.sh "$PWD/dll.tzst"
+          mkdir out && tar --zstd -xf dll.tzst -C out --transform 's,.*/,,;s,wowbox64.dll,${{ matrix.variant }}.dll,'
+          tools/vnlab/wowbox64/build-exes.sh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: smc-${{ matrix.variant }}
+          path: out
+          retention-days: 3
+
+  smc:
+    needs: smcdll
+    runs-on: ubuntu-24.04-arm
+    # takes 20 to 30 minutes; the margin is for hangs and a Wine build that is no longer in the cache
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4, 5, 6]
+    env:
+      LLVM: llvm-mingw-20260311-ucrt-ubuntu-22.04-aarch64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: smc-*
+          merge-multiple: true
+          path: built
+      - name: Cache Wine and the compiler
+        uses: actions/cache@v4
+        id: wine
+        with:
+          path: |
+            lab/wine
+            lab/tc
+          key: arm-lab-wine-11.9-2
+      - name: Build the console part of Wine 11.9
+        if: steps.wine.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q && sudo apt-get install -y -q flex bison
+          mkdir -p lab/tc lab/wine && cd lab
+          curl -fsSL --retry 3 -o tc.tar.xz "https://github.com/mstorsjo/llvm-mingw/releases/download/20260311/$LLVM.tar.xz"
+          echo "766a8454085539ed0b9d0843eb2cab808fc39d8d8d5601b59d57478f844a7c94  tc.tar.xz" | sha256sum -c -
+          tar -xf tc.tar.xz -C tc
+          export PATH="$PWD/tc/$LLVM/bin:$PATH"
+          git clone -q --depth 1 -b wine-11.9 https://github.com/wine-mirror/wine src
+          cd wine
+          ../src/configure --enable-archs=aarch64,i386 --disable-tests --without-x --without-freetype --without-gstreamer --without-vulkan \
+            --without-alsa --without-pulse --without-dbus --without-gnutls --without-fontconfig --without-cups --without-sane --without-krb5 \
+            --without-usb --without-pcap --without-netapi --without-unwind --without-wayland --without-ffmpeg --without-opengl --without-oss \
+            --without-gettext --without-sdl --without-udev --without-capi --without-gphoto --without-v4l2 --without-pcsclite > configure.log
+          t="server/wineserver loader/wine"
+          for d in ntdll wow64 wow64win win32u kernel32 kernelbase msvcrt ucrtbase advapi32 sechost rpcrt4 user32 gdi32 imm32 version; do t="$t dlls/$d/all"; done
+          make -j"$(nproc)" $t loader/all server/all nls/all > make.log 2>&1 || { grep -E -B3 -A8 "rror" make.log | tail -80; exit 1; }
+          rm -rf ../src/.git ../tc.tar.xz
+          # only the build tree is cached; its nls folder links to the source tree
+          cp -rL nls nls-files && rm -r nls && mv nls-files nls
+      - name: Run
+        shell: bash
+        run: |
+          lscpu | grep -E "Model name" || true
+          ONLY=stale RUNS=6 SMC_RUNS=3 BLOCK_SECONDS=10 tools/vnlab/wowbox64/arm-run.sh lab/wine built "$PWD/run" \
+            built/no30.dll built/old30.dll built/new30.dll | tee result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: arm-lab-smc-${{ matrix.machine }}
           path: result.txt
