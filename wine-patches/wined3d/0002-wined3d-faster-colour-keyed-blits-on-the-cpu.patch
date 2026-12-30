@@ -1,0 +1,85 @@
+wined3d: faster colour keyed blits on the CPU
+
+System memory sprites with a source colour key (DirectDraw games) went through a
+generic loop that steps in fixed point and tests a destination key for every pixel.
+The plain case is now a direct loop, 16 bytes at a time. Same pixels.
+The row step is signed: it is negative for a sprite mirrored top to bottom.
+
+--- a/dlls/wined3d/surface.c
++++ b/dlls/wined3d/surface.c
+@@ -593,6 +593,58 @@
+     return E_NOTIMPL;
+ }
+ 
++/* The common colour keyed blit of 2D games: one key value, no stretching, mirroring or destination
++ * key. 16 bytes at a time with vector operations; the result is that of COPY_COLORKEY_FX below. */
++typedef unsigned char ckey_v16qi __attribute__((vector_size(16)));
++typedef unsigned short ckey_v8hi __attribute__((vector_size(16)));
++typedef unsigned int ckey_v4si __attribute__((vector_size(16)));
++
++#ifdef __i386__
++__attribute__((target("sse2"), force_align_arg_pointer))
++#endif
++static void surface_cpu_blt_src_key(BYTE *dst, int dst_pitch, const BYTE *src, unsigned int src_pitch,
++        unsigned int width, unsigned int height, unsigned int bpp, DWORD key, DWORD key_mask)
++{
++#define CKEY_ROW(type, vtype) \
++do { \
++    for (; x + sizeof(vtype) / sizeof(type) <= width; x += sizeof(vtype) / sizeof(type)) \
++    { \
++        vtype s, d, keep; \
++        __builtin_memcpy(&s, src + x * sizeof(type), sizeof(s)); \
++        __builtin_memcpy(&d, dst + x * sizeof(type), sizeof(d)); \
++        keep = (vtype)((s & (type)key_mask) == (type)key); \
++        d = (d & keep) | (s & ~keep); \
++        __builtin_memcpy(dst + x * sizeof(type), &d, sizeof(d)); \
++    } \
++    for (; x < width; ++x) \
++    { \
++        type pixel = ((const type *)src)[x]; \
++        if ((type)(pixel & key_mask) != (type)key) \
++            ((type *)dst)[x] = pixel; \
++    } \
++} while(0)
++
++    unsigned int x, y;
++
++    for (y = 0; y < height; ++y, src += src_pitch, dst += dst_pitch)
++    {
++        x = 0;
++        switch (bpp)
++        {
++            case 1:
++                CKEY_ROW(BYTE, ckey_v16qi);
++                break;
++            case 2:
++                CKEY_ROW(WORD, ckey_v8hi);
++                break;
++            default:
++                CKEY_ROW(DWORD, ckey_v4si);
++                break;
++        }
++    }
++#undef CKEY_ROW
++}
++
+ static HRESULT surface_cpu_blt(struct wined3d_texture *dst_texture, unsigned int dst_sub_resource_idx,
+         const struct wined3d_box *dst_box, struct wined3d_texture *src_texture, unsigned int src_sub_resource_idx,
+         const struct wined3d_box *src_box, uint32_t flags, const struct wined3d_blt_fx *fx,
+@@ -1038,6 +1090,16 @@
+             flags &= ~(WINED3D_BLT_FX);
+         }
+ 
++        /* A key outside the pixel type never matches: the generic loop handles that. */
++        if (!same_sub_resource && keylow == keyhigh && !destkeylow && destkeyhigh == 0xffffffff
++                && xinc == 0x10000 && yinc == 0x10000 && dstxinc == bpp
++                && (bpp == 4 || (bpp <= 2 && keylow < (1u << (bpp * 8)))))
++        {
++            surface_cpu_blt_src_key(dbuf, dstyinc, sbase, src_map.row_pitch, dst_width, dst_height,
++                    bpp, keylow, keymask);
++            goto error;
++        }
++
+ #define COPY_COLORKEY_FX(type) \
+ do { \
+     const type *s; \

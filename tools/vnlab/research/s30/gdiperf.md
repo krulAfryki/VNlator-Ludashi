@@ -55,3 +55,44 @@ PNG/JPEG decode and conversion to PBGRA, 640x360, static libpng/jpeg/zlib rebuil
 ## Owner: check on the phone
 
 A KiriKiri game with flow charts or other layerExDraw drawing, or a GDI+ tool: pictures as before, fades smoother.
+
+# Round 2: DirectDraw (old 2D games, wined3d on OpenGL)
+
+Settings: with the default DXVK wrapper the app sets no `WINE_D3D_CONFIG` (`XServerDisplayActivity`, only for the
+WineD3D wrapper), so DirectDraw runs on wined3d's defaults (CS thread on, GL renderer). Nothing found that another
+value would avoid.
+
+## What wined3d does per frame (GL traces, `gdiperf-ddraw.c`, 18 patterns)
+
+- Windowed and full screen, system or video memory, Blt/BltFast/Lock/Flip/GetDC: 16-18 GL calls, 1 texture upload,
+  1 framebuffer blit, 1 fence. **No read-backs** in any pattern. 8 bit: 41 calls, 2 uploads, 1 draw (palette shader).
+- Blt from system memory uploads only the changed rect. After a partial Lock of the primary or back buffer the
+  whole 640x480 surface is uploaded again (a native copy inside Mesa of 0.6-1.2 MB; not worth changing the
+  location tracking for).
+- Surfaces that have a system memory copy are composed **on the CPU** (emulated code), also "video memory" ones.
+  That is upstream's choice and it avoids read-backs. Not changed.
+- `ddraw/0001`/`0003` copy the whole primary and present once per Blt/Unlock on the primary. A game drawing many
+  small pieces straight to the primary presents once per piece. Seen in the code, not measured; a lead for later.
+
+## Fixed: `wined3d/0002` colour keyed blits on the CPU
+
+Sprites with a source colour key ran a generic loop (fixed-point stepping, destination key test per pixel). The plain
+case (same size, one key value, no destination key, no mirroring, other surface) is now an SSE2 loop.
+
+One 640x480 keyed blit, i386 instructions (the two loops copied into a small program, callgrind), and 1000 blits
+end to end on x86 (median of 3):
+
+| depth | instructions old -> new | ms old -> new |
+|---|---|---|
+| 8 bpp | 4.41 M -> 0.26 M (17x) | 1399 -> 96 |
+| 16 bpp | 4.17 M -> 0.51 M (8x) | 1906 -> 130 |
+| 32 bpp | 4.14 M -> 1.01 M (4x) | 1781 -> 257 |
+
+Same pixels: `gdiperf-ckey.c` (4500 random blits) equal; a deliberately wrong comparison changes all three hashes.
+Wine ddraw tests (d3d ddraw1/2/4/7 ddrawmodes dsurface refcount visual): 111590 checks, 644 todo, 169 failures on
+both builds, same failure lines (the failures are the lab's missing display modes). `ddraw1` sometimes exits with
+code 5 before its first check, seen on the old build (2 of 4 runs), not on the new one (0 of 4).
+
+Who gains: only DirectDraw games that draw keyed sprites with Blt/BltFast. Games that compose frames themselves
+(most VN engines) see no change. Not run on a phone or under FEX/Box64; the arm64ec build was not compiled with
+llvm-mingw.
