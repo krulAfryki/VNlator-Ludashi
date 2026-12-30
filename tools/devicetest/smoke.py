@@ -598,6 +598,11 @@ class Smoke:
             self.ui.shot("no_sidebar")
             raise StepError("Back did not open the sidebar")
 
+    def close_sidebar(self):
+        """An open sidebar darkens the picture, and a step before may have left it open."""
+        if self.ui.find(self.S("ui_exit"), timeout=1):
+            self.ui.back(2)
+
     def in_session(self):
         if "XServerDisplayActivity" not in self.ui.foreground()[1]:
             raise Skip("no session on screen")
@@ -657,7 +662,7 @@ class Smoke:
         b = self.read(heartbeat)
         self.open_sidebar()
         self.ui.tap(self.S("ui_resume"), wait=2)
-        self.ui.back(2)
+        self.close_sidebar()
         time.sleep(15)
         c = self.read(heartbeat)
         if a != b:
@@ -836,6 +841,7 @@ class Smoke:
             raise Skip("the app is still starting the session")
         if "window ok" not in self.read(X_BEAT):
             raise Skip("the stand-in game is not running")
+        self.close_sidebar()
 
     def x_input(self):
         self.x_session()
