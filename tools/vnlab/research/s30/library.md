@@ -51,6 +51,27 @@ imports cleaned), patch updates (hashes, staging).
 - The shortcut editor reads every shortcut (with icons) on the UI thread; not measured.
 - Newer SiglusEngine programs with several resource languages are not judged Japanese; no evidence they fail without it.
 
+## Round three (2026-12-30): 440 unit tests pass after merging s30/batch. Nothing run on a phone.
+
+Review of the app code merged on 29-30 December (read; each fix has a test that failed before):
+- A long desktop session in which a program crashed was reported as "The desktop closed after 1800 seconds ... probably failed
+  to start" (`DesktopSessionEndTest`).
+
+Library with 300 games in 20 containers [measured: Robolectric on the PC, 600 px icons as "VNDB cover" makes them]:
+- Icons held in memory 411 MB -> 102 MB (decoded at >= 192 px), list load 0.84-1.04 s -> 0.68-0.86 s (`ShortcutIconTest`).
+- The list loads off the main thread and again at every return to the library. Not measurable here: phone time, scrolling.
+
+"Run program" (read end to end): working folder is the program's (`/dir`), locale follows the game or the program, the
+emulator, presets and environment are the game's, a program outside every drive is refused, names with spaces and Japanese
+names pass through unchanged (same path as games). Fixed: each run counted as playing a game called after the program, in play
+time, play count and the reading statistics, and could make a save backup under that name (`HelperRunPlaytimeTest`).
+
+Seen, not fixed (no test):
+- Shortcut editor, "copy settings from game": loads every shortcut on the UI thread (about 0.7 s for 300 games on the PC).
+- Tapping "Update Wine patches, WoWBox64" twice runs two downloads into the same staging folders [source].
+- A setting a helper run stores (screen size offer, emulator that worked) goes into its temporary entry and is lost [source].
+- Picking a second program for a game while the first still runs returns to the first one without a word [source].
+
 ## Owner check
 Unpack a RAR (and a .part1.rar set) with Japanese names; duplicate a container. File manager: paste into the same folder, Replace, move, delete a folder. Install something from a disc into Program Files and start
 the entry it creates.

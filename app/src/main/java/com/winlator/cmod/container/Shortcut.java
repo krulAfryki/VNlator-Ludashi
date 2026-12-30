@@ -97,7 +97,7 @@ public class Shortcut {
             File customIcon = userIcon.isFile() ? userIcon : new File(customIconsDir, baseName + ".png");
 
             if (customIcon.isFile()) {
-                Bitmap customBitmap = BitmapFactory.decodeFile(customIcon.getAbsolutePath());
+                Bitmap customBitmap = decodeIcon(customIcon);
                 if (customBitmap != null) {
                     icon = customBitmap;
                     iconFile = customIcon;
@@ -127,6 +127,22 @@ public class Shortcut {
         try { VideoDecoderSettings.migrateLegacy(extraData, false); }
         catch (JSONException ignored) {}
         Container.checkObsoleteOrMissingProperties(extraData);
+    }
+
+    /**
+     * The library keeps the icon of every game in memory, and an icon made from a cover is as large as the cover
+     * (VNDB: several hundred pixels, 1 MB and more each). Large pictures are halved as long as 192 pixels remain.
+     */
+    private static Bitmap decodeIcon(File file) {
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(file.getPath(), options);
+        int side = Math.min(options.outWidth, options.outHeight);
+        int sample = 1;
+        while (side / (sample * 2) >= 192) sample *= 2;
+        options.inJustDecodeBounds = false;
+        options.inSampleSize = sample;
+        return BitmapFactory.decodeFile(file.getPath(), options);
     }
 
     private void loadCoverArt() {

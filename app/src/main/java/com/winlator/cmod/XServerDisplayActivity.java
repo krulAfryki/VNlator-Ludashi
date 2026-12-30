@@ -466,8 +466,6 @@ public class XServerDisplayActivity extends AppCompatActivity {
             Log.d("XServerDisplayActivity", "No shortcut path provided, skipping shortcut parsing.");
         }
 
-        incrementPlayCount();
-
         Log.d("XServerDisplayActivity", "Final Container ID: " + containerId);
 
         container = containerManager.getContainerById(containerId);
@@ -494,6 +492,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             final android.content.Context appContext = getApplicationContext();
             if (testSession == null && !isHelperRun()) new Thread(() -> com.winlator.cmod.vndb.VndbStoreKt.markPlaying(com.winlator.cmod.vndb.VndbLinks.INSTANCE, appContext, launchedShortcut), "vndb-playing").start();
         }
+        incrementPlayCount(); // after the shortcut is read: a patch or tool run is not a play
 
         taskAffinityMask = ProcessHelper.getAffinityMask(container.getCPUList(true));
         taskAffinityMaskWoW64 = ProcessHelper.getAffinityMask(container.getCPUListWoW64(true));
@@ -1028,7 +1027,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void savePlaytimeData(boolean keepCounting) {
-        if (testSession != null) return;
+        // A patcher run with "Run program" would appear in the reading statistics as a game of its own.
+        if (testSession != null || isHelperRun()) return;
         long playtime = playClock.take(System.currentTimeMillis(), keepCounting);
         if (playtime == 0) return;
 
@@ -1042,7 +1042,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
     }
 
     private void incrementPlayCount() {
-        if (testSession != null) return;
+        if (testSession != null || isHelperRun()) return;
         SharedPreferences.Editor editor = playtimePrefs.edit();
         String playCountKey = shortcutName + "_play_count";
         int playCount = playtimePrefs.getInt(playCountKey, 0) + 1;
@@ -1453,9 +1453,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         Executors.newSingleThreadExecutor().execute(() -> {
 
             stopWineProcesses();
-            if (shortcut != null) GameSaveManager.rememberSessionSaves(shortcut, sessionStartMillis);
+            if (shortcut != null && !isHelperRun()) GameSaveManager.rememberSessionSaves(shortcut, sessionStartMillis);
             // A test run puts the saves back; its own must not push the user's out of the backups.
-            if (testSession == null && shortcut != null && GameSaveManager.shouldAutoBackup(this, shortcut)) {
+            if (testSession == null && shortcut != null && !isHelperRun() && GameSaveManager.shouldAutoBackup(this, shortcut)) {
                 GameSaveManager.BackupResult saveResult = GameSaveManager.backup(shortcut, true);
                 if (saveResult.ok) {
                     Log.i("GameSaveManager", "Auto backup completed: " + saveResult.fileCount + " files");

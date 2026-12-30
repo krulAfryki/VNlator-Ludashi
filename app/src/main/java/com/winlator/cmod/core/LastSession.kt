@@ -77,8 +77,10 @@ object LastSession {
         // The game says why it closed: another emulator setting would not help.
         if (missing.isEmpty() && cause != null) return ThemedAlertHost.info(activity, activity.getString(R.string.vn_session_ended_title),
             activity.getString(R.string.vn_message_said, game, said) + "\n\n" + activity.getString(cause.advice))
-        // Only a garbled message, but the Japanese locale is on already or was declined: the session was fine.
-        if (missing.isEmpty() && entry.optString("crash").isEmpty() && entry.optLong("seconds") >= QUICK_EXIT_MS / 1000) return
+        // Only a garbled message, but the Japanese locale is on already or was declined: the session was fine. So was a
+        // desktop that stayed open: what crashed in it was one of the programs run there, and the user saw that.
+        if (missing.isEmpty() && (entry.optString("crash").isEmpty() || entry.optBoolean("desktop"))
+            && entry.optLong("seconds") >= QUICK_EXIT_MS / 1000) return
         if (missing.isEmpty()) {
             val shortcut = findShortcut(activity, entry)
             if (shortcut != null) {
