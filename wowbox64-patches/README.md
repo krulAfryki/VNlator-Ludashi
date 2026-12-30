@@ -38,6 +38,8 @@ The app offers it as **0.4.5-vn** next to the stock 0.4.4, which stays the defau
 | 0029 x87 across divide error | A handled division by zero emptied the FPU stack | `faultfpu.c` |
 | 0030 walk while others translate | An exception while other threads translate could leave the fault handler walking changed block marks for ever. The handler may now wait for a lock, so `GetThreadContext` reads a thread in it from the ARM registers of the exception (without that, `suspend.exe` showed stale registers) | `smcthreads.c` except; `suspend.c` gc, nest |
 | 0031 x87 across a fault at a fresh start | A handled fault at a jump, a call, the instruction after a call or the last one before code that is already translated pushed the x87 values a second time: a value was lost, another appeared twice (stock too; upstream bug) | `faultfpu.c` (`written`) |
+| 0032 restartable REP MOVS, POP mem | A backwards `REP MOVSB`/`MOVSW` that faulted on a write (lazily committed or protected memory, a block writing into its own code) went on with ESI 512 bytes too far (stock too; backport of box64 e2738036). With `SAFEFLAGS=0`, `REP MOVSB` with the destination just ahead of the source (LZ77 run copy) copied wrong bytes (stock too, not upstream) | `movs.c` |
+| 0033 vector REP MOVS/STOS for 32-bit | Speed only: 32-bit programs copied and filled one element per loop, now 32 bytes (the path 64-bit code already had). ARM instructions executed for `bench.c` memcpy/memset of 1-4 MB: 2.4 M -> 0.9 M, the 640x360 blit's `rep movsd` 1.38 M -> 0.18 M | `movs.c` (correctness), `bench.c` |
 
 ## Threads that stop each other (0008, 0009)
 
