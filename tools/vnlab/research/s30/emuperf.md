@@ -19,9 +19,8 @@ nothing about time.
 | `idiv` | 54 emitted, 11 run | fine |
 | `repne scasb` / `repe cmpsb` | 5 / 6 per byte | loops of one byte |
 
-Only the first was worth a patch. Not changed, on purpose: flags at `call` (hand-written code may read a flag in the
-callee, the gain is some instructions per call site), barriers around locked instructions (x86 order is at stake and the
-gain cannot be measured here), vector string searches (engine strings are short).
+Only the first was worth a patch then. Not changed: flags at `call` (hand-written code may read a flag in the callee),
+vector string searches (engine strings are short); locked instructions came later (0035, below).
 
 ## Changes
 
@@ -37,8 +36,7 @@ gave the new protection as the old one (both now in `syswrite.c`; with bd155f6 t
 read from the `ret n` of the calling stub, so no return address on the stack is taken for a pointer. Cost: one or two
 protection lookups per pointer argument on every system call; `bench.c` `syscalls` measures it on ARM (not run yet).
 
-Still failing [source]: a Unix call writing into such a page, and a win32u call whose buffer is longer than a page and
-reaches code further in.
+Still failing [source]: a Unix call writing into such a page, a win32u call whose buffer reaches code pages further in.
 
 ## Checks with 0032-0034 under qemu 10 [tested]
 
@@ -112,14 +110,41 @@ them). Against run 26 (same machine models, `vn` of then): every loop's median w
 order), `ftol` (1.04), `vm` (0.88 N2, 1.21 V3 without order) and `strings` (0.84 N2, 1.12 V3 without order), all of them
 loops that 0034 does not touch.
 
-`strings` with 8 times the iterations (ms per run-26 iteration, N2 median): none 0.93, loads 0.93, all ordered 1.08,
-the same in `base` and `vn`. Run 26's 0.9 for the build without 0033 is not repeated here; the translated code is the
-same with and without 0032-0034.
+`strings` with 8 times the iterations: the same in `base` and `vn`, so run 26's 1.13 was not from the patches.
 
 Locked instructions (`micro.c`, N2 / V3 ns per operation): `dmb; ldaddal; dmb` 9.5 / 10.1, `ldaddal` alone 5.3 / 5.6,
 `casal` 9.7 -> 6.0.
 
+## The gap to native left, and 0035
+
+New `vnk.c`: the same C source built for x86 and for ARM. Executed ARM instructions under WoWBox64 (settings of
+"Performance (TSO)", no memory order) divided by native [tested, qemu]:
+
+| LZSS | plain C alpha blend | UTF-16 / Shift-JIS strings | locked counters | x87 zoom | script interpreter | virtual calls |
+|---|---|---|---|---|---|---|
+| 1.3 | 1.7 | 2.3 | 2.8 | 2.9 | 3.3 | 3.6 |
+
+MMX/SSE blends and decoders are near native. Where the extra goes:
+
+1. **Call, return, indirect jump** (27-29 % of the instructions of the interpreter and virtual call loops): a three
+   level table lookup, and the return is a plain indirect branch the CPU cannot predict as a return. The only cure is
+   `CALLRET`, which runs stale code: left as it is.
+2. **Flags stored before a block exit** (10-18 %), also in a hot loop whose way out ends in `ret` (`cmp` = 6): needed
+   with `SAFEFLAGS=1`. Changing it means reworking Box64's flag pass; not done.
+3. **x87 `fistp`**: about 10 instructions run instead of 1 (rounding mode read each time, predictable branches).
+4. **Locked instructions**, `dmb ish` before and after. `micro.c` on ARM: 9.5 ns per locked add, 5.3 ns without the
+   barriers. **Patch 0035** removes them where the ARM atomic is a full barrier by itself (`ldaddal`, `swpal`: 32-bit
+   `ADD`, `SUB imm`, `INC`, `DEC`, `XADD`, `XCHG`); `CMPXCHG` and everything done with exclusives keeps them.
+
+**What 0035 is worth**: about 4 ns per locked add. 500,000 a second: 0.2 % of one core. Small; its risk is a wrong
+thread order that no test on x86 or qemu can show. Basis [source]: in the ARM memory model an atomic with acquire and
+release that writes is a full barrier (`[range([A];amo;[L])]; po` with `po; [L]`), and the Linux arm64 kernel uses bare
+`ldaddal`/`swpal` as fully ordered atomics. **Ship only after `locklit.c` passes on real ARM** (next run: `base` =
+0001-0034). It checks 17 locked forms as the barrier between a write and a read of two threads, and two acquire/release
+cases; its control without a locked instruction shows 8,545 reorderings on the x86 PC, so the test can see one. The
+same run times `vnk.c` translated and native. Under qemu with 0035 [tested]: the tests listed above pass, and `fuzz.py`
+(4 presets, 2,000 seeds) differs on the same seeds with and without it (none for integer code).
+
 ## Not checked
 
-- Anything on the phone.
-- `CALLRET=1/2` in a game.
+- Anything on the phone (`CALLRET` in a game included). The gap of `vnk.c` in time, not count.

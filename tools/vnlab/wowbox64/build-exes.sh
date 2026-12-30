@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds bench.exe, litmus.exe, cpu.exe, seh-first.exe, suspend.exe, smcthreads.exe,
-# faultregs.exe, rep.exe, movs.exe, exc.exe, syswrite.exe, smcret.exe, unal.exe, fuzz.exe, join.exe, fpu.exe, lock16.exe, fsmoffs.exe, joinflags.exe and
-# faultfpu.exe for arm-run.sh
+# faultregs.exe, rep.exe, movs.exe, exc.exe, syswrite.exe, smcret.exe, locklit.exe, vnk.exe, unal.exe, fuzz.exe, join.exe, fpu.exe, lock16.exe, fsmoffs.exe, joinflags.exe,
+# faultfpu.exe and fist.exe for arm-run.sh
 # with GCC (Clang turns MMX code into SSE2). Usage: build-exes.sh <out dir>
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"; out=$1; mkdir -p "$out"
@@ -17,10 +17,12 @@ i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/rep.c" -o "$out/rep.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/movs.c" -o "$out/movs.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/exc.c" -o "$out/exc.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/syswrite.c" -o "$out/syswrite.exe" -lgdi32
+i686-w64-mingw32-gcc -O2 -march=i686 -static "$here/locklit.c" -o "$out/locklit.exe"
+i686-w64-mingw32-gcc -O2 -march=i686 -mfpmath=387 -fno-tree-vectorize -static "$here/vnk.c" -o "$out/vnk.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/smcret.c" -o "$out/smcret.exe"
 i686-w64-mingw32-gcc -O2 -march=i686 -msse2 -mfpmath=sse -mstackrealign -static "$here/fuzz.c" -o "$out/fuzz.exe"
 i686-w64-mingw32-gcc -O1 -march=i686 -msse2 -static "$here/join.c" -o "$out/join.exe"
-for t in fpu lock16 fsmoffs joinflags faultfpu; do
+for t in fpu lock16 fsmoffs joinflags faultfpu fist; do
   i686-w64-mingw32-gcc -O1 -march=i686 -static "$here/$t.c" -o "$out/$t.exe"
 done
 gen=$(mktemp -d)                        # unal.c is large and generated
