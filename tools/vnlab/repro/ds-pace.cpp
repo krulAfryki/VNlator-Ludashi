@@ -13,6 +13,14 @@ static double now() { LARGE_INTEGER f, c; QueryPerformanceFrequency(&f); QueryPe
 #define CHECK(x) do { HRESULT hr_ = (x); if (FAILED(hr_)) { printf("FAIL %s %#lx\n", #x, hr_); ExitProcess(1); } } while (0)
 static const GUID kVMR9 = {0x51b4abf3, 0x748f, 0x4e3b, {0xa2, 0x76, 0xc8, 0x28, 0x33, 0x0e, 0x92, 0x6a}};
 
+// {1bd0ecb0-f8e2-11ce-aac6-0020af0b99a3}, declared here because not every SDK has it
+struct QualProp : IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE get_FramesDroppedInRenderer(int *) = 0;
+    virtual HRESULT STDMETHODCALLTYPE get_FramesDrawn(int *) = 0;
+};
+static const GUID kQualProp = {0x1bd0ecb0, 0xf8e2, 0x11ce, {0xaa, 0xc6, 0x00, 0x20, 0xaf, 0x0b, 0x99, 0xa3}};
+static QualProp *qual;     // Windows: its renderers count the frames they draw; GetCurrentImage fails while running
 static IBasicVideo *video;
 static IMediaEvent *events;
 static int drawn;
@@ -23,6 +31,8 @@ static int frames()
     static unsigned char image[4 << 20];
     static unsigned int hash, count;
     long size = sizeof(image);
+    int n;
+    if (qual && SUCCEEDED(qual->get_FramesDrawn(&n))) return n;
     if (SUCCEEDED(video->GetCurrentImage(&size, (long *)image)))
     {
         unsigned int h = 2166136261u;
@@ -84,6 +94,10 @@ int main(int argc, char **argv)
     CHECK(graph->QueryInterface(IID_IMediaEvent, (void **)&events));
     CHECK(graph->QueryInterface(IID_IBasicVideo, (void **)&video));
     seeking->GetDuration(&duration);
+    IEnumFilters *all; IBaseFilter *one;
+    CHECK(graph->EnumFilters(&all));
+    while (!qual && all->Next(1, &one, NULL) == S_OK) one->QueryInterface(kQualProp, (void **)&qual);
+    printf("counts frames by %s\n", qual ? "IQualProp" : "GetCurrentImage");
 
     t = now();
     CHECK(control->Run());
