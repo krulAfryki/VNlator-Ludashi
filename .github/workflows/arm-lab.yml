@@ -49,13 +49,13 @@ jobs:
           path: |
             vn.tzst
             base.tzst
-          key: arm-lab-wowbox64-base33-${{ hashFiles('wowbox64-patches/*.patch', '.github/scripts/build-wowbox64.sh') }}
+          key: arm-lab-wowbox64-base34-${{ hashFiles('wowbox64-patches/*.patch', '.github/scripts/build-wowbox64.sh') }}
       - if: steps.dll.outputs.cache-hit != 'true'
         run: |
           sudo apt-get update -q && sudo apt-get install -y -q ninja-build
-          # base: patches up to 0033 only, to compare speed and results with the newer ones
+          # base: patches up to 0034 only, to compare speed and results with the newer ones
           mkdir ../newer
-          for p in wowbox64-patches/*.patch; do n=${p##*/}; [ "${n%%-*}" -le 33 ] || mv "$p" ../newer/; done
+          for p in wowbox64-patches/*.patch; do n=${p##*/}; [ "${n%%-*}" -le 34 ] || mv "$p" ../newer/; done
           .github/scripts/build-wowbox64.sh "$PWD/base.tzst"
           mv ../newer/*.patch wowbox64-patches/
           .github/scripts/build-wowbox64.sh "$PWD/vn.tzst"
@@ -126,7 +126,8 @@ jobs:
           gcc -O1 tools/vnlab/wowbox64/ldapur-check.c -o check && ./check
           gcc -O2 -DORDER_COST_MAIN app/src/main/cpp/winlator/memory_order_cost.c -o cost -lpthread
           gcc -O2 -march=armv8.4-a+rcpc tools/vnlab/wowbox64/micro.c -o micro
-          { lscpu | grep -E "Model name" || true; ./cost; ./cost; ./micro; } | tee result.txt
+          gcc -O2 -march=armv8.2-a -fno-tree-vectorize tools/vnlab/wowbox64/vnk.c -o vnk
+          { lscpu | grep -E "Model name" || true; ./cost; ./cost; ./micro; echo "vnk native $(./vnk | tr '\n' ' ')"; echo "vnk native $(./vnk | tr '\n' ' ')"; } | tee result.txt
           run=tools/vnlab/wowbox64/arm-run.sh
           set +e    # one run that fails must not skip the others
           ONLY=fuzz $run lab/wine exes "$PWD/run-fuzz" dlls/vn045.dll | tee -a result.txt

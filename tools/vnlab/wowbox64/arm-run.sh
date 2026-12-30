@@ -5,8 +5,8 @@
 # ONLY=block: only smcthreads' block mode (or BLOCK_MODE) on each DLL, BLOCK_SECONDS (30) per memory kind, RUNS (1) times.
 # A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
 # CALLRET=1 or 2 (default 0) sets BOX64_DYNAREC_CALLRET for any of the modes.
-# ONLY=tso (about 3 minutes): rep.c, movs.c, exc.c, syswrite.c, smcret.c and unal on each DLL in each memory order; "<test> <dll> <mode>: PASS 0"
-# is a pass, FAIL n or "no answer" a failure (patches 0017-0020, 0032-0034; stock builds fail movs and syswrite; smcret fails with CALLRET=1 and 2).
+# ONLY=tso (about 6 minutes): rep.c, movs.c, exc.c, syswrite.c, smcret.c, locklit.c and unal on each DLL in each memory order; "<test> <dll> <mode>: PASS 0"
+# is a pass, FAIL n or "no answer" a failure (patches 0017-0020, 0032-0035; stock builds fail movs and syswrite; smcret fails with CALLRET=1 and 2).
 # ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below), then
 # "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029 and 0031, fixed-expected/).
 # A stock044.dll next to the first DLL gets the same tests; it is expected to fail some.
@@ -178,7 +178,7 @@ if [ "${ONLY:-}" = tso ]; then
     for m in $(modes "$name"); do
       mode "$m"
       phase "$name tso $m"
-      for t in rep movs exc syswrite smcret unal; do
+      for t in rep movs exc syswrite smcret locklit unal; do
         out=$(run 90 $t.exe)
         { echo "$out" | grep -E "^(BAD|EXCEPTION)" | head -8; } | sed "s/^/  /" || true
         summary=$(echo "$out" | grep -E "^$t: " | cut -d' ' -f2- || true)
@@ -193,7 +193,7 @@ for round in 1 2; do
   for dll in "$@"; do
     cp "$dll" "$c/windows/system32/xtajit.dll"
     phase "$(basename "$dll" .dll) bench round=$round"
-    for m in $(modes "$(basename "$dll")"); do mode "$m"; echo "bench $(basename "$dll" .dll) $m round=$round $(run 200 bench.exe | tr '\n' ' ')"; done
+    for m in $(modes "$(basename "$dll")"); do mode "$m"; echo "bench $(basename "$dll" .dll) $m round=$round $(run 200 bench.exe | tr '\n' ' ')"; echo "vnk $(basename "$dll" .dll) $m round=$round $(run 200 vnk.exe | tr '\n' ' ')"; done
   done
 done
 # Threads that stop each other (suspend.c): a build without patches 0008 and 0009 says DEADLOCK or FAIL.
