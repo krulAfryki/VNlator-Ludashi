@@ -6,7 +6,7 @@
 # A HANG is followed by where each stuck thread stands; builds with hang-diag.patch add [DIAG] lines.
 # CALLRET=1 or 2 (default 0) sets BOX64_DYNAREC_CALLRET for any of the modes.
 # ONLY=tso (about 6 minutes): rep.c, movs.c, exc.c, syswrite.c, smcret.c, locklit.c and unal on each DLL in each memory order; "<test> <dll> <mode>: PASS 0"
-# is a pass, FAIL n or "no answer" a failure (patches 0017-0020, 0032-0035; stock builds fail movs and syswrite; smcret fails with CALLRET=1 and 2).
+# is a pass, FAIL n or "no answer" a failure (patches 0017-0020, 0032-0034 and trial/; stock builds fail movs and syswrite; smcret fails with CALLRET=1 and 2).
 # ONLY=fuzz (under 5 minutes for one DLL): random x86 code with every preset against values from an x86 PC (below), then
 # "test <name> <dll> <preset>: PASS" or FAIL with the number of x86 lines missing (patches 0023-0029 and 0031, fixed-expected/).
 # A stock044.dll next to the first DLL gets the same tests; it is expected to fail some.
@@ -115,7 +115,7 @@ if [ "${ONLY:-}" = fuzz ]; then
   # Each line of fixed-expected/<test>.txt (values of an x86 PC) must be among the lines the test prints.
   fixed() {
     local t out n
-    for t in fpu lock16 fsmoffs joinflags faultfpu; do
+    for t in fpu lock16 fsmoffs joinflags faultfpu fist; do
       out=$(run 30 $t.exe)
       n=$(grep -Fxvf <(printf '%s\n' "$out") "$here/fixed-expected/$t.txt" | wc -l) || true
       if [ "$n" = 0 ]; then echo "test $t $1 $2: PASS"

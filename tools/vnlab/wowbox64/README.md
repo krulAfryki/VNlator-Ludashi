@@ -22,7 +22,7 @@
   Mode `block` found patch 0014's bug on real ARM only; `smc-widen.patch` (test builds only) widens that gap so that
   it shows under qemu too. `ONLY=block arm-run.sh ...` runs just this mode (`BLOCK_SECONDS`, `RUNS`).
   `arm-run.sh` prints free memory per phase and ends the Windows processes below 1 GB free (`LOW MEMORY`).
-- `rep.c`, `movs.c`, `exc.c`, `syswrite.c`, `smcret.c` (fails with `CALLRET` 1 and 2), `locklit.c`, `unal/` (patches 0017-0020, 0032-0035; `ONLY=tso arm-run.sh ...` runs just these): flags of `REP CMPS`/`SCAS`
+- `rep.c`, `movs.c`, `exc.c`, `syswrite.c`, `smcret.c` (fails with `CALLRET` 1 and 2), `locklit.c`, `unal/` (patches 0017-0020, 0032-0034 and the trials; `ONLY=tso arm-run.sh ...` runs just these): flags of `REP CMPS`/`SCAS`
   with a count of 0; Delphi-like frame handlers, window thunks and system calls writing into code pages; every memory
   operand form around 16 byte lines against the same instruction on an aligned address (`unal/gen.py` writes the source,
   `unal.exe first last` runs a range). `delphi.pas` is the Free Pascal program that found 0017 (not built by CI).
@@ -96,3 +96,10 @@ Notes for runs:
   without 0030.
 - If a thread still holds a Box64 lock after all the tries to stop it, `GetThreadContext` answers with the registers of
   its last system call (read in the code, not seen).
+
+`trial/` holds patches that are built for the ARM lab only and never published (the publish workflow takes
+`wowbox64-patches/*.patch`):
+- `0035-locked-atomics-order-by-themselves.patch`: no extra barriers around locked instructions done by a full-barrier
+  atomic (`locklit.c`). Run 28: correct on six machines, per locked add 9.5 -> 5.3 ns, about 0.2 % of a core in a game:
+  left out, the gain is too small for a change of memory order.
+- `x87-truncate-first.patch`: FISTP tests "round toward zero" first and rounds in one step (`fist.c`, the FEX lab).
