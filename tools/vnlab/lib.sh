@@ -92,7 +92,7 @@ vnlab_start_pulse() {
     mkdir -p "$dir/pulse"; chmod 700 "$dir/pulse"
     HOME="$dir/pulse" XDG_RUNTIME_DIR="$dir/pulse" pulseaudio -n --daemonize=no --exit-idle-time=-1 \
         --use-pid-file=no --log-target=stderr --log-level=error \
-        -L "module-null-sink sink_name=vnlab rate=48000" \
+        -L "module-null-sink sink_name=vnlab rate=48000 norewinds=1" \
         -L "module-native-protocol-unix auth-anonymous=1 socket=$dir/pulse/native" \
         2>"$dir/pulse.log" &
     VNLAB_PULSE_PID=$!
