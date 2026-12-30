@@ -1,6 +1,15 @@
 // Timing of a movie played by the Media Foundation session with the EVR: start delay, each frame against
 // the presentation clock, end delay, seek and replay. Times are ms from QueryPerformanceCounter.
-//   mf-pace.exe <movie> [seek]     "seek": after 2 s Start() at 1 s; after the end Start() at 0 again
+//   mf-pace.exe <movie> [mode]     no mode: play to the end. Otherwise, 2 s after the start:
+//     seek        Start() at 1 s, and after the end Start() at 0 again
+//     pause       Pause, 1 s later resume
+//     seek-pause  Start() at 1 s and Pause at once, 1 s later resume
+//     seek-stop   Start() at 1 s and Stop at once, then Start() at 0
+//     seek-seek   Start() at 6 s, 3 s and 1 s at once
+//     paused-seek Pause, Start() at 1 s while paused
+//     loop        three plays, Start() at 0 after each end
+// The last line says whether MESessionEnded came within 30 s and how many frames were drawn after the
+// last call.
 //   i686-w64-mingw32-g++ -O1 -static -o mf-pace.exe mf-pace.cpp -lmf -lmfplat -lmfuuid -lstrmiids -luuid -lole32 -lgdi32
 #include <windows.h>
 #include <mfapi.h>
@@ -76,7 +85,8 @@ int main(int argc, char **argv)
     WCHAR name[MAX_PATH];
     IMFSourceResolver *resolver; IUnknown *unk; IMFMediaSource *source; IMFPresentationDescriptor *pd; IMFTopology *topo;
     IMFVideoDisplayControl *display = NULL; IMFClock *clock; MF_OBJECT_TYPE type; DWORD n;
-    bool seek = argc > 2;
+    const char *mode = argc > 2 ? argv[2] : "";
+    bool seek = !strcmp(mode, "seek");
 
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
     MultiByteToWideChar(CP_ACP, 0, argv[1], -1, name, MAX_PATH);
@@ -123,24 +133,42 @@ int main(int argc, char **argv)
     t0 = now();
     CHECK(session->Start(&GUID_NULL, &v));
     printf("start-called wall %.0f\n", now() - t0);
-    if (seek)
+    auto go = [&](int seconds) {
+        PROPVARIANT p; PropVariantInit(&p);
+        if (seconds >= 0) { p.vt = VT_I8; p.hVal.QuadPart = seconds * 10000000LL; }
+        printf("seek-call wall %.0f at %d\n", now() - t0, seconds);
+        CHECK(session->Start(&GUID_NULL, &p));
+    };
+    if (mode[0] && strcmp(mode, "loop"))
     {
         pump(2000, 0, true);
-        v.vt = VT_I8; v.hVal.QuadPart = 10000000;
-        printf("seek-call wall %.0f\n", now() - t0);
-        CHECK(session->Start(&GUID_NULL, &v));
-        pump(1500, 0, true);
+        if (seek) go(1);
+        else if (!strcmp(mode, "pause")) { CHECK(session->Pause()); pump(1000, 0, true); go(-1); }
+        else if (!strcmp(mode, "seek-pause")) { go(1); CHECK(session->Pause()); pump(1000, 0, true); go(-1); }
+        else if (!strcmp(mode, "seek-stop")) { go(1); CHECK(session->Stop()); go(0); }
+        else if (!strcmp(mode, "seek-seek")) { go(6); go(3); go(1); }
+        else if (!strcmp(mode, "paused-seek")) { CHECK(session->Pause()); pump(500, 0, true); go(1); }
+        if (seek) pump(1500, 0, true);
     }
+    int before = drawn_last;
     double ended = pump(30000, MESessionEnded, true);
     int dropped = 0;
     if (qual) qual->get_FramesDroppedInRenderer(&dropped);
     printf("ended wall %.0f dropped %d\n", ended < 0 ? -1 : ended - t0, dropped);
+    printf("result %s ended %s frames_after %d\n", mode, ended < 0 ? "NO" : "yes", drawn_last - before);
     if (seek)
     {
-        v.vt = VT_I8; v.hVal.QuadPart = 0;
-        printf("replay-call wall %.0f\n", now() - t0);
-        CHECK(session->Start(&GUID_NULL, &v));
+        go(0);
         pump(1500, 0, true);
+    }
+    for (int i = 2; !strcmp(mode, "loop") && i <= 3; ++i)
+    {
+        /* drain MEEndOfPresentation and friends of the previous round first */
+        pump(200, 0, true);
+        before = drawn_last;
+        go(0);
+        ended = pump(30000, MESessionEnded, true);
+        printf("result loop%d ended %s frames_after %d\n", i, ended < 0 ? "NO" : "yes", drawn_last - before);
     }
     fflush(stdout);
     TerminateProcess(GetCurrentProcess(), 0);

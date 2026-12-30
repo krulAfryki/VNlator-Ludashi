@@ -1,0 +1,68 @@
+mf/evr: close two races with clock changes.
+
+A flush while paused read the state before it set the flag for the next start, so a start in between
+lost the sample request. A clock stop cleared the flags before it set the stopped state, so a request
+in between reached a stopped sink.
+
+diff --git a/dlls/mf/evr.c b/dlls/mf/evr.c
+--- a/dlls/mf/evr.c
++++ b/dlls/mf/evr.c
+@@ -485,17 +485,16 @@
+         hr = IMFVideoPresenter_ProcessMessage(stream->parent->presenter, MFVP_MESSAGE_FLUSH, 0);
+ 
+     /* A flushed input is never consumed, so the mixer does not ask for the next sample. */
+-    if (stream->parent && InterlockedExchange(&stream->input_pending, 0))
++    if (stream->parent && InterlockedExchange(&stream->input_pending, 0)
++            && stream->parent->state != EVR_STATE_STOPPED)
+     {
+-        if (stream->parent->state == EVR_STATE_RUNNING)
++        /* As in video_renderer_event_sink_Notify(): flag first, then the state. A clock start may run meanwhile. */
++        InterlockedExchange(&stream->sample_needed, 1);
++        if (stream->parent->state == EVR_STATE_RUNNING && InterlockedExchange(&stream->sample_needed, 0))
+         {
+             IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkRequestSample,
+                     &GUID_NULL, S_OK, NULL);
+         }
+-        else if (stream->parent->state == EVR_STATE_PAUSED)
+-        {
+-            InterlockedExchange(&stream->sample_needed, 1);
+-        }
+     }
+     LeaveCriticalSection(&stream->cs);
+ 
+@@ -2001,19 +2000,25 @@
+ static HRESULT WINAPI video_renderer_clock_sink_OnClockStop(IMFClockStateSink *iface, MFTIME systime)
+ {
+     struct video_renderer *renderer = impl_from_IMFClockStateSink(iface);
++    unsigned int state;
+     size_t i;
+ 
+     TRACE("%p, %s.\n", iface, debugstr_time(systime));
+ 
+     EnterCriticalSection(&renderer->cs);
+ 
++    /* Set first: sample requests that arrive from now on must not reach the stopped sinks. */
++    state = renderer->state;
++    if (state == EVR_STATE_RUNNING || state == EVR_STATE_PAUSED)
++        renderer->state = EVR_STATE_STOPPED;
++
+     IMFVideoPresenter_OnClockStop(renderer->presenter, systime);
+ 
+     IMFTransform_ProcessMessage(renderer->mixer, MFT_MESSAGE_COMMAND_FLUSH, 0);
+     IMFVideoPresenter_ProcessMessage(renderer->presenter, MFVP_MESSAGE_FLUSH, 0);
+ 
+-    if (renderer->state == EVR_STATE_RUNNING ||
+-            renderer->state == EVR_STATE_PAUSED)
++    if (state == EVR_STATE_RUNNING ||
++            state == EVR_STATE_PAUSED)
+     {
+         IMFTransform_ProcessMessage(renderer->mixer, MFT_MESSAGE_NOTIFY_END_STREAMING, 0);
+         IMFVideoPresenter_ProcessMessage(renderer->presenter, MFVP_MESSAGE_ENDSTREAMING, 0);
+@@ -2028,7 +2033,6 @@
+             InterlockedExchange(&stream->input_pending, 0);
+             LeaveCriticalSection(&stream->cs);
+         }
+-        renderer->state = EVR_STATE_STOPPED;
+     }
+ 
+     for (i = 0; i < renderer->stream_count; ++i)

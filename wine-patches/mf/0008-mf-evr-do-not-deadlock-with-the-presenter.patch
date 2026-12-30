@@ -1,0 +1,133 @@
+mf/evr: do not deadlock with the presenter.
+
+The clock callbacks call the presenter while holding the renderer lock. The presenter and the mixer
+report to the renderer (sample needed, processing latency) while holding their own, and that handler
+took the renderer lock. A sample freed while the clock stopped at the end of a movie hung both threads
+for good (MFPlay in the lab, about 1 run in 9). The handler no longer takes the lock for those events.
+
+diff --git a/dlls/mf/evr.c b/dlls/mf/evr.c
+--- a/dlls/mf/evr.c
++++ b/dlls/mf/evr.c
+@@ -49,7 +49,6 @@
+ {
+     EVR_STREAM_PREROLLING = 0x1,
+     EVR_STREAM_PREROLLED = 0x2,
+-    EVR_STREAM_SAMPLE_NEEDED = 0x4,
+     EVR_STREAM_STARTED = 0x8,
+ };
+ 
+@@ -65,6 +64,7 @@
+     unsigned int id;
+     unsigned int flags;
+     LONG input_pending; /* the mixer got a sample and has not asked for the next one */
++    LONG sample_needed; /* the mixer asked while the renderer was not running */
+     struct video_renderer *parent;
+     IMFMediaEventQueue *event_queue;
+     IMFVideoSampleAllocator *allocator;
+@@ -494,7 +494,7 @@
+         }
+         else if (stream->parent->state == EVR_STATE_PAUSED)
+         {
+-            stream->flags |= EVR_STREAM_SAMPLE_NEEDED;
++            InterlockedExchange(&stream->sample_needed, 1);
+         }
+     }
+     LeaveCriticalSection(&stream->cs);
+@@ -1935,14 +1935,11 @@
+     {
+         struct video_stream *stream = renderer->streams[i];
+ 
+-        EnterCriticalSection(&stream->cs);
+-        if (stream->flags & EVR_STREAM_SAMPLE_NEEDED)
++        if (InterlockedExchange(&stream->sample_needed, 0))
+         {
+-            stream->flags &= ~EVR_STREAM_SAMPLE_NEEDED;
+             IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkRequestSample,
+                     &GUID_NULL, S_OK, NULL);
+         }
+-        LeaveCriticalSection(&stream->cs);
+     }
+ }
+ 
+@@ -1971,9 +1968,9 @@
+             struct video_stream *stream = renderer->streams[i];
+ 
+             EnterCriticalSection(&stream->cs);
+-            request_sample = !(stream->flags & EVR_STREAM_PREROLLED) || (stream->flags & EVR_STREAM_SAMPLE_NEEDED);
++            request_sample = InterlockedExchange(&stream->sample_needed, 0)
++                    || !(stream->flags & EVR_STREAM_PREROLLED);
+             stream->flags |= EVR_STREAM_PREROLLED;
+-            stream->flags &= ~EVR_STREAM_SAMPLE_NEEDED;
+             LeaveCriticalSection(&stream->cs);
+ 
+             IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkStarted, &GUID_NULL, S_OK, NULL);
+@@ -2026,7 +2023,8 @@
+             struct video_stream *stream = renderer->streams[i];
+ 
+             EnterCriticalSection(&stream->cs);
+-            stream->flags &= ~(EVR_STREAM_PREROLLED | EVR_STREAM_SAMPLE_NEEDED);
++            stream->flags &= ~EVR_STREAM_PREROLLED;
++            InterlockedExchange(&stream->sample_needed, 0);
+             InterlockedExchange(&stream->input_pending, 0);
+             LeaveCriticalSection(&stream->cs);
+         }
+@@ -2326,32 +2324,36 @@
+ 
+     TRACE("%p, %ld, %Id, %Id.\n", iface, event, param1, param2);
+ 
+-    EnterCriticalSection(&renderer->cs);
+-
++    /* The presenter and the mixer call this holding their own locks, while the clock callbacks call them
++     * holding renderer->cs. So the events they send during playback must not take renderer->cs. */
+     if (event == EC_SAMPLE_NEEDED)
+     {
++        struct video_stream *stream;
++
+         idx = param1;
+-        if (idx < renderer->stream_count)
+-            InterlockedExchange(&renderer->streams[idx]->input_pending, 0);
+         if (idx >= renderer->stream_count)
+-            hr = MF_E_INVALIDSTREAMNUMBER;
+-        else if (renderer->state == EVR_STATE_RUNNING)
+-        {
+-            hr = IMFMediaEventQueue_QueueEventParamVar(renderer->streams[idx]->event_queue,
+-                MEStreamSinkRequestSample, &GUID_NULL, S_OK, NULL);
+-        }
+-        else
++            return MF_E_INVALIDSTREAMNUMBER;
++
++        stream = renderer->streams[idx];
++        InterlockedExchange(&stream->input_pending, 0);
++
++        /* Mixer asks for more input right after preroll too, before renderer finished running state transition.
++           Such requests are issued later, in OnClockStart(). The flag is set before the state is read, and
++           the state is set to running before the flag is taken, so the request is sent exactly once. */
++        InterlockedExchange(&stream->sample_needed, 1);
++        if (renderer->state == EVR_STATE_RUNNING && InterlockedExchange(&stream->sample_needed, 0))
+         {
+-            /* Mixer asks for more input right after preroll too, before renderer finished running state transition.
+-               Mark such streams here, and issue requests later in OnClockStart(). */
+-            renderer->streams[idx]->flags |= EVR_STREAM_SAMPLE_NEEDED;
++            hr = IMFMediaEventQueue_QueueEventParamVar(stream->event_queue,
++                    MEStreamSinkRequestSample, &GUID_NULL, S_OK, NULL);
+         }
+     }
+     else if (event == EC_DISPLAY_CHANGED)
+     {
++        EnterCriticalSection(&renderer->cs);
+         for (idx = 0; idx < renderer->stream_count; ++idx)
+             IMFMediaEventQueue_QueueEventParamVar(renderer->streams[idx]->event_queue,
+                     MEStreamSinkDeviceChanged, &GUID_NULL, S_OK, NULL);
++        LeaveCriticalSection(&renderer->cs);
+     }
+     else if (event >= EC_USER)
+     {
+@@ -2368,8 +2370,6 @@
+         hr = MF_E_UNEXPECTED;
+     }
+ 
+-    LeaveCriticalSection(&renderer->cs);
+-
+     return hr;
+ }
+ 

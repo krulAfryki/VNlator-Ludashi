@@ -1,0 +1,95 @@
+mf/evr: do not lose the video when playback is paused.
+
+A sample that reached the stream sink while the renderer was paused was dropped, a request from the
+mixer that arrived then was only remembered for a start from the stopped state, a flush while paused
+forgot the request, and a start from the paused state sent no MEStreamSinkStarted. Result: after Pause
+and resume, or a seek while paused, the picture stayed frozen and MESessionEnded never came.
+
+diff --git a/dlls/mf/evr.c b/dlls/mf/evr.c
+--- a/dlls/mf/evr.c
++++ b/dlls/mf/evr.c
+@@ -408,7 +408,8 @@
+     {
+         WARN("No sample timestamp, hr %#lx.\n", hr);
+     }
+-    else if (stream->parent->state == EVR_STATE_RUNNING || stream->flags & EVR_STREAM_PREROLLING)
++    else if (stream->parent->state == EVR_STATE_RUNNING || stream->parent->state == EVR_STATE_PAUSED
++            || stream->flags & EVR_STREAM_PREROLLING)
+     {
+         if (!(stream->flags & EVR_STREAM_STARTED))
+         {
+@@ -484,11 +485,17 @@
+         hr = IMFVideoPresenter_ProcessMessage(stream->parent->presenter, MFVP_MESSAGE_FLUSH, 0);
+ 
+     /* A flushed input is never consumed, so the mixer does not ask for the next sample. */
+-    if (stream->parent && InterlockedExchange(&stream->input_pending, 0)
+-            && stream->parent->state == EVR_STATE_RUNNING)
++    if (stream->parent && InterlockedExchange(&stream->input_pending, 0))
+     {
+-        IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkRequestSample,
+-                &GUID_NULL, S_OK, NULL);
++        if (stream->parent->state == EVR_STATE_RUNNING)
++        {
++            IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkRequestSample,
++                    &GUID_NULL, S_OK, NULL);
++        }
++        else if (stream->parent->state == EVR_STATE_PAUSED)
++        {
++            stream->flags |= EVR_STREAM_SAMPLE_NEEDED;
++        }
+     }
+     LeaveCriticalSection(&stream->cs);
+ 
+@@ -1919,6 +1926,26 @@
+     return IMFMediaSink_Release(&renderer->IMFMediaSink_iface);
+ }
+ 
++/* Sends the sample requests that came from the mixer while the renderer was not running. */
++static void video_renderer_request_needed_samples(struct video_renderer *renderer)
++{
++    size_t i;
++
++    for (i = 0; i < renderer->stream_count; ++i)
++    {
++        struct video_stream *stream = renderer->streams[i];
++
++        EnterCriticalSection(&stream->cs);
++        if (stream->flags & EVR_STREAM_SAMPLE_NEEDED)
++        {
++            stream->flags &= ~EVR_STREAM_SAMPLE_NEEDED;
++            IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkRequestSample,
++                    &GUID_NULL, S_OK, NULL);
++        }
++        LeaveCriticalSection(&stream->cs);
++    }
++}
++
+ static HRESULT WINAPI video_renderer_clock_sink_OnClockStart(IMFClockStateSink *iface, MFTIME systime, LONGLONG offset)
+ {
+     struct video_renderer *renderer = impl_from_IMFClockStateSink(iface);
+@@ -1956,6 +1983,17 @@
+         }
+     }
+ 
++    else if (state == EVR_STATE_PAUSED)
++    {
++        /* The session waits for this when it seeks while paused. */
++        for (i = 0; i < renderer->stream_count; ++i)
++        {
++            IMFMediaEventQueue_QueueEventParamVar(renderer->streams[i]->event_queue, MEStreamSinkStarted,
++                    &GUID_NULL, S_OK, NULL);
++        }
++        video_renderer_request_needed_samples(renderer);
++    }
++
+     IMFVideoPresenter_OnClockStart(renderer->presenter, systime, offset);
+ 
+     LeaveCriticalSection(&renderer->cs);
+@@ -2047,6 +2085,7 @@
+         IMFMediaEventQueue_QueueEventParamVar(stream->event_queue, MEStreamSinkStarted, &GUID_NULL, S_OK, NULL);
+     }
+     renderer->state = EVR_STATE_RUNNING;
++    video_renderer_request_needed_samples(renderer);
+ 
+     LeaveCriticalSection(&renderer->cs);
+ 
