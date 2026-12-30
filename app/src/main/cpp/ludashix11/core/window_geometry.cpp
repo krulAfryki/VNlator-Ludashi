@@ -122,10 +122,6 @@ bool WindowTree::ConfigureWindow(ClientSession* caller, WindowNode* window, u32 
     if (geometryChanged) {
         window->placement = {parentContent.left + x, parentContent.top + y,
                              static_cast<u16>(width), static_cast<u16>(height), static_cast<u16>(border)};
-        if (resized && !window->IsInputOnly()) {
-            window->drawable = std::move(image);
-            window->exposed = false;
-        }
     }
 
     const bool changed = geometryChanged || stackChanged;
@@ -158,7 +154,11 @@ bool WindowTree::ConfigureWindow(ClientSession* caller, WindowNode* window, u32 
         else window->UpdateAffectedVisibility();
         if (geometryChanged) GetScreen().WindowGeometryChanged(window);
     }
-    if (!window->IsInputOnly()) window->MakeExposure();
+    if (!window->IsInputOnly()) {
+        // After ConfigureNotify, as the server sends it.
+        if (resized) window->Resize(std::move(image), oldInner);
+        else window->MakeExposure();
+    }
     UpdatePointer(NotifyNormal);
     if (changed) GetScreen().PostInvalidate();
     return changed;

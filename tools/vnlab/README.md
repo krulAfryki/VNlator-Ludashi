@@ -127,6 +127,10 @@ tools/vnlab/apply-patches.sh --restore     # back to vanilla 11.9 (or --restore 
 tools/vnlab/apply-patches.sh --clone me quartz   # private install /opt/vnlab/wine-me (see below)
 ```
 
+For a pristine comparison run `apply-patches.sh --restore` in your own `/opt/labns` view, or `run.sh --wine vanilla`
+/ `winetest.sh --vanilla`. The `wine-vanilla` clone is only made when it is missing: one left over from an older lab
+image keeps that image's DLLs (the run log then lists them as "patched"); delete it to have it made again.
+
 The shared install is used by every agent. If you are experimenting with a patch that is not
 committed yet, use a private copy: `--clone NAME` makes `/opt/vnlab/wine-NAME` (hardlinked copy of
 pristine 11.9, a few MB) and overlays there; run with `run.sh --wine NAME` / `winetest.sh --wine NAME`.

@@ -27,7 +27,7 @@ struct WindowOptions {
         bool saveUnder{};
     } backing;
     struct Resize {
-        u32 pixelGravity{CenterGravity};
+        u32 pixelGravity{ForgetGravity};
         u32 childGravity{NorthWestGravity};
     } resize;
     u32 background{};
@@ -144,6 +144,10 @@ public:
 
     void MakeExposure();
 
+    // Gives a resized window its new storage: keeps what the bit gravity keeps and sends
+    // the Expose events for the rest. oldContent is ContentBounds() before the resize.
+    void Resize(sp<NativeDrawable> image, const Rect& oldContent);
+
     bool HasStackOverlap(const WindowNode* upper, const WindowNode* lower) const;
 
     void UpdateVisibility();
@@ -192,6 +196,9 @@ private:
     bool ApplyOptions(ClientSession* client, u32 mask, const u32* values);
     void NotifyRelocation(WindowNode& previous, s16 x, s16 y);
     void Translate(s32 dx, s32 dy);
+    // winex11's client window (the child that Direct3D and OpenGL present to).
+    bool IsClientSurface() const;
+    void SendExpose(std::span<const Rect> areas);
     void RefreshSelectedEvents();
     void DisconnectSubscribers();
     void NotifyProperty(u32 atom, u8 state);

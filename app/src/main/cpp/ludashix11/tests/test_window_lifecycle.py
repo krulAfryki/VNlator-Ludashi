@@ -139,5 +139,62 @@ def run(binary):
     print("PASS: mixed-owner subtree destruction/disconnect, per-window DestroyNotify, foreign ID reuse, root safety and ancestor focus reversion")
 
 
+def resize_exposure(binary):
+    """winex11's client window (ExposureMask alone, selected by another connection) is exposed when it
+    is first shown and never for a resize; a program that does it on its own window keeps both."""
+    channel, child = socket.socketpair()
+    with channel, child:
+        process = subprocess.Popen([binary, str(child.fileno())], pass_fds=(child.fileno(),),
+                                   stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        child.close()
+        try:
+            assert process.stdout.readline().strip() == "ready"
+            gdi, thread = Client(channel), Client(channel)
+            def exposes(client):
+                if client is not gdi: gdi.barrier()
+                sequence = client.send(43) & 0xffff
+                found = []
+                while True:
+                    packet = client.packet()
+                    assert packet[0] != 0, packet.hex()
+                    if packet[0] == 1 and struct.unpack_from("<H", packet, 2)[0] == sequence: return found
+                    if packet[0] == 12: found.append(struct.unpack_from("<4H", packet, 8))
+            def resize(window, width, height):
+                gdi.send(12, payload=struct.pack("<IHHII", window, 4 | 8, 0, width, height))
+            def make(window, above, mask):
+                gdi.send(1, payload=struct.pack("<IIhhHHHHIII", window, above, 0, 0, 40, 30, 0, 1, 0, 1 << 4, 1))
+                gdi.barrier()
+                for client in mask:
+                    client.send(2, payload=struct.pack("<III", window, 1 << 11, mask[client]))
+                    client.barrier()
+                gdi.send(8, payload=struct.pack("<I", window))
+            top, surface, own, two = [gdi.base | i for i in range(1, 5)]
+            make(top, gdi.root, {gdi: 1 << 15})
+            assert exposes(gdi) == [(0, 0, 40, 30)]
+            make(surface, top, {thread: 1 << 15})
+            assert exposes(thread) == [(0, 0, 40, 30)]
+            resize(surface, 50, 36)
+            assert exposes(thread) == []
+            make(own, gdi.root, {gdi: 1 << 15})
+            exposes(gdi)
+            resize(own, 50, 36)
+            assert exposes(gdi) == [(40, 0, 10, 30), (0, 30, 50, 6)]
+            resize(own, 20, 20)
+            assert exposes(gdi) == []
+            make(two, gdi.root, {thread: (1 << 15) | (1 << 17)})
+            exposes(thread)
+            resize(two, 41, 30)
+            assert exposes(thread) == [(40, 0, 1, 30)]
+            gdi.close(); thread.close()
+        finally:
+            process.terminate()
+            process.wait(10)
+            output = process.stderr.read()
+            assert process.returncode == 0, output
+            assert "runtime error:" not in output and "ERROR: AddressSanitizer" not in output, output
+    print("PASS: resize exposure of client surfaces and of ordinary windows")
+
+
 if __name__ == "__main__":
     run(sys.argv[1])
+    resize_exposure(sys.argv[1])

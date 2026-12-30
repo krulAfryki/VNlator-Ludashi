@@ -2,7 +2,7 @@
 """Differential test of the events a client gets for window, focus, grab and pointer requests (the
 ones winex11 sends): the same random scenes go to ludashix11_host and to Xvfb (neither has a window
 manager) and the events must be equal. Skips without Xvfb.
-Known and not compared: the MotionNotify after an EnterNotify; CreateNotify (never sent; winex11 has no handler) and Expose (sent on map
+Outside the "resize" group, known and not compared: the MotionNotify after an EnterNotify; CreateNotify (never sent; winex11 has no handler) and Expose (sent on map
 and configure even when the window is not viewable; the app keeps every window's pixels, so no Expose
 is sent when it is shown again); MotionNotify (none with the Enter of a warp; winex11 treats Enter as a
 move); events of grab and ungrab (mode != Normal); FocusOut of a window being unmapped (not sent).
@@ -212,7 +212,86 @@ class Scene:
             if p[0] == 1 and struct.unpack_from('<H', p, 2)[0] == sequence: break
         return result
 
-GROUPS = ('tree', 'focus', 'pointer', 'input')
+def resize_scene(c, rng, serial):
+    """A mapped window with random bit gravity is painted, resized and moved: the events and every
+    pixel must be what Xvfb gives. A background pixel is set, so that new areas are defined."""
+    base = c.base | (serial * 16)
+    parent, window, gc = base + 1, base + 2, base + 3
+    names = {c.root: 'root', parent: 'parent', window: 'w'}
+    gravity = rng.randrange(11)
+    nested = rng.random() < .5  # winex11's client window is a child, its toplevels are not
+    result = ['gravity=%d nested=%d' % (gravity, nested)]
+    def collect():
+        sequence = c.send(43) & 0xffff
+        while True:
+            p = c.packet()
+            assert p[0], p.hex()
+            if p[0] == 1 and struct.unpack_from('<H', p, 2)[0] == sequence: break
+            if p[0] & 127 in (12, 22, 24): result.append(describe(p, names))
+    def create(xid, above, geometry, values):
+        mask = sum(1 << bit for bit in values)
+        c.send(1, 0, struct.pack('<IIhhHHHHII', xid, above, *geometry, 0, 1, 0, mask) +
+               b''.join(struct.pack('<I', values[bit]) for bit in sorted(values)))
+    def place():
+        w, h = rng.randrange(1, 90), rng.randrange(1, 70)
+        return [rng.randrange(0, 300 - w), rng.randrange(0, 200 - h), w, h]
+    def paint():
+        x, y = rng.randrange(-4, geometry[2]), rng.randrange(-4, geometry[3])
+        w, h = rng.randrange(1, 90), rng.randrange(1, 70)
+        if rng.random() < .5: x, y, w, h = 0, 0, geometry[2], geometry[3]
+        colors = [rng.getrandbits(24) for _ in range(5)]
+        data = b''.join(struct.pack('<I', rng.choice(colors)) for _ in range(w * h))
+        c.send(72, 2, struct.pack('<IIHHhhBBH', window, gc, w, h, x, y, 0, 24, 0) + data)
+    def image():
+        p = c.reply(c.send(73, 2, struct.pack('<IhhHHI', window, 0, 0, geometry[2], geometry[3], 0xffffff)))
+        return ['%06x' % (v & 0xffffff) for v in struct.unpack_from('<%dI' % (geometry[2] * geometry[3]), p, 32)]
+    if nested:
+        create(parent, c.root, (100, 100, 300, 200), {1: 0x102030, 9: 1})
+        c.send(8, 0, struct.pack('<I', parent))
+    geometry = place()
+    create(window, parent if nested else c.root, geometry, {1: 0x406080, 4: gravity, 9: 1, 11: (1 << 15) | (1 << 17)})
+    c.send(8, 0, struct.pack('<I', window))
+    c.send(55, 0, struct.pack('<IIII', gc, window, 1 << 16, 0))
+    collect()
+    for step in range(10):
+        if rng.random() < .7: paint()
+        new = place()
+        mask = rng.choice((3, 4, 8, 12, 12, 12, 15))  # x/y, width, height, both, everything
+        wanted = [new[i] if mask & (1 << i) else geometry[i] for i in range(4)]
+        for axis, limit in ((0, 300), (1, 200)):  # a real server drops the pixels that leave the parent
+            if wanted[axis] + wanted[axis + 2] > limit:
+                wanted[axis] = limit - wanted[axis + 2]
+                mask |= 1 << axis
+        values = [wanted[i] for i in range(4) if mask & (1 << i)]
+        geometry = wanted
+        result.append('> configure mask=%x %s' % (mask, values))
+        c.send(12, 0, struct.pack('<IHH', window, mask, 0) + b''.join(struct.pack('<i', v) for v in values))
+        collect()
+        result.append(image())
+    c.send(60, 0, struct.pack('<I', gc))
+    for w in (window,) + ((parent,) if nested else ()): c.send(4, 0, struct.pack('<I', w))
+    collect()
+    return result
+
+def resize_compare(a, b, seed, rounds):
+    counted = 0
+    for serial in range(rounds):
+        key = '%s:resize:%d' % (seed, serial)
+        expected = resize_scene(a, random.Random(key), serial + 1)
+        actual = resize_scene(b, random.Random(key), serial + 1)
+        history = []
+        for x, y in zip(expected, actual):
+            if isinstance(x, list):
+                counted += 1
+                differ = sum(i != j for i, j in zip(x, y))
+                assert x == y, ('resize scene', key, history[-8:], '%d of %d pixels differ' % (differ, len(x)))
+            else:
+                assert x == y, ('resize scene', key, history[-8:], 'Xvfb', x, 'ours', y)
+                history.append(x)
+        assert len(expected) == len(actual), ('resize scene', key, expected[-4:], actual[-4:])
+    return counted
+
+GROUPS = ('tree', 'focus', 'pointer', 'input', 'resize')
 # A focus that reverted to the root window counts as PointerRoot here: another FocusIn detail later.
 ALLOWED = {'input': 1, 'focus': 0}
 
@@ -276,6 +355,9 @@ def run(binary, argv=()):
             xtest = a.extension('XTEST')
             failures = []
             for group in groups:
+                if group == 'resize':
+                    print('resize: %d images equal' % resize_compare(a, b, seed, rounds))
+                    continue
                 bad, kinds = 0, {}
                 for serial in range(rounds):
                     key = '%s:%s:%d' % (seed, group, serial)
@@ -309,7 +391,7 @@ def run(binary, argv=()):
             log.flush(); log.seek(0); print(log.read()[-3000:]); raise
         finally:
             ours.kill(); ours.wait(); xvfb.kill(); xvfb.wait(); log.close(); os.close(read)
-    print('PASS: window, focus and pointer events match Xvfb (%d groups x %d scenes, seed %d)' % (len(groups), rounds, seed))
+    print('PASS: window, focus, pointer and resize behaviour match Xvfb (%d groups x %d scenes, seed %d)' % (len(groups), rounds, seed))
 
 if __name__ == '__main__':
     run(sys.argv[1], sys.argv[2:])

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <bit>
 #include <iterator>
+#include <utility>
 #include "core/pointer_sprite.h"
 #include "native_drawable.h"
 #include "core/request_error.h"
@@ -189,15 +190,87 @@ void WindowNode::Reparent(ClientSession* caller, WindowNode* destination, s32 x,
     window_manager.GetScreen().PostInvalidate();
 }
 
+void WindowNode::SendExpose(std::span<const Rect> areas) {
+    for (size_t index = 0; index < areas.size(); ++index) {
+        const auto& area = areas[index];
+        xEvent event{};
+        event.u.u.type = Expose;
+        event.u.expose.window = id;
+        event.u.expose.x = area.left;
+        event.u.expose.y = area.top;
+        event.u.expose.width = area.right - area.left;
+        event.u.expose.height = area.bottom - area.top;
+        event.u.expose.count = areas.size() - 1 - index;
+        DispatchToSubscribers(ExposureMask, [&](ClientSession* client) { client->DeliverEvent(event); });
+    }
+}
+
 void WindowNode::MakeExposure() {
     if (exposed) return;
-    xEvent event{};
-    event.u.u.type = Expose;
-    event.u.expose.window = id;
-    event.u.expose.width = placement.width;
-    event.u.expose.height = placement.height;
-    DispatchToSubscribers(ExposureMask, [&](ClientSession* client) { client->DeliverEvent(event); });
+    const Rect whole{0, 0, placement.width, placement.height};
+    SendExpose({&whole, 1});
     exposed = true;
+}
+
+// winex11 creates the client window on one connection and selects ExposureMask, alone, on
+// another (create_client_window, client_window_events_enable). Every window winex11 draws
+// with GDI selects more than that, and a program that selects ExposureMask on a window of
+// its own does it on the connection that created it.
+bool WindowNode::IsClientSurface() const {
+    return selectedEvents == ExposureMask && !InterestOf(owner_client);
+}
+
+void WindowNode::Resize(sp<NativeDrawable> image, const Rect& oldContent) {
+    const auto previous = std::exchange(drawable, std::move(image));
+    const auto content = ContentBounds();
+    const s32 oldWidth = oldContent.right - oldContent.left, oldHeight = oldContent.bottom - oldContent.top;
+    const s32 width = placement.width, height = placement.height;
+    if (options.background)
+        drawable->FillRect(0, 0, drawable->GetWidth(), drawable->GetHeight(), options.background);
+
+    // The old pixels that stay, in the coordinates of the resized window.
+    Rect kept{};
+    const u32 gravity = options.resize.pixelGravity;
+    if (gravity != ForgetGravity) {
+        s32 dx, dy;
+        if (gravity == StaticGravity) {
+            dx = oldContent.left - content.left;
+            dy = oldContent.top - content.top;
+        } else {
+            const s32 position = s32(gravity) - NorthWestGravity;
+            dx = (width - oldWidth) * (position % 3) / 2;
+            dy = (height - oldHeight) * (position / 3) / 2;
+        }
+        kept = {std::max(dx, 0), std::max(dy, 0), std::min(width, dx + oldWidth), std::min(height, dy + oldHeight)};
+        if (kept.right <= kept.left || kept.bottom <= kept.top) kept = {};
+        else if (previous->HasContent()) {
+            // A drawable can be smaller than its window (CreateWindowDrawable's limit).
+            const s32 right = std::min({kept.right, s32(drawable->GetWidth()), dx + previous->GetWidth()});
+            const s32 bottom = std::min({kept.bottom, s32(drawable->GetHeight()), dy + previous->GetHeight()});
+            if (right > kept.left && bottom > kept.top) {
+                drawable->CopyAreaFrom(*previous, kept.left - dx, kept.top - dy, kept.left, kept.top,
+                                       right - kept.left, bottom - kept.top);
+                drawable->PublishContent(); // Shown until the client repaints.
+            }
+        }
+    }
+
+    // A real server exposes a grown client window too, but it arrives after the game has
+    // painted and Windows has no such WM_PAINT; win32u invalidates resized windows itself.
+    if (exposed && IsClientSurface()) return;
+    if (!exposed || kept.Empty()) {
+        exposed = false;
+        MakeExposure();
+        return;
+    }
+    // The new area without the kept one, in the server's band order.
+    Rect areas[4];
+    size_t count = 0;
+    if (kept.top > 0) areas[count++] = {0, 0, width, kept.top};
+    if (kept.left > 0) areas[count++] = {0, kept.top, kept.left, kept.bottom};
+    if (kept.right < width) areas[count++] = {kept.right, kept.top, width, kept.bottom};
+    if (kept.bottom < height) areas[count++] = {0, kept.bottom, width, height};
+    SendExpose({areas, count});
 }
 
 bool WindowNode::HasStackOverlap(const WindowNode* upper, const WindowNode* lower) const {

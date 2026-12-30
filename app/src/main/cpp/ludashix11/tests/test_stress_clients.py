@@ -53,8 +53,9 @@ class Worker(Client):
         r = self.rng
         xid = self.base | self.next
         parent = self.root if r.random() < .6 else self.pick('window')
-        self.send(1, 0, struct.pack('<IIhhHHHHII', xid, parent, r.randrange(-20, 200), r.randrange(-20, 100),
-                                    r.choice((1, 16, W, 200)), r.choice((1, 16, H, 120)), 0, 1, 0, 0))
+        gravity = struct.pack('<II', 1 << 4, r.randrange(11)) if r.random() < .6 else struct.pack('<I', 0)
+        self.send(1, 0, struct.pack('<IIhhHHHHI', xid, parent, r.randrange(-20, 200), r.randrange(-20, 100),
+                                    r.choice((1, 16, W, 200)), r.choice((1, 16, H, 120)), 0, 1, 0) + gravity)
         self.new('window')
         if r.random() < .15:  # Wine's invisible dummy parent
             self.send(18, 0, struct.pack('<IIIBxxxI', xid, self.shared['opacity'], 6, 32, 1) + struct.pack('<I', 0))
