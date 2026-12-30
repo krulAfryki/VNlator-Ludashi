@@ -112,7 +112,11 @@ private fun AudioOutputDialog(
                 }
                 Slider(
                     value = amount.toFloat(),
-                    onValueChange = { amount = (it / increment).roundToInt() * increment },
+                    onValueChange = {
+                        val chosen = (it / increment).roundToInt() * increment
+                        // 0 = automatic; the ALSA buffer has a smallest size that still plays.
+                        amount = if (alsa && chosen > 0) maxOf(chosen, AudioOutputSettings.MIN_BUFFER_BYTES) else chosen
+                    },
                     valueRange = 0f..maximum.toFloat(),
                     modifier = Modifier.semantics {
                         contentDescription = amountLabel

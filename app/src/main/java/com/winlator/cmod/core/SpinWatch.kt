@@ -32,7 +32,8 @@ class SpinWatch(private val host: DDrawWatch.Host, private val onHang: Runnable)
          * True when a thread has been spinning in front of a still picture for [hangMs] and nothing followed the input
          * at [inputMs] (-1: none).
          */
-        fun sample(nowMs: Long, threads: Map<Int, Use>, still: Boolean, inputMs: Long, hangMs: Long = HANG_MS): Boolean {
+        fun sample(nowMs: Long, threads: Map<Int, Use>, still: Boolean, inputMs: Long, hangMs: Long = HANG_MS,
+                   compiling: () -> Boolean = { false }): Boolean {
             val span = nowMs - beforeMs
             val old = before
             before = threads
@@ -48,7 +49,9 @@ class SpinWatch(private val host: DDrawWatch.Host, private val onHang: Runnable)
             since.keys.retainAll(spinning)
             for (tid in spinning) since.putIfAbsent(tid, from)
             if (inputMs < pictureSince || nowMs - inputMs < ANSWER_MS) return false
-            return since.values.any { nowMs - maxOf(it, pictureSince) >= hangMs }
+            val longest = since.values.maxOfOrNull { nowMs - maxOf(it, pictureSince) } ?: return false
+            // Compiling is asked about only here: it reads the whole memory map of every game process.
+            return longest >= hangMs && (longest >= COMPILE_MS || !compiling())
         }
     }
 
@@ -78,8 +81,9 @@ class SpinWatch(private val host: DDrawWatch.Host, private val onHang: Runnable)
                 if (pixels == null || !host.isWatchable()) { judge.interrupted(); last = null; continue }
                 val still = last?.let { same(it, pixels) } == true
                 last = pixels
-                if (judge.sample(SystemClock.elapsedRealtime(), threads, still, host.lastInputTime(),
-                        if (processes.any(::compilesShaders)) COMPILE_MS else HANG_MS)) {
+                if (judge.sample(SystemClock.elapsedRealtime(), threads, still, host.lastInputTime()) {
+                        processes.any(::compilesShaders)
+                    }) {
                     ProcessHelper.emitDebugLine("[start] endless loop: a thread computes without a pause and the picture stands still")
                     onHang.run()
                     return

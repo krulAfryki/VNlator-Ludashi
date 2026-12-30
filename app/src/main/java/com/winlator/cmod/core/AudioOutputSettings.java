@@ -10,6 +10,13 @@ public final class AudioOutputSettings {
     public static final String OPENSL_ES = "opensles";
     public static final int BUFFER_STEP_BYTES = 512;
     public static final int MAX_BUFFER_BYTES = 65536;
+    /**
+     * Wine writes sound every 10 ms; DirectSound's format is 48 kHz stereo float, 3840 bytes a period. The plugin
+     * takes ALSA_BUFFER_SIZE as the exact buffer size, and a buffer below one period plays slowly and broken
+     * (lab: 3584 B made 0.5 s of sound last 4.4 s, 4096 B 0.5 s; tools/vnlab/repro/alsa-phone-model.c). Smaller
+     * choices are raised to this.
+     */
+    public static final int MIN_BUFFER_BYTES = 4096;
     public static final int MAX_LATENCY_MS = 120;
 
     private AudioOutputSettings() {}
@@ -31,7 +38,7 @@ public final class AudioOutputSettings {
 
     public static int bufferSize(String value) {
         int size = positiveValue(value, MAX_BUFFER_BYTES);
-        return size % BUFFER_STEP_BYTES == 0 ? size : 0;
+        return size > 0 && size % BUFFER_STEP_BYTES == 0 ? Math.max(size, MIN_BUFFER_BYTES) : 0;
     }
 
     public static int latencyMs(String value) {

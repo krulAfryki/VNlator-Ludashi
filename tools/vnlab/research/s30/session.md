@@ -105,3 +105,44 @@ already at what the governor gives it under a pinned affinity, and that is measu
 - Open a game from a home-screen shortcut, switch to a browser for some minutes, return: the game is still there.
 - With a gamepad that rumbles: two games one after the other from shortcuts, both rumble.
 - Performance log during a long session: send the `thermal:` and `clocks` lines.
+
+# Third round (2026-12-30): sound formats, idle CPU
+
+There is no ALSAClient/AudioTrack path: ALSAComponent only installs the plugin, the Oboe stream lives in the game process.
+
+## Sound, measured in the lab with a model of the plugin
+
+`tools/vnlab/repro/alsa-phone-model.c` (the plugin's limits: U8/S16/S24_3/S32/float, 1-2 ch, 8000-48000 Hz,
+ALSA_BUFFER_SIZE exact) under Wine 11.9 with `sound-formats.exe`. Time to play 0.5 s of sound [tested in the model]:
+
+| waveOut format | default | 1536 B | 2048 | 3072 | 3584 | 4096 | 8192 |
+|---|---|---|---|---|---|---|---|
+| 44.1k stereo 16 bit | 494 | 3814 | 501 | 500 | 518 | 502 | 481 |
+| 48k stereo float (DirectSound's) | 491 | 2501 | 1061 | 2253 | 4384 | 522 | 501 |
+
+- **Fixed:** the buffer setting goes down to 512 B; below one period (3840 B) sound is slow and broken. Choices now
+  start at 4096 (`AudioOutputSettingsTest`). Whether 4096 is enough with the phone's burst-wise callback: unproven.
+- 22.05k mono 8/16 bit, 24 bit: right length. 48k 6-channel plain PCM: open fails (error 11), also with `plug`.
+- **Open:** 96 kHz waveOut plays at half speed (989 ms): winealsa takes the nearest rate and nothing resamples.
+  `pcm.!default { type plug slave.pcm "android_alsa" }` in android_alsa.conf fixed it in the model (490 ms, mix format
+  unchanged). Not shipped: it puts a layer under every game's sound, and that the phone's libasound has `plug` is
+  unchecked. DirectSound and XAudio2 resample themselves, so only waveOut/WASAPI above 48 kHz is affected.
+- PulseAudio latency setting (1-120 ms) and audio focus: nothing provably wrong, not measured.
+
+## What runs while a game shows a still picture [source]
+
+| Thread / timer | Interval | Work |
+|---|---|---|
+| VnAffinity | 1.5 s (0.5 s first 20 s) | list /proc, one cmdline each, sched_getaffinity per thread; stops in background |
+| VnDDrawWatch | first 15 min: 1 s, 3 s once ddraw is loaded | memory map of every game process; PixelCopy when ddraw is loaded |
+| VnSpinWatch | 5 s | stat+status of every game thread, PixelCopy 160x96, (maps: only at a hang now) |
+| MIDI stuck-note check | 1 s while MIDI is open | a comparison |
+| playtime save | 60 s | preferences write |
+| CursorLocker | native X server: thread blocked; Java X server: 60 Hz | |
+| HUD, perf log, debug log, task manager, FG status, stick-mouse timer | only when switched on / in use | |
+
+Changed: DDrawWatch compares line endings instead of a regex (JVM, x86, 3000 map lines: 2.5 ms and 630 KB down to
+0.07 ms, nothing; reading the file itself stays) and drops to 3 s after the first minute. SpinWatch reads the maps
+for `d3dcompiler` only when it is about to report (`SpinWatchTest`). Phone gain not measured; it is small (well
+under one core percent by estimate). Skipping SpinWatch's PixelCopy when no thread spins was left: it would delay
+detection and saves little.

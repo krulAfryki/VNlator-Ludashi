@@ -17,11 +17,21 @@ public class AudioOutputSettingsTest {
         assertFalse(env.has("ALSA_USE_SLES"));
     }
 
+    /** 10 ms of 48 kHz stereo float is 3840 bytes: no choice may be smaller. */
+    @Test public void everyBufferChoiceHoldsAPeriodOfDirectSound() {
+        for (int bytes = AudioOutputSettings.BUFFER_STEP_BYTES; bytes <= AudioOutputSettings.MAX_BUFFER_BYTES;
+                bytes += AudioOutputSettings.BUFFER_STEP_BYTES)
+            assertTrue(bytes + " B", AudioOutputSettings.bufferSize(String.valueOf(bytes)) >= 480 * 8);
+        assertEquals(0, AudioOutputSettings.bufferSize("0"));
+        assertEquals(16384, AudioOutputSettings.bufferSize("16384"));
+    }
+
     @Test public void writesOnlyTheSelectedDriverOptionsAndAllowsExplicitAAudio() {
         EnvVars env = new EnvVars();
         AudioOutputSettings.apply(env, "alsa-oboe", "opensles", "1536", "45");
         assertEquals("1", env.get("ALSA_USE_SLES"));
-        assertEquals("1536", env.get("ALSA_BUFFER_SIZE"));
+        // Too small for one period of DirectSound's format: raised.
+        assertEquals("4096", env.get("ALSA_BUFFER_SIZE"));
         assertFalse(env.has("PULSE_LATENCY_MSEC"));
         AudioOutputSettings.apply(env, "alsa-oboe", "aaudio", "65536", "auto");
         assertFalse(env.has("ALSA_USE_SLES"));

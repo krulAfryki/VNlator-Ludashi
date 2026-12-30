@@ -122,8 +122,9 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         var lastPixels: IntArray? = null
         try {
             while (running && SystemClock.elapsedRealtime() - begin < WATCH_MS) {
-                // Quick until DirectDraw is there: a game that fails may be gone after a moment.
-                Thread.sleep(if (loaded) INTERVAL_MS else 1000L)
+                // Quick until DirectDraw is there: a game that fails may be gone after a moment. After the first
+                // minute the game most likely draws with something else, and reading memory maps every second is waste.
+                Thread.sleep(if (loaded || SystemClock.elapsedRealtime() - begin > QUICK_MS) INTERVAL_MS else 1000L)
                 if (!host.isWatchable()) { judge.interrupted(); before = emptyMap(); lastPixels = null; continue }
                 var other = false
                 val users = GuestScheduler.guestProcesses().keys.filter { pid ->
@@ -160,6 +161,7 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         private const val COLUMNS = 40
         private const val ROWS = 24
         private const val INTERVAL_MS = 3000L
+        private const val QUICK_MS = 60_000L
         private const val WATCH_MS = 15 * 60_000L
         /** Clock ticks per second of /proc/<pid>/stat: 100 on every Android device. */
         private const val TICKS = 100
@@ -167,7 +169,8 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
         /** Time a game gets to react to input before it counts as ignored. */
         const val ANSWER_MS = 3_000L
 
-        private val GRAPHICS = Regex("""/(ddraw|d3d8|d3d9|d3d10core|d3d11)\.dll$""", RegexOption.IGNORE_CASE)
+        // Compared as plain endings: a regex over every line of every map, every second, cost 40 times as much.
+        private val GRAPHICS = listOf("ddraw", "d3d8", "d3d9", "d3d10core", "d3d11").map { it to "/$it.dll" }
 
         /** A small copy of the game's picture, or null. */
         fun picture(host: Host, into: Bitmap, handler: Handler): IntArray? {
@@ -190,7 +193,9 @@ class DDrawWatch(private val host: Host, private val wrapperActive: Boolean) {
 
         /** Which graphics DLLs a process has loaded, from its memory map. */
         fun loadedGraphics(maps: File): Set<String> = try {
-            maps.useLines { lines -> lines.mapNotNull { GRAPHICS.find(it)?.groupValues?.get(1)?.lowercase(Locale.ROOT) }.toSet() }
+            maps.useLines { lines ->
+                lines.mapNotNull { line -> GRAPHICS.firstOrNull { line.endsWith(it.second, ignoreCase = true) }?.first }.toSet()
+            }
         } catch (e: java.io.IOException) { emptySet() }
 
         private val DDRAW_WORDS = listOf("directdraw", "direct draw", "ddraw", "ダイレクトドロー")

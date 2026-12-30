@@ -41,6 +41,18 @@ class SpinWatchTest {
         assertTrue(judge.sample(80_000, mapOf(7 to SpinWatch.Use(8000, 0)), true, 60_000))
     }
 
+    @Test fun compilingIsAskedOnlyWhenAHangWouldBeReportedAndThenWaitsLonger() {
+        val judge = SpinWatch.Judge()
+        var asked = 0
+        var reported = 0
+        for (s in 0..200 step 5) {
+            val hang = judge.sample(1000L * s, mapOf(7 to SpinWatch.Use(100L * s, 0)), true, 1000) { asked++; true }
+            if (s < 40) assertEquals(0, asked)
+            if (hang) { reported = s; break }
+        }
+        assertEquals((SpinWatch.COMPILE_MS / 1000).toInt(), reported)
+    }
+
     @Test fun thePointerDoesNotCount() {
         val a = IntArray(1000)
         assertTrue(SpinWatch.same(a, a.copyOf().also { it.fill(1, 0, 19) }))
