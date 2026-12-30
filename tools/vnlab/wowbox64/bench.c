@@ -364,11 +364,78 @@ static void imath(int n) {
     sink = s + (int)(acc >> 32);
 }
 
+/* locks as critical sections, reference counts and interlocked flags use them (Wine, DXVK, C++ runtimes) */
+static NOINL void lock_round(volatile int *p) {
+    __asm__ volatile(
+        "movl $-1, %%eax\n xorl %%ecx, %%ecx\n lock cmpxchgl %%ecx, (%0)\n jne 1f\n"     /* enter */
+        "lock incl 4(%0)\n lock decl 4(%0)\n"
+        "movl $1, %%eax\n lock xaddl %%eax, 8(%0)\n"
+        "movl $1, %%eax\n xchgl %%eax, 12(%0)\n"
+        "lock addl $2, 16(%0)\n"
+        "1:\n movl $-1, (%0)\n"
+        : : "r"(p) : "eax", "ecx", "memory", "cc");
+}
+static void locks(int n) {
+    static volatile int cs[16] __attribute__((aligned(64)));
+    cs[0] = -1;
+    for (int k = 0; k < n * 20000; k++) lock_round(cs);
+    sink = cs[8 / 4] + cs[16 / 4];
+}
+
+/* sound mixing as Wine's dsound and FAudio do it (both run emulated): 16 bit to float, volume, mix, clamp, back;
+ * and the SSE moves and shuffles of vector maths */
+__attribute__((target("sse2"))) static NOINL void mix_sse(short *out_, const short *a, const short *b, int n) {
+    static const float k[4] __attribute__((aligned(16))) = { 1 / 32768.f, 1 / 32768.f, 1 / 32768.f, 1 / 32768.f },
+        vol[4] __attribute__((aligned(16))) = { 0.7f, 0.5f, 0.7f, 0.5f },
+        hi[4] __attribute__((aligned(16))) = { 32767.f, 32767.f, 32767.f, 32767.f };
+    for (int i = 0; i + 4 <= n; i += 4)
+        __asm__ volatile(
+            "movq (%1), %%xmm0\n punpcklwd %%xmm0, %%xmm0\n psrad $16, %%xmm0\n cvtdq2ps %%xmm0, %%xmm0\n mulps %3, %%xmm0\n"
+            "movq (%2), %%xmm1\n punpcklwd %%xmm1, %%xmm1\n psrad $16, %%xmm1\n cvtdq2ps %%xmm1, %%xmm1\n mulps %3, %%xmm1\n"
+            "mulps %4, %%xmm0\n addps %%xmm1, %%xmm0\n divps %3, %%xmm0\n minps %5, %%xmm0\n"
+            "shufps $0xb1, %%xmm0, %%xmm0\n pshufd $0xb1, %%xmm0, %%xmm0\n movhlps %%xmm0, %%xmm2\n movlhps %%xmm2, %%xmm0\n"
+            "cvtps2dq %%xmm0, %%xmm0\n packssdw %%xmm0, %%xmm0\n movq %%xmm0, (%0)\n"
+            : : "r"(out_ + i), "r"(a + i), "r"(b + i), "m"(k[0]), "m"(vol[0]), "m"(hi[0]) : "xmm0", "xmm1", "xmm2", "memory");
+}
+__attribute__((target("sse2"))) static NOINL void mix_scalar(short *out_, const short *a, const short *b, int n) {
+    for (int i = 0; i < n; i++) {
+        float x;
+        int r;
+        __asm__ volatile("cvtsi2ssl %1, %%xmm0\n mulss %3, %%xmm0\n cvtsi2ssl %2, %%xmm1\n addss %%xmm1, %%xmm0\n"
+                         "cvttss2si %%xmm0, %0\n" : "=r"(r), "+m"(*(int[]){ a[i] }), "+m"(*(int[]){ b[i] }) : "m"(*(const float[]){ 0.7f })
+                         : "xmm0", "xmm1");
+        x = r;
+        if (x > 32767) x = 32767;
+        out_[i] = x < -32768 ? -32768 : (short)x;
+    }
+}
+static void audio(int n) {
+    static short a[4096], b[4096], o[4096];
+    for (int i = 0; i < 4096; i++) a[i] = i * 37, b[i] = i * 101;
+    for (int k = 0; k < n * 4; k++) { mix_sse(o, a, b, 4096); mix_scalar(o, b, o, 1024); }
+    sink = o[5];
+}
+
+/* system calls, as timers, events and thread queries make them: two that Wine answers itself, two that ask wineserver */
+static void syscalls(int n) {
+    HANDLE ev = CreateEventA(NULL, TRUE, FALSE, NULL);
+    LARGE_INTEGER q;
+    DWORD code;
+    for (int k = 0; k < n * 100; k++) {
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        QueryPerformanceCounter(&q);
+        if (!(k & 7)) { SetEvent(ev); ResetEvent(ev); GetExitCodeThread(GetCurrentThread(), &code); }
+    }
+    CloseHandle(ev);
+}
+
 int main(int argc, char **argv) {
     static const struct { const char *name; void (*f)(int); int n; } t[] = {
         {"blit", blit, 160}, {"mmx", mmx, 80}, {"x87", x87, 4000}, {"sse", sse, 4000}, {"ftol", ftol, 2000}, {"decode", decode, 240}, {"unal", unal, 80}, {"calls", calls, 40}, {"interp", interp, 40},
-        {"palpha", palpha, 80}, {"salpha", salpha, 160}, {"huff", huff, 400}, {"memsmall", memsmall, 160}, {"memlarge", memlarge, 200},
-        {"strings", strings, 80}, {"virt", virt, 80}, {"vm", vm, 40}, {"fscale", fscale, 400}, {"imath", imath, 400}};
+        {"palpha", palpha, 80}, {"salpha", salpha, 160}, {"huff", huff, 400}, {"memsmall", memsmall, 640}, {"memlarge", memlarge, 200},
+        {"strings", strings, 640}, {"virt", virt, 80}, {"vm", vm, 40}, {"fscale", fscale, 400}, {"imath", imath, 400}, {"locks", locks, 200}, {"audio", audio, 100}, {"syscalls", syscalls, 400}};
     for (int i = 0; i < W * H; i++) src[i] = i * 2654435761u;
     for (unsigned i = 0; i < sizeof packed; i++) packed[i] = (i * 2654435761u) >> 13;
     for (int i = 0; i < 3000; i++) pts[i] = (float)((i * 37) % 1000) / 7.0f;

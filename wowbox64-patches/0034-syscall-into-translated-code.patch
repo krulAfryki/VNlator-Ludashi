@@ -1,0 +1,91 @@
+Let system calls write into pages that hold translated code.
+
+A page with translated code is write-protected. The unix side of a system call cannot fault into our handler, so
+QueryPerformanceCounter, ReadProcessMemory, GetKeyboardState, GetBitmapBits and others failed, or wrote nothing, when
+their result went into such a page (ReadFile: patch 0019). Before each call the protection of the code pages its
+arguments point into is lifted; the number of arguments is read from the stub's "ret n". Before, not after a failure:
+a call that failed only at writing has already acted. For a buffer longer than a page, the protection is lifted after a
+failure of an ntdll call and the call made again. Tested with syswrite.c and smcthreads.c (output).
+
+diff --git a/wine/wow64/threads.c b/wine/wow64/threads.c
+index 4fa53e7d..61a90b1c 100644
+--- a/wine/wow64/threads.c
++++ b/wine/wow64/threads.c
+@@ -32,6 +32,7 @@ NTSTATUS WINAPI NtDelayExecution(BOOLEAN, const LARGE_INTEGER*);
+ NTSTATUS WINAPI NtYieldExecution(void);
+ NTSTATUS WINAPI NtWaitForAlertByThreadId(const void*, const LARGE_INTEGER*);
+ NTSTATUS WINAPI NtAlertThreadByThreadId(HANDLE);
++NTSTATUS WINAPI NtReadVirtualMemory(HANDLE, const void*, void*, SIZE_T, SIZE_T*);
+ PVOID WINAPI RtlCreateHeap(ULONG, PVOID, SIZE_T, SIZE_T, PVOID, PRTL_HEAP_PARAMETERS);
+ 
+ // ---- the locks
+@@ -519,8 +520,51 @@ static NTSTATUS get_context(UINT id, UINT* args)
+ 
+ static UINT id_suspend = ~0u, id_get_context = ~0u, id_terminate_thread = ~0u, id_terminate_process = ~0u;
+ 
++// A system call that writes into a page we had write-protected for its translated code fails with an access violation:
++// neither the kernel nor Wine's own side of the call can fault into our handler. So the protection of the code pages the
++// arguments point into is lifted before the call. It must be before: what the call did before it failed to write is not
++// undone (a semaphore stays released, VirtualProtect gives the new protection as the old one when made again).
++static void unprotect_page(uintptr_t addr)
++{
++    if (getProtection(addr) & PROT_DYNAREC)
++        unprotectDB(addr & ~(uintptr_t)0xfff, 1, 1);
++}
++
++// The stub of the system call goes on at eip with "ret n": n bytes of arguments, so nothing else of the stack is taken
++// for a pointer. A result may be as long as a page; longer buffers are left to unprotect_buffers().
++static void unprotect_outputs(const UINT* args, ULONG eip)
++{
++    const uint8_t* ret = ULongToPtr(eip);
++    if (ret[0] != 0xc2)
++        return;
++    for (int i = 0, n = (ret[1] | ret[2] << 8) / 4; i < n; ++i) {
++        uintptr_t arg = args[i];
++        if (arg < 0x10000 || arg > 0xffffefff)
++            continue;
++        unprotect_page(arg);
++        if (arg & 0xfff)
++            unprotect_page(arg + 0xfff);
++    }
++}
++
++// After a failure: a buffer may be long, and start in a data page before the code pages.
++static void unprotect_buffers(const UINT* args)
++{
++    for (int i = 0; i < 17; ++i) { // no system call has more
++        UINT arg;
++        if (NtReadVirtualMemory(NtCurrentProcess(), args + i, &arg, sizeof(arg), NULL))
++            break;
++        if (arg < 0x10000)
++            continue;
++        for (uintptr_t page = arg & ~0xfffu; page < (uintptr_t)arg + 0x10000; page += 0x1000)
++            unprotect_page(page);
++    }
++}
++
+ NTSTATUS box_system_service(UINT id, UINT* args)
+ {
++    WOW64_CPURESERVED* cpu = NtCurrentTeb()->TlsSlots[WOW64_TLS_CPURESERVED];
++    unprotect_outputs(args, ((WOW64_CONTEXT*)(cpu + 1))->Eip);
+     if (id == id_suspend)
+         return stop_thread(id, args, 0);
+     if (id == id_get_context)
+@@ -529,7 +573,16 @@ NTSTATUS box_system_service(UINT id, UINT* args)
+         return stop_thread(id, args, 1);
+     if (id == id_terminate_process && !args[0])
+         return end_other_threads(id, args);
+-    return Wow64SystemServiceEx(id, args);
++    NTSTATUS status = Wow64SystemServiceEx(id, args);
++    // Again also when no page was found protected: another thread may have lifted it meanwhile. And more than once:
++    // another thread that runs code of the page protects it again. Only for ntdll's calls (table 0: the others return
++    // any value, a window procedure's too) that did not replace the thread's context (NtContinue returns its EAX).
++    for (int i = 0; i < 3 && status == STATUS_ACCESS_VIOLATION && !(id >> 12)
++                    && !(cpu->Flags & WOW64_CPURESERVED_FLAG_RESET_STATE); ++i) {
++        unprotect_buffers(args);
++        status = Wow64SystemServiceEx(id, args);
++    }
++    return status;
+ }
+ 
+ // The number of a system call, as the stub of the 32 bit ntdll has it: mov eax, number

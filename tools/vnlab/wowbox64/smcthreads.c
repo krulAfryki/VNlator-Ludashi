@@ -493,14 +493,6 @@ static const struct { const char* name; LPTHREAD_START_ROUTINE fn; } modes[] = {
 };
 #define NMODES (int)(sizeof(modes) / sizeof(modes[0]))
 
-// Modes that fail on WoWBox64 for a known reason: reported, but not counted. They must pass on x86.
-static const char* known_failure(const char* name)
-{
-    if (!strcmp(name, "output"))
-        return "the system writes into a write-protected code page from its side, where the write cannot be retried";
-    return NULL;
-}
-
 // CPU time of a thread in ms: a thread that spins gets more, one that waits does not.
 static unsigned cpu_ms(HANDLE h)
 {
@@ -594,7 +586,7 @@ int main(int argc, char** argv)
         image = !strcmp(argv[3], "image");
         return run_mode(argv[2], atoi(argv[4]));
     }
-    int seconds = argc > 1 ? atoi(argv[1]) : 5, bad = 0, expected = 0;
+    int seconds = argc > 1 ? atoi(argv[1]) : 5, bad = 0;
     char self[MAX_PATH], cmd[MAX_PATH + 64];
     GetModuleFileNameA(NULL, self, sizeof(self));
     for (int m = 0; m < NMODES; ++m) {
@@ -612,7 +604,6 @@ int main(int argc, char** argv)
             si.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
             if (!CreateProcessA(NULL, cmd, NULL, NULL, TRUE, 0, NULL, NULL, &si, &pi)) { printf("FAIL %s %s cannot start\n", modes[m].name, w); bad++; continue; }
             DWORD code = 0;
-            int before = bad;
             if (WaitForSingleObject(pi.hProcess, (seconds + 90) * 1000) == WAIT_TIMEOUT) {
                 TerminateProcess(pi.hProcess, 4);
                 printf("HANG %s %s (no answer)\n", modes[m].name, w);
@@ -622,13 +613,8 @@ int main(int argc, char** argv)
                 if (code > 1) printf("FAIL %s %s process ended with %08lx\n", modes[m].name, w, code);
                 bad += code != 0;
             }
-            if (bad > before && known_failure(modes[m].name)) {
-                printf("  expected: %s %s, %s\n", modes[m].name, w, known_failure(modes[m].name));
-                bad = before;
-                expected++;
-            }
         }
     }
-    printf("smcthreads: %d failed, %d expected failures\n", bad, expected);
+    printf("smcthreads: %d failed\n", bad);
     return bad != 0;
 }

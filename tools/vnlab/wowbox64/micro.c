@@ -45,6 +45,34 @@ static void f_ldst(void) { long n = N; uint32_t v = 1; __asm__ volatile("1: dmb 
 static void f_ldish(void) { long n = N; uint32_t v = 1; __asm__ volatile("1: dmb ish\n\t str %w1, [%2]\n\t ldr %w1, [%2]\n\t add %w1, %w1, #1\n\t subs %0, %0, #1\n\t b.ne 1b" : "+r"(n), "+r"(v) : "r"(b) : "memory", "cc"); }
 static void f_ldishld(void) { long n = N; uint32_t v = 1; __asm__ volatile("1: dmb ishst\n\t str %w1, [%2]\n\t ldr %w1, [%2]\n\t dmb ishld\n\t add %w1, %w1, #1\n\t subs %0, %0, #1\n\t b.ne 1b" : "+r"(n), "+r"(v) : "r"(b) : "memory", "cc"); }
 
+/* What a locked x86 instruction costs with the barriers WoWBox64 puts around it, and with fewer: a plain store, then
+ * an atomic add (or compare-and-swap) on another word, then a plain load, as a reference count in a game does it. */
+#define LOCKED(name, before, op, after) \
+    static void name(void) { \
+        long n = N; uint32_t v = 0, one = 1; \
+        __asm__ volatile("1: str %w0, [%2]\n\t" before "\n\t" op "\n\t" after "\n\t ldr %w1, [%2, #4]\n\t subs %0, %0, #1\n\t b.ne 1b" \
+                         : "+r"(n), "+r"(v) : "r"(a), "r"(b), "r"(one) : "memory", "cc", "x9", "x10", "x11"); \
+    }
+#define ADD "ldaddal %w4, w9, [%3]"
+#define LOOP "2: ldaxr w9, [%3]\n\t add w10, w9, %w4\n\t stlxr w11, w10, [%3]\n\t cbnz w11, 2b"
+#define CAS "ldr w9, [%3]\n\t add w10, w9, %w4\n\t casal w9, w10, [%3]"
+LOCKED(l_none, "", "", "")
+LOCKED(l_add_both, "dmb ish", ADD, "dmb ish")
+LOCKED(l_add_after, "", ADD, "dmb ish")
+LOCKED(l_add_bare, "", ADD, "")
+LOCKED(l_cas_both, "dmb ish", CAS, "dmb ish")
+LOCKED(l_cas_bare, "", CAS, "")
+static void locked(void) {
+    static const struct { const char *name; void (*f)(void); } t[] = {
+        {"store+load only", l_none}, {"dmb+ldaddal+dmb", l_add_both}, {"ldaddal+dmb", l_add_after},
+        {"ldaddal", l_add_bare}, {"dmb+casal+dmb", l_cas_both}, {"casal", l_cas_bare}};
+    for (unsigned i = 0; i < sizeof t / sizeof *t; i++) {
+        double best = 1e30;
+        for (int r = 0; r < 400; r++) { double s = now(); t[i].f(); s = now() - s; if (s < best) best = s; }
+        printf("micro lock %-18s %6.2f ns\n", t[i].name, best / N);
+    }
+}
+
 int main(void) {
     static const struct { const char *name; void (*b)(void), (*w)(void), (*f)(void); } t[] = {
         {"plain", b_plain, w_plain, f_plain}, {"ldapur+str", b_ld, w_ld, f_ld}, {"ldr+stlur", b_st, w_st, f_st},
@@ -61,5 +89,6 @@ int main(void) {
             }
         printf("micro %-22s byte copy %6.2f  dword copy %6.2f  write+read back %6.2f\n", t[i].name, best[0] / N, best[1] / N, best[2] / N);
     }
+    locked();
     return 0;
 }
