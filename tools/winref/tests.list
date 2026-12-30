@@ -79,3 +79,7 @@ w6-ime|60|probes\w6-ime.exe
 w6-folders|60|probes\w6-folders.exe
 w7-ddgdi|300|probes\w7-ddgdi.exe
 w8-env|60|probes\w8-env.exe
+ds-pace-mpeg1|120|probes\ds-pace.exe vnprobe\media\mpeg1_mp2.mpg
+ds-pace-mpeg1-vmr9|120|probes\ds-pace.exe vnprobe\media\mpeg1_mp2.mpg vmr9
+ds-pace-wmv2|120|probes\ds-pace.exe vnprobe\media\wmv2_wma.wmv
+ds-pace-wmv2-vmr9|120|probes\ds-pace.exe vnprobe\media\wmv2_wma.wmv vmr9

@@ -25,7 +25,7 @@ build_probes() {
     "$WINDRES" "$out/ja.rc" "$out/ja.res.o"
     local f n flags
     for f in "$here"/probes/*.c "$here"/probes/*.cpp "$repo"/tools/vnlab/repro/{ui-drawtext-cjk,ui-edit-ansi-limit,ui-listbox-long,ddraw-vblank,ddraw-ckey-switch,rv-mci-replay,base-fscanf-null,base-crt-locale,font-metrics}.c \
-             "$repo"/tools/vnlab/repro/{gm-gdiplus-nest,gm-gdiplus-layerex,gm-mfreadwrite-seek-after-eos,wmv-seek-hang}.cpp; do
+             "$repo"/tools/vnlab/repro/{gm-gdiplus-nest,gm-gdiplus-layerex,gm-mfreadwrite-seek-after-eos,wmv-seek-hang,ds-pace}.cpp; do
         [ -f "$f" ] || continue
         n="$(basename "${f%.*}")"
         flags="-O1 -static -finput-charset=utf-8"
