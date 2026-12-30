@@ -14,6 +14,7 @@
 #include "core/request_error.h"
 #include "core/wire_packets.h"
 #include "core/protocol_object.h"
+#include "core/region.h"
 #include "io/request_stream.h"
 
 namespace ludashi::x11 {
@@ -98,6 +99,9 @@ private:
     void ProcSync();
     void ProcRandR();
     void ProcXInput();
+    void ProcShape();
+    void ApplyShape(class WindowNode& window, u8 kind, u8 operation,
+                    const Region* source, s32 x, s32 y);
     std::unordered_map<u32, std::unordered_map<u16, u32>> xiSelections;
     u32 xiRawMask{};
     u8 xiOpcode{};

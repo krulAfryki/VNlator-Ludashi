@@ -1,5 +1,8 @@
 #pragma once
+#include <array>
+#include <cmath>
 #include <cstring>
+#include <memory>
 #include <cstdio>
 #include <iostream>
 #include <stdexcept>
@@ -15,6 +18,7 @@ constexpr uint32_t MAX_FRAMES_IN_FLIGHT=2;
 #define vkr_lsfg_generate_into(...) ((void)0)
 #define RLOG_E(...) std::fprintf(stderr, __VA_ARGS__)
 constexpr int VK_NULL_HANDLE=0, VK_SUCCESS=0;
+constexpr int VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR=2, VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR=8;
 enum {
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO=1, VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
     VK_STRUCTURE_TYPE_COMMAND_BUFFER_INHERITANCE_INFO, VK_COMMAND_BUFFER_USAGE_RENDER_PASS_CONTINUE_BIT,
@@ -62,7 +66,10 @@ struct RecordingDispatch {
     void CmdCopyBufferToImage(...) {}
     void CmdBeginRenderPass(VkCommandBuffer, const VkRenderPassBeginInfo* info, int) { pass=info->renderPass; }
     void CmdSetViewport(...) {}
-    void CmdSetScissor(...) {}
+    std::vector<std::array<int,4>> scissors;
+    void CmdSetScissor(VkCommandBuffer, uint32_t, uint32_t, const VkRect2D* r) {
+        scissors.push_back({r->offset.x, r->offset.y, int(r->extent.width), int(r->extent.height)});
+    }
     void CmdBindPipeline(VkCommandBuffer, int, uint64_t pipeline) { bound=pipeline; }
     void CmdBindDescriptorSets(...) {}
     void CmdPushConstants(VkCommandBuffer, uint64_t, int, uint32_t, uint32_t, const void* data) {
@@ -73,7 +80,10 @@ struct RecordingDispatch {
 };
 class VulkanRendererContext {
 public:
-    struct DrawEntry { VkImage img{}; uint64_t ds{}; VkBuffer upload{}; int x{},y{},w{},h{}; bool isAHB{},needsTransition{}; };
+    struct DrawEntry { VkImage img{}; uint64_t ds{}; VkBuffer upload{}; int x{},y{},w{},h{}; bool isAHB{},needsTransition{};
+        std::shared_ptr<const std::vector<std::array<int,4>>> clip{}; };
+    int surfaceTransform{1};
+    VkRect2D rotateRectLogicalToIdentity(VkRect2D r) const { return r; }
     void beginNativeGpuTiming(VkCommandBuffer) {}
     void endNativeGpuTiming(VkCommandBuffer) {}
     RecordingDispatch vk_;

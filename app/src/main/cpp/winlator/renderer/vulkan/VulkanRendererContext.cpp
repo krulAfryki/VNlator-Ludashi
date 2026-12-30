@@ -2021,6 +2021,7 @@ void VulkanRendererContext::renderFrame() {
             if (wt.ds==VK_NULL_HANDLE) continue;
             DrawEntry de{wt.img,wt.ds,VK_NULL_HANDLE,re.x,re.y,wt.w,wt.h};
             de.isAHB=wt.isAHB;
+            de.clip=re.clip;
             if (wt.isAHB) {
                 auto cit=ahbImportCache.find(wt.ahb);
                 if (cit!=ahbImportCache.end() && cit->second.img==wt.img &&
@@ -2069,7 +2070,8 @@ void VulkanRendererContext::renderFrame() {
 #ifdef LUDASHI_NATIVE_X11
     // A game may have static CPU-origin desktop/overlay textures behind it.
     // Reuse their read-only GPU commands too, but never cache uploads/transitions.
-    const bool cacheLayers = !frameDraws.empty() && frameDraws.size() <= NATIVE_COMMAND_MAX_LAYERS;
+    const bool cacheLayers = !frameDraws.empty() && frameDraws.size() <= NATIVE_COMMAND_MAX_LAYERS &&
+        std::none_of(frameDraws.begin(), frameDraws.end(), [](const auto& d) { return bool(d.clip); });
     const bool cacheHasAHB = cacheLayers && std::any_of(frameDraws.begin(), frameDraws.end(), [](const auto& d) { return d.isAHB; });
     const bool cacheTexturesReady = cacheLayers && std::all_of(frameDraws.begin(), frameDraws.end(), [](const auto& d) {
         return d.img != VK_NULL_HANDLE && d.ds != VK_NULL_HANDLE && !d.needsTransition && d.upload == VK_NULL_HANDLE;

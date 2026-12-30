@@ -28,7 +28,43 @@ CopyArea aliases, pixmap frames, MIT-SHM, fences, destroying each other's resour
 the calls the app's UI/HUD threads make (surface lost/regained, fit window, options, HUD snapshot, timeline; `app` command of the
 host). About 0.13-0.2 million steps and 600-1000 connections per run: ASan+UBSan (8 runs, one with leak detection, one DisplayX),
 TSan (4 runs, one DisplayX): 0 reports, server always stayed up. All other host tests pass under ASan and TSan too.
-Not covered: the real Vulkan/EGL/DisplayX renderers and their threads (the host has a fake renderer), real AHardwareBuffers.
+Not covered: the real Vulkan/EGL/DisplayX renderers and their threads under sanitizers (the stress host has a fake renderer), real AHardwareBuffers.
+
+## Second round: SHAPE, the Vulkan renderer off device, requests per frame
+
+### SHAPE (was the largest compatibility gap): added [tested on the host, not on a phone]
+Before, on X++: a `SetWindowRgn` rounded window had white corners, a colour-key window showed its magenta box, a per-pixel-alpha
+layered window (`UpdateLayeredWindow`) a black box, and clicks in a cut-off corner went to that window. After: the lab screenshot
+equals Xvfb's except the cursor, and the click log is identical.
+- Wine sends all of these as SHAPE masks; the server now keeps them per window (`core/region.h`, `core/shape.cpp`). Input follows
+  bounding and input shape. Vulkan and EGL draw one scissored quad per rectangle; a window without a shape takes the old code path.
+- A shape that cuts nothing off counts as no shape (fast paths, fit game window). Shapes of more than 1024 boxes are drawn a few
+  pixels wider (boxes snapped to a 2/4/8… px grid), input stays exact. Box counts of 800x600 test shapes: rounded rectangle 29, ellipse
+  401, character cut-out 968, lettering 1980, 1500 holes 13430, 1 px dither 40000 per 100 rows. Per box: one scissor and one draw;
+  what that costs on an Adreno was not measured [guess: under 1 ms for 1024].
+- Not done: DisplayX still draws such windows as full rectangles (input is right); the clip shape is stored but not applied to
+  drawing; ShapeNotify/SelectInput are not implemented (Wine does not ask).
+- `tests/test_shape.py`: pixels and hits, plus random SHAPE requests compared with Xvfb.
+
+### The app's Vulkan renderer runs on the PC: two bugs found and fixed [tested on lavapipe]
+`tests/test_vulkan_renderer.py` builds the real `VulkanRendererContext` + Filters + `native_renderer.cpp` (with the app CMakeLists'
+edits) behind a small `libvulkan.so` shim (headless surface, presented image copied out) and compares its pictures with the host
+composer: overlap, partial uploads, shapes, cursor, new surface, fit-window crop with scaling. Run by hand; skips without
+glslangValidator and `VK_EXT_headless_surface`. It builds two servers on the first run (minutes): no short timeout around it,
+or set `LUDASHI_VK_BUILD=<dir>`. 30 of 30 runs passed beside 4 busy loops (load 12-24, 18-78 s per run); the
+earlier failures were the test comparing two equal but old pictures, and the earlier timeouts were its own build.
+| Bug | Effect | Fix |
+|---|---|---|
+| The first `renderFrame` after a surface change only rebuilds the swapchain, and the frame was dropped | a still picture can stay black after switching back to the app, until something changes [guess for the phone: nothing in X++ retries] | `native_renderer.cpp` calls it again |
+| Cursor position clamped at 0 (`VulkanRendererFilters.cpp`) | near the left/top edge the pointer is drawn away from where it clicks | no clamp (also the Java X server, same renderer) |
+A phone with DisplayX does not have the first bug: the new surface gets new layers and the first `Draw` publishes them [source].
+The two renderer fixes alone went into app build 127.
+Not testable there: AHardwareBuffer frames (DRI3/Present, so no alias layers), Adreno driver behaviour, EGL and DisplayX.
+
+### Requests per frame (VNprobe on X++, lab): nothing to remove
+- GDI movie frames (`ds.play.default`, 640x360, 30 fps): exactly one full frame per frame as 4 `PutImage` strips, no round trip.
+- VMR9, D3D9, GL (`ds.play.vmr9`, `timing.*`): per frame MIT-SHM PutImage, XSync, GetGeometry: that is the lab's Mesa software
+  driver. The phone's Zink/Turnip path (DRI3) and DXVK cannot be reproduced here, so this says nothing about them.
 
 ## Core drawing gaps from the earlier notes
 
@@ -52,13 +88,11 @@ held during present on the real renderers) was not measured here: that needs a p
 
 ## Not done, and why
 
-- **SHAPE extension still missing** (known since `xpp-lab.md`): `SetWindowRgn`, colour-key and per-pixel-alpha layered windows are
-  drawn as full rectangles. Fixing it needs source rectangles or alpha blending in all three renderers, which cannot be tested
-  without a device. This is the largest compatibility gap seen; it affects shaped launchers/splash screens [guess].
 - **1024x768 in the mode list:** Wine drops modes larger than the desktop itself; the server only reports the screen. Nothing to add here.
 - `_NET_WM_STATE` full screen/minimise: the app has no window manager, neither has the lab's Xvfb; the requests are ignored on both.
 
 ## Check on the phone
 
-Nothing specific. After the next APK: a windowed game with child windows (CatSystem2 settings, KiriKiri menus), Alt+Enter and
+After the next APK: a launcher or splash screen with a non-rectangular shape; switch to another app and back on a still VN
+screen; the mouse pointer in the top-left corner. Also a windowed game with child windows (CatSystem2 settings, KiriKiri menus), Alt+Enter and
 back, app switch and back. VNprobe `gdi. display. window. layered. dialog.` on X++: 10 pass, 1 warn (`display.modes`), same as before.

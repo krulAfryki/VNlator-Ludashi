@@ -265,7 +265,7 @@ WindowNode* WindowNode::WindowAtPoint(s16 x, s16 y) {
     WindowNode* target = this;
     for (;;) {
         const auto child = std::find_if(target->children.rbegin(), target->children.rend(), [&](const WindowNode* candidate) {
-            return candidate->IsMapped() && candidate->FrameBounds().Contains(x, y);
+            return candidate->IsMapped() && candidate->FrameBounds().Contains(x, y) && candidate->ShapeAllows(x, y);
         });
         if (child == target->children.rend()) return target;
         target = *child;

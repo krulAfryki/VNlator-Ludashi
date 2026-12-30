@@ -36,6 +36,15 @@ int main() {
     draws.pop_back();
     draws[0].ds=0; record(); Check(context.vk_.pass==1,"missing descriptor cannot discard background");
     draws[0].ds=21;
+    // A shaped window: one scissored draw per box, inside the frame's scissor, which is restored.
+    draws[0].clip=std::make_shared<const std::vector<std::array<int,4>>>(
+        std::vector<std::array<int,4>>{{100,50,160,90},{0,700,1280,720},{5,5,5,9}});
+    record(false,{{0,0},{1280,710}});
+    Check(context.vk_.drawPipelines==std::vector<uint64_t>{4,4},"one draw per non-empty box");
+    Check(context.vk_.scissors==std::vector<std::array<int,4>>{
+        {0,0,1280,710},{100,50,60,40},{0,700,1280,10},{0,0,1280,710}},"box scissors");
+    record(); Check(context.vk_.pass==1,"a shaped layer does not cover the output");
+    draws[0].clip.reset();
     context.opaquePipeline=0; record(true);
     Check(context.vk_.pass==1 && context.vk_.drawPipelines==std::vector<uint64_t>{3,3},"pipeline creation fallback");
     context.opaquePipeline=4;

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/region.h"
 #include "frame_meter.h"
 #include "native_renderer_config.h"
 #include <span>
@@ -80,6 +81,9 @@ struct NativeEntry {
     u32 window{};
     int windowWidth{}, windowHeight{};
     sp<NativeExternalFrame> external;
+    // Shaped window: only these boxes of the image are drawn (its own pixel coordinates).
+    // Null for the usual rectangular window. `opaque` then only describes the boxes.
+    RegionRef clip;
 };
 struct NativeFrame {
     int64_t frameTimeline{-1};
@@ -323,7 +327,7 @@ private:
             return {total.exchange(0) / 1000.0 / std::max<u64>(1, n), maximum.exchange(0) / 1000.0};
         }
     };
-    void Collect(WindowNode*, Scene&, bool ancestorsMapped);
+    void Collect(WindowNode*, Scene&, bool ancestorsMapped, const Region* ancestorShape = nullptr);
     bool PatchPresent(const sp<PresentTicket>&, const sp<PresentTicket>& previousDirect);
     bool IsWindowFiltered(WindowNode*) const;
     bool IsWindowTransparent(WindowNode*);

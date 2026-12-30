@@ -81,7 +81,8 @@ public:
     void updateWindowContentRows(int64_t id, void*, int, int, int, int, int) { texMap[id] = {}; ++partialUploads; }
     int partialUploads = 0;
     void removeWindow(int64_t id) { texMap.erase(id); }
-    struct RenderEntry { int64_t id; int x, y; };
+    struct RenderEntry { int64_t id; int x, y;
+        std::shared_ptr<const std::vector<std::array<int, 4>>> clip{}; };
     std::vector<RenderEntry> boundScene;
     void swapExternalScene(std::vector<RenderEntry>& scene, short, short, bool) {
         boundScene.swap(scene);

@@ -286,7 +286,13 @@ private:
                 }
                 revisions[id] = entry.revision;
             }
-            scene.push_back({static_cast<int64_t>(id), entry.x, entry.y});
+            scene.push_back({static_cast<int64_t>(id), entry.x, entry.y, {}});
+            if (entry.clip) {
+                auto boxes = std::make_shared<std::vector<std::array<int, 4>>>();
+                boxes->reserve(entry.clip->size());
+                for (const auto& b : *entry.clip) boxes->push_back({b.x1, b.y1, b.x2, b.y2});
+                scene.back().clip = std::move(boxes);
+            }
         }
         for (auto i = registry.begin(); i != registry.end();) {
             if (i->second.expired()) {

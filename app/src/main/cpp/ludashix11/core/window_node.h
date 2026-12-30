@@ -7,6 +7,7 @@
 #include "base/rectangle.h"
 #include "core/window_metadata.h"
 #include "core/protocol_object.h"
+#include "core/region.h"
 
 #define VisibilityNotViewable 3
 
@@ -89,6 +90,19 @@ public:
     u8 GetDepth() const { return depth; }
 
     const WindowOptions& Options() const { return options; }
+
+    // SHAPE: null when the window has its default rectangle. Window coordinates.
+    RegionRef boundingShape, inputShape, clipShape;
+    RegionRef drawShape;   // boundingShape as the renderers draw it: wider when it has very many boxes
+    u32 shapeSelectors{};
+    // Whether the pointer can be in this window at the screen position (x, y).
+    bool ShapeAllows(s32 x, s32 y) const {
+        if (!boundingShape && !inputShape) return true;
+        const Rect content = placement.Content();
+        const s32 wx = x - content.left, wy = y - content.top;
+        return (!boundingShape || RegionContains(*boundingShape, wx, wy)) &&
+               (!inputShape || RegionContains(*inputShape, wx, wy));
+    }
 #ifdef LUDASHI_HOST_TEST
     void SetTestMapping(bool value) { mapped = value; }
 #endif

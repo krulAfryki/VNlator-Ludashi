@@ -20,7 +20,7 @@ struct ExtensionWireInfo {
 
 enum class ExtensionOpcode : uint8_t {
     BigRequests = kExtensionBase, SharedMemory, Dri3, Present, Sync, Randr,
-    Glx, Composite, Render, XInput,
+    Glx, Composite, Render, XInput, Shape,
 };
 
 class WireExtensions {

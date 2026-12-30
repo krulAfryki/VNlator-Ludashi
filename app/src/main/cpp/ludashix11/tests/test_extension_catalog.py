@@ -43,7 +43,7 @@ def run(binary):
                     names.append(reply[offset:offset + length].decode())
                     offset += length
                 assert len(names) == len(set(names))
-                assert set(names) == java_extensions() | {"RENDER"}, names
+                assert set(names) == java_extensions() | {"RENDER", "SHAPE"}, names
                 opcodes = {name: client.extension(name) for name in names}
                 assert len(set(opcodes.values())) == len(names)
                 assert min(opcodes.values()) >= 128

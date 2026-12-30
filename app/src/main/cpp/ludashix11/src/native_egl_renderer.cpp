@@ -325,8 +325,24 @@ class EGLNativeRenderer final : public NativeRenderer {
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
         glDisable(GL_DEPTH_TEST);
         glDisable(GL_BLEND);
-        for (const auto &e : frame.entries)
-            Quad(e.drawable, e.pixels, e.revision, e.x, e.y, false);
+        for (const auto &e : frame.entries) {
+            if (!e.clip) {
+                Quad(e.drawable, e.pixels, e.revision, e.x, e.y, false);
+                continue;
+            }
+            // Shaped window: one scissored draw per box, inside the fit-window scissor.
+            for (const auto &box : *e.clip) {
+                const int left = std::max<int>(PixelEdge(geometry.ox + (e.x + box.x1) * geometry.sx), geometry.left);
+                const int top = std::max<int>(PixelEdge(geometry.oy + (e.y + box.y1) * geometry.sy), geometry.top);
+                const int right = std::min<int>(PixelEdge(geometry.ox + (e.x + box.x2) * geometry.sx), geometry.right);
+                const int bottom = std::min<int>(PixelEdge(geometry.oy + (e.y + box.y2) * geometry.sy), geometry.bottom);
+                if (right <= left || bottom <= top) continue;
+                glScissor(left, outerH - bottom, right - left, bottom - top);
+                Quad(e.drawable, e.pixels, e.revision, e.x, e.y, false);
+            }
+            glScissor(geometry.left, outerH - geometry.bottom, geometry.right - geometry.left,
+                      geometry.bottom - geometry.top);
+        }
         if (cursorVisible && frame.cursor && frame.cursorPixels) {
             glEnable(GL_BLEND);
             glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);

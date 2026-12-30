@@ -35,7 +35,7 @@ struct Fixture {
         void FreeCommandBuffers(int,uint64_t,int,const uint64_t* command) { kinds.erase(*command); }
         void ResetCommandBuffer(uint64_t,int) { ++resets; }
     } vk_;
-    struct Draw { uint64_t img{20}, ds{30}, upload{}; int x{},y{},w{1280},h{720}; bool isAHB{true},needsTransition{}; };
+    struct Draw { uint64_t img{20}, ds{30}, upload{}; int x{},y{},w{1280},h{720}; bool isAHB{true},needsTransition{},clip{}; };
     std::vector<Draw> frameDraws{Draw{}};
     NativeCommandCache<uint64_t,2> nativeCommands;
     uint64_t nativeTextureEpoch{}, nativeGpuQueries{}, nativeSceneCommand{};
@@ -83,6 +83,7 @@ int main() {
     const auto general=[&] { auto n=f.recordings; assert(f.Select()==f.cmdBufs[1]); assert(f.recordings==n+1); };
     f.frameDraws[0].needsTransition=true; general(); f.frameDraws[0].needsTransition=false;
     f.frameDraws[0].upload=5; general(); f.frameDraws[0].upload=0;
+    f.frameDraws[0].clip=true; general(); f.frameDraws[0].clip=false; // shaped windows are not cached
     f.frameDraws[0].isAHB=false; general(); f.frameDraws[0].isAHB=true;
     f.hasCurUpload=true; general(); f.hasCurUpload=false;
     f.curVis=true; f.cursorImg=1; f.cursorDS=2;
@@ -108,6 +109,7 @@ int main() {
     auto reordered=f.Select(); assert(reordered!=mixed); // Stacking order is part of the key.
     assert(f.Select()==reordered);
     f.frameDraws[0].upload=5; general(); f.frameDraws[0].upload=0;
+    f.frameDraws[0].clip=true; general(); f.frameDraws[0].clip=false; // shaped windows are not cached
     assert(f.Select()==reordered); // Uploaded pixels changed; stable commands still apply.
     f.frameDraws[0].needsTransition=true; general(); f.frameDraws[0].needsTransition=false;
     std::swap(f.frameDraws[0],f.frameDraws[1]); f.frameDraws.pop_back();

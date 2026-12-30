@@ -19,6 +19,7 @@ constexpr ExtensionWireInfo WireExtensions::extensions[] = {
     {"Composite",    &ClientSession::ProcComposite,       135,  0,   0},
     {"RENDER",       &ClientSession::ProcRender,          136,  0, 144},
     {"XInputExtension", &ClientSession::ProcXInput,      137, 67, 149},
+    {"SHAPE",        &ClientSession::ProcShape,           138, 100,  0},
 };
 
 std::span<const ExtensionWireInfo> WireExtensions::All() {

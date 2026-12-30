@@ -17,7 +17,7 @@ inline void CullCoveredDisplayXLayers(std::vector<NativeEntry>& entries) {
         const auto& lower = entries[i];
         for (size_t j = i + 1; j < entries.size(); ++j) {
             const auto& upper = entries[j];
-            if (upper.opaque && upper.x <= lower.x && upper.y <= lower.y &&
+            if (upper.opaque && !upper.clip && upper.x <= lower.x && upper.y <= lower.y &&
                 int64_t(upper.x) + width(upper) >= int64_t(lower.x) + width(lower) &&
                 int64_t(upper.y) + height(upper) >= int64_t(lower.y) + height(lower)) {
                 // A hidden, unsubmitted wrapper image must still release its

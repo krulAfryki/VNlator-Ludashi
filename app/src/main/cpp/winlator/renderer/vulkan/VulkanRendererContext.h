@@ -2,6 +2,7 @@
 #include <vulkan/vulkan.h>
 #include <array>
 #include <list>
+#include <memory>
 #ifdef LUDASHI_NATIVE_X11
 #include "native_composition.h"
 #include "native_command_cache.h"
@@ -192,7 +193,9 @@ public:
     void updateCursorImage(void* pixels, short w, short h, short stride, short hotX, short hotY);
     void setCursorVisible(bool visible);
     void setRenderList(const int64_t* ids, const int* xs, const int* ys, int count);
-    struct RenderEntry { int64_t id; int x, y; };
+    // X++ shaped windows: the boxes {x1, y1, x2, y2} of the texture that are drawn.
+    using ClipBoxes = std::shared_ptr<const std::vector<std::array<int, 4>>>;
+    struct RenderEntry { int64_t id; int x, y; ClipBoxes clip{}; };
     // X++ drives renderFrame itself. Exchange the prepared list and cursor
     // together without notifying the Java renderer's idle render thread.
     void swapExternalScene(std::vector<RenderEntry>& scene, short x, short y, bool visible) {
@@ -327,6 +330,7 @@ private:
         int             x=0, y=0, w=0, h=0;
         bool            needsTransition = false;
         bool            isAHB          = false;
+        ClipBoxes       clip{};
     };
 
     struct WinNode {

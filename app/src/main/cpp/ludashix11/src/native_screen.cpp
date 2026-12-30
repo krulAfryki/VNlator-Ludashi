@@ -432,7 +432,7 @@ bool NativeScreen::VisitInferiors(WindowNode& w, std::span<const Rect> areas,
                       hit.right - childBounds.left, hit.bottom - childBounds.top},
                      inferiorParts, childBounds.left - bounds.left, childBounds.top - bounds.top);
                 metricPaintThrough.fetch_add(1, std::memory_order_relaxed);
-                if (direct && hit.left == area.left && hit.top == area.top &&
+                if (direct && !child->boundingShape && hit.left == area.left && hit.top == area.top &&
                         hit.right == area.right && hit.bottom == area.bottom)
                     covered = true;
             }
@@ -562,10 +562,31 @@ static bool DetectWindowFrame(const u8* px, u32 stride, s32 w, s32 h, s32 out[4]
     }
     return false;
 }
-void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
+namespace {
+// The boxes of a layer at (x, y) of size width x height that are inside the screen shape;
+// null when that is all of it.
+RegionRef LayerClip(const Region& shape, int x, int y, int width, int height) {
+    Region boxes = TranslateRegion(
+        CombineRegions(shape, {{x, y, x + width, y + height}}, RegionOp::Intersect), -x, -y);
+    // A shape that leaves the whole layer visible is an ordinary window (fast paths, fit window).
+    if (boxes.size() == 1 && boxes[0].x1 <= 0 && boxes[0].y1 <= 0 && boxes[0].x2 >= width && boxes[0].y2 >= height)
+        return {};
+    return std::make_shared<const Region>(std::move(boxes));
+}
+} // namespace
+void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped, const Region* ancestorShape) {
     bool viewable = ancestorsMapped && w->IsMapped();
     if (!viewable) return;
     if (!w->IsRoot() && IsWindowTransparent(w)) return;
+    // The bounding shapes of this window and its ancestors, in screen coordinates.
+    const Region* shape = ancestorShape;
+    Region combined;
+    if (w->drawShape && !w->IsRoot()) {
+        const auto& content = w->ContentBounds();
+        combined = TranslateRegion(*w->drawShape, content.left, content.top);
+        if (ancestorShape) combined = CombineRegions(combined, *ancestorShape, RegionOp::Intersect);
+        shape = &combined;
+    }
     if (!w->IsRoot() && !w->IsInputOnly() && w->GetDrawable() &&
         w->GetWidth() > 1 && w->GetHeight() > 1 && !IsWindowFiltered(w)) {
         auto i = direct.find(w->id);
@@ -591,11 +612,13 @@ void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
                 frame.entries.back().x += i->second->x;
                 frame.entries.back().y += i->second->y;
             }
+            if (auto& entry = frame.entries.back(); shape)
+                entry.clip = LayerClip(*shape, entry.x, entry.y, d->GetWidth(), d->GetHeight());
         } else d->AwaitContent();
     }
     // Hiding a window's own content must not hide its mapped children: Wine
     // game windows can be parented beneath the filtered Explorer desktop.
-    for (auto* child : w->GetChildren()) Collect(child, frame, viewable);
+    for (auto* child : w->GetChildren()) Collect(child, frame, viewable, shape);
     if (aliases.empty() || w->IsRoot()) return;
     // Aliased frames of hidden windows (Wine offscreen rendering), above the subtree.
     // Larger layers first: a child's frame (e.g. a movie) belongs above its parent's.
@@ -614,6 +637,7 @@ void NativeScreen::Collect(WindowNode* w, Scene& frame, bool ancestorsMapped) {
                 int(rect.left + alias.dx + presented.x), int(rect.top + alias.dy + presented.y),
                 true, source->id, int(d->GetWidth()), int(d->GetHeight()), {}};
         entry.external = presented.external;
+        if (shape) entry.clip = LayerClip(*shape, entry.x, entry.y, d->GetWidth(), d->GetHeight());
         layers.push_back(std::move(entry));
     }
     std::ranges::stable_sort(layers, std::greater{}, [](const NativeEntry& e) {
@@ -733,7 +757,7 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
         const auto& e = frame.entries[i - 1];
         const int width = displayX && e.windowWidth > 0 ? e.windowWidth : e.drawable->GetWidth();
         const int height = displayX && e.windowHeight > 0 ? e.windowHeight : e.drawable->GetHeight();
-        if (e.opaque && e.x <= 0 && e.y <= 0 && e.x + width >= info.width &&
+        if (e.opaque && !e.clip && e.x <= 0 && e.y <= 0 && e.x + width >= info.width &&
             e.y + height >= info.height) {
             frame.entries.erase(frame.entries.begin(), frame.entries.begin() + i - 1);
             break;
@@ -748,6 +772,7 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
     std::array<s32, 4> fit{};
     for (size_t i = frame.entries.size(); i > 0; --i) {
         const auto& e = frame.entries[i - 1];
+        if (e.clip) continue; // a splash or message shape is not the game window
         const s32 w = e.windowWidth > 0 ? e.windowWidth : e.drawable->GetWidth();
         const s32 h = e.windowHeight > 0 ? e.windowHeight : e.drawable->GetHeight();
         s32 rx = e.x, ry = e.y, rw = w, rh = h;
@@ -768,6 +793,7 @@ void NativeScreen::PostInvalidate(sp<PresentTicket> present) {
     }
     const auto small = FindSmallFullscreen(frame.entries.size(), [&](size_t i) {
         const auto& e = frame.entries[i];
+        if (e.clip) return FitLayer{};
         return FitLayer{e.x, e.y, e.windowWidth > 0 ? e.windowWidth : s32(e.drawable->GetWidth()),
                         e.windowHeight > 0 ? e.windowHeight : s32(e.drawable->GetHeight())};
     }, info.width, info.height);

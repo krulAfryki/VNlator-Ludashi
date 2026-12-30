@@ -234,7 +234,7 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
     const bool useOpaque = !useSgsr && !useFsr && !useLanczos && !useColorBoost &&
         !usePostFX && !useStretch && opaquePipeline != VK_NULL_HANDLE && activePipeline == opaquePipeline;
     if (!useFrameGeneration && useOpaque && nativeNoClearPass != VK_NULL_HANDLE && draws.size() == 1 &&
-        draws[0].img != VK_NULL_HANDLE && draws[0].ds != VK_NULL_HANDLE &&
+        draws[0].img != VK_NULL_HANDLE && draws[0].ds != VK_NULL_HANDLE && !draws[0].clip &&
         cw > 0.f && ch > 0.f && sx > 0.f && sy > 0.f &&
         scissorRect.offset.x == 0 && scissorRect.offset.y == 0 &&
         scissorRect.extent.width >= swapchainExt.width && scissorRect.extent.height >= swapchainExt.height) {
@@ -385,7 +385,40 @@ void VulkanRendererContext::recordCmdBuf(VkCommandBuffer cb, uint32_t imgIdx,
                 VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT,
                 0, sizeof(pc), &pc);
         }
-        vk_.CmdDraw(cb, 4, 1, 0, 0);
+        if (!d.clip) {
+            vk_.CmdDraw(cb, 4, 1, 0, 0);
+            continue;
+        }
+        // Shaped window (X++): draw the same quad once per box, each with its own scissor.
+        // The quad's place in the image before pre-rotation, as computed above.
+        const bool stretched = useStretch && (useSgsr || useFsr || useLanczos || !(useColorBoost || usePostFX));
+        const bool turned = surfaceTransform == VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR ||
+                            surfaceTransform == VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR;
+        const float outW = (float)(turned ? swapchainExt.height : swapchainExt.width);
+        const float outH = (float)(turned ? swapchainExt.width : swapchainExt.height);
+        const float left = stretched ? 0.f : (ox+(float)d.x*sx)/cw*outW;
+        const float right = stretched ? outW : (ox+(float)(d.x+d.w)*sx)/cw*outW;
+        const float top = (oy+(float)d.y*sy)/ch*outH, bottom = (oy+(float)(d.y+d.h)*sy)/ch*outH;
+        const float stepX = (right-left)/(float)std::max(d.w,1), stepY = (bottom-top)/(float)std::max(d.h,1);
+        const auto edge = [](float v) { return (int)std::ceil(v-.5f); };
+        for (const auto& box : *d.clip) {
+            const int x1 = edge(left+box[0]*stepX), y1 = edge(top+box[1]*stepY);
+            const int x2 = edge(left+box[2]*stepX), y2 = edge(top+box[3]*stepY);
+            if (x2<=x1 || y2<=y1) continue;
+            const VkRect2D part = rotateRectLogicalToIdentity(
+                {{x1,y1},{(uint32_t)(x2-x1),(uint32_t)(y2-y1)}});
+            const int32_t px = std::max(part.offset.x, scissor.offset.x);
+            const int32_t py = std::max(part.offset.y, scissor.offset.y);
+            const int32_t pr = std::min(part.offset.x+(int32_t)part.extent.width,
+                                        scissor.offset.x+(int32_t)scissor.extent.width);
+            const int32_t pb = std::min(part.offset.y+(int32_t)part.extent.height,
+                                        scissor.offset.y+(int32_t)scissor.extent.height);
+            if (pr<=px || pb<=py) continue;
+            const VkRect2D part2{{px,py},{(uint32_t)(pr-px),(uint32_t)(pb-py)}};
+            vk_.CmdSetScissor(cb, 0, 1, &part2);
+            vk_.CmdDraw(cb, 4, 1, 0, 0);
+        }
+        vk_.CmdSetScissor(cb, 0, 1, &scissor);
     }
 
 #ifdef LUDASHI_NATIVE_X11

@@ -1,5 +1,8 @@
 #include <cassert>
 #include "native_screen.h"
+#ifdef LUDASHI_VULKAN_HOST
+#include <dlfcn.h>
+#endif
 #include "native_displayx_bridge.h"
 #include "core/display_runtime.h"
 #include "core/client_session.h"
@@ -62,7 +65,14 @@ struct HostScreen {
                 drawable.ReadPixelsTransient(reinterpret_cast<u8*>(scratch.data()), 0, 0, w, h, w);
                 source = scratch.data();
             }
-            blit(source, w, h, entry.x, entry.y, false);
+            if (!entry.clip) blit(source, w, h, entry.x, entry.y, false);
+            else for (const auto& box : *entry.clip) {
+                // Only the boxes of a shaped window.
+                std::vector<u32> part;
+                for (int y = box.y1; y < box.y2; ++y)
+                    part.insert(part.end(), source + size_t(y) * w + box.x1, source + size_t(y) * w + box.x2);
+                blit(part.data(), box.x2 - box.x1, box.y2 - box.y1, entry.x + box.x1, entry.y + box.y1, false);
+            }
         }
         std::lock_guard lock(mutex);
         if (cursorVisible && frame.cursor && frame.cursorPixels)
@@ -226,7 +236,51 @@ public:
     bool traceScene{};
     u32 failSerial{UINT32_MAX};
 };
+#ifdef LUDASHI_VULKAN_HOST
+// The app's Vulkan renderer (tests/vulkan_host): the same scenes, and the "screen" command
+// writes what the renderer presented.
+std::unique_ptr<NativeRenderer> CreateVulkanRenderer(u16, u16, bool, const NativeRendererConfig&);
+class VulkanHostRenderer final : public NativeRenderer {
+public:
+    VulkanHostRenderer(std::unique_ptr<NativeRenderer> renderer) : vulkan(std::move(renderer)) {
+        void* shim = dlopen("libvulkan.so", RTLD_NOW);
+        if (shim) read = reinterpret_cast<Read>(dlsym(shim, "shim_read_frame"));
+        if (!read) throw std::runtime_error("the lavapipe shim libvulkan.so is not on LD_LIBRARY_PATH");
+    }
+    void Surface(ANativeWindow* w) override { vulkan->Surface(w); }
+    void Options(bool fullscreen, bool cursor, int limit, float refresh, float zoom) override {
+        vulkan->Options(fullscreen, cursor, limit, refresh, zoom);
+    }
+    void VisualOptions(const NativeVisualOptions& options) override { vulkan->VisualOptions(options); }
+    NativeVisualState VisualState() const override { return vulkan->VisualState(); }
+    void Crop(int x, int y, int w, int h) override { vulkan->Crop(x, y, w, h); }
+    bool ReadyToDraw() const override { return vulkan->ReadyToDraw(); }
+    size_t PollCompleted(size_t limit) override { return vulkan->PollCompleted(limit); }
+    size_t WaitCompleted(size_t limit) override { return vulkan->WaitCompleted(limit); }
+    size_t Drain() override { return vulkan->Drain(); }
+    bool Draw(NativeFrame& frame, const NativeFrameLatch& latch) override {
+        if (!vulkan->Draw(frame, latch)) return false;
+        std::vector<u32> pixels;
+        int width{}, height{};
+        if (auto* screen = hostScreen(); screen && read(pixels, width, height)) {
+            std::lock_guard lock(screen->mutex);
+            screen->image = std::move(pixels);
+            screen->width = width;
+            screen->height = height;
+        }
+        return true;
+    }
+private:
+    using Read = bool (*)(std::vector<u32>&, int&, int&);
+    std::unique_ptr<NativeRenderer> vulkan;
+    Read read{};
+};
+std::unique_ptr<NativeRenderer> CreateNativeRenderer(u16 w, u16 h, bool validation, const NativeRendererConfig& config) {
+    return std::make_unique<VulkanHostRenderer>(CreateVulkanRenderer(w, h, validation, config));
+}
+#else
 std::unique_ptr<NativeRenderer> CreateNativeRenderer(u16, u16, bool, const NativeRendererConfig&) { return std::make_unique<HostRenderer>(); }
+#endif
 }
 using ludashi::x11::s16;
 using ludashi::x11::sp;
@@ -750,7 +804,14 @@ int main(int argc, char** argv) {
         // What the app's UI and HUD threads call through JNI, with the same locking (for stress tests).
         if (command == "app") {
             auto& screen = server.GetScreen();
-            if (a == 0) server.UpdateSurface(b ? new ANativeWindow : nullptr);
+            if (a == 0) {
+                // A new surface shows nothing until something is drawn on it.
+                if (auto* picture = ludashi::x11::hostScreen()) {
+                    std::lock_guard lock(picture->mutex);
+                    picture->image.assign(picture->image.size(), 0);
+                }
+                server.UpdateSurface(b ? new ANativeWindow : nullptr);
+            }
             else if (a == 1) screen.SetFitWindow(b);
             else if (a == 2) screen.SetOptions(b & 1, b & 2, b & 4 ? 30 : 0, 60.f);
             else if (a == 3) screen.SetMagnifierZoom(1.f + b % 3);

@@ -38,6 +38,11 @@ else()
     target_compile_features(ludashix11_renderer_test PRIVATE cxx_std_20)
     target_compile_options(ludashix11_renderer_test PRIVATE -include ${CMAKE_CURRENT_SOURCE_DIR}/include/common.h)
     target_link_libraries(ludashix11_renderer_test PRIVATE pthread)
+    # The host server with the app's real Vulkan renderer on a software driver
+    # (tests/test_vulkan_renderer.py): needs glslangValidator and lavapipe.
+    if(LUDASHI_VULKAN_HOST)
+        add_subdirectory(tests/vulkan_host)
+    endif()
 endif()
 if(ANDROID)
     set(LUDASHI_TARGET ludashix11)
