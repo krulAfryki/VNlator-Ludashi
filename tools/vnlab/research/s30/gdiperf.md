@@ -3,7 +3,7 @@
 Lab: x86, Wine 11.9 with the i386 unix side (`WINEARCH=win32`), so callgrind can count the i386 code of the DLL.
 Instruction counts and x86 wall time are not phone times. Nothing was run on a phone or under FEX/Box64.
 
-## Fixed: `gdiplus/0003` (same pixels, faster)
+## Fixed: `gdiplus/0004` (same pixels, faster)
 
 Who: GDI+ is used by KiriKiri's layerExDraw plugin and by tools/launchers (.NET included). Most VN engines do not
 draw with it. A container with the native `gdiplus` component is not affected.
