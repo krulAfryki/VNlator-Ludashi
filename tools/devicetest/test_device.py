@@ -1,13 +1,20 @@
 """Host tests of the device test's own parts: python3 tools/devicetest/test_device.py"""
+import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 import zipfile
+from types import SimpleNamespace
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import device  # noqa: E402
 import fixtures  # noqa: E402
+import smoke  # noqa: E402
+
+HERE = os.path.dirname(os.path.abspath(__file__))
 
 XML = ('<?xml version="1.0"?><hierarchy rotation="0"><node text="" bounds="[0,0][1080,2400]" clickable="false">'
        '<node text="" content-desc="" clickable="true" bounds="[10,20][110,220]"><node text="Continue" bounds="[20,30][90,60]"/>'
@@ -60,6 +67,48 @@ class DeviceTest(unittest.TestCase):
                 info = z.infolist()[0]
                 self.assertFalse(info.flag_bits & 0x800)
                 self.assertEqual(info.filename.encode("cp437").decode("cp932"), "テストゲーム/説明書.txt")
+
+    def test_first_start_with_windows_of_android_on_top(self):
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(device, "ADB", os.path.join(HERE, "fake_adb.py")), \
+                mock.patch.dict(os.environ, FAKE_STATE=os.path.join(d, "state.json")), \
+                mock.patch.object(device.time, "sleep"):
+            args = SimpleNamespace(out=d, minutes=5, res=os.path.join(HERE, "..", "..", "app", "src", "main", "res"))
+            test = smoke.Smoke(args)
+            self.assertTrue(test.report.step("first start", test.onboarding, 30, 60), test.report.steps)
+            with open(os.path.join(d, "state.json")) as f:
+                state = json.load(f)
+        self.assertEqual(state["page"], "main")
+        self.assertEqual(test.ui.dismissed[0], "full screen hint")
+        self.assertIn("isn't responding", test.ui.dismissed[1])
+        self.assertIn("permission question", test.ui.dismissed[2])
+        self.assertEqual(test.report.crashes, [])  # the launcher's box is not ours
+
+    def test_our_not_responding_box_counts(self):
+        tree = device.parse_ui('<?xml version="1.0"?><hierarchy><node text="VNlator isn\'t responding" '
+                               'bounds="[0,0][9,9]"/><node text="Close app" bounds="[0,10][9,19]"/></hierarchy>')
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(device, "shell"), \
+                mock.patch.object(device, "sh", return_value=(1, b"")):
+            ui = device.Ui(d)
+            seen = []
+            ui.our_dialog = seen.append
+            self.assertTrue(ui.interrupt(tree))
+        self.assertEqual(len(seen), 1)
+
+    def test_step_is_cut_off(self):
+        with tempfile.TemporaryDirectory() as d:
+            report = device.Report(d, SimpleNamespace(shot=lambda name: None, texts=lambda: []),
+                                   SimpleNamespace(new_crashes=lambda: []), time.time() + 100)
+
+            def hang():
+                while True:
+                    try:
+                        time.sleep(5)
+                    except Exception:  # a step's own error handling must not keep it alive
+                        pass
+
+            self.assertFalse(report.step("hang", hang, 0, 1))
+            self.assertTrue(report.step("next", lambda: "ran", 0, 5))
+        self.assertEqual(report.steps[0]["detail"], "not done after 1 s")
 
 
 if __name__ == "__main__":

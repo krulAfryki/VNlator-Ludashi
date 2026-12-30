@@ -1,7 +1,19 @@
-# Device test in an Android emulator (first round)
+# Device test in an Android emulator
 
-State: written and dry-run against a fake adb; **never run on an emulator yet** (this machine has no
-/dev/kvm). Nothing about the app is proven by it so far.
+## Runs
+- Run 1: stopped before the boot (the runner's AVD folder), fixed in the workflow.
+- Run 2 (build 125, ce2ebe9, API 34): [tested] image reports `x86_64,arm64-v8a`; `libndk_translation.so`, and
+  binfmt_misc `arm64_exe`/`arm64_dyn` are enabled (so programs started with exec can be translated too, not
+  yet seen with Wine); APK installs in 13 s; OnboardingActivity shown 2.2 s after the start; 0 crashes or ANRs,
+  no exception or SELinux denial of the app in logcat. The system file install ran behind the theme page: its
+  last step (driver unpack) is logged 27 s after the first start. Then the test sat 1216 s on Android's
+  "Viewing full screen" hint and tried nothing else. Test fault, not the app's.
+
+## Since run 2
+The hint is switched off before the first start; it, permission questions and "not responding" boxes are also
+closed wherever a screen is read (ours count as a failure). Every step has a time limit. The first start fails
+after 120 s without any change of page or of the unpacked size (8 min at most), and the run then marks it done
+and goes on. Tested against `fake_adb.py`, which puts those windows over the pages (`test_device.py`).
 
 ## What runs
 `.github/workflows/device-test.yml` (push to `experimental` touching it or `tools/devicetest/**`, or by hand
@@ -26,7 +38,7 @@ Native crashes of guest processes are only listed (`guest-native-crashes.txt`).
 - [reported] ARM apps run on Google APIs / Play x86 images from Android 11; translation is per process
   (https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html); x86_64 images add
   arm64-v8a (https://mas.owasp.org/MASTG/0x05b-Android-Security-Testing/). API 34 specifically: not confirmed by a
-  source; the first step prints `ro.product.cpu.abilist` and fails if arm64-v8a is missing (then try `api` 30 or 33).
+  source (run 2 shows it does); the first step prints `ro.product.cpu.abilist` and fails if arm64-v8a is missing (then try `api` 30 or 33).
 - Unknown: whether the translator runs the guest's executables (Wine is started with exec, not loaded as a
   library), whether Wine's address-space layout and FEX/WoWBox64 code generation survive it, and whether X++ /
   DXVK work on SwiftShader. The desktop step answers the first.

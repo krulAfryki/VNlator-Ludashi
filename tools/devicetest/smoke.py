@@ -52,24 +52,6 @@ class Smoke:
     def pid(self):
         return shell(f"pidof {PKG}", 20).strip()
 
-    def system_dialogs(self, tree):
-        """"... isn't responding" and "... keeps stopping" boxes; ours count, the emulator's are dismissed."""
-        boxes = device.find_all(tree, r".*(isn.t responding|keeps stopping|has stopped).*")
-        if not boxes:
-            return False
-        text = boxes[0].text
-        self.ui.shot("system_dialog")
-        if re.search(r"vnlator|winlator", text, re.I):
-            self.report.crashes.append({"step": "system dialog", "source": "screen", "text": text})
-        else:
-            self.report.note("system dialog: " + text)
-        for label in (r"Wait", r"Close app", r"Close", r"OK"):
-            found = device.find_all(tree, label)
-            if found:
-                self.ui.tap_xy(*found[0].center, wait=2)
-                break
-        return True
-
     def start_app(self, fresh=False):
         if fresh:
             shell(f"am force-stop {PKG}", 30)
@@ -87,8 +69,6 @@ class Smoke:
         label = self.S(name)
         for attempt in range(3):
             tree = self.ui.tree()
-            if self.system_dialogs(tree):
-                continue
             found = [n for n in device.find_all(tree, label) if n.center[1] > self.ui.size()[1] * 0.85]
             if found:
                 self.ui.tap_xy(*found[-1].center, wait=2)
@@ -154,15 +134,21 @@ class Smoke:
         abi = re.search(r"primaryCpuAbi=(\S+)", shell(f"dumpsys package {PKG}", 60))
         return f"installed in {int(time.time() - start)} s, abi {abi.group(1) if abi else '?'}"
 
-    def onboarding(self):
-        """Walks whatever page is shown until the main screen: theme, components, runtime, permissions."""
+    def system_files(self):
+        """(size in KB of the unpacked system files, whether the install has written its version mark)."""
+        size = shell(f"du -sk {DATA}/files/imagefs 2>/dev/null", 30).split()
+        done = bool(shell(f"find {DATA}/files/imagefs -maxdepth 3 -name .img_version 2>/dev/null", 30).strip())
+        return int(size[0]) if size and size[0].isdigit() else 0, done
+
+    def onboarding(self, stall=120, limit=8 * 60):
+        """Walks whatever page is shown until the main screen: theme, components, runtime, permissions.
+        The system files are unpacked meanwhile: it fails only when neither the screen nor their size
+        moves for `stall` seconds."""
         self.start_app()
-        end = time.time() + min(20 * 60, self.report.left() - 300)
-        last, seen = "", []
-        while time.time() < end:
+        start = moved = time.time()
+        last, seen, state, installed = "", [], None, False
+        while time.time() < start + limit and time.time() < moved + stall:
             tree = self.ui.tree()
-            if self.system_dialogs(tree):
-                continue
 
             def has(pattern):
                 return device.find_all(tree, pattern)
@@ -170,16 +156,13 @@ class Smoke:
             def tap(nodes, wait=2.0):
                 self.ui.tap_xy(*nodes[-1].center, wait=wait)
 
-            allow = has(r"Allow|While using the app|ALLOW")
             if has(self.S("library")) and has(self.S("containers")):
                 page = "main"
-            elif allow and any(n.package.endswith("permissioncontroller") for n in allow):
-                page = "permission dialog"
             elif has(r".*(all files|manage all files).*"):
                 page = "all files access"
             elif has(r"Grant permissions"):
                 page = "access"
-            elif has(self.S("ui_choose_environment")):
+            elif has(self.S("ui_choose_environment")) or has(self.S("ui_preparing_environment")):
                 page = "runtime"
             elif has(self.S("ui_choose_your_theme")):
                 page = "theme"
@@ -187,6 +170,14 @@ class Smoke:
                 page = "components"
             else:
                 page = "other"
+            size, done = self.system_files()
+            if done and not installed:
+                installed = True
+                self.report.note(f"system files installed {int(time.time() - start)} s after the first "
+                                 f"start was begun, {size // 1024} MB")
+            now = (page, tuple(self.ui.texts(tree)), size // 1024)
+            if now != state:
+                state, moved = now, time.time()
             if page != last:
                 print(f"   onboarding page: {page}", flush=True)
                 self.ui.shot("onboarding_" + page)
@@ -195,28 +186,45 @@ class Smoke:
                 seen.append(page)
             if page == "main":
                 return " > ".join(seen)
-            if page == "permission dialog":
-                tap(allow)
-            elif page == "all files access":
+            if page == "all files access":
                 switch = [n for n in tree.walk() if n.checkable and n.visible()]
-                if switch:
-                    tap(switch)
-                else:
-                    tap(has(r".*(all files|manage all files).*"))
+                tap(switch if switch else has(r".*(all files|manage all files).*"))
                 self.ui.back(2)
             elif page == "access":
                 tap(has(r"Grant permissions"), 3)
             elif page in ("runtime", "theme", "components"):
-                buttons = has(self.S("_continue")) or has(self.S("ui_continue"))
+                height = self.ui.size()[1]
+                buttons = [n for n in has(self.S("_continue")) + has(self.S("ui_continue"))
+                           if n.bounds[3] < height - 8 and n.bounds[3] - n.bounds[1] >= 30]
                 if buttons:
                     tap(buttons, 4)
                 else:
-                    time.sleep(5)
+                    self.ui.scroll_down()  # the theme list is longer than the screen
+                    time.sleep(2)
             else:
                 if not self.pid():
                     self.start_app()
                 time.sleep(5)
-        raise StepError(f"main screen not reached, pages: {seen}, on screen: {self.ui.texts()[:40]}")
+        why = "no progress" if time.time() >= moved + stall else "time is up"
+        size, done = self.system_files()
+        raise StepError(f"main screen not reached ({why}); pages: {seen}; system files {size // 1024} MB, "
+                        f"complete: {done}; on screen: {self.ui.texts()[:30]}")
+
+    def skip_onboarding(self):
+        """After a failed first start: mark it done, let the main screen install what is missing."""
+        self.set_prefs({"winz_onboarding_complete": True, "dark_mode": True})
+        for permission in ("READ_EXTERNAL_STORAGE", "WRITE_EXTERNAL_STORAGE", "POST_NOTIFICATIONS"):
+            shell(f"pm grant {PKG} android.permission.{permission}", 30)
+        shell(f"appops set {PKG} MANAGE_EXTERNAL_STORAGE allow", 20)
+        self.start_app(fresh=True)
+        end = time.time() + 240
+        while time.time() < end and not self.system_files()[1]:
+            time.sleep(10)
+        if not self.system_files()[1]:
+            raise StepError("system files still not installed")
+        time.sleep(10)
+        self.container_create()
+        return "onboarding skipped, container created on the Containers tab"
 
     def first_container(self):
         containers = self.containers()
@@ -708,7 +716,6 @@ class Smoke:
         page = 0
         while page < pages and time.time() < end:
             tree = self.ui.tree()
-            self.system_dialogs(tree)
             shown = self.ui.texts(tree)
             if shown == previous:
                 break
@@ -864,56 +871,64 @@ class Smoke:
         shell("settings put system screen_off_timeout 2400000; svc power stayon true; "
               "settings put global window_animation_scale 0; settings put global transition_animation_scale 0; "
               "settings put global animator_duration_scale 0; input keyevent 82", 60)
+        # Windows of Android itself that would lie over the app: the full-screen hint, other apps' boxes.
+        shell("settings put secure immersive_mode_confirmations confirmed; "
+              "settings put global hide_error_dialogs 1", 30)
+        for noisy in ("com.google.android.youtube", "com.google.android.apps.messaging",
+                      "com.google.android.googlequicksearchbox"):
+            shell(f"pm disable-user --user 0 {noisy}", 30)
         self.rotation(0)
         self.watcher.start()
         try:
             if not (step("device runs arm64 apps", self.device_info, 0) and step("install APK", self.install, 0)):
                 return
-            if not step("first start and onboarding", self.onboarding, 300):
-                return
-            step("first container is complete", self.first_container)
-            step("permissions after onboarding", self.permissions)
-            step("push test files", self.push_fixtures)
-            step("add games offline", self.add_games, 200)
+            if not step("first start and onboarding", self.onboarding, 120, 500):
+                step("go on without the first start", self.skip_onboarding, 300, 420)
+            step("first container is complete", self.first_container, 30, 60)
+            step("permissions after onboarding", self.permissions, 30, 60)
+            step("push test files", self.push_fixtures, 30, 150)
+            step("add games offline", self.add_games, 200, 240)
             step("turn logs on", lambda: self.set_prefs({"enable_wine_debug": True, "enable_winlator_logs": True,
-                                                           "enable_box64_logs": True}))
+                                                           "enable_box64_logs": True}), 30, 60)
             # The real question first, while there is time: does Wine run under the translator?
-            step("container desktop", self.desktop, 420)
+            step("container desktop", self.desktop, 420, 300)
             self.stop_session()
-            step("64-bit x86 program", lambda: self.run_test_program("vntest64", "win64", 180), 300)
+            step("64-bit x86 program", lambda: self.run_test_program("vntest64", "win64", 180), 300, 210)
             self.stop_session()
-            step("32-bit program", lambda: self.run_test_program("vntest32", "win32", 240), 300)
-            step("tap and keys reach the program", self.input_to_game)
-            step("sidebar panels", self.sidebar_panels, 200)
-            step("HUD on and off", self.sidebar_hud, 200)
-            step("pause and resume", self.pause_resume, 120)
-            step("Home and back", self.background, 90)
-            step("exit", self.exit_session, 90)
+            step("32-bit program", lambda: self.run_test_program("vntest32", "win32", 240), 300, 240)
+            step("tap and keys reach the program", self.input_to_game, 30, 60)
+            step("sidebar panels", self.sidebar_panels, 200, 150)
+            step("HUD on and off", self.sidebar_hud, 200, 150)
+            step("pause and resume", self.pause_resume, 120, 90)
+            step("Home and back", self.background, 90, 90)
+            step("exit", self.exit_session, 90, 120)
             self.stop_session()
-            step("Direct3D 9 program", lambda: self.run_test_program("vntestd3d", "d3d9", 180), 500)
+            step("Direct3D 9 program", lambda: self.run_test_program("vntestd3d", "d3d9", 180), 500, 210)
             self.stop_session()
 
-            step("file manager copy, move, replace", self.files_copy_move_replace, 120)
-            step("file manager rename, delete", self.files_rename_delete, 90)
-            step("file manager and links", self.files_links, 90)
-            step("zip with Japanese names", self.files_japanese_zip, 60)
-            step("container create", self.container_create, 180)
-            step("container duplicate", self.container_duplicate, 180)
-            step("container edit", self.container_edit, 90)
-            step("container remove", self.container_remove, 90)
-            step("rotation", self.rotate_screens, 120)
-            step("dark mode", self.dark_mode, 60)
-            step("back button", self.back_button, 40)
-            step("process death", self.process_death, 90)
-            step("game page", self.game_page, 120)
-            step("game menu and editor", self.game_menu, 100)
-            step("VNDB offline", self.vndb_offline, 100)
-            step("settings", lambda: self.crawl("settings", self.tab("settings"), budget=300, pages=10), 150)
-            step("input controls", lambda: self.crawl("controls", self.tab("input_controls"), budget=90, pages=2), 100)
-            step("container editor", self.container_editor, 120)
-            step("first start again with theme changes", self.first_start_interrupted, 420)
+            step("file manager copy, move, replace", self.files_copy_move_replace, 120, 150)
+            step("file manager rename, delete", self.files_rename_delete, 90, 150)
+            step("file manager and links", self.files_links, 90, 150)
+            step("zip with Japanese names", self.files_japanese_zip, 60, 120)
+            step("container create", self.container_create, 180, 300)
+            step("container duplicate", self.container_duplicate, 180, 360)
+            step("container edit", self.container_edit, 90, 120)
+            step("container remove", self.container_remove, 90, 150)
+            step("rotation", self.rotate_screens, 120, 180)
+            step("dark mode", self.dark_mode, 60, 60)
+            step("back button", self.back_button, 40, 60)
+            step("process death", self.process_death, 90, 150)
+            step("game page", self.game_page, 120, 170)
+            step("game menu and editor", self.game_menu, 100, 130)
+            step("VNDB offline", self.vndb_offline, 100, 140)
+            step("settings", lambda: self.crawl("settings", self.tab("settings"), budget=300, pages=10), 150, 330)
+            step("input controls", lambda: self.crawl("controls", self.tab("input_controls"), budget=90, pages=2), 100, 140)
+            step("container editor", self.container_editor, 120, 190)
+            step("first start again with theme changes", self.first_start_interrupted, 420, 500)
         finally:
             self.report.check_crashes("end")
+            if self.ui.dismissed:
+                self.report.note("windows of Android closed on the way: " + "; ".join(self.ui.dismissed)[:800])
             self.collect()
             self.watcher.stop()
             self.report.write()

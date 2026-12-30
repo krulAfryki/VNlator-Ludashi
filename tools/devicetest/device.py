@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shlex
+import signal
 import subprocess
 import time
 import traceback
@@ -129,11 +130,54 @@ class Ui:
     def __init__(self, out):
         self.out = out
         self.shots = 0
+        self.dismissed = []  # foreign windows this object closed, in order
+        self.our_dialog = None  # called with the text of a crash or "not responding" box naming our app
+
+    def interrupt(self, tree):
+        """Closes a window that is not the app's and lies on top of it: Android's full-screen hint,
+        a permission question, a crash or "not responding" box. True when something was tapped."""
+        def first(*patterns):
+            for pattern in patterns:
+                found = find_all(tree, pattern)
+                if found:
+                    return found[-1]
+            return None
+
+        box = first(r".*(isn.t responding|keeps stopping|has stopped).*")
+        if box:
+            what = box.text
+            self.shot("system_dialog")
+            if re.search(r"vnlator|winlator", what, re.I) and self.our_dialog:
+                self.our_dialog(what)
+                button = first(r"Close app", r"Close", r"OK", r"Wait")
+            else:
+                button = first(r"Wait", r"Close app", r"Close", r"OK")
+        elif first(r"Viewing full screen"):
+            what, button = "full screen hint", first(r"Got it")
+        elif any(n.package.endswith("permissioncontroller") for n in tree.walk()):
+            button = first(r"Allow", r"While using the app", r"Only this time", r"Allow all.*")
+            what = "permission question: " + " ".join(n.text for n in tree.walk() if n.text)[:120]
+        else:
+            return False
+        if not button:
+            return False
+        self.dismissed.append(what)
+        print("   closed: " + what, flush=True)
+        self.tap_xy(*button.center, wait=1.5)
+        return True
 
     def tree(self, tries=3):
+        """The window tree of the screen, after closing whatever foreign window covered it."""
+        for _ in range(4):
+            tree = self.dump(tries)
+            if not self.interrupt(tree):
+                break
+        return tree
+
+    def dump(self, tries=3):
         for _ in range(tries):
             shell("rm -f /sdcard/uidump.xml", 20)
-            shell("uiautomator dump /sdcard/uidump.xml", 45)
+            shell("uiautomator dump /sdcard/uidump.xml", 30)
             code, xml = sh(["exec-out", "cat", "/sdcard/uidump.xml"], 30, binary=True)
             if code == 0 and xml.startswith(b"<?xml"):
                 try:
@@ -318,6 +362,14 @@ class Skip(Exception):
     pass
 
 
+class StepTimeout(BaseException):
+    """Not an Exception: nothing inside a step may swallow it."""
+
+
+def _alarm(signum, frame):
+    raise StepTimeout()
+
+
 class Report:
     def __init__(self, out, ui, watcher, deadline):
         self.out = out
@@ -327,6 +379,8 @@ class Report:
         self.steps = []
         self.crashes = []
         self.notes = []
+        ui.our_dialog = lambda text: self.crashes.append(
+            {"step": "system dialog", "source": "screen", "text": text})
 
     def left(self):
         return self.deadline - time.time()
@@ -341,15 +395,19 @@ class Report:
             self.crashes.append({"step": where, "source": source, "text": text})
             print(f"!! CRASH/ANR during {where} ({source}):\n{text[:1500]}", flush=True)
 
-    def step(self, name, function, need=30):
+    def step(self, name, function, need=30, limit=180):
         if self.left() < need:
             self.steps.append({"name": name, "result": "SKIP", "detail": "out of time", "seconds": 0})
             self.write()
             return False
         print(f"== {name} (left {int(self.left())} s)", flush=True)
         start = time.time()
+        limit = max(1, int(min(limit, self.left())))
         result, detail = "PASS", ""
+        before = len(self.crashes)
+        signal.signal(signal.SIGALRM, _alarm)
         try:
+            signal.alarm(limit)
             detail = function() or ""
         except Skip as e:
             result, detail = "SKIP", str(e)
@@ -357,7 +415,10 @@ class Report:
             result, detail = "FAIL", str(e)
         except Exception:
             result, detail = "FAIL", "test script error: " + traceback.format_exc()
-        before = len(self.crashes)
+        except StepTimeout:
+            result, detail = "FAIL", f"not done after {limit} s"
+        finally:
+            signal.alarm(0)
         self.check_crashes(name)
         if len(self.crashes) > before:
             result = "CRASH"
