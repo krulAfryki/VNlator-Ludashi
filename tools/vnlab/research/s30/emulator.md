@@ -46,6 +46,19 @@ Native crashes of guest processes are only listed (`guest-native-crashes.txt`).
 - Permissions: the switch did grant all-files access (appops uid mode `allow`). A refusal reopened the settings
   page at once (unit test fails before the fix); fixed in the app.
 
+## Run 4 (build 127, e844568)
+- [tested] File manager, cp932 zip and "why the session ended" pass; 0 crashes.
+- [tested] The stand-in client ran (exec from the app's folder allowed, 1280x720 window, 24 ticks) and X++ created
+  its swapchain on the emulator's Vulkan. "Starting up..." stayed because the client set no `WM_HINTS`
+  window group: the app waits for a window that is its own group, as Wine's windows are. Test fault. The test's
+  next Back then cancelled the launch, which is what Back does there.
+- Could a user hang there? Only if a game never creates a window; Back cancels, and a shortcut gets the
+  "no window" offer after 45 s.
+- [tested] `LD_PRELOAD=` did take effect (the log line is printed before the user's variables are applied); the
+  translator's loader then tripped over `LD_LIBRARY_PATH` (imagefs `libxml2`). The probe now asks
+  `wine --version` from a shell with `/system/lib64` first and tries a session only if Wine answers.
+- The X server steps now run before the desktop.
+
 ## Stand-in game for the X server (`xclient.c`)
 The container's own `GUEST_PROGRAM_LAUNCHER_COMMAND` variable starts a static x86_64 X11 client instead of Wine.
 It draws one still picture and redraws only on Expose or a click, so a picture the app loses stays lost. Screen

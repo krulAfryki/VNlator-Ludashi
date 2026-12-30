@@ -517,7 +517,7 @@ class Smoke:
         """Watches a running container: processes, screenshots, the test program's file."""
         end = time.time() + min(seconds, self.report.left() - 120)
         log = os.path.join(self.out, f"session_{tag}.txt")
-        beat, names, n, up = "", set(), 0, 0
+        beat, names, n, up, gone = "", set(), 0, 0, 0
         while time.time() < end:
             time.sleep(10)
             procs = self.processes()
@@ -531,7 +531,9 @@ class Smoke:
             self.report.check_crashes("run " + tag)
             if heartbeat and re.search(goal, beat):
                 break
-            if not self.pid():
+            # The session closed and nothing of a guest was ever seen: there is nothing to wait for.
+            gone = gone + 1 if "XServerDisplayActivity" not in self.ui.foreground()[1] else 0
+            if not self.pid() or (gone >= 2 and not names):
                 break
             if names & {"wineserver", "explorer.exe", "winhandler.exe"}:
                 self.wine_seen = True
@@ -765,8 +767,12 @@ class Smoke:
         if not self.no_guest:
             raise Skip("Wine started with them")
         wine = f"{IMAGEFS}/opt/wine-11.9-arm64ec/bin/wine"
-        direct = shell(f"cd {IMAGEFS} && LD_LIBRARY_PATH={IMAGEFS}/usr/lib {wine} --version 2>&1 | tail -3", 90).strip()
-        self.container_env(add={"LD_PRELOAD": ""})
+        # The translator's x86_64 loader reads LD_LIBRARY_PATH too: the system's folder has to come first.
+        libraries = f"/system/lib64:{IMAGEFS}/usr/lib"
+        direct = shell(f"cd {IMAGEFS} && LD_LIBRARY_PATH={libraries} {wine} --version 2>&1 | tail -3", 90).strip()
+        if not re.search(r"^wine-\d", direct, re.M):
+            raise Skip(f"Wine does not run under the translator: {direct[:400]}")
+        self.container_env(add={"LD_PRELOAD": "", "LD_LIBRARY_PATH": libraries})
         shell("logcat -c", 30)
         self.open_containers()
         self.ui.tap(self.S("run"), wait=5)
@@ -777,8 +783,8 @@ class Smoke:
                              "memory and no controller input, and nothing here says anything about speed")
             return f"Wine runs: {sorted(names)}; wine --version: {direct}"
         lines = shell("logcat -d | grep -E 'CANNOT|berberis|ndk_translation|Fatal signal' | tail -3", 60).strip()
-        self.container_env(remove=("LD_PRELOAD",))
-        raise Skip(f"Wine does not run under the translator either. wine --version: {direct[:200]}; {lines[:400]}")
+        self.container_env(remove=("LD_PRELOAD", "LD_LIBRARY_PATH"))
+        raise Skip(f"Wine answers --version under the translator but no session: {direct[:100]}; {lines[:400]}")
 
     # ------------------------------------------------------------ X server without Wine
 
@@ -813,11 +819,21 @@ class Smoke:
             self.report.check_crashes("X server")
         if "window ok" not in self.read(X_BEAT):
             raise StepError("the stand-in game did not open its window: " + self.read(X_BEAT)[-400:])
-        time.sleep(5)
+        # "Starting up..." lies over the picture until the app has seen the window draw.
+        end = time.time() + 60
+        while time.time() < end and self.ui.find(self.S("starting_up"), timeout=1):
+            time.sleep(3)
+        if self.ui.find(self.S("starting_up"), timeout=1):
+            self.ui.shot("x_still_starting")
+            raise StepError("the game drew but the app still says it is starting")
+        time.sleep(3)
         return self.x_picture("x_start", "first picture") + "; " + self.read(X_BEAT).splitlines()[1]
 
     def x_session(self):
         self.in_session()
+        # Back during "Starting up..." cancels the launch: do not go on there.
+        if self.ui.find(self.S("starting_up"), timeout=1):
+            raise Skip("the app is still starting the session")
         if "window ok" not in self.read(X_BEAT):
             raise Skip("the stand-in game is not running")
 
@@ -1082,13 +1098,6 @@ class Smoke:
             step("add games offline", self.add_games, 200, 240)
             step("turn logs on", lambda: self.set_prefs({"enable_wine_debug": True, "enable_winlator_logs": True,
                                                            "enable_box64_logs": True}), 30, 60)
-            # The real question first, while there is time: does Wine run under the translator?
-            step("container desktop", self.desktop, 420, 300)
-            step("the app says why the session ended", self.why_it_ended, 60, 60)
-            self.stop_session()
-            step("Wine under the translator without preloads", self.wine_without_preload, 300, 240)
-            self.stop_session()
-
             # The app's own X server and game screen with a native stand-in game: no Wine needed.
             self.beat = X_BEAT
             step("X server: window and picture", self.x_start, 200, 180)
@@ -1103,6 +1112,14 @@ class Smoke:
             step("X server: exit", self.exit_session, 60, 120)
             step("X server: restore container", self.x_end, 30, 60)
             self.beat = "/sdcard/Download/vntest-win32.txt"
+
+            # The real question first, while there is time: does Wine run under the translator?
+            step("container desktop", self.desktop, 420, 300)
+            step("the app says why the session ended", self.why_it_ended, 60, 60)
+            self.stop_session()
+            step("Wine under the translator without preloads", self.wine_without_preload, 300, 240)
+            self.stop_session()
+
             step("64-bit x86 program", lambda: self.run_test_program("vntest64", "win64", 180), 300, 210)
             self.stop_session()
             step("32-bit program", lambda: self.run_test_program("vntest32", "win32", 240), 300, 240)

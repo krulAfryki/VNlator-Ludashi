@@ -141,9 +141,15 @@ int main(int argc, char **argv) {
               /* KeyPress, ButtonPress, Exposure, StructureNotify */ 1 | 4 | 0x8000 | 0x20000 };
         struct { uint32_t window, property, type; uint8_t format, pad[3]; uint32_t units; } property =
             { window, 67 /* WM_CLASS */, 31 /* STRING */, 8, { 0, 0, 0 }, 24 };
+        /* WM_HINTS with the window as its own group, as Wine sets it: the app takes "Starting up" away
+         * only for such a window. 64 = WindowGroupHint. */
+        uint32_t hints[9] = { 64, 0, 0, 0, 0, 0, 0, 0, window };
+        struct { uint32_t window, property, type; uint8_t format, pad[3]; uint32_t units; } hinted =
+            { window, 35 /* WM_HINTS */, 35, 32, { 0, 0, 0 }, 9 };
         struct { uint32_t id, drawable, mask; } context = { gc, window, 0 };
         request(1, 0, &create, sizeof(create), NULL, 0);
         request(18, 0, &property, sizeof(property), "vnxtest.exe\0vnxtest.exe", 24);
+        request(18, 0, &hinted, sizeof(hinted), hints, sizeof(hints));
         request(55, 0, &context, sizeof(context), NULL, 0);
         request(8, 0, &window, 4, NULL, 0);
     }
