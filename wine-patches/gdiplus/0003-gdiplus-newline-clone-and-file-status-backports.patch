@@ -1,0 +1,92 @@
+gdiplus: Backport four upstream fixes made after 11.9.
+
+a5790048: DrawString/MeasureString missed a newline and drew two lines as one.
+1fc89cc9: cloning a 1 or 4 bpp bitmap dropped the last pixels of each row (Wine bug 60057).
+deacf31e, 76be398f: the status for a file that cannot be opened and for an empty stream differed
+from Windows.
+Wine tests gdiplus graphics/image (--windows): graphics 312 -> 310 failures, image 52 -> 26.
+
+diff --git a/dlls/gdiplus/graphics.c b/dlls/gdiplus/graphics.c
+index 0faac13..cf7c4eb 100644
+--- a/dlls/gdiplus/graphics.c
++++ b/dlls/gdiplus/graphics.c
+@@ -5803,7 +5803,7 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+                break;
+             }
+ 
+-            if(*(stringdup + sum + lret) == '\r' && lret + 1 < fit
++            if(*(stringdup + sum + lret) == '\r' && sum + lret + 1 < length
+                && *(stringdup + sum + lret + 1) == '\n')
+             {
+                unixstyle_newline = FALSE;
+@@ -5811,6 +5811,30 @@ GpStatus gdip_format_string(GpGraphics *graphics, HDC hdc,
+             }
+         }
+ 
++        /* If no newline found within fit, check position fit for \n or \r\n.
++         * Wine's GetTextExtentExPointW may assign non-zero advance width to
++         * newline characters (rendering them as missing-glyph boxes), causing
++         * them to be excluded from the fit count. When this happens, the
++         * newline is invisible to the scan above, leading to incorrect line
++         * breaking under StringFormatFlagsNoWrap. */
++        if (lret == fit && sum + fit < length)
++        {
++            if (*(stringdup + sum + fit) == '\n')
++            {
++                unixstyle_newline = TRUE;
++                fitcpy = fit + 1;
++                fit++;
++            }
++            else if (sum + fit + 1 < length &&
++                     *(stringdup + sum + fit) == '\r' &&
++                     *(stringdup + sum + fit + 1) == '\n')
++            {
++                unixstyle_newline = FALSE;
++                fitcpy = fit + 2;
++                fit += 2;
++            }
++        }
++
+         /* Line break code (may look strange, but it imitates windows). */
+         if(lret < fit)
+             lineend = fit = lret;    /* this is not an off-by-one error */
+diff --git a/dlls/gdiplus/image.c b/dlls/gdiplus/image.c
+index 17e1437..afd85a6 100644
+--- a/dlls/gdiplus/image.c
++++ b/dlls/gdiplus/image.c
+@@ -602,7 +602,7 @@ GpStatus convert_pixels(INT width, INT height,
+     if (src_format == dst_format ||
+         (dst_format == PixelFormat32bppRGB && PIXELFORMATBPP(src_format) == 32))
+     {
+-        UINT widthbytes = PIXELFORMATBPP(src_format) * width / 8;
++        UINT widthbytes = (PIXELFORMATBPP(src_format) * width + 7) / 8;
+         for (y=0; y<height; y++)
+             memcpy(dst_bits+dst_stride*y, src_bits+src_stride*y, widthbytes);
+         return Ok;
+@@ -1455,7 +1455,7 @@ GpStatus WINGDIPAPI GdipCreateBitmapFromFile(GDIPCONST WCHAR* filename,
+     stat = GdipCreateStreamOnFile(filename, GENERIC_READ, &stream);
+ 
+     if(stat != Ok)
+-        return stat;
++        return InvalidParameter;
+ 
+     stat = GdipCreateBitmapFromStream(stream, bitmap);
+ 
+@@ -2994,7 +2994,7 @@ GpStatus WINGDIPAPI GdipLoadImageFromFile(GDIPCONST WCHAR* filename,
+     stat = GdipCreateStreamOnFile(filename, GENERIC_READ, &stream);
+ 
+     if (stat != Ok)
+-        return stat;
++        return OutOfMemory;
+ 
+     stat = GdipLoadImageFromStream(stream, image);
+ 
+@@ -4485,7 +4485,7 @@ static GpStatus get_decoder_info(IStream* stream, const struct image_codec **res
+     /* FIXME: This assumes all codecs have signatures <= 8 bytes in length */
+     hr = IStream_Read(stream, signature, 8, &bytesread);
+     if (FAILED(hr)) return hresult_to_status(hr);
+-    if (hr == S_FALSE || bytesread == 0) return GenericError;
++    if (hr == S_FALSE || bytesread == 0) return InvalidParameter;
+ 
+     for (i = 0; i < NUM_CODECS; i++) {
+         if ((codecs[i].info.Flags & ImageCodecFlagsDecoder) &&

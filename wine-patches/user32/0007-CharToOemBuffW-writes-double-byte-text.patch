@@ -1,0 +1,19 @@
+user32: CharToOemBuffW writes all bytes of double byte text (upstream 8ab37b5e, Wine bug 60241).
+
+It passed the character count as the size of the output buffer, so Japanese text in code page 932
+was cut off, and characters without a mapping became '?' instead of '_'.
+Wine test user32 text: 259232 failures -> 0.
+
+diff --git a/dlls/user32/lstr.c b/dlls/user32/lstr.c
+index a5a906a..c1bb42d 100644
+--- a/dlls/user32/lstr.c
++++ b/dlls/user32/lstr.c
+@@ -89,7 +89,7 @@ BOOL WINAPI CharToOemBuffA( LPCSTR s, LPSTR d, DWORD len )
+ BOOL WINAPI CharToOemBuffW( LPCWSTR s, LPSTR d, DWORD len )
+ {
+     if (!s || !d) return FALSE;
+-    WideCharToMultiByte( CP_OEMCP, 0, s, len, d, len, NULL, NULL );
++    WideCharToMultiByte( CP_OEMCP, 0, s, len, d, len * 2, "_", NULL );
+     return TRUE;
+ }
+ 

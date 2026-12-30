@@ -1,0 +1,28 @@
+kernelbase: CharPrevA and CharPrevExA return NULL for NULL, NULL instead of crashing (Wine bug 59926).
+
+Upstream (9c62f14e) replaced the whole search; here only the order of the two loop conditions
+changes, so results for real strings stay exactly as before.
+Repro: tools/vnlab/repro/charprev-null.c (page fault before, returns 0 after).
+
+diff --git a/dlls/kernelbase/string.c b/dlls/kernelbase/string.c
+index f83ae35..f49ec38 100644
+--- a/dlls/kernelbase/string.c
++++ b/dlls/kernelbase/string.c
+@@ -1127,7 +1127,7 @@ LPWSTR WINAPI CharNextW(const WCHAR *x)
+ 
+ LPSTR WINAPI CharPrevA(const char *start, const char *ptr)
+ {
+-    while (*start && (start < ptr))
++    while ((start < ptr) && *start)
+     {
+         LPCSTR next = CharNextA(start);
+         if (next >= ptr) break;
+@@ -1138,7 +1138,7 @@ LPSTR WINAPI CharPrevA(const char *start, const char *ptr)
+ 
+ LPSTR WINAPI CharPrevExA(WORD codepage, const char *start, const char *ptr, DWORD flags)
+ {
+-    while (*start && (start < ptr))
++    while ((start < ptr) && *start)
+     {
+         LPCSTR next = CharNextExA(codepage, start, flags);
+         if (next >= ptr) break;
