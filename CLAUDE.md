@@ -537,9 +537,12 @@ Media/Wine work stays on `claude/visual-novel-winlator-compat-2xmuv8`.
       Ever17 (sprites, `wined3d/0002`); a RAR/7z with Japanese names; an installer "for all users" appears in the library; a splash screen or launcher that is not rectangular;
       a game started from the home screen; rumble in two games in a row; a longer session on 0.4.5-vn (36 patches).
 - [ ] GDI text drawn right after a DirectDraw update of the primary is painted over in the lab (0-11 of 20 kept; Windows 20 of 20, probe `w7-ddgdi`). A working fix waits in `tools/vnlab/trial/`; its cost per update must be measured on a phone first: see `research/s30/gdiperf.md`.
-- [ ] MUSICA!: black full-screen start on X++, late Expose after a shrink (Windows never sends WM_PAINT late, probe `w2-paint-d3d9`): see `research/s30/engines4.md`.
-- [ ] x87 code runs about 5x slower than native on WoWBox64 (other code 1.4-3.4x), trial patch `tools/vnlab/wowbox64/trial/`; FEXCore against WoWBox64 on real ARM: workflow
-      `fexbox-lab.yml` on `experimental`, report `research/s30/fexbox.md`. The default emulator for 32-bit games is the owner's decision.
+- [ ] Owner, app build of 30 December evening: a MUSICA! game (black at a full-screen start; X++ now keeps the pixels of a resized window and sends no late Expose to a Direct3D window),
+      a game that loops short movies (If My Heart Had Wings: restart 20 ms instead of 200, `quartz/0036`; Windows needs 12-37 ms, `ds-pace` on the Windows runner).
+- WoWBox64 against FEXCore on real ARM (workflow `fexbox-lab.yml` on `experimental`, report `research/s30/fexbox.md`; four Neoverse-N2, upstream Wine, no phone): failed tests of 60: 0.4.5-vn 9,
+      FEX Stability/Compatibility 13, Intermediate/Performance 21, stock 0.4.4 36. FEX is up to about 40 % faster in plain integer code; x87 code runs 25-100x slower than native
+      on FEX's exact presets, `_ftol` 29x on Intermediate, 5x on 0.4.5-vn, 31x on 0.4.4. Recommended default 0.4.5-vn: **asked the owner on 2026-12-30, not answered; do not change it without a yes.**
+- Movie start (`research/s30/movieperf.md`): the largest part left is a new DirectDraw device for every VMR7 renderer (125-155 ms in the lab, also for the second movie).
 - [ ] **Owner: The Most Forbidden Love in the World** after Settings → "Update Wine patches…" (patch set of 2026-12-29 or later; works in app builds 123/124 too).
 - [ ] Owner (first app build after 2026-12-29): the emulator and version rows of container and shortcut settings are there at once; "Update Wine patches, WoWBox64…" names both results.
 - Owner, builds 123/124: the EAccessViolation of a Delphi game and the hang of a Unity VN are gone on 0.4.5-vn (patches 0021-0031).
