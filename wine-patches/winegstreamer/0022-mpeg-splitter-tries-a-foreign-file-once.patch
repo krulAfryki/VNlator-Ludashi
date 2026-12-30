@@ -1,0 +1,53 @@
+winegstreamer: try the data of a file only once in the MPEG-I splitter
+
+When a graph renders a WMV, AVI or MP4 file, the MPEG-I Stream Splitter is
+tried first and asked to connect with each of its four input types. Every try
+started GStreamer on the whole file only to fail the same way.
+---
+--- a/dlls/winegstreamer/quartz_parser.c	2026-12-30 18:55:30.916894387 +0000
++++ b/dlls/winegstreamer/quartz_parser.c	2026-12-30 18:55:30.934906115 +0000
+@@ -73,6 +73,12 @@
+      * separate lock. */
+     bool streaming, sink_connected;
+ 
++    /* The last reader the MPEG-I splitter could not read. */
++    IPin *failed_peer;
++    LONGLONG failed_size;
++    DWORD failed_time;
++    HRESULT failed_hr;
++
+     bool flushing;
+ 
+     HANDLE read_thread;
+@@ -2982,7 +2988,30 @@
+ static HRESULT mpeg_splitter_sink_connect(struct strmbase_sink *iface, IPin *peer, const AM_MEDIA_TYPE *pmt)
+ {
+     struct parser *filter = impl_from_strmbase_sink(iface);
+-    HRESULT hr = parser_sink_connect(iface, peer, pmt);
++    LONGLONG size = 0, available;
++    IAsyncReader *reader;
++    HRESULT hr;
++
++    if (SUCCEEDED(IPin_QueryInterface(peer, &IID_IAsyncReader, (void **)&reader)))
++    {
++        IAsyncReader_Length(reader, &size, &available);
++        IAsyncReader_Release(reader);
++    }
++
++    /* Connecting offers each of our four types in turn, but GStreamer only
++     * looks at the data, so after one has failed the others fail the same way.
++     * Each try costs a whole read of the file's headers. */
++    if (peer == filter->failed_peer && size == filter->failed_size
++            && GetTickCount() - filter->failed_time < 500)
++        return filter->failed_hr;
++
++    if (FAILED(hr = parser_sink_connect(iface, peer, pmt)))
++    {
++        filter->failed_peer = peer;
++        filter->failed_size = size;
++        filter->failed_time = GetTickCount();
++        filter->failed_hr = hr;
++    }
+ 
+     /* Seek the reader to the end. RE:D Cherish! depends on this. */
+     if (SUCCEEDED(hr)

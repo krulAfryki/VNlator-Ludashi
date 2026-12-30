@@ -59,3 +59,15 @@ fresh zero pages (Wine's `heap_allocate_large` does not clear them). Content is 
 ## Check on the phone
 
 A game with Media Foundation movies (Unity, or an engine reading frames through the source reader): picture as before.
+
+## Round 2 (30 December)
+
+- MF session: busy loop (`mf/0005`), seek freeze (`mf/0006`, `evr/0008`), pause and paused-seek freezes (`mf/0007`, `0009`),
+  renderer/presenter deadlock (`mf/0008`), missing `MESessionEnded` (`mf/0010`). Test: `tools/vnlab/repro/mf-pace.cpp`.
+- DirectShow (`tools/vnlab/repro/ds-pace.cpp`, ms): seek or loop to next picture 190-330 before `quartz/0036`, 25-150 after
+  (H.264 seeks up to 800 with busy loops, decoding). Run to first picture 30-400, scatters with load; `RenderFile` 500-2200
+  (first load of GStreamer and DLLs; not looked into). Windows' own restart delay not measured: run `ds-pace.exe` there.
+- AVI through DrawDib (Cinepak, MS Video 1, 320x240): under 0.25 ms of PE code per frame, nothing to do.
+- KiriKiri layer mode: Wine's PE side copies next to nothing (memcpy 1 ms in the whole run); the copies are the game's renderer.
+- Wine bug 59748: already fixed here by `winegstreamer/0012`; `wmv-seek-hang.cpp` (sync reader and DirectShow) and
+  `engine.krkr.mixer.wmv2_wma.wmv` pass.

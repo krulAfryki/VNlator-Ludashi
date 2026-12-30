@@ -1,0 +1,44 @@
+quartz: start 20 ms ahead instead of 200 ms when a seek restarts a running graph.
+
+IMediaSeeking::SetPositions on a running graph pauses it, seeks and runs it again, and each run put the
+first sample 200 ms ahead of the clock "to give filters time to initialize". They are initialized by
+then, so every seek and every loop of a movie showed a still picture for 200 ms more.
+
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -149,6 +149,8 @@
+     REFERENCE_TIME stream_start, stream_elapsed;
+     /* Presentation delay added to the filters' start time by graph_start(). */
+     REFERENCE_TIME stream_delay;
++    /* The next start continues a seek in the running graph. */
++    BOOL restart_after_seek;
+     REFERENCE_TIME stream_stop;
+     LONGLONG current_pos;
+     /* IMediaSeeking::SetRate(): media time passed per unit of clock time. */
+@@ -1866,10 +1868,12 @@
+         IReferenceClock_GetTime(graph->refClock, &graph->stream_start);
+         stream_start = graph->stream_start - graph->stream_elapsed;
+         /* Delay presentation time by 200 ms, to give filters time to
+-         * initialize. */
+-        graph->stream_delay = 200 * 10000;
++         * initialize. After a seek in a running graph they are initialized
++         * already, and 200 ms would be a visible gap in every movie loop. */
++        graph->stream_delay = (graph->restart_after_seek ? 20 : 200) * 10000;
+         stream_start += graph->stream_delay;
+     }
++    graph->restart_after_seek = FALSE;
+ 
+     if (SUCCEEDED(IMediaSeeking_GetStopPosition(&graph->IMediaSeeking_iface, &stream_stop)))
+         graph->stream_stop = stream_stop;
+@@ -2561,7 +2565,10 @@
+     }
+ 
+     if (state == State_Running && !graph->needs_async_run)
++    {
++        graph->restart_after_seek = TRUE;
+         IMediaControl_Run(&graph->IMediaControl_iface);
++    }
+ 
+     LeaveCriticalSection(&graph->cs);
+     return hr;
