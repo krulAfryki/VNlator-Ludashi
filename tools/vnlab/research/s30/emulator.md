@@ -23,7 +23,7 @@ Artifact `device-test-<run>`: report.md (also the job summary), results.json, lo
 app logs, tombstones, exit-info, per-session process lists. No third-party actions.
 
 Steps: arm64 ABI check, install, onboarding and permission dialogs, first container, add three games
-offline, Wine desktop, our x86_64 / i386 / Direct3D 9 test programs (`testwin.c`: they write to
+offline, Wine desktop, the X server with the stand-in game, our x86_64 / i386 / Direct3D 9 test programs (`testwin.c`: they write to
 D:\vntest-*.txt, so "it ran", "it draws ticks", "taps and keys arrive", "pause really stops it" are read from
 files, not guessed), sidebar, HUD switches, pause, Home, exit (no process left), file manager
 copy/move/replace/rename/delete, links in Drive C: (target must survive), cp932 zip, container
@@ -34,15 +34,30 @@ switching during the system file installation.
 Fails: exit 1 for a crash or ANR of `com.winlator.cmod` (ApplicationExitInfo and logcat), 2 for a failed step.
 Native crashes of guest processes are only listed (`guest-native-crashes.txt`).
 
-## Translation: what is known
-- [reported] ARM apps run on Google APIs / Play x86 images from Android 11; translation is per process
-  (https://android-developers.googleblog.com/2020/03/run-arm-apps-on-android-emulator.html); x86_64 images add
-  arm64-v8a (https://mas.owasp.org/MASTG/0x05b-Android-Security-Testing/). API 34 specifically: not confirmed by a
-  source (run 2 shows it does); the first step prints `ro.product.cpu.abilist` and fails if arm64-v8a is missing (then try `api` 30 or 33).
-- Unknown: whether the translator runs the guest's executables (Wine is started with exec, not loaded as a
-  library), whether Wine's address-space layout and FEX/WoWBox64 code generation survive it, and whether X++ /
-  DXVK work on SwiftShader. The desktop step answers the first.
-- Not done: an x86_64 build of the app or Robolectric fallback; only worth it if the image cannot run the APK.
+## Run 3 (build 125): 0 crashes; what the failures were
+- [tested] Wine never started: `CANNOT LINK EXECUTABLE "/system/bin/ndk_translation_program_runner_binfmt_misc_arm64":
+  ".../libandroid-sysvshm.so" is for EM_AARCH64 instead of EM_X86_64` for the desktop and all three programs. The
+  translator does start standalone programs, but its own x86_64 loader inherits the guest's arm64 `LD_PRELOAD`.
+  Not a phone problem. App gaps seen there: a desktop that closed said nothing (games did). Fixed in the app.
+- [tested] folder with a link "not deleted": test fault. The link made by root had label `s0` without the app's
+  categories (avc `denied { read } / { unlink }`). Now labelled like drive_c.
+- [tested] zip "not decoded": test fault. The preview showed both Japanese names; the test never tapped Extract.
+- [seen on a screenshot, not proven] rename unchanged: the field had no focus, the test typed into nothing. Now taps it.
+- Permissions: the switch did grant all-files access (appops uid mode `allow`). A refusal reopened the settings
+  page at once (unit test fails before the fix); fixed in the app.
+
+## Stand-in game for the X server (`xclient.c`)
+The container's own `GUEST_PROGRAM_LAUNCHER_COMMAND` variable starts a static x86_64 X11 client instead of Wine.
+It draws one still picture and redraws only on Expose or a click, so a picture the app loses stays lost. Screen
+captures are judged by colour after: start, tap/keys, sidebar, HUD, pause, rotation, Home (5 s, 30 s), screen
+off/on; then screenshot and exit. [tested here] client against `ludashix11_host`: 1280x720, centre red, corner blue.
+[not run] on the emulator.
+
+## Wine under translation
+A probe clears `LD_PRELOAD` in the container and tries the desktop once more (plus `wine --version` from a shell).
+[unknown] whether it gets further; without the preloads there is no System V shared memory or controller input.
+If it does not run, the program steps are SKIP with the reason. Speed there would mean nothing either way.
+Not tried: a redroid container on `ubuntu-24.04-arm` (real arm64); whether those runners have `binder_linux` is unknown.
 
 ## Limits
 - No StrictMode findings: the debug APK is not debuggable and the app sets no StrictMode policy. Only what

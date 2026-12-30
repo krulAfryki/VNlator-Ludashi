@@ -35,6 +35,25 @@ def q(path):
     return shlex.quote(path)
 
 
+def colour_shares(raw, colours, tolerance=24, step=4):
+    """From a raw `screencap` (header, then RGBA rows): the share of the screen near each colour."""
+    width = int.from_bytes(raw[0:4], "little")
+    height = int.from_bytes(raw[4:8], "little")
+    head = len(raw) - width * height * 4
+    if width <= 0 or head < 8 or head > 32:
+        raise ValueError("not a raw screen capture")
+    counts = [0] * len(colours)
+    total = 0
+    for y in range(0, height, step):
+        for x in range(0, width, step):
+            at = head + (y * width + x) * 4
+            total += 1
+            for i, colour in enumerate(colours):
+                if all(abs(raw[at + c] - colour[c]) <= tolerance for c in range(3)):
+                    counts[i] += 1
+    return [n / total for n in counts]
+
+
 # ---------------------------------------------------------------- app strings
 
 def load_strings(res_dir):
