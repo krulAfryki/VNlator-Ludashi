@@ -1,0 +1,642 @@
+quartz: Add the Color Space Converter (CLSID_Colour).
+
+Wine 11.9 has no such filter, so a program that adds it by hand gets REGDB_E_CLASSNOTREG.
+Converts between RGB32, RGB24, RGB565, RGB555 and (beyond the Windows filter) YUY2, BT.601 limited
+range.  Registered with MERIT_UNLIKELY like on Windows.  The patch overlay cannot register DLLs in
+existing prefixes, so creating a filter graph registers it once when the class key is missing.
+RGB8 input is not supported.  Test: tools/vnlab/repro/colour-convert.c.
+
+diff --git a/dlls/quartz/Makefile.in b/dlls/quartz/Makefile.in
+--- a/dlls/quartz/Makefile.in
++++ b/dlls/quartz/Makefile.in
+@@ -9,6 +9,7 @@ VER_OLESELFREGISTER = 1
+ SOURCES = \
+ 	acmwrapper.c \
+ 	avidec.c \
++	colorconv.c \
+ 	control_tlb.idl \
+ 	decoder.c \
+ 	dsoundrender.c \
+diff --git a/dlls/quartz/filtergraph.c b/dlls/quartz/filtergraph.c
+--- a/dlls/quartz/filtergraph.c
++++ b/dlls/quartz/filtergraph.c
+@@ -5979,10 +5979,12 @@ static HRESULT filter_graph_common_create(IUnknown *outer, IUnknown **out, BOOL
+ 
+ HRESULT filter_graph_create(IUnknown *outer, IUnknown **out)
+ {
++    colour_converter_register();
+     return filter_graph_common_create(outer, out, TRUE);
+ }
+ 
+ HRESULT filter_graph_no_thread_create(IUnknown *outer, IUnknown **out)
+ {
++    colour_converter_register();
+     return filter_graph_common_create(outer, out, FALSE);
+ }
+diff --git a/dlls/quartz/main.c b/dlls/quartz/main.c
+--- a/dlls/quartz/main.c
++++ b/dlls/quartz/main.c
+@@ -95,6 +95,7 @@ static const struct object_creation_info object_creation[] =
+     { &CLSID_AviSplitter, avi_splitter_create },
+     { &CLSID_CMpegAudioCodec, mpeg_audio_codec_create },
+     { &CLSID_CMpegVideoCodec, mpeg_video_codec_create },
++    { &CLSID_Colour, colour_converter_create },
+     { &CLSID_DSoundRender, dsound_render_create },
+     { &CLSID_FilterGraph, filter_graph_create },
+     { &CLSID_FilterGraphNoThread, filter_graph_no_thread_create },
+diff --git a/dlls/quartz/quartz_private.h b/dlls/quartz/quartz_private.h
+--- a/dlls/quartz/quartz_private.h
++++ b/dlls/quartz/quartz_private.h
+@@ -54,6 +54,8 @@ HRESULT acm_wrapper_create(IUnknown *outer, IUnknown **out);
+ HRESULT async_reader_create(IUnknown *outer, IUnknown **out);
+ HRESULT avi_dec_create(IUnknown *outer, IUnknown **out);
+ HRESULT avi_splitter_create(IUnknown *outer, IUnknown **out);
++HRESULT colour_converter_create(IUnknown *outer, IUnknown **out);
++void colour_converter_register(void);
+ HRESULT dsound_render_create(IUnknown *outer, IUnknown **out);
+ HRESULT filter_graph_create(IUnknown *outer, IUnknown **out);
+ HRESULT filter_graph_no_thread_create(IUnknown *outer, IUnknown **out);
+diff --git a/dlls/quartz/colorconv.c b/dlls/quartz/colorconv.c
+new file mode 100644
+--- /dev/null
++++ b/dlls/quartz/colorconv.c
+@@ -0,0 +1,579 @@
++/*
++ * Color Space Converter (CLSID_Colour)
++ *
++ * This library is free software; you can redistribute it and/or
++ * modify it under the terms of the GNU Lesser General Public
++ * License as published by the Free Software Foundation; either
++ * version 2.1 of the License, or (at your option) any later version.
++ *
++ * This library is distributed in the hope that it will be useful,
++ * but WITHOUT ANY WARRANTY; without even the implied warranty of
++ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the GNU
++ * Lesser General Public License for more details.
++ *
++ * You should have received a copy of the GNU Lesser General Public
++ * License along with this library; if not, write to the Free Software
++ * Foundation, Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301, USA
++ */
++
++#include "quartz_private.h"
++
++WINE_DEFAULT_DEBUG_CHANNEL(quartz);
++
++enum pixel_format { PIXEL_RGB32, PIXEL_RGB24, PIXEL_RGB565, PIXEL_RGB555, PIXEL_YUY2, PIXEL_UNKNOWN };
++
++/* In the order the output pin offers them. */
++static const struct
++{
++    const GUID *subtype;
++    DWORD compression;
++    WORD bpp;
++}
++pixel_formats[] =
++{
++    {&MEDIASUBTYPE_RGB32, BI_RGB, 32},
++    {&MEDIASUBTYPE_RGB24, BI_RGB, 24},
++    {&MEDIASUBTYPE_RGB565, BI_BITFIELDS, 16},
++    {&MEDIASUBTYPE_RGB555, BI_RGB, 16},
++    {&MEDIASUBTYPE_YUY2, MAKEFOURCC('Y','U','Y','2'), 16},
++};
++
++struct colour_converter
++{
++    struct strmbase_filter filter;
++    struct strmbase_sink sink;
++    struct strmbase_source source;
++    struct strmbase_passthrough passthrough;
++};
++
++static struct colour_converter *impl_from_strmbase_filter(struct strmbase_filter *iface)
++{
++    return CONTAINING_RECORD(iface, struct colour_converter, filter);
++}
++
++static enum pixel_format get_pixel_format(const AM_MEDIA_TYPE *mt, const BITMAPINFOHEADER **header)
++{
++    unsigned int i;
++
++    if (!IsEqualGUID(&mt->majortype, &MEDIATYPE_Video) || !IsEqualGUID(&mt->formattype, &FORMAT_VideoInfo)
++            || mt->cbFormat < sizeof(VIDEOINFOHEADER) || !mt->pbFormat)
++        return PIXEL_UNKNOWN;
++    *header = &((const VIDEOINFOHEADER *)mt->pbFormat)->bmiHeader;
++    if ((*header)->biWidth <= 0 || (*header)->biWidth > 16384 || !(*header)->biHeight
++            || abs((*header)->biHeight) > 16384)
++        return PIXEL_UNKNOWN;
++
++    for (i = 0; i < ARRAY_SIZE(pixel_formats); ++i)
++    {
++        if (!IsEqualGUID(&mt->subtype, pixel_formats[i].subtype) || (*header)->biBitCount != pixel_formats[i].bpp)
++            continue;
++        if (i == PIXEL_YUY2 && ((*header)->biWidth & 1))
++            return PIXEL_UNKNOWN;
++        return i;
++    }
++    return PIXEL_UNKNOWN;
++}
++
++static unsigned int get_stride(const BITMAPINFOHEADER *header)
++{
++    return ((header->biWidth * header->biBitCount + 31) / 32) * 4;
++}
++
++static unsigned int get_image_size(const BITMAPINFOHEADER *header)
++{
++    return get_stride(header) * abs(header->biHeight);
++}
++
++static BYTE clamp(int value)
++{
++    return value < 0 ? 0 : value > 255 ? 255 : value;
++}
++
++/* BT.601, limited range. */
++static RGBQUAD yuv_to_rgb(int y, int u, int v)
++{
++    RGBQUAD ret;
++
++    y = 298 * (y - 16) + 128;
++    u -= 128;
++    v -= 128;
++    ret.rgbRed = clamp((y + 409 * v) >> 8);
++    ret.rgbGreen = clamp((y - 100 * u - 208 * v) >> 8);
++    ret.rgbBlue = clamp((y + 516 * u) >> 8);
++    ret.rgbReserved = 0;
++    return ret;
++}
++
++static void read_row(RGBQUAD *dst, const BYTE *src, enum pixel_format format,
++        unsigned int width)
++{
++    unsigned int x, v;
++
++    switch (format)
++    {
++        case PIXEL_RGB32:
++            memcpy(dst, src, width * 4);
++            break;
++
++        case PIXEL_RGB24:
++            for (x = 0; x < width; ++x, src += 3)
++            {
++                dst[x].rgbBlue = src[0];
++                dst[x].rgbGreen = src[1];
++                dst[x].rgbRed = src[2];
++                dst[x].rgbReserved = 0;
++            }
++            break;
++
++        case PIXEL_RGB565:
++        case PIXEL_RGB555:
++            for (x = 0; x < width; ++x)
++            {
++                unsigned int r, g, b;
++
++                v = ((const WORD *)src)[x];
++                b = v & 0x1f;
++                if (format == PIXEL_RGB565)
++                {
++                    g = (v >> 5) & 0x3f;
++                    g = (g << 2) | (g >> 4);
++                    r = v >> 11;
++                }
++                else
++                {
++                    g = (v >> 5) & 0x1f;
++                    g = (g << 3) | (g >> 2);
++                    r = (v >> 10) & 0x1f;
++                }
++                dst[x].rgbBlue = (b << 3) | (b >> 2);
++                dst[x].rgbGreen = g;
++                dst[x].rgbRed = (r << 3) | (r >> 2);
++                dst[x].rgbReserved = 0;
++            }
++            break;
++
++        case PIXEL_YUY2:
++            for (x = 0; x < width; x += 2, src += 4)
++            {
++                dst[x] = yuv_to_rgb(src[0], src[1], src[3]);
++                dst[x + 1] = yuv_to_rgb(src[2], src[1], src[3]);
++            }
++            break;
++
++        default:
++            break;
++    }
++}
++
++static void write_row(BYTE *dst, const RGBQUAD *src, enum pixel_format format, unsigned int width)
++{
++    unsigned int x;
++
++    switch (format)
++    {
++        case PIXEL_RGB32:
++            memcpy(dst, src, width * 4);
++            break;
++
++        case PIXEL_RGB24:
++            for (x = 0; x < width; ++x, dst += 3)
++            {
++                dst[0] = src[x].rgbBlue;
++                dst[1] = src[x].rgbGreen;
++                dst[2] = src[x].rgbRed;
++            }
++            break;
++
++        case PIXEL_RGB565:
++            for (x = 0; x < width; ++x)
++                ((WORD *)dst)[x] = ((src[x].rgbRed >> 3) << 11) | ((src[x].rgbGreen >> 2) << 5) | (src[x].rgbBlue >> 3);
++            break;
++
++        case PIXEL_RGB555:
++            for (x = 0; x < width; ++x)
++                ((WORD *)dst)[x] = ((src[x].rgbRed >> 3) << 10) | ((src[x].rgbGreen >> 3) << 5) | (src[x].rgbBlue >> 3);
++            break;
++
++        case PIXEL_YUY2:
++            for (x = 0; x < width; x += 2, dst += 4)
++            {
++                int r = src[x].rgbRed, g = src[x].rgbGreen, b = src[x].rgbBlue;
++                int r2 = src[x + 1].rgbRed, g2 = src[x + 1].rgbGreen, b2 = src[x + 1].rgbBlue;
++
++                dst[0] = ((66 * r + 129 * g + 25 * b + 128) >> 8) + 16;
++                dst[2] = ((66 * r2 + 129 * g2 + 25 * b2 + 128) >> 8) + 16;
++                r = (r + r2) / 2;
++                g = (g + g2) / 2;
++                b = (b + b2) / 2;
++                dst[1] = ((-38 * r - 74 * g + 112 * b + 128) >> 8) + 128;
++                dst[3] = ((112 * r - 94 * g - 18 * b + 128) >> 8) + 128;
++            }
++            break;
++
++        default:
++            break;
++    }
++}
++
++static HRESULT convert_frame(struct colour_converter *filter, const BYTE *src, unsigned int src_size,
++        BYTE *dst, unsigned int dst_size)
++{
++    const BITMAPINFOHEADER *in, *out;
++    enum pixel_format in_format = get_pixel_format(&filter->sink.pin.mt, &in);
++    enum pixel_format out_format = get_pixel_format(&filter->source.pin.mt, &out);
++    unsigned int width, height, in_stride, out_stride, y;
++    RGBQUAD *row;
++    BOOL in_bottom_up, out_bottom_up;
++
++    if (in_format == PIXEL_UNKNOWN || out_format == PIXEL_UNKNOWN)
++        return E_UNEXPECTED;
++
++    /* The output can be wider than the image when the renderer asks for its
++     * own stride. */
++    width = min(in->biWidth, out->biWidth);
++    height = min(abs(in->biHeight), abs(out->biHeight));
++    in_stride = get_stride(in);
++    out_stride = get_stride(out);
++    if (src_size < get_image_size(in) || dst_size < get_image_size(out))
++        return VFW_E_BUFFER_OVERFLOW;
++
++    /* YUV images are top-down whatever the sign of the height. */
++    in_bottom_up = in_format != PIXEL_YUY2 && in->biHeight > 0;
++    out_bottom_up = out_format != PIXEL_YUY2 && out->biHeight > 0;
++
++    if (!(row = malloc((width + 1) * sizeof(*row))))
++        return E_OUTOFMEMORY;
++
++    for (y = 0; y < height; ++y)
++    {
++        const BYTE *src_row = src + in_stride * (in_bottom_up ? abs(in->biHeight) - 1 - y : y);
++        BYTE *dst_row = dst + out_stride * (out_bottom_up ? abs(out->biHeight) - 1 - y : y);
++
++        read_row(row, src_row, in_format, width);
++        write_row(dst_row, row, out_format, width);
++    }
++
++    free(row);
++    return S_OK;
++}
++
++static HRESULT colour_sink_query_interface(struct strmbase_pin *iface, REFIID iid, void **out)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface->filter);
++
++    if (!IsEqualGUID(iid, &IID_IMemInputPin))
++        return E_NOINTERFACE;
++
++    *out = &filter->sink.IMemInputPin_iface;
++    IUnknown_AddRef((IUnknown *)*out);
++    return S_OK;
++}
++
++static HRESULT colour_sink_query_accept(struct strmbase_pin *iface, const AM_MEDIA_TYPE *mt)
++{
++    const BITMAPINFOHEADER *header;
++
++    return get_pixel_format(mt, &header) != PIXEL_UNKNOWN ? S_OK : S_FALSE;
++}
++
++static HRESULT WINAPI colour_sink_Receive(struct strmbase_sink *iface, IMediaSample *sample)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface->pin.filter);
++    REFERENCE_TIME start, stop;
++    IMediaSample *output;
++    AM_MEDIA_TYPE *mt;
++    BYTE *src, *dst;
++    HRESULT hr;
++
++    if (!filter->source.pMemInputPin)
++        return VFW_E_NOT_CONNECTED;
++    if (filter->filter.state == State_Stopped)
++        return VFW_E_WRONG_STATE;
++    if (filter->sink.flushing)
++        return S_FALSE;
++
++    if (FAILED(hr = IMediaSample_GetPointer(sample, &src)))
++        return hr;
++
++    if (FAILED(hr = IMemAllocator_GetBuffer(filter->source.pAllocator, &output, NULL, NULL, 0)))
++    {
++        ERR("Failed to get sample, hr %#lx.\n", hr);
++        return hr;
++    }
++
++    if (IMediaSample_GetMediaType(output, &mt) == S_OK)
++    {
++        FreeMediaType(&filter->source.pin.mt);
++        filter->source.pin.mt = *mt;
++        CoTaskMemFree(mt);
++    }
++
++    if (FAILED(hr = IMediaSample_GetPointer(output, &dst))
++            || FAILED(hr = convert_frame(filter, src, IMediaSample_GetActualDataLength(sample),
++            dst, IMediaSample_GetSize(output))))
++    {
++        WARN("Failed to convert frame, hr %#lx.\n", hr);
++        IMediaSample_Release(output);
++        return hr;
++    }
++    IMediaSample_SetActualDataLength(output, get_image_size(
++            &((VIDEOINFOHEADER *)filter->source.pin.mt.pbFormat)->bmiHeader));
++
++    IMediaSample_SetPreroll(output, IMediaSample_IsPreroll(sample) == S_OK);
++    IMediaSample_SetDiscontinuity(output, IMediaSample_IsDiscontinuity(sample) == S_OK);
++    IMediaSample_SetSyncPoint(output, TRUE);
++    hr = IMediaSample_GetTime(sample, &start, &stop);
++    if (hr == S_OK)
++        IMediaSample_SetTime(output, &start, &stop);
++    else if (hr == VFW_S_NO_STOP_TIME)
++        IMediaSample_SetTime(output, &start, NULL);
++    else
++        IMediaSample_SetTime(output, NULL, NULL);
++
++    hr = IMemInputPin_Receive(filter->source.pMemInputPin, output);
++    IMediaSample_Release(output);
++    return hr;
++}
++
++static const struct strmbase_sink_ops sink_ops =
++{
++    .base.pin_query_interface = colour_sink_query_interface,
++    .base.pin_query_accept = colour_sink_query_accept,
++    .pfnReceive = colour_sink_Receive,
++};
++
++static HRESULT colour_source_query_interface(struct strmbase_pin *iface, REFIID iid, void **out)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface->filter);
++
++    if (!IsEqualGUID(iid, &IID_IMediaSeeking))
++        return E_NOINTERFACE;
++
++    *out = &filter->passthrough.IMediaSeeking_iface;
++    IUnknown_AddRef((IUnknown *)*out);
++    return S_OK;
++}
++
++static HRESULT colour_source_query_accept(struct strmbase_pin *iface, const AM_MEDIA_TYPE *mt)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface->filter);
++    const BITMAPINFOHEADER *in, *out;
++    enum pixel_format format;
++
++    if (!filter->sink.pin.peer)
++        return S_FALSE;
++    format = get_pixel_format(mt, &out);
++    if (format == PIXEL_UNKNOWN)
++        return S_FALSE;
++    get_pixel_format(&filter->sink.pin.mt, &in);
++    return out->biWidth >= in->biWidth && abs(out->biHeight) == abs(in->biHeight) ? S_OK : S_FALSE;
++}
++
++static HRESULT colour_source_get_media_type(struct strmbase_pin *iface, unsigned int index, AM_MEDIA_TYPE *mt)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface->filter);
++    const VIDEOINFOHEADER *input;
++    VIDEOINFO *format;
++
++    if (!filter->sink.pin.peer || index >= PIXEL_UNKNOWN)
++        return VFW_S_NO_MORE_ITEMS;
++    input = (const VIDEOINFOHEADER *)filter->sink.pin.mt.pbFormat;
++    if (index == PIXEL_YUY2 && (input->bmiHeader.biWidth & 1))
++        return VFW_S_NO_MORE_ITEMS;
++
++    if (!(format = CoTaskMemAlloc(sizeof(*format))))
++        return E_OUTOFMEMORY;
++    memset(format, 0, sizeof(*format));
++    format->dwBitRate = input->dwBitRate;
++    format->dwBitErrorRate = input->dwBitErrorRate;
++    format->AvgTimePerFrame = input->AvgTimePerFrame;
++    format->bmiHeader.biSize = sizeof(BITMAPINFOHEADER);
++    format->bmiHeader.biWidth = input->bmiHeader.biWidth;
++    format->bmiHeader.biHeight = abs(input->bmiHeader.biHeight);
++    format->bmiHeader.biPlanes = 1;
++    format->bmiHeader.biBitCount = pixel_formats[index].bpp;
++    format->bmiHeader.biCompression = pixel_formats[index].compression;
++    format->bmiHeader.biSizeImage = get_image_size(&format->bmiHeader);
++
++    memset(mt, 0, sizeof(*mt));
++    mt->majortype = MEDIATYPE_Video;
++    mt->subtype = *pixel_formats[index].subtype;
++    mt->bFixedSizeSamples = TRUE;
++    mt->lSampleSize = format->bmiHeader.biSizeImage;
++    mt->formattype = FORMAT_VideoInfo;
++    mt->pbFormat = (BYTE *)format;
++    if (index == PIXEL_RGB565)
++    {
++        format->dwBitMasks[iRED] = 0xf800;
++        format->dwBitMasks[iGREEN] = 0x07e0;
++        format->dwBitMasks[iBLUE] = 0x001f;
++        mt->cbFormat = offsetof(VIDEOINFO, dwBitMasks[3]);
++    }
++    else
++        mt->cbFormat = sizeof(VIDEOINFOHEADER);
++
++    return S_OK;
++}
++
++static HRESULT WINAPI colour_source_DecideBufferSize(struct strmbase_source *iface,
++        IMemAllocator *allocator, ALLOCATOR_PROPERTIES *props)
++{
++    const BITMAPINFOHEADER *header = &((const VIDEOINFOHEADER *)iface->pin.mt.pbFormat)->bmiHeader;
++    ALLOCATOR_PROPERTIES actual;
++
++    if (!props->cbAlign)
++        props->cbAlign = 1;
++    if (props->cbBuffer < get_image_size(header))
++        props->cbBuffer = get_image_size(header);
++    if (!props->cBuffers)
++        props->cBuffers = 1;
++
++    return IMemAllocator_SetProperties(allocator, props, &actual);
++}
++
++static const struct strmbase_source_ops source_ops =
++{
++    .base.pin_query_interface = colour_source_query_interface,
++    .base.pin_query_accept = colour_source_query_accept,
++    .base.pin_get_media_type = colour_source_get_media_type,
++    .pfnAttemptConnection = BaseOutputPinImpl_AttemptConnection,
++    .pfnDecideAllocator = BaseOutputPinImpl_DecideAllocator,
++    .pfnDecideBufferSize = colour_source_DecideBufferSize,
++};
++
++static struct strmbase_pin *colour_get_pin(struct strmbase_filter *iface, unsigned int index)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface);
++
++    if (index == 0)
++        return &filter->sink.pin;
++    if (index == 1)
++        return &filter->source.pin;
++    return NULL;
++}
++
++static void colour_destroy(struct strmbase_filter *iface)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface);
++
++    if (filter->sink.pin.peer)
++        IPin_Disconnect(filter->sink.pin.peer);
++    IPin_Disconnect(&filter->sink.pin.IPin_iface);
++    if (filter->source.pin.peer)
++        IPin_Disconnect(filter->source.pin.peer);
++    IPin_Disconnect(&filter->source.pin.IPin_iface);
++
++    strmbase_sink_cleanup(&filter->sink);
++    strmbase_source_cleanup(&filter->source);
++    strmbase_passthrough_cleanup(&filter->passthrough);
++    strmbase_filter_cleanup(&filter->filter);
++    free(filter);
++}
++
++static HRESULT colour_init_stream(struct strmbase_filter *iface)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface);
++
++    if (filter->source.pin.peer)
++        IMemAllocator_Commit(filter->source.pAllocator);
++    return S_OK;
++}
++
++static HRESULT colour_cleanup_stream(struct strmbase_filter *iface)
++{
++    struct colour_converter *filter = impl_from_strmbase_filter(iface);
++
++    if (filter->source.pin.peer)
++        IMemAllocator_Decommit(filter->source.pAllocator);
++    return S_OK;
++}
++
++static const struct strmbase_filter_ops filter_ops =
++{
++    .filter_get_pin = colour_get_pin,
++    .filter_destroy = colour_destroy,
++    .filter_init_stream = colour_init_stream,
++    .filter_cleanup_stream = colour_cleanup_stream,
++};
++
++HRESULT colour_converter_create(IUnknown *outer, IUnknown **out)
++{
++    struct colour_converter *object;
++
++    if (!(object = calloc(1, sizeof(*object))))
++        return E_OUTOFMEMORY;
++
++    strmbase_filter_init(&object->filter, outer, &CLSID_Colour, &filter_ops);
++    strmbase_sink_init(&object->sink, &object->filter, L"In", &sink_ops, NULL);
++    wcscpy(object->sink.pin.name, L"Input");
++    strmbase_source_init(&object->source, &object->filter, L"Out", &source_ops);
++    wcscpy(object->source.pin.name, L"XForm Out");
++    strmbase_passthrough_init(&object->passthrough, (IUnknown *)&object->source.pin.IPin_iface);
++    ISeekingPassThru_Init(&object->passthrough.ISeekingPassThru_iface, FALSE,
++            &object->sink.pin.IPin_iface);
++
++    TRACE("Created colour converter %p.\n", object);
++    *out = &object->filter.IUnknown_inner;
++    return S_OK;
++}
++
++/* Existing prefixes were made by a quartz without this filter and nothing
++ * re-registers DLLs when patched ones are copied in, so the first filter graph
++ * does it. */
++void colour_converter_register(void)
++{
++    static const WCHAR keyW[] = L"CLSID\\{1643E180-90F5-11CE-97D5-00AA0055595A}";
++    static const REGPINTYPES types[] =
++    {
++        {&MEDIATYPE_Video, &MEDIASUBTYPE_RGB32},
++        {&MEDIATYPE_Video, &MEDIASUBTYPE_RGB24},
++        {&MEDIATYPE_Video, &MEDIASUBTYPE_RGB565},
++        {&MEDIATYPE_Video, &MEDIASUBTYPE_RGB555},
++    };
++    static const REGFILTERPINS2 pins[] =
++    {
++        {.nMediaTypes = ARRAY_SIZE(types), .lpMediaType = types},
++        {.nMediaTypes = ARRAY_SIZE(types), .lpMediaType = types, .dwFlags = REG_PINFLAG_B_OUTPUT},
++    };
++    static const REGFILTER2 reg =
++    {
++        .dwVersion = 2,
++        .dwMerit = MERIT_UNLIKELY,
++        .cPins2 = ARRAY_SIZE(pins),
++        .rgPins2 = pins,
++    };
++    static const WCHAR nameW[] = L"Color Space Converter";
++    IFilterMapper2 *mapper;
++    WCHAR path[MAX_PATH];
++    HKEY key, server;
++
++    if (!RegOpenKeyExW(HKEY_CLASSES_ROOT, keyW, 0, KEY_QUERY_VALUE, &key))
++    {
++        RegCloseKey(key);
++        return;
++    }
++
++    if (FAILED(CoCreateInstance(&CLSID_FilterMapper2, NULL, CLSCTX_INPROC_SERVER,
++            &IID_IFilterMapper2, (void **)&mapper)))
++        return;
++    if (FAILED(IFilterMapper2_RegisterFilter(mapper, &CLSID_Colour, nameW, NULL,
++            &CLSID_LegacyAmFilterCategory, NULL, &reg)))
++    {
++        IFilterMapper2_Release(mapper);
++        return;
++    }
++    IFilterMapper2_Release(mapper);
++
++    if (RegCreateKeyExW(HKEY_CLASSES_ROOT, keyW, 0, NULL, 0, KEY_ALL_ACCESS, NULL, &key, NULL))
++        return;
++    RegSetValueExW(key, NULL, 0, REG_SZ, (const BYTE *)nameW, sizeof(nameW));
++    if (!RegCreateKeyExW(key, L"InprocServer32", 0, NULL, 0, KEY_ALL_ACCESS, NULL, &server, NULL))
++    {
++        GetSystemDirectoryW(path, ARRAY_SIZE(path) - 16);
++        wcscat(path, L"\\quartz.dll");
++        RegSetValueExW(server, NULL, 0, REG_SZ, (const BYTE *)path, (wcslen(path) + 1) * sizeof(WCHAR));
++        RegSetValueExW(server, L"ThreadingModel", 0, REG_SZ, (const BYTE *)L"Both", sizeof(L"Both"));
++        RegCloseKey(server);
++    }
++    RegCloseKey(key);
++}

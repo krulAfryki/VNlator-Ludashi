@@ -71,3 +71,21 @@ the owner has compared a few games.
 
 ## Owner: check on the phone
 Nothing special: with the next patch set, a KiriKiri game that draws flow charts or menus with GDI+ should look as before.
+
+## Round 2
+
+Taken (all lab only, nothing run on a phone):
+- `cmd/0003` [tested]: quoted redirection in a pipe wrote the wrong file, `type *.txt` failed, long PATH entries. Repro `repro/cmd-upstream.bat`; `cmd` batch/directory tests unchanged.
+- `quartz/0035` [tested]: CLSID_Colour. 90/90 pairs (`repro/colour-convert.c`), quartz filtergraph/filtermapper/avisplit/videorenderer 10 failures before and after, VNprobe `ds.*` 52/52 with the same filters.
+  Plain C in quartz, not on winegstreamer (no codec involved). No RGB8 input. 16-bit input only checked behind a first converter: the AVI splitter cannot read 16-bit raw AVI. Registered by the first filter graph (the overlay cannot register DLLs).
+- `comdlg32/0002` [tested]: itemdlg 29 -> 27.
+- shell32 (branch `s30/upstream2-shell32`, on top of winref2's `shell32/0001`): 50f326a4 (crash -> returns, `repro/browse-csidl.c`), ad7a877d (2 test failures gone), 6a1df412 (source only).
+  Effect is small; my advice is to leave shell32 out until a VN needs it. Stripped i386 DLL 9.2 MB, 4.5 MB deflated; 7.6 MB of it is icons (RT_ICON). The build already strips it.
+  Packaging cannot shrink it without changing its resources, unless the app rebuilds them from the installed DLL (not checked whether they are identical) [guess].
+
+Not taken: jscript/vbscript (11 changes of behaviour, no VN symptom; jscript:run 40 -> 38, vbscript:run crashed with the new tests before and had 9 failures after, not all commits applied);
+msxml3 (post-11.9 parser rewrite), d3dx9 (native DLLs on the phone), imm32 (no IME), advpack/inseng/itss (no commits), windowscodecs (rejected in round 1), msi, riched20, ole32, oleaut32, comctl32 (candidates, not tested);
+wscript 788054c2 (UTF-16 .vbs) is the first to take if a patch installer's script fails; comdlg32 d29b7e9e/ac9f5c4c (doubled path in CDM_GETFILEPATH, not reproduced: my test hung).
+
+Public bug lists (WineHQ quicksearches for "visual novel", "kirikiri", "rpg maker"): no open regression I could reproduce without the game. To watch: 59748 (winegstreamer assertion on a KiriKiri WMV opening, desktop GStreamer, unconfirmed),
+52755 (Clockwork Ley-Line, black screen, old), 56249 (dsound, Mashiroiro Symphony), 56891 (Tanuki Soft crash at start, 9.12, a fix was posted). Only the lists and these four reports were read; none was run.
