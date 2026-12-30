@@ -90,3 +90,11 @@ Not changed (all in win32u, winex11 or wineserver, or harmless):
 
 **`w6-gdi` gave no data**: Windows refused the probe font (`AddFontMemResourceEx` 0 fonts). Its name table is complete
 now (`w6-font.py`); it needs one more Windows run.
+
+## Runs 13-15 (2026-12-30, evening)
+
+- `w8-env` (dates, drives, memory, display, folders, rights, version): no difference that a launcher would notice.
+- `w6-gdi` with the corrected test font (loaded on both): line heights, average widths, kana widths equal for `lfHeight < 0`. Differences: the advance of proportional glyphs is
+  rounded up by Wine and to the nearest by Windows (600/1000 em at 8 px: 6 against 5), so proportional text is up to 6 % wider at small sizes; glyph outlines differ by one
+  pixel at the edges (no gridfitting difference in metrics); `GetTextExtentExPoint` leaves `dx` behind the fitting characters 0 on Windows; one pixel less line height at
+  `lfHeight` 8 and 40. All in `win32u.so` (unix side): not changed.
