@@ -73,6 +73,54 @@
    ".text": 240534
   }
  },
+ "comdlg32.dll": {
+  "builtin": true,
+  "codemap": true,
+  "exports": 56,
+  "exports_sha256": "55e4e517a05240a1682832e80421c609c7eeb824d7a4268b4739be3b7c7a7058",
+  "formats": [
+   "COFF-ARM64X",
+   "COFF-ARM64EC"
+  ],
+  "imports": {
+   "arm64": [
+    "advapi32.dll",
+    "comctl32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "shell32.dll",
+    "shlwapi.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winspool.drv"
+   ],
+   "ec": [
+    "advapi32.dll",
+    "comctl32.dll",
+    "gdi32.dll",
+    "kernel32.dll",
+    "ntdll.dll",
+    "ole32.dll",
+    "shell32.dll",
+    "shlwapi.dll",
+    "ucrtbase.dll",
+    "user32.dll",
+    "winspool.drv"
+   ]
+  },
+  "imports_sha256": "c30c69d3063f1f6f1b0092288884e3e929f9e6d1e493ccf03e273a1c544fea9c",
+  "sections": {
+   ".a64xrm": 240,
+   ".data": 6072,
+   ".hexpthk": 464,
+   ".pdata": 6336,
+   ".rdata": 188768,
+   ".rsrc": 62671,
+   ".text": 345364
+  }
+ },
  "ddraw.dll": {
   "builtin": true,
   "codemap": true,
