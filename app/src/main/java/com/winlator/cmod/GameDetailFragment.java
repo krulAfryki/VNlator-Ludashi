@@ -119,7 +119,7 @@ public class GameDetailFragment extends Fragment {
                     @Override
                     public void onRemove() {
                         com.winlator.cmod.ui.ThemedAlertHost.confirm((androidx.appcompat.app.AppCompatActivity) requireActivity(), getString(R.string.ui_remove_shortcut_title), getString(R.string.do_you_want_to_remove_this_shortcut), getString(R.string.remove), () -> {
-                            if (shortcut.file.delete()) getParentFragmentManager().popBackStack();
+                            if (shortcut.remove()) getParentFragmentManager().popBackStack();
                         }, true);
                     }
                 }

@@ -2,11 +2,17 @@ package com.winlator.cmod.core
 
 import org.apache.commons.compress.archivers.sevenz.SevenZFile
 import org.apache.commons.compress.archivers.zip.ZipFile
+import org.apache.commons.compress.utils.MultiReadOnlySeekableByteChannel
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
+import java.nio.ByteBuffer
+import java.nio.channels.FileChannel
+import java.nio.channels.SeekableByteChannel
 import java.nio.charset.Charset
+import java.nio.file.StandardOpenOption
+import java.util.Locale
 
 /**
  * Unpacks a game archive next to itself with the file names decoded in the right code page. Japanese zips carry
@@ -34,8 +40,60 @@ object GameArchiveImport {
 
     private class Entry(val name: String, val isDirectory: Boolean, val size: Long)
 
-    fun isZip(file: File) = file.name.endsWith(".zip", true)
-    fun isSupported(file: File) = isZip(file) || file.name.endsWith(".7z", true)
+    /** "game.zip.001" / "game.7z.001": the first part of an archive split into plain slices. */
+    private fun isSplit(file: File) = file.name.endsWith(".001") &&
+        file.name.dropLast(4).let { it.endsWith(".zip", true) || it.endsWith(".7z", true) }
+
+    private fun baseName(file: File) = if (isSplit(file)) file.name.dropLast(4) else file.name
+
+    fun isZip(file: File) = baseName(file).endsWith(".zip", true)
+    fun isSupported(file: File) = isZip(file) || baseName(file).endsWith(".7z", true)
+
+    private fun channel(archive: File): SeekableByteChannel {
+        if (!isSplit(archive)) return FileChannel.open(archive.toPath(), StandardOpenOption.READ)
+        val parts = generateSequence(1) { it + 1 }
+            .map { File(archive.path.dropLast(3) + "%03d".format(Locale.ROOT, it)) }
+            .takeWhile { it.isFile }.toList()
+        return MultiReadOnlySeekableByteChannel.forFiles(*parts.toTypedArray())
+    }
+
+    private fun openZip(archive: File, charset: NameCharset): ZipFile {
+        val channel = channel(archive)
+        return try {
+            ZipFile(channel, archive.name, charset.encoding, true)
+        } catch (e: Throwable) {
+            channel.close()
+            throw e
+        }
+    }
+
+    private fun openSevenZ(archive: File): SevenZFile {
+        val channel = channel(archive)
+        return try {
+            SevenZFile(channel)
+        } catch (e: Throwable) {
+            channel.close()
+            throw e
+        }
+    }
+
+    /**
+     * The code page to offer first: UTF-8 when the unmarked names of a zip are all valid UTF-8 (zips made on
+     * phones, Macs and Linux), which Shift-JIS names practically never are. Japanese otherwise.
+     */
+    fun likelyCharset(archive: File): NameCharset = runCatching {
+        if (!isZip(archive)) return@runCatching NameCharset.JAPANESE
+        openZip(archive, NameCharset.UTF8).use { zip ->
+            var nonAscii = false
+            for (e in zip.entriesInPhysicalOrder) {
+                val raw = e.rawName
+                if (e.generalPurposeBit.usesUTF8ForNames() || raw.all { it >= 0 }) continue
+                nonAscii = true
+                Charsets.UTF_8.newDecoder().decode(ByteBuffer.wrap(raw)) // throws on anything else
+            }
+            if (nonAscii) NameCharset.UTF8 else NameCharset.JAPANESE
+        }
+    }.getOrDefault(NameCharset.JAPANESE)
 
     fun preview(archive: File, charset: NameCharset, limit: Int = 12): Preview {
         val names = ArrayList<String>()
@@ -47,11 +105,11 @@ object GameArchiveImport {
             if (names.size < limit) names.add(entry.name)
         }
         if (isZip(archive)) {
-            ZipFile(archive, charset.encoding, true).use { zip ->
+            openZip(archive, charset).use { zip ->
                 for (e in zip.entriesInPhysicalOrder) add(Entry(e.name, e.isDirectory, e.size))
             }
         } else {
-            SevenZFile(archive).use { seven -> for (e in seven.entries) add(Entry(e.name, e.isDirectory, e.size)) }
+            openSevenZ(archive).use { seven -> for (e in seven.entries) add(Entry(e.name, e.isDirectory, e.size)) }
         }
         return Preview(names, count, bytes)
     }
@@ -91,8 +149,8 @@ object GameArchiveImport {
         freeSpace: (File) -> Long = { it.usableSpace },
         progress: (done: Long, total: Long) -> Unit = { _, _ -> }
     ): File {
-        val zip = if (isZip(archive)) ZipFile(archive, charset.encoding, true) else null
-        val seven = if (zip == null) SevenZFile(archive) else null
+        val zip = if (isZip(archive)) openZip(archive, charset) else null
+        val seven = if (zip == null) openSevenZ(archive) else null
         try {
             val entries = ArrayList<Entry>()
             val zipEntries = zip?.entriesInPhysicalOrder?.toList().orEmpty()
@@ -111,9 +169,10 @@ object GameArchiveImport {
             if (total + SPACE_MARGIN > freeSpace(parent)) throw ArchiveProblem(Problem.NO_SPACE)
 
             val topFolder = commonTopFolder(kept.map { segments[it] to entries[it].isDirectory })
-            val name = ShortcutCreator.sanitizeName(topFolder ?: archive.name.substringBeforeLast('.'))
+            val name = ShortcutCreator.sanitizeName(topFolder ?: baseName(archive).substringBeforeLast('.'))
+            // Left over from extractions that were killed; they are hidden and can take gigabytes.
+            parent.listFiles().orEmpty().filter { it.name.startsWith(TEMP_PREFIX) }.forEach { FileOps.delete(it) }
             val temp = File(parent, TEMP_PREFIX + name)
-            temp.deleteRecursively() // left over from an extraction that was killed
             if (!temp.mkdirs()) throw IOException("Cannot create ${temp.path}")
             var finished = false
             try {
@@ -166,6 +225,17 @@ object GameArchiveImport {
             } finally {
                 if (!finished) temp.deleteRecursively()
             }
+        } catch (e: OutOfMemoryError) {
+            // A dictionary of hundreds of MB, as "ultra" settings use, does not fit in the app.
+            throw ArchiveProblem(Problem.UNSUPPORTED, "not enough memory")
+        } catch (e: ArchiveProblem) {
+            throw e
+        } catch (e: IOException) {
+            val message = e.message.orEmpty()
+            // BCJ2 (7-Zip "ultra") and PPMd.
+            if (seven != null && (message.startsWith("Multi input/output") || message.startsWith("Unsupported compression")))
+                throw ArchiveProblem(Problem.UNSUPPORTED, if (message.startsWith("Multi")) "BCJ2" else "PPMd")
+            throw e
         } finally {
             zip?.close()
             seven?.close()

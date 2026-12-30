@@ -21,6 +21,7 @@
     <string name="vnlib_scanning">Looking for games</string>
     <string name="vnlib_adding">Adding games</string>
     <string name="vnlib_no_games">No new games found. Already in the library: %1$d.</string>
+    <string name="vnlib_paste_into_itself">A folder cannot be pasted into itself.</string>
     <string name="vnlib_found_games">Games found: %1$d</string>
     <string name="vnlib_already_in_library">Already in the library and not listed: %1$d</string>
     <string name="vnlib_container">Container: %1$s</string>

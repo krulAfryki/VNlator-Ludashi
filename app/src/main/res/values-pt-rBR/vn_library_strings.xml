@@ -21,6 +21,7 @@
     <string name="vnlib_scanning">Procurando jogos</string>
     <string name="vnlib_adding">Adicionando jogos</string>
     <string name="vnlib_no_games">Nenhum jogo novo encontrado. Já na biblioteca: %1$d.</string>
+    <string name="vnlib_paste_into_itself">Uma pasta não pode ser colada dentro dela mesma.</string>
     <string name="vnlib_found_games">Jogos encontrados: %1$d</string>
     <string name="vnlib_already_in_library">Já na biblioteca e não listados: %1$d</string>
     <string name="vnlib_container">Contêiner: %1$s</string>

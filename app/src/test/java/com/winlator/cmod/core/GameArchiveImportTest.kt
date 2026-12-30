@@ -111,4 +111,46 @@ class GameArchiveImportTest {
         assertEquals("hello", File(result, "a.txt").readText())
         assertEquals("", File(result, "empty").readText())
     }
+
+    @Test fun splitArchivesAreReadFromTheirFirstPart() {
+        val whole = cp932Zip("Split.zip", "a.exe" to "MZ".repeat(400), "data/b" to "b".repeat(400)).readBytes()
+        val folder = temporary.newFolder()
+        whole.toList().chunked(300).forEachIndexed { i, part ->
+            File(folder, "Split.zip.%03d".format(i + 1)).writeBytes(part.toByteArray())
+        }
+        val first = File(folder, "Split.zip.001")
+        assertTrue(GameArchiveImport.isSupported(first))
+        assertFalse(GameArchiveImport.isSupported(File(folder, "Split.zip.002")))
+        val result = GameArchiveImport.extract(first, japanese, temporary.newFolder())
+        assertEquals("Split", result.name)
+        assertEquals("b".repeat(400), File(result, "data/b").readText())
+
+        val seven = File(folder, "s.7z")
+        SevenZOutputFile(seven).use { out ->
+            val source = temporary.newFile("game.exe").apply { writeText("MZ".repeat(500)) }
+            out.putArchiveEntry(out.createArchiveEntry(source, "game.exe"))
+            out.write(source.readBytes())
+            out.closeArchiveEntry()
+        }
+        seven.readBytes().toList().chunked(64).forEachIndexed { i, part ->
+            File(folder, "Big.7z.%03d".format(i + 1)).writeBytes(part.toByteArray())
+        }
+        val unpacked = GameArchiveImport.extract(File(folder, "Big.7z.001"), japanese, temporary.newFolder())
+        assertEquals("Big", unpacked.name)
+        assertEquals("MZ".repeat(500), File(unpacked, "game.exe").readText())
+    }
+
+    @Test fun offersUtf8ForUnmarkedUtf8Names() {
+        fun zip(name: String, encoding: String) = temporary.newFile(name).also { file ->
+            ZipArchiveOutputStream(file).use { out ->
+                out.setEncoding(encoding)
+                out.setUseLanguageEncodingFlag(false)
+                out.putArchiveEntry(ZipArchiveEntry("ゲーム/表示.exe"))
+                out.closeArchiveEntry()
+            }
+        }
+        assertEquals(GameArchiveImport.NameCharset.UTF8, GameArchiveImport.likelyCharset(zip("u.zip", "UTF-8")))
+        assertEquals(japanese, GameArchiveImport.likelyCharset(zip("j.zip", "windows-31j")))
+        assertEquals(japanese, GameArchiveImport.likelyCharset(cp932Zip("a.zip", "a" to "a")))
+    }
 }

@@ -18,11 +18,12 @@ object GameScanner {
         "unins", "uninst", "アンインスト", "インストール", "設定", "setup", "config", "setting", "vcredist", "vc_redist",
         "dxsetup", "dxwebsetup", "directx", "dotnet", "ndp4", "crashhandler", "crashreport", "crashpad", "crashsender",
         "redist", "oalinst", "xnafx", "physx", "notification_helper", "破損チェック", "ファイルチェック", "サポートツール",
-        "アップデート", "update"
+        "アップデート", "update", "unwise", "wmfdist", "認証", "ユーザー登録", "ユーザ登録", "マニュアル"
     )
     private val EXCLUDED_NAMES = setOf(
         "install", "installer", "bhvc", "python", "pythonw", "zsync", "zsyncmake", "ffmpeg", "createdump", "elevate",
-        "7z", "7za", "unzip", "touchup", "cleanup", "register", "activation", "steamcmd"
+        "7z", "7za", "unzip", "touchup", "cleanup", "register", "activation", "steamcmd",
+        "manual", "readme", "_isdel"
     )
     private val EXCLUDED_DIRS = listOf("redist", "directx", "vcredist", "__installer", "support", "dotnet")
     private val ENGINE_EXES = setOf(

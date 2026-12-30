@@ -773,14 +773,7 @@ public class ShortcutsFragment extends Fragment {
         }
         else if (LibraryComposeHost.ACTION_REMOVE.equals(action)) {
             com.winlator.cmod.ui.ThemedAlertHost.confirm((androidx.appcompat.app.AppCompatActivity) requireActivity(), getString(R.string.ui_remove_shortcut_title), getString(R.string.do_you_want_to_remove_this_shortcut), getString(R.string.remove), () -> {
-                boolean fileDeleted = shortcut.file.delete();
-                try {
-                    String basePath = shortcut.file.getPath().substring(0, shortcut.file.getPath().lastIndexOf("."));
-                    new File(basePath + ".lnk").delete();
-                    new File(basePath + ".bat").delete();
-                } catch (Exception ignored) {}
-
-                if (fileDeleted) {
+                if (shortcut.remove()) {
                     disableShortcutOnScreen(requireContext(), shortcut);
                     loadShortcutsList();
                     Toast.makeText(context, com.winlator.cmod.ui.UiStrings.get(com.winlator.cmod.R.string.ui_shortcut_removed), Toast.LENGTH_SHORT).show();

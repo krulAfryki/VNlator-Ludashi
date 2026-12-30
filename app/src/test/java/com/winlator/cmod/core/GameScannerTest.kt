@@ -17,7 +17,8 @@ class GameScannerTest {
     @Test fun excludesToolsThatNeverStartTheGame() {
         for (name in listOf("unins000.exe", "Uninstall.exe", "アンインストール.exe", "設定.exe", "環境設定ツール.exe", "Setup.exe",
                 "config.exe", "cs2conf.exe", "vcredist_x86.exe", "dxsetup.exe", "UnityCrashHandler64.exe", "BHVC.exe",
-                "_CommonRedist/game.exe", "DirectX/foo.exe")) {
+                "_CommonRedist/game.exe", "DirectX/foo.exe", "UNWISE.EXE", "wmfdist11.exe", "認証ツール.exe", "ユーザー登録.exe",
+                "manual.exe", "オンラインマニュアル.exe", "ReadMe.exe")) {
             assertTrue(name, GameScanner.isExcluded(name))
         }
         for (name in listOf("game.exe", "SiglusEngine.exe", "BGI.exe", "蛟の巫女.exe", "bin/start.exe")) {

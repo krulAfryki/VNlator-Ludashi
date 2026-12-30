@@ -2,6 +2,9 @@ package com.winlator.cmod.ui.filemanager;
 
 import com.winlator.cmod.ui.UiStrings;
 import com.winlator.cmod.R;
+import com.winlator.cmod.core.FileOps;
+
+import kotlin.Unit;
 import android.content.Context;
 import android.content.Intent;
 import android.os.Environment;
@@ -24,8 +27,6 @@ import com.winlator.cmod.ui.ThemedProgressHost;
 import com.winlator.cmod.xenvironment.ImageFs;
 
 import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.io.PrintWriter;
@@ -34,7 +35,6 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 // File Manager screen logic — formerly FileManagerFragment. Same behaviour; it is now a plain
@@ -737,12 +737,16 @@ public class FileManagerController {
 
         final File source = clipboardFile;
         File dest = new File(currentDir, source.getName());
-        if (dest.exists()) {
+        FileOps.Problem problem = FileOps.problem(source, dest);
+        if (problem == FileOps.Problem.INTO_ITSELF) {
+            WinToast.show(activity, UiStrings.get(R.string.vnlib_paste_into_itself), Toast.LENGTH_LONG);
+        } else if (problem != null) {
+            // Pasted where it already is, or over a folder that holds it: only a copy under another name makes sense.
+            if (isCutOperation && problem == FileOps.Problem.SAME) finishPaste(true);
+            else executePaste(source, getUniqueDestination(currentDir, source.getName()));
+        } else if (dest.exists()) {
             List<ThemedAlertHost.Option> options = new ArrayList<>();
-            options.add(new ThemedAlertHost.Option("Replace", () -> {
-                deleteRecursive(dest);
-                executePaste(source, dest);
-            }, true));
+            options.add(new ThemedAlertHost.Option("Replace", () -> executePaste(source, dest), true));
             options.add(new ThemedAlertHost.Option("Rename", () ->
                     executePaste(source, getUniqueDestination(currentDir, source.getName()))));
             ThemedAlertHost.choice(activity, "File Conflict",
@@ -751,7 +755,6 @@ public class FileManagerController {
             executePaste(source, dest);
         }
     }
-
     private File getUniqueDestination(File dir, String name) {
         File dest = new File(dir, name);
         if (!dest.exists()) return dest;
@@ -771,33 +774,32 @@ public class FileManagerController {
     }
 
     private void executePaste(File source, File dest) {
-        if (isCutOperation && source.renameTo(dest)) {
+        final boolean move = isCutOperation;
+        if (move && !dest.exists() && source.renameTo(dest)) {
             WinToast.show(activity, UiStrings.get(R.string.ui_moved_instantly), Toast.LENGTH_SHORT);
             finishPaste(true);
             return;
         }
 
-        showProgressDialog(isCutOperation ? "Moving..." : "Copying...");
+        showProgressDialog(move ? "Moving..." : "Copying...");
         isOperationCancelled = false;
         new Thread(() -> {
             try {
-                long totalBytes = getFolderSize(source);
-                AtomicLong copiedBytes = new AtomicLong(0);
-                copyRecursiveWithProgress(source, dest, totalBytes, copiedBytes);
-                if (isCutOperation && !isOperationCancelled) {
-                    long srcSize = getFolderSize(source);
-                    long dstSize = getFolderSize(dest);
-                    if (srcSize > 0 && srcSize == dstSize && source.canRead()) deleteRecursive(source);
-                    else throw new IOException("Safety Stop: Sizes mismatch (" + srcSize + " vs " + dstSize + ") or source unreadable.");
-                }
+                final long totalBytes = FileOps.size(source);
+                final long[] copied = {0};
+                final boolean done = FileOps.paste(source, dest, move, () -> isOperationCancelled, length -> {
+                    long before = copied[0];
+                    copied[0] += length;
+                    if (copied[0] >> 20 > before >> 20) updateProgress(copied[0], totalBytes);
+                    return Unit.INSTANCE;
+                });
                 new Handler(Looper.getMainLooper()).post(() -> {
                     dismissProgressDialog();
-                    if (!isOperationCancelled) {
+                    if (done) {
                         WinToast.show(activity, UiStrings.get(R.string.ui_success), Toast.LENGTH_SHORT);
-                        finishPaste(isCutOperation);
+                        finishPaste(move);
                     } else {
                         WinToast.show(activity, UiStrings.get(R.string.ui_cancelled), Toast.LENGTH_SHORT);
-                        deleteRecursive(dest);
                         loadDirectory(currentDir);
                     }
                 });
@@ -806,7 +808,6 @@ public class FileManagerController {
                 new Handler(Looper.getMainLooper()).post(() -> {
                     dismissProgressDialog();
                     WinToast.show(activity, UiStrings.get(R.string.ui_error_source_preserved, errorMsg), Toast.LENGTH_LONG);
-                    deleteRecursive(dest);
                     loadDirectory(currentDir);
                 });
             }
@@ -833,66 +834,6 @@ public class FileManagerController {
         int percent = total > 0 ? (int) ((current * 100) / total) : 0;
         final String status = formatSize(current) + " / " + formatSize(total);
         new Handler(Looper.getMainLooper()).post(() -> ThemedProgressHost.update(progressOverlay, percent, status));
-    }
-
-    private long getFolderSize(File file) {
-        long size = 0;
-        if (file.isDirectory()) {
-            File[] files = file.listFiles();
-            if (files != null) for (File child : files) size += getFolderSize(child);
-        } else {
-            size = file.length();
-        }
-        return size;
-    }
-
-    private void copyRecursiveWithProgress(File src, File dst, long totalBytes, AtomicLong copiedBytes) throws IOException {
-        if (isOperationCancelled) return;
-        if (src.isDirectory()) {
-            if (!dst.exists() && !dst.mkdirs()) throw new IOException("Failed to create dir: " + dst.getName());
-            String[] children = src.list();
-            if (children != null) {
-                for (String child : children) {
-                    copyRecursiveWithProgress(new File(src, child), new File(dst, child), totalBytes, copiedBytes);
-                }
-            }
-        } else {
-            copyFileSafe(src, dst, totalBytes, copiedBytes);
-        }
-    }
-
-    private void copyFileSafe(File source, File dest, long totalBytes, AtomicLong totalCopied) throws IOException {
-        FileInputStream in = null;
-        FileOutputStream out = null;
-        try {
-            in = new FileInputStream(source);
-            out = new FileOutputStream(dest);
-            byte[] buffer = new byte[8192];
-            int len;
-            long oneMb = 1024 * 1024;
-
-            while ((len = in.read(buffer)) > 0) {
-                if (isOperationCancelled) break;
-                out.write(buffer, 0, len);
-                long oldTotal = totalCopied.get();
-                long newTotal = totalCopied.addAndGet(len);
-                if ((newTotal / oneMb) > (oldTotal / oneMb)) updateProgress(newTotal, totalBytes);
-            }
-            out.flush();
-            out.getFD().sync();
-        } finally {
-            if (in != null) in.close();
-            if (out != null) out.close();
-        }
-    }
-
-    private boolean deleteRecursive(File fileOrDirectory) {
-        boolean allDeleted = true;
-        if (fileOrDirectory.isDirectory()) {
-            File[] children = fileOrDirectory.listFiles();
-            if (children != null) for (File child : children) allDeleted &= deleteRecursive(child);
-        }
-        return fileOrDirectory.delete() && allDeleted;
     }
 
     private void renameFile(File file) {
@@ -924,10 +865,15 @@ public class FileManagerController {
 
     private void confirmDelete(File file) {
         ThemedAlertHost.confirm(activity, "Delete", "Are you sure you want to delete " + file.getName() + "?", "Delete", () -> {
-            boolean deleted = deleteRecursive(file);
-            loadDirectory(currentDir);
-            if (deleted) WinToast.show(activity, UiStrings.get(R.string.ui_deleted_file, file.getName()), Toast.LENGTH_SHORT);
-            else WinToast.show(activity, UiStrings.get(R.string.ui_couldnt_delete_file, file.getName()), Toast.LENGTH_LONG);
+            // A game folder has thousands of files: not on the UI thread.
+            new Thread(() -> {
+                boolean deleted = FileOps.delete(file);
+                new Handler(Looper.getMainLooper()).post(() -> {
+                    loadDirectory(currentDir);
+                    if (deleted) WinToast.show(activity, UiStrings.get(R.string.ui_deleted_file, file.getName()), Toast.LENGTH_SHORT);
+                    else WinToast.show(activity, UiStrings.get(R.string.ui_couldnt_delete_file, file.getName()), Toast.LENGTH_LONG);
+                });
+            }).start();
         }, true);
     }
 

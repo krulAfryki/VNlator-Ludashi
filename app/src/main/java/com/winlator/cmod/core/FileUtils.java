@@ -168,6 +168,16 @@ public abstract class FileUtils {
         else return targetFile.length() == 0;
     }
 
+    // One transferTo call moves at most 2147479552 bytes on Linux: larger files were cut off silently.
+    static void transfer(FileChannel in, FileChannel out) throws IOException {
+        long size = in.size(), done = 0;
+        while (done < size) {
+            long moved = in.transferTo(done, size - done, out);
+            if (moved <= 0) throw new IOException("Copy stopped at " + done + " of " + size);
+            done += moved;
+        }
+    }
+
     public static boolean copy(File srcFile, File dstFile) {
         return copy(srcFile, dstFile, null);
     }
@@ -193,7 +203,7 @@ public abstract class FileUtils {
 
             try (FileChannel inChannel = (new FileInputStream(srcFile)).getChannel();
                  FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
-                inChannel.transferTo(0, inChannel.size(), outChannel);
+                transfer(inChannel, outChannel);
 
                 if (callback != null) callback.call(dstFile);
                 return dstFile.exists();
@@ -228,7 +238,7 @@ public abstract class FileUtils {
 
                 try (FileChannel inChannel = (new FileInputStream(sourceFile)).getChannel();
                      FileChannel outChannel = (new FileOutputStream(dstFile)).getChannel()) {
-                    inChannel.transferTo(0, inChannel.size(), outChannel);
+                    transfer(inChannel, outChannel);
 
                     if (callback != null) callback.call(dstFile);
                     return dstFile.exists();

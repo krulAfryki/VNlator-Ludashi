@@ -276,6 +276,22 @@ public class Shortcut {
         saveData();
     }
 
+    /**
+     * Removes the library entry. The Windows link and script of the same name go too: a .lnk that stays makes
+     * ContainerManager.loadShortcuts write the entry again.
+     */
+    public boolean remove() {
+        return removeFiles(file);
+    }
+
+    static boolean removeFiles(File desktopFile) {
+        if (!desktopFile.delete()) return false;
+        String base = desktopFile.getPath().substring(0, desktopFile.getPath().lastIndexOf('.'));
+        new File(base + ".lnk").delete();
+        new File(base + ".bat").delete();
+        return true;
+    }
+
     public boolean cloneToContainer(Container newContainer) {
         try {
             // Never replace a shortcut (and its settings) that the other container already has.

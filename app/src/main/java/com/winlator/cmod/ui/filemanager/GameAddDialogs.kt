@@ -146,7 +146,8 @@ internal fun archiveError(context: Context, error: Exception): String {
 @OptIn(ExperimentalLayoutApi::class)
 internal fun showArchiveDialog(activity: AppCompatActivity, archive: File, onExtract: (GameArchiveImport.NameCharset) -> Unit) {
     val zip = GameArchiveImport.isZip(archive)
-    val charset = mutableStateOf(GameArchiveImport.NameCharset.JAPANESE)
+    // Reads only the zip's directory; a 7z has its names in Unicode.
+    val charset = mutableStateOf(GameArchiveImport.likelyCharset(archive))
     ThemedAlertHost.custom(activity, dismissOnOutsideTap = true) { dismiss ->
         val selected = charset.value
         val preview by produceState<Result<GameArchiveImport.Preview>?>(null, selected) {

@@ -59,7 +59,8 @@ public abstract class ImageFsInstaller {
         return success;
     }
 
-    public static void installWineFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
+    /** False when a bundled runtime could not be unpacked (usually a full disk): the system is then not installed. */
+    public static boolean installWineFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
         String[] versions = activity.getResources().getStringArray(R.array.wine_entries);
         File rootDir = ImageFs.find(activity).getRootDir();
         final byte compressionRatio = 22;
@@ -76,7 +77,7 @@ public abstract class ImageFsInstaller {
             final long contentLength = (long)(FileUtils.getSize(activity, assetName) * (100.0f / (zstd ? compressionRatio : 10)));
             AtomicLong totalSizeRef = new AtomicLong();
 
-            TarCompressorUtils.extract(type, activity, assetName, outFile, (file, size) -> {
+            boolean unpacked = TarCompressorUtils.extract(type, activity, assetName, outFile, (file, size) -> {
                 if (size > 0) {
                     long totalSize = totalSizeRef.addAndGet(size);
                     final int progress = (int)(((float)totalSize / contentLength) * 100);
@@ -84,7 +85,10 @@ public abstract class ImageFsInstaller {
                 }
                 return file;
             });
+            // A build without the archive (developers) has nothing to unpack.
+            if (!unpacked && FileUtils.getSize(activity, assetName) > 0) return false;
          }
+        return true;
     }
 
     public static void installDriversFromAssets(final DownloadProgressDialog dialog, final AppCompatActivity activity) {
@@ -135,8 +139,9 @@ public abstract class ImageFsInstaller {
                 return file;
             });
 
+            // The version file says "installed": only write it when the runtime is there too.
+            success = success && installWineFromAssets(dialog, activity);
             if (success) {
-                installWineFromAssets(dialog, activity);
                 installDriversFromAssets(dialog, activity);
                 imageFs.createImgVersionFile(LATEST_VERSION);
                 FileUtils.symlink("libSDL2-2.0.so", new File(imageFs.getLibDir(), "libSDL2-2.0.so.0").getAbsolutePath());
@@ -188,8 +193,8 @@ public abstract class ImageFsInstaller {
                         return file;
                     });
 
+            success = success && installWineFromAssets(null, activity);
             if (success) {
-                installWineFromAssets(null, activity);
                 activity.runOnUiThread(() -> silentInstall.progress(88));
                 installDriversFromAssets(null, activity);
                 activity.runOnUiThread(() -> silentInstall.progress(96));
