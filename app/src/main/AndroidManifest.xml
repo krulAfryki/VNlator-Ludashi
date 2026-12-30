@@ -131,7 +131,7 @@
             android:launchMode="singleTask"
             android:supportsPictureInPicture="true"
             android:screenOrientation="sensorLandscape"
-            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection|uiMode|fontScale|touchscreen|mcc|mnc"
+            android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|density|navigation|locale|layoutDirection|uiMode|fontScale|touchscreen|mcc|mnc|colorMode|fontWeightAdjustment|grammaticalGender"
             android:exported="true" />
 
         <activity

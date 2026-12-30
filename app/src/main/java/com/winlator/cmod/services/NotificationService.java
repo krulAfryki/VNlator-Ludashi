@@ -33,6 +33,21 @@ public class NotificationService extends Service {
         return isRunning;
     }
 
+    /**
+     * Keeps the process in the foreground group while a game is loaded: without the service Android
+     * ends a game in the background like any cached app. MainActivity starts it, but a home-screen or
+     * launcher shortcut opens the game without it. True if this call started it.
+     */
+    public static boolean startKeepAlive(android.content.Context context) {
+        if (isRunning) return false;
+        // Without the permission the service stops itself before startForeground, which Android punishes.
+        if (Build.VERSION.SDK_INT >= 33
+                && ContextCompat.checkSelfPermission(context, android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) return false;
+        ContextCompat.startForegroundService(context, new Intent(context, NotificationService.class));
+        return true;
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         // Handle Exit before checking the notification permission. The action must still

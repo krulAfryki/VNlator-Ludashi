@@ -764,6 +764,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 .addAction(R.drawable.icon_exit, getString(R.string.ui_exit), com.winlator.cmod.services.NotificationService.exitPendingIntent(this));
 
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, builder.build());
+        startedKeepAlive = com.winlator.cmod.services.NotificationService.startKeepAlive(this);
 
         startPhases.mark("setup");
         Runnable runnable = () -> {
@@ -1479,9 +1480,14 @@ public class XServerDisplayActivity extends AppCompatActivity {
         }
     }
 
+    /** This game started the keep-alive service and takes it down again. */
+    private boolean startedKeepAlive;
+
     @Override
     protected void onDestroy() {
         NotificationManagerCompat.from(this).cancel(NOTIFICATION_ID);
+        if (startedKeepAlive && isFinishing())
+            stopService(new Intent(this, com.winlator.cmod.services.NotificationService.class));
         runtimeStatusProbeStopped = true;
         if (runtimeStatusProbeThread != null) runtimeStatusProbeThread.interrupt();
         com.winlator.cmod.core.VnPerfLog.stop();
@@ -1857,7 +1863,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                             : container == null ? "" : container.getCPUList(true) + "/" + container.getCPUListWoW64(true) + "(container)")
                     + " memoryOrder=" + com.winlator.cmod.box64.MemoryOrder.report()
                     + " vnMediaDebug=" + com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences));
-            com.winlator.cmod.core.VnPerfLog.start(isNativeX11Enabled()
+            com.winlator.cmod.core.VnPerfLog.start(this, isNativeX11Enabled()
                     ? (com.winlator.cmod.widget.NativeX11View) xServerView : null);
         }
 

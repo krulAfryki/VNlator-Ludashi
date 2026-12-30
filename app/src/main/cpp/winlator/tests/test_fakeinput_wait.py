@@ -24,6 +24,15 @@ def run(root):
         reuse = temp / 'test-reuse'
         subprocess.run(flags + [str(root/'tests/test_fakeinput_wait_reuse.cpp'), '-o', str(reuse)], check=True)
         subprocess.run([str(reuse)], env=env, check=True, timeout=5)
+        # Optimised and without sanitisers, like the shipped library: timing decides these.
+        plain = temp / 'libfakeinput-plain.so'
+        subprocess.run(['g++', '-std=c++20', '-O2', '-U_FORTIFY_SOURCE', '-pthread', '-I', str(root),
+                        '-shared', '-fPIC', '-fvisibility=hidden', str(temp/'fakeinput.cpp'), '-ldl', '-o', str(plain)], check=True)
+        locks = temp / 'test-locks'
+        subprocess.run(['g++', '-O2', '-U_FORTIFY_SOURCE', '-pthread', str(root/'tests/test_fakeinput_locks.cpp'),
+                        '-o', str(locks)], check=True)
+        for mode in ('signal', 'fork'):
+            subprocess.run([str(locks), mode], env=dict(env, LD_PRELOAD=str(plain)), check=True, timeout=60)
 
 if __name__ == '__main__':
     run(pathlib.Path(__file__).resolve().parents[1])

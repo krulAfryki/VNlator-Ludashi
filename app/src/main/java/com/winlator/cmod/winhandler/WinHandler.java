@@ -1,5 +1,6 @@
 package com.winlator.cmod.winhandler;
 
+import com.winlator.cmod.widget.InputControlsView;
 import android.content.SharedPreferences;
 import android.util.Log;
 import android.view.KeyEvent;
@@ -71,7 +72,7 @@ public class WinHandler {
     private static final int MAX_CONTROLLERS = 4;
     private static final int OSC_DEVICE_ID = -1;
     private FakeInputWriter[] writers = new FakeInputWriter[MAX_CONTROLLERS];
-    private Map<Integer, Integer> deviceToSlot = new HashMap<>();
+    private Map<Integer, Integer> deviceToSlot = new java.util.concurrent.ConcurrentHashMap<>() /* also read by the rumble thread */;
     private Set<Integer> usedSlots = new HashSet<>();
     private String fakeInputBasePath;
     private LocalServerSocket vibrationServer;
@@ -365,7 +366,8 @@ public class WinHandler {
                             triggerVibration(strong, weak, durationMs, slot);
                         }
                         client.close();
-                    } catch (IOException e) {
+                    } catch (IOException | RuntimeException e) {
+                        // A vibrator can refuse a request: the game keeps running.
                         Log.e("WinHandler", "Vibration client error: " + e.getMessage());
                     }
                 }
@@ -545,6 +547,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
                 // currentController = null; // No longer needed
                 // Maybe clear all controllers or reset mapping?
                 // For now, doing nothing is safest as mapping is sticky.
+                break;
             }
             case RequestCodes.CURSOR_POS_FEEDBACK: {
                 short x = receiveData.getShort();
@@ -599,7 +602,9 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
     }
 
     public void sendGamepadState() {
-        final ControlsProfile profile = activity.getInputControlsView().getProfile();
+        // Not built yet while a portrait screen waits for the rotation.
+        final InputControlsView controls = activity.getInputControlsView();
+        final ControlsProfile profile = controls != null ? controls.getProfile() : null;
         if (profile == null) {
             releaseSlot(OSC_DEVICE_ID);
             return;
@@ -607,7 +612,7 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
         final GamepadState gamepadState = profile.getGamepadState();
         final boolean useVirtualGamepad = profile.isVirtualGamepad()
-                && activity.getInputControlsView().isShowTouchscreenControls();
+                && controls.isShowTouchscreenControls();
 
         if (useVirtualGamepad) {
             int slot = assignSlot(OSC_DEVICE_ID);
@@ -624,7 +629,8 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
         if (controller == null)
             return;
 
-        ControlsProfile profile = activity.getInputControlsView().getProfile();
+        InputControlsView controls = activity.getInputControlsView();
+        ControlsProfile profile = controls != null ? controls.getProfile() : null;
         if (profile != null) {
             ExternalController profileController = profile.getController(controller.getDeviceId());
             if (profileController != null && profileController.getControllerBindingCount() > 0) {
@@ -708,6 +714,13 @@ public void setVibrationEnabledForSlot(int slot, boolean enabled) {
 
         vibrationRunning = false;
         if (vibrationServer != null) {
+            // close() alone leaves accept() waiting and the socket name taken, so the next game
+            // in this process would get no rumble (tools/vnlab/repro/listen-close.py).
+            try {
+                android.system.Os.shutdown(vibrationServer.getFileDescriptor(), android.system.OsConstants.SHUT_RDWR);
+            } catch (android.system.ErrnoException | RuntimeException e) {
+                Log.w("WinHandler", "Could not stop the vibration listener", e);
+            }
             try {
                 vibrationServer.close();
             } catch (IOException e) {

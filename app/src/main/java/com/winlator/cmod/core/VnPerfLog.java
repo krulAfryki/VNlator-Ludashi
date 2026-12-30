@@ -31,6 +31,7 @@ public final class VnPerfLog {
     private static Thread thread;
     private static volatile boolean running;
     private static boolean capturing;
+    private static volatile android.os.PowerManager powerManager;
 
     private VnPerfLog() {}
 
@@ -39,9 +40,10 @@ public final class VnPerfLog {
         return preferences.getBoolean(PREF_KEY, false) || VnMediaDebug.isFullEnabled(preferences);
     }
 
-    public static synchronized void start(NativeX11View view) {
+    public static synchronized void start(android.content.Context context, NativeX11View view) {
         if (running) return;
         running = true;
+        powerManager = (android.os.PowerManager) context.getSystemService(android.content.Context.POWER_SERVICE);
         if (view != null) {
             NativeX11View.setDiagnosticsCapture(true);
             capturing = true;
@@ -146,6 +148,8 @@ public final class VnPerfLog {
             String clocks = readClocks(cores);
             if (clocks != null) log(clocks);
             log(readGpu());
+            String thermal = readThermal();
+            if (thermal != null) log(thermal);
             android.view.Display display = view != null ? view.getDisplay() : null;
             if (display != null) {
                 int[] buffer = view.getBufferSize();
@@ -183,6 +187,18 @@ public final class VnPerfLog {
             previous = current;
             previousTime = now;
         }
+    }
+
+    /** Whether the phone is throttling: status 0 none ... 6 shutdown; headroom 1.0 = throttling starts. */
+    private static String readThermal() {
+        android.os.PowerManager power = powerManager;
+        if (power == null || android.os.Build.VERSION.SDK_INT < 29) return null;
+        String line = "thermal: status=" + power.getCurrentThermalStatus();
+        if (android.os.Build.VERSION.SDK_INT >= 30) {
+            float headroom = power.getThermalHeadroom(10);
+            if (!Float.isNaN(headroom)) line += String.format(Locale.US, " headroom_10s=%.2f", headroom);
+        }
+        return line;
     }
 
     /** CPU time of every thread of every process we can read (our own uid). */

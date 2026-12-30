@@ -38,7 +38,10 @@
 static std::mutex controller_mutex;
 static std::atomic<size_t> controller_count{0};
 static std::unordered_map<int, std::shared_ptr<const std::string>> controller_map;
+// This library sits in every Wine process, and write()/close() run in signal handlers and between
+// fork() and exec(): where no controller is open (all but the input host) no hook may lock.
 static std::shared_ptr<const std::string> controller_event(int fd) {
+    if (!controller_count.load(std::memory_order_relaxed)) return nullptr;
     std::lock_guard<std::mutex> lock(controller_mutex);
     auto it = controller_map.find(fd);
     return it == controller_map.end() ? nullptr : it->second;
@@ -488,7 +491,7 @@ EXPORT int ioctl(int fd, int op, ...) {
 
 EXPORT int close(int fd) {
     if (!my_close) *(void **)&my_close = dlsym(RTLD_NEXT, "close");
-    {
+    if (controller_count.load(std::memory_order_relaxed)) {
         std::lock_guard<std::mutex> lock(controller_mutex);
         controller_map.erase(fd);
         controller_count.store(controller_map.size(), std::memory_order_relaxed);
