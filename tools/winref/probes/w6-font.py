@@ -18,7 +18,7 @@ fb.setupCharacterMap({32: "space", 65: "A", 87: "W", 105: "i", 0x3042: "uni3042"
 fb.setupGlyf({n: rect(*b) if b else TTGlyphPen(None).glyph() for n, (a, b) in G.items()})
 fb.setupHorizontalMetrics({n: (a, b[0] if b else 0) for n, (a, b) in G.items()})
 fb.setupHorizontalHeader(ascent=880, descent=-120, lineGap=90)
-fb.setupNameTable({"familyName": "W6Probe", "styleName": "Regular"})
+fb.setupNameTable({"familyName": "W6Probe", "styleName": "Regular", "uniqueFontIdentifier": "W6Probe Regular 1.0", "fullName": "W6Probe", "psName": "W6Probe-Regular", "version": "Version 1.0"})
 fb.setupOS2(sTypoAscender=880, sTypoDescender=-120, sTypoLineGap=90, usWinAscent=900, usWinDescent=200,
             xAvgCharWidth=600, ulCodePageRange1=(1 << 0) | (1 << 17), sxHeight=500, sCapHeight=700)
 fb.setupPost()
