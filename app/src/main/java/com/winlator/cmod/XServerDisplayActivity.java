@@ -322,6 +322,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        startPhases = com.winlator.cmod.core.StartPhases.begin();
         super.onCreate(savedInstanceState);
         AppUtils.hideSystemUI(this);
         AppUtils.keepScreenOn(this);
@@ -673,6 +674,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             @Override
             public void onUpdateWindowContent(Window window) {
                 if (!winStarted[0] && window.isApplicationWindow()) {
+                    startPhases.picture();
                     applyCursorVisibility();
                     preloaderDialog.closeOnUiThread();
                     winStarted[0] = true;
@@ -765,6 +767,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
         NotificationManagerCompat.from(this).notify(NOTIFICATION_ID, builder.build());
 
+        startPhases.mark("setup");
         Runnable runnable = () -> {
             if (exiting.get()) return;
             setupUI();
@@ -773,6 +776,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
 
                 simulateConfirmInputControlsDialog();
             }
+            startPhases.mark("ui");
             Executors.newSingleThreadExecutor().execute(() -> {
                 synchronized (startupLock) {
                     if (exiting.get()) return;
@@ -780,7 +784,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     com.winlator.cmod.core.WinePatchOverlay.apply(this, wineInfo);
                     String patchStatus = com.winlator.cmod.core.WinePatchOverlay.status();
                     if (patchStatus != null) ProcessHelper.emitDebugLine(patchStatus);
+                    startPhases.mark("patches");
                     setupWineSystemFiles();
+                    startPhases.mark("prefix");
                     try {
                         extractGraphicsDriverFiles();
                     } catch (IllegalStateException error) {
@@ -792,10 +798,12 @@ public class XServerDisplayActivity extends AppCompatActivity {
                         });
                         return;
                     }
+                    startPhases.mark("driver");
                     changeWineAudioDriver();
                     applyGameRefreshRateUnlock();
                     com.winlator.cmod.core.WineFontManager.apply(this, imageFs.getRootDir().getPath() + ImageFs.WINEPREFIX,
                             shortcut != null ? com.winlator.cmod.ui.library.GameStatsLoader.gameFolder(shortcut) : null);
+                    startPhases.mark("fonts");
                     try {
                         setupXEnvironment();
                     } catch (PackageManager.NameNotFoundException e) {
@@ -1230,6 +1238,8 @@ public class XServerDisplayActivity extends AppCompatActivity {
                 crashWatch.atEnd(), lc_all, gameMessage.garbled() != null ? gameMessage.garbled() : gameMessage.atEnd(duration));
     }
 
+    private com.winlator.cmod.core.StartPhases startPhases;
+
     /** A window of a program other than Wine's own helpers has appeared. */
     private volatile boolean gameWindowSeen;
 
@@ -1237,6 +1247,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (gameWindowSeen || className == null || className.isEmpty()) return;
         if (com.winlator.cmod.core.GuestScheduler.isHelperWindow(className, pid)) return;
         gameWindowSeen = true;
+        startPhases.window();
         handler.post(() -> { if (lastStart != null) lastStart.windowSeen(); });
     }
 
@@ -1703,6 +1714,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
             if (shortcut != null) com.winlator.cmod.core.VnFontSettings.apply(shortcut, envVars);
 
             if (shortcut != null) prepareGameFiles(envVars);
+            startPhases.mark("game");
             if (!midiSoundFont.isEmpty()) MidiManager.installGmInstruments(this, new File(imageFs.wineprefix), midiSoundFont);
 
             applyOpenGLDriverEnvVars();
@@ -1802,7 +1814,9 @@ public class XServerDisplayActivity extends AppCompatActivity {
         if (lastStart != null) lastStart.start(com.winlator.cmod.core.StartHelp.INSTANCE.current(shortcut)
                 .key(startedExe != null && startedExe.getKind() == com.winlator.cmod.core.ExeFile.Kind.PE64), lc_all);
         if (shortcut != null) handler.postDelayed(this::checkGameWindow, NO_WINDOW_MS);
+        startPhases.mark("environment");
         environment.startEnvironmentComponents();
+        startPhases.exec("launch");
 
         com.winlator.cmod.core.GuestScheduler.start(taskAffinityMask, taskAffinityMaskWoW64);
 
@@ -1919,6 +1933,7 @@ public class XServerDisplayActivity extends AppCompatActivity {
                     : (container != null ? container.getRendererFilterMode() : 0));
             nativeView.setFitWindow(fitWindowMode());
             nativeView.setReadyCallback(() -> {
+                startPhases.picture();
                 preloaderDialog.closeOnUiThread();
                 applyCursorVisibility();
             });

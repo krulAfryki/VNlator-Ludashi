@@ -12,6 +12,11 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.BufferedReader;
+import java.io.FileInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -217,9 +222,37 @@ public abstract class WineUtils {
         return true;
     }
 
+/**
+ * wineboot starts "winemenubuilder -a -r" with every session: a process every game waits beside. Its associations are
+ * for Linux desktops. Only "-r" matters here, and only once a program has made shortcuts: it removes those of
+ * uninstalled programs. shell32 runs winemenubuilder by itself to create them.
+ */
+private static void updateMenuBuilderRun(WineRegistryEditor systemReg, File userReg) {
+    final String key = "Software\\Microsoft\\Windows\\CurrentVersion\\RunServices";
+    final String command = "C:\\windows\\system32\\winemenubuilder.exe -r";
+    if (!hasMenuFiles(userReg)) systemReg.removeValue(key, "winemenubuilder");
+    else if (systemReg.getStringValue(key, "winemenubuilder") == null
+            || systemReg.getStringValue(key, "winemenubuilder").endsWith("-a -r"))
+        systemReg.setStringValue(key, "winemenubuilder", command);
+}
+
+private static boolean hasMenuFiles(File userReg) {
+    try (BufferedReader reader = new BufferedReader(new InputStreamReader(new FileInputStream(userReg), StandardCharsets.ISO_8859_1))) {
+        boolean inKey = false;
+        for (String line; (line = reader.readLine()) != null; ) {
+            if (line.startsWith("[")) inKey = line.startsWith("[Software\\\\Wine\\\\MenuFiles]");
+            else if (inKey && line.startsWith("\"")) return true;
+        }
+        return false;
+    } catch (IOException e) {
+        // No registry, no shortcuts.
+        return false;
+    }
+}
+
 public static void changeServicesStatus(Container container, String startupSelection) {
     final String[] services = {
-        "BITS:3", "Eventlog:2", "HTTP:3", "LanmanServer:3", "NDIS:2",
+        "BITS:3", "Eventlog:3", "HTTP:3", "LanmanServer:3", "NDIS:2",
         "PlugPlay:4", "RpcSs:4", "scardsvr:3", "Schedule:3",
         "Spooler:3", "StiSvc:3", "TermService:3",
         "winebus:2", "winehid:2", "Winmgmt:3", "wuauserv:3"
@@ -243,6 +276,8 @@ public static void changeServicesStatus(Container container, String startupSelec
 
     try (WineRegistryEditor registryEditor = new WineRegistryEditor(systemRegFile)) {
         registryEditor.setCreateKeyIfNotExist(false);
+
+        updateMenuBuilderRun(registryEditor, new File(container.getRootDir(), ".wine/user.reg"));
 
         String[] targetList = (selection == Container.STARTUP_SELECTION_AGGRESSIVE) ? aggressiveServices : services;
 

@@ -74,10 +74,40 @@ public class StartupSelectionTest {
         container.setStartupSelection(Container.STARTUP_SELECTION_AGGRESSIVE);
         WineUtils.applyStartupSelection(container, "2");
         WineUtils.applyStartupSelection(container, "0");
-        assertStart(container, "Eventlog", 2);
+        // Started on demand only: an automatic start delays every game by one more process.
+        assertStart(container, "Eventlog", 3);
         assertEquals(Container.STARTUP_SELECTION_AGGRESSIVE, container.getStartupSelection());
         WineUtils.applyStartupSelection(container, String.valueOf(container.getStartupSelection()));
         assertStart(container, "Eventlog", 4);
+    }
+
+    @Test public void sessionsNoLongerStartWineMenuBuilder() throws Exception {
+        Container container = container();
+        String key = "Software\\Microsoft\\Windows\\CurrentVersion\\RunServices";
+        String header = "[Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\RunServices";
+        Files.write(registry(container).toPath(), (header + "] 1\n#time=1\n"
+                + "\"winemenubuilder\"=\"C:\\\\windows\\\\system32\\\\winemenubuilder.exe -a -r\"\n"
+                + "\"other\"=\"x.exe\"\n\n" + header + "Once] 1\n\"winemenubuilder\"=\"y\"\n")
+                .getBytes(StandardCharsets.UTF_8), java.nio.file.StandardOpenOption.APPEND);
+        WineUtils.applyStartupSelection(container, "1");
+        try (WineRegistryEditor editor = new WineRegistryEditor(registry(container))) {
+            assertNull(editor.getStringValue(key, "winemenubuilder"));
+            assertEquals("x.exe", editor.getStringValue(key, "other"));
+            assertEquals("y", editor.getStringValue(key + "Once", "winemenubuilder"));
+        }
+        assertStart(container, "Eventlog", 3);
+
+        // Once a program made shortcuts, only the cleanup of removed ones runs.
+        Files.write(new File(container.getRootDir(), ".wine/user.reg").toPath(),
+                ("[Software\\\\Wine\\\\MenuFiles] 1\n#time=1\n\"/x.desktop\"=\"C:\\\\x.lnk\"\n")
+                        .getBytes(StandardCharsets.UTF_8));
+        Files.write(registry(container).toPath(), (header + "] 1\n#time=1\n\n").getBytes(StandardCharsets.UTF_8),
+                java.nio.file.StandardOpenOption.APPEND);
+        WineUtils.applyStartupSelection(container, "1");
+        try (WineRegistryEditor editor = new WineRegistryEditor(registry(container))) {
+            assertNotNull(editor.getStringValue(key, "winemenubuilder"));
+            assertTrue(editor.getStringValue(key, "winemenubuilder").endsWith("winemenubuilder.exe -r"));
+        }
     }
 
     @Test public void matchingRegistryIsNotRewrittenAndAbsentServicesStayAbsent() throws Exception {
