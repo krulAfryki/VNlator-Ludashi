@@ -6,7 +6,8 @@ on:
   workflow_dispatch:
   push:
     branches:
-      - "ccr-abf9c2bb-2ys1tw"
+      - experimental
+      - "agent/**"
     paths:
       - "wowbox64-patches/*.patch"
       - ".github/scripts/build-wowbox64.sh"
@@ -30,7 +31,7 @@ jobs:
       - name: Build (and publish on the stable branch)
         env:
           GH_TOKEN: ${{ github.token }}
-          PUBLISH: ${{ github.ref_name == 'ccr-abf9c2bb-2ys1tw' && '1' || '0' }}
+          PUBLISH: ${{ github.ref_name == 'experimental' && '1' || '0' }}
         run: |
           command -v ninja >/dev/null || sudo apt-get install -y -q ninja-build
           bash .github/scripts/wowbox64-vn.sh build "$RUNNER_TEMP/wowbox64"

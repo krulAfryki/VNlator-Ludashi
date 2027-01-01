@@ -262,7 +262,7 @@ class VnLogTest {
     }
 
     @Test fun buildStamp() {
-        assertEquals("build=#77 branch=claude/x commit=abcdef0", VnLogSession.buildText("v1:claude/x:abcdef012345:77:1"))
+        assertEquals("build=#77 branch=agent/x commit=abcdef0", VnLogSession.buildText("v1:agent/x:abcdef012345:77:1"))
         assertEquals("build=local", VnLogSession.buildText("local"))
     }
 

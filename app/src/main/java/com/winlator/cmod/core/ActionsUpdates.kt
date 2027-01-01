@@ -15,7 +15,7 @@ import java.util.zip.ZipFile
 
 /**
  * App updates from this repository's GitHub Actions builds (no releases yet): the newest
- * "Build debug APK" run with an APK on any work branch (claude/ or ccr-). Work moves between branches,
+ * "Build debug APK" run with an APK on a work branch (experimental, main or agent/<topic>). Work moves between branches,
  * and run numbers count per workflow, so one branch alone would hide newer builds. Artifacts are
  * fetched through nightly.link, so no GitHub credential is embedded.
  */
@@ -24,7 +24,7 @@ internal object ActionsUpdates {
     private const val WORKFLOW = "build-apk.yml"
     private const val ARTIFACT_PREFIX = "VNnlator-debug-"
     private const val REPO_ID = 1478418835L
-    private val branchPattern = Regex("(claude/|ccr-)[A-Za-z0-9._-]+")
+    private val branchPattern = Regex("experimental|main|agent/[A-Za-z0-9._-]+")
     private const val METADATA = "com.winlator.cmod.ACTIONS_BUILD"
     private const val MAX_BYTES = 2L * 1024 * 1024 * 1024
     private const val RESERVE = 64L * 1024 * 1024

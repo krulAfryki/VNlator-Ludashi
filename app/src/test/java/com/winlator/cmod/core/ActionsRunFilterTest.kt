@@ -20,12 +20,12 @@ class ActionsRunFilterTest {
             .put("run_attempt", 1).put("id", 5).put("check_suite_id", 6)
             .put("repository", org.json.JSONObject().put("id", 1478418835L))
             .put("head_repository", org.json.JSONObject().put("id", 1478418835L))
-        assertEquals("ccr-1234-abc", ActionsUpdates.parseRun(run("ccr-1234-abc", event = "workflow_dispatch"))?.branch)
-        assertEquals(76L, ActionsUpdates.parseRun(run("claude/topic"))?.number)
+        assertEquals("experimental", ActionsUpdates.parseRun(run("experimental", event = "workflow_dispatch"))?.branch)
+        assertEquals(76L, ActionsUpdates.parseRun(run("agent/topic"))?.number)
         assertNull(ActionsUpdates.parseRun(run("someone/patch")))
-        assertNull(ActionsUpdates.parseRun(run("claude/topic", conclusion = "cancelled")))
-        assertNull(ActionsUpdates.parseRun(run("claude/topic", event = "pull_request")))
-        val fork = run("claude/topic").put("head_repository", org.json.JSONObject().put("id", 1L))
+        assertNull(ActionsUpdates.parseRun(run("agent/topic", conclusion = "cancelled")))
+        assertNull(ActionsUpdates.parseRun(run("agent/topic", event = "pull_request")))
+        val fork = run("agent/topic").put("head_repository", org.json.JSONObject().put("id", 1L))
         assertNull(ActionsUpdates.parseRun(fork))
     }
 }

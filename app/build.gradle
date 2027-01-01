@@ -246,8 +246,10 @@ android {
         def ciSha = System.getenv("GITHUB_SHA") ?: ""
         def ciRun = System.getenv("GITHUB_RUN_NUMBER") ?: ""
         def ciAttempt = System.getenv("GITHUB_RUN_ATTEMPT") ?: ""
+        def ciBranchOk = ciBranch == "experimental" || ciBranch == "main" ||
+                (ciBranch ==~ /agent\/[A-Za-z0-9._-]+/)
         def officialCi = System.getenv("GITHUB_REPOSITORY") == "krulAfryki/VNlator-Ludashi" &&
-                (ciBranch ==~ /(claude\/|ccr-)[A-Za-z0-9._-]+/) &&
+                ciBranchOk &&
                 (ciSha ==~ /[0-9a-f]{40}/) && (ciRun ==~ /[1-9][0-9]*/) && (ciAttempt ==~ /[1-9][0-9]*/)
         manifestPlaceholders["ludashiActionsBuild"] = officialCi ? "v1:${ciBranch}:${ciSha}:${ciRun}:${ciAttempt}" : "local"
 

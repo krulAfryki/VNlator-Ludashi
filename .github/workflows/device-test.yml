@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       apk_run:
-        description: "Run id of 'Build debug APK' (empty: newest green one of ccr-abf9c2bb-2ys1tw or experimental)"
+        description: "Run id of 'Build debug APK' (empty: newest green one of experimental or agent/*)"
         default: ""
       api:
         description: "Android API level of the google_apis x86_64 image"
@@ -63,7 +63,7 @@ jobs:
           if [ -z "$run" ]; then
             run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow build-apk.yml --status success --limit 60 \
               --json databaseId,headBranch,createdAt --jq \
-              '[.[] | select(.headBranch == "ccr-abf9c2bb-2ys1tw" or .headBranch == "experimental")] | sort_by(.createdAt) | last | .databaseId // empty')
+              '[.[] | select(.headBranch == "experimental" or (.headBranch | startswith("agent/")))] | sort_by(.createdAt) | last | .databaseId // empty')
           fi
           [ -n "$run" ] || { echo "::error::no green Build debug APK run found"; exit 1; }
           gh run view "$run" --repo "$GITHUB_REPOSITORY" --json number,headBranch,headSha \

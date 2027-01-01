@@ -10,7 +10,7 @@ import java.util.zip.ZipOutputStream
 
 class ActionsUpdatesTest {
     private val sha = "a".repeat(40)
-    private val branch = "claude/some-topic"
+    private val branch = "agent/some-topic"
     private val old = ActionsUpdates.Build(branch, sha, 117, 1)
 
     @Test fun commitTitleAndRanges() {
@@ -61,7 +61,7 @@ class ActionsUpdatesTest {
         assertFalse(ActionsUpdates.acceptableVersion(67, 66, null, next))
         assertTrue(ActionsUpdates.acceptableVersion(67, 68, null, next))
         // Work moves between branches: a higher run number is newer wherever it was built.
-        assertTrue(ActionsUpdates.acceptableVersion(67, 67, old, next.copy(branch = "ccr-1234-abc")))
+        assertTrue(ActionsUpdates.acceptableVersion(67, 67, old, next.copy(branch = "experimental")))
     }
 
     @Test fun artifactExtractionRejectsExtraFilesTraversalSizeAndCancellation() {
