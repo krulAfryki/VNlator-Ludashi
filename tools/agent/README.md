@@ -18,6 +18,24 @@ sibling repos exist. Missing siblings are reported as `SKIP`, not failure.
 It does **not** run Gradle/Android tests, X++ host tests, VN lab, VNprobe or device tests; see
 `docs/VERIFICATION.md` for those.
 
+## `setup-ui-tests.sh` / `ui-shots.sh`
+
+Local Robolectric UI screenshots on this phone (no APK, no device). See
+[`../../docs/UI_SCREENSHOTS.md`](../../docs/UI_SCREENSHOTS.md).
+
+```sh
+bash tools/agent/setup-ui-tests.sh                 # one time (or after removing the debian proot/SDK)
+bash tools/agent/ui-shots.sh --label before        # all built-in screenshot tests
+bash tools/agent/ui-shots.sh --label v2 com.winlator.cmod.ui.ThemedAlertHostTest
+```
+
+Output goes to `artifacts/ui-shots/<label>/` with PNGs, `index.html` and `gradle.log` (gitignored).
+Use `--all` to run the whole `:app:testDebugUnitTest` suite instead of the screenshot list.
+Dependencies: proot Debian with JDK 21, Android SDK platform/build-tools 35 in `~/android-sdk`,
+Termux `aapt2`, Robolectric 4.18.1 + Conscrypt 2.10.0. New screenshot tests: use
+`UiShots.capture(activity, "name")` and `@Config(sdk = [28])` (SDK 34 native graphics currently
+fails inside Robolectric on ARM64 Linux).
+
 ## `device-slot.sh`
 
 Only one visual novel (and one device batch) can run on the owner's phone at a time:

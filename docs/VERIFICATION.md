@@ -8,8 +8,9 @@ phone run** (one VN at a time) for what only the phone can prove. Cheapest check
 | Tier | Check | Where | Needs VN/phone? |
 |---|---|---|---|
 | 0 | `git diff --check`, `bash tools/agent/check-local.sh` | Local (Termux ok) | No |
-| 1 | Host Python tests, locale resources, suite contract, compatibility-list `check.py` | Local (Termux ok; javac optional for 2 tests) | No |
-| 2 | App Gradle unit tests, X++ host tests, suite host tests/package check | GitHub Actions (or Linux PC) | No |
+| 1 | Host Python tests, locale resources, devicetest host tests, suite contract, compatibility-list `check.py` | Local (Termux ok) | No |
+| 2 | **Local UI screenshots** via Robolectric (`tools/agent/ui-shots.sh`, `VN_SHOTS`) | Local (proot Debian + Android SDK, works on this phone) | No |
+| 2b | App Gradle unit tests, X++ host tests, suite host tests/package check | GitHub Actions (or Linux PC); screenshot subset works locally | No |
 | 3 | VN lab (`tools/vnlab`), Wine conformance (`winetest.sh`), VNprobe on lab/device, Windows reference | Linux lab / CI | No phone; may use a trial game |
 | 4 | Suite/devicetest Android emulator (CI `device-test.yml`) | GitHub Actions | Emulator, no owner phone |
 | 5 | **Owner phone batch run** (suite run, or one VN + VNprobe/logs) | Owner phone | **Yes — one VN at a time** |
@@ -37,10 +38,26 @@ Optional extras when you have the tool:
   `RegFileImport.java`/`RegPathFix.java` or their tests).
 - Never commit `__pycache__/` or generated output.
 
-## Tier 2 — host/CI checks (no phone)
+## Tier 2 — local UI screenshots + host/CI checks (no phone)
 
-These need JDK 17 + Android SDK + Linux and are run by GitHub Actions; do not expect them to run
-inside Termux on the phone.
+**Local UI screenshots (works on this phone):** the app's Robolectric screenshot tests draw
+real Android UI with native graphics and write PNGs when `VN_SHOTS` is set. A glibc Debian proot
+(JDK 21) + Android SDK platform/build-tools 35 + Termux `aapt2` provide the toolchain; run:
+
+```sh
+bash tools/agent/setup-ui-tests.sh          # one time if dependencies are missing (recreates proot/SDK)
+bash tools/agent/ui-shots.sh --label before  # all known VN_SHOTS classes -> artifacts/ui-shots/before/
+bash tools/agent/ui-shots.sh --label v1 com.winlator.cmod.ui.ThemedAlertHostTest
+```
+
+Each run prints PNG paths (`artifacts/ui-shots/<label>/...png`) and an `index.html` gallery;
+`artifacts/` is gitignored. Use labels (`v1`, `v2`, `before`/`after`) to compare UI variants and
+show the owner before building an APK. Full workflow, helper (`UiShots.capture`) and limits:
+[`docs/UI_SCREENSHOTS.md`](UI_SCREENSHOTS.md). This is Robolectric native graphics (layout,
+Compose, fonts, dialogs), not real GPU/game surfaces.
+
+The remaining checks need JDK 17 + Android SDK + Linux and run in GitHub Actions (or a Linux PC);
+the screenshot subset above is the part that runs locally on the phone:
 
 - **App unit tests (CI `build-apk.yml` `unit-tests`):**
   ```sh

@@ -84,7 +84,9 @@ orchestrator.
 | `tools/vnprobe/` | Windows VN compatibility/API test app (`vnprobe.exe` / `vnprobe64.exe`) and engine call-sequence docs |
 | `tools/winref/` | Windows reference runs for comparing real Windows vs our Wine |
 | `tools/devicetest/` | Android emulator/device smoke tests (`smoke.py`, `device.py`, `fake_adb.py`) |
-| `tools/agent/` | Local helper scripts for agents: local checks and the one-device-slot lock |
+| `tools/agent/` | Local helper scripts for agents: local checks, one-device-slot lock, UI screenshot runner/setup |
+| `docs/UI_SCREENSHOTS.md` | Local Robolectric UI screenshots (`VN_SHOTS`) for reviewing UI changes before an APK build |
+| `app/src/test/java/com/winlator/cmod/UiShots.kt` | Test helper: `capture(view/activity, name)` saves a PNG when `VN_SHOTS` is set |
 | `tests/` | Host Python tests for pure Java helpers (`test_reg_import.py`, `test_reg_path_fix.py`, FEX env defaults) |
 | `app/src/test/` | JVM/Gradle unit tests, Compose screenshot tests, `scripts/test_locales.py` |
 | `.github/workflows/`, `.github/scripts/` | CI: APK, Wine patches, VNprobe, WoWBox64, ARM/FEX lab, device test, Windows reference |
@@ -135,14 +137,22 @@ Cheapest first (details and commands in [`docs/VERIFICATION.md`](docs/VERIFICATI
 
 1. `git diff --check` + `bash tools/agent/check-local.sh` (host Python tests, locale test,
    suite-contract byte comparison, compatibility-list `check.py`, optional javac tests).
-2. Targeted code reading + existing CI jobs' logic; no local Gradle/Android SDK on the phone.
-3. X++ host tests (only where cmake/build host exists) or the CI `x11-host-tests` job.
-4. VN lab (`tools/vnlab`), `winetest.sh`, `vnprobe.sh` for Wine/API/media behaviour (Linux host,
+2. **UI changes: render local screenshots before an APK build** —
+   `bash tools/agent/ui-shots.sh --label <variant> <TestClass>` (or no test filter for the
+   built-in `VN_SHOTS` suite). PNGs + `index.html` land in `artifacts/ui-shots/<label>/`
+   (gitignored). Add/extend a Robolectric screenshot test using `UiShots.capture(...)` for new
+   UI, and report the PNG paths/index to the owner before finalizing or offer multiple labelled
+   variants. Details: [`docs/UI_SCREENSHOTS.md`](docs/UI_SCREENSHOTS.md).
+3. Targeted code reading + existing CI jobs' logic. Full Gradle/Android tests still run in CI;
+   the local screenshot subset works on this phone through the Debian proot toolchain set up by
+   `tools/agent/setup-ui-tests.sh`.
+4. X++ host tests (only where cmake/build host exists) or the CI `x11-host-tests` job.
+5. VN lab (`tools/vnlab`), `winetest.sh`, `vnprobe.sh` for Wine/API/media behaviour (Linux host,
    no GPU/emulator/X++).
-5. VNprobe on device / test-suite host unit tests / suite package checks for app+suite changes.
-6. **One batched phone run** (via the owner, or the device-test workflow/emulator when online)
+6. VNprobe on device / test-suite host unit tests / suite package checks for app+suite changes.
+7. **One batched phone run** (via the owner, or the device-test workflow/emulator when online)
    for things only the phone can prove (Touch/input, GPU/driver, full APK flows, real VN).
-7. CI build/publish only when the owner requests it (offline now).
+8. CI build/publish only when the owner requests it (offline now).
 
 ## Git and integrations summary
 

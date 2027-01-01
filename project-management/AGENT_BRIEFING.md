@@ -18,6 +18,10 @@ manual for the team. Keep this file and role briefings in sync with reality.
   to clean it up yet); new work follows [`../docs/GIT_WORKFLOW.md`](../docs/GIT_WORKFLOW.md).
 - Builds/CI happen in GitHub Actions **only when the owner asks**. The phone (Termux/Android)
   cannot build the APK or run the Linux lab; it can run host Python checks and the app itself.
+- **UI work can be previewed locally as PNGs** before any APK build: Robolectric screenshot
+  tests via `bash tools/agent/ui-shots.sh --label <variant>` (see `docs/UI_SCREENSHOTS.md`).
+  Use this for UI tasks: draft a screenshot test, render variants under different labels, show
+  the owner the PNG paths/`index.html`, iterate on the chosen one; `artifacts/` stays uncommitted.
 - Only one visual novel can run on the owner's phone at a time. Minimise launches; batch bugs
   and verification.
 
@@ -80,6 +84,9 @@ For each independent piece, define:
 - **Deliverable** (commits on `agent/<topic>`, tests/evidence, README row/journal update);
 - **Acceptance & verification** (which checks must pass; what an owner phone test would show);
 - **Owner/agent** (compat-worker vs features-worker vs lab-only research).
+- **UI packets:** require a Robolectric screenshot test + rendered PNGs via
+  `bash tools/agent/ui-shots.sh --label <variant> ...` for each state/variant the owner should
+  review; report the PNG paths/`index.html` and never commit `artifacts/`.
 
 Respect the lab's capacity: the Linux lab has 4 cores; at most 2–3 lab-heavy concurrent jobs.
 Do not run multiple device tests.
@@ -132,6 +139,8 @@ into one packet.
 Run the ladder from `docs/VERIFICATION.md` cheapest-first. Usually:
 
 - `bash tools/agent/check-local.sh`
+- for UI changes: `bash tools/agent/ui-shots.sh --label <variant> ...` and include the PNG
+  paths/`index.html` in the owner report; never commit `artifacts/`
 - repo-relevant host tests (app Gradle/suite tests/X++ host tests in CI or a Linux host; do not
   claim they ran if you could only inspect them—report SKIPPED with reason)
 - lab/probe checks for Wine/media changes
@@ -148,7 +157,8 @@ over many manual launches; record results in `project-management/TEST_RUNS.md`.
 Use the report template in `AGENTS.md`. Be concrete: what changed, evidence, tests actually
 run with results, what still needs phone testing, risks/open items, commits, and what decision
 you need. Mention what subagents did (role → outcome) and what you rejected or fixed yourself.
-Do not claim a test passed if it was inferred or skipped.
+For UI work include the screenshot paths (or `index.html` gallery) and, when offering choices,
+one labelled variant per screenshot set. Do not claim a test passed if it was inferred or skipped.
 
 ## Rules and stop conditions
 
