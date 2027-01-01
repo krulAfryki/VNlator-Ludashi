@@ -25,7 +25,7 @@ import java.io.File
 
 /** Draws the comparison of this phone with the public list; with VN_SHOTS=<dir> also as a PNG. */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w800dp-h400dp-land-xhdpi")
+@Config(sdk = [28], application = Application::class, qualifiers = "w800dp-h400dp-land-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class CompareDialogTest {
     @Test fun drawsBothSides() {

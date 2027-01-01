@@ -345,8 +345,9 @@ android {
 
 dependencies {
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.robolectric:robolectric:4.14.1'
-    testImplementation 'org.conscrypt:conscrypt-openjdk-uber:2.5.2'
+    // 4.18.1 adds Linux arm64 native graphics for local UI screenshots; 2.10.0 adds linux-aarch_64 JNI.
+    testImplementation 'org.robolectric:robolectric:4.18.1'
+    testImplementation 'org.conscrypt:conscrypt-openjdk-uber:2.10.0'
     // Host JNI library for tests that install the real compressed audio asset.
     testRuntimeOnly 'com.github.luben:zstd-jni:1.5.2-3@jar'
     implementation platform('androidx.compose:compose-bom:2025.08.00')

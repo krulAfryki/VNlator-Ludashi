@@ -1,5 +1,6 @@
 package com.winlator.cmod.ui.settings
 
+import com.winlator.cmod.core.FileUtils
 import com.winlator.cmod.ui.uiOptionLabel
 import com.winlator.cmod.ui.uiStr
 import android.content.Context

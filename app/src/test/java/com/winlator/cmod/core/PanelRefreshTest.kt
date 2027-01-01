@@ -21,7 +21,7 @@ import org.robolectric.annotation.GraphicsMode
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34], application = Application::class, qualifiers = "w360dp-h200dp-xhdpi")
+@Config(sdk = [28], application = Application::class, qualifiers = "w360dp-h200dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PanelRefreshTest {
     private val rates = intArrayOf(60, 90, 120)
