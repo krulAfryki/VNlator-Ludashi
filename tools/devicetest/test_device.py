@@ -17,6 +17,15 @@ import smoke  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
+
+def fake_adb(directory):
+    """Wrap fake_adb.py with the current interpreter so the test does not need /usr/bin/env (Termux)."""
+    path = os.path.join(directory, "fake_adb")
+    with open(path, "w") as f:
+        f.write('#!/bin/sh\nexec "%s" "%s" "$@"\n' % (sys.executable, os.path.join(HERE, "fake_adb.py")))
+    os.chmod(path, 0o755)
+    return path
+
 XML = ('<?xml version="1.0"?><hierarchy rotation="0"><node text="" bounds="[0,0][1080,2400]" clickable="false">'
        '<node text="" content-desc="" clickable="true" bounds="[10,20][110,220]"><node text="Continue" bounds="[20,30][90,60]"/>'
        '</node><node text="gone" bounds="[0,0][0,0]"/></node></hierarchy>')
@@ -70,7 +79,7 @@ class DeviceTest(unittest.TestCase):
                 self.assertEqual(info.filename.encode("cp437").decode("cp932"), "テストゲーム/説明書.txt")
 
     def test_first_start_with_windows_of_android_on_top(self):
-        with tempfile.TemporaryDirectory() as d, mock.patch.object(device, "ADB", os.path.join(HERE, "fake_adb.py")), \
+        with tempfile.TemporaryDirectory() as d, mock.patch.object(device, "ADB", fake_adb(d)), \
                 mock.patch.dict(os.environ, FAKE_STATE=os.path.join(d, "state.json")), \
                 mock.patch.object(device.time, "sleep"):
             args = SimpleNamespace(out=d, minutes=5, res=os.path.join(HERE, "..", "..", "app", "src", "main", "res"))
