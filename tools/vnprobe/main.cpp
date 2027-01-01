@@ -240,7 +240,7 @@ static void openLog() {
 static void logHeader() {
     SYSTEMTIME st; GetLocalTime(&st);
     logf("=== VNprobe v%s (%s)  %04d-%02d-%02d %02d:%02d ===", PROBE_VERSION, PROBE_ARCH, st.wYear, st.wMonth, st.wDay, st.wHour, st.wMinute);
-    logf("Paste this whole file to Claude. Lines: [PASS]/[WARN]/[FAIL]/[INFO] test-id (ms) details.");
+    logf("Paste this whole file to the developer or AI agent. Lines: [PASS]/[WARN]/[FAIL]/[INFO] test-id (ms) details.");
     logf("Expected video colour in the middle of every test clip: %s.", rgbStr(EXP_R, EXP_G, EXP_B).c_str());
     HMODULE nt = GetModuleHandleA("ntdll.dll");
     typedef const char* (CDECL *PStr)(void);

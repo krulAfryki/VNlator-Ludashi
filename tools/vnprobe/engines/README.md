@@ -3,7 +3,7 @@
 How visual novel engines (KiriKiri: see [kirikiri.md](kirikiri.md)) reach Windows media,
 graphics and text APIs, with the evidence for each claim, and the VNprobe tests (`engine.<family>.*`)
 that replay those exact call sequences. "Verified" = read from source code or from a binary's
-imports/disassembly; "from logs" = seen in owner logs (CLAUDE.md key findings); "unverified" = common
+imports/disassembly; "from logs" = seen in owner logs (docs/FINDINGS.md key findings); "unverified" = common
 knowledge not checked here.
 
 | Family | Movie / media path | Evidence | VNprobe |

@@ -46,7 +46,7 @@ Lab results **[tested]** (lab: llvmpipe + wined3d, not DXVK; TJS test scripts, n
 6. **"Authentication failed: unrecognized kernel32 module"** (Wine bug 35306, 2014, https://list.winehq.org/pipermail/wine-bugs/2014-January/373935.html):
    an anti-tamper check on 64-bit systems; KirikiriTools 1.6 names the same error on Win64. Not reproduced, status today unknown. No report of it
    in the 612 ProtonDB reports for these titles (all years).
-7. **Akatsuki no Goei Trinity CE**: builtin ddraw hangs at the full-screen switch (owner; CLAUDE.md). Use cnc-ddraw or dd7to9.
+7. **Akatsuki no Goei Trinity CE**: builtin ddraw hangs at the full-screen switch (owner; docs/FINDINGS.md). Use cnc-ddraw or dd7to9.
 8. **File names**: a zip with CP932 names unpacked without re-encoding breaks `.tpm` loading **[tested earlier]** (`trials/krkr-chiikano.md`).
    The app's Japanese extract handles cp932.
 
@@ -77,7 +77,7 @@ not run. ProtonDB tiers were read for Steam ids: most platinum or gold (silver: 
 | 114 | Mashiroiro Symphony HD -Sana Edition- | works [guess] | - |
 | 118 | Yoshiwara Higanbana | works [guess] | - |
 | 130 | ChuSinGura 46+1 | works [guess] | Soft-Denchi copy cannot |
-| 136 | G-senjou no Maou - The Devil on G-String | unknown | Steam copy: Proton reports movie and stutter trouble; lab: krmovie.dll not loaded on phone (CLAUDE.md) |
+| 136 | G-senjou no Maou - The Devil on G-String | unknown | Steam copy: Proton reports movie and stutter trouble; lab: krmovie.dll not loaded on phone (docs/FINDINGS.md) |
 | 138 | Rui wa Tomo o Yobu Fan Disc -Asu no Mukou ni.. | works [guess] | - |
 | 142 | Kami no Ue no Mahoutsukai | works [guess] | - |
 | 162 | A Clockwork Ley-Line: Flowers Falling in the.. | works [guess] | - |

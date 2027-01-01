@@ -15,7 +15,7 @@ Default driver: `alsa-oboe` (`Container.DEFAULT_AUDIO_DRIVER`): Wine `winealsa` 
   SIGSTOP, device change). It is cleared only after a *successful* open.
 - So one failed `openStream` (or the "buffer capacity lower than ALSA buffer" path) leaves flag=1, stream=NULL;
   the next `snd_pcm_prepare` crashes. winealsa then returns an exception status and mmdevapi hits
-  `assert(!status)` (mmdevapi_private.h:120). This matches the phone log in CLAUDE.md ("prepare failed" then the
+  `assert(!status)` (mmdevapi_private.h:120). This matches the phone log in docs/FINDINGS.md ("prepare failed" then the
   assertion). Also reachable when the disconnect flag and the stall flag are both set.
 
 Fix (in `ALSAComponent.patchPlugin`): 16-byte patch of the plugin, hash-guarded,

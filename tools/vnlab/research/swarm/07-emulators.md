@@ -88,7 +88,7 @@ __asm__ volatile("movl $0x33,%%eax\n\tint3" ::: "eax");  /* skip 1 */
 - Never advise FEX "Performance" (TSO off) for a game that crashes or hangs randomly; it stays a speed setting (AIR).
 
 ### 5. Default emulator and newer builds
-- **[reported, owner logs in CLAUDE.md]** IMHHW starts reliably on FEXCore and hung on WoWBox64; ef crashed only on WoWBox64; AIR
+- **[reported, owner logs in docs/FINDINGS.md]** IMHHW starts reliably on FEXCore and hung on WoWBox64; ef crashed only on WoWBox64; AIR
   is fine on FEX. With findings 1-2 this supports **FEXCore as the 32-bit default** for new containers. Owner decision; compare a
   few working games for speed and movies first. (The IMHHW heap lock also fits STRONGMEM=1 being weaker than FEX TSO **[guess]**.)
 - WoWBox64: newest package in Winlator-Contents `contents.json` is 0.4.4; box64 releases page ends at v0.4.4 (2026-08-02).

@@ -31,7 +31,7 @@ No phone here. Times below are from the build machine (x86, loaded by other agen
 - **DynaCache** [source]: not usable. `src/tools/dynacache.c` compiles `SerializeMmaplist` to an empty function on
   Windows and `ReadDynaCache` only on Linux, in v0.4.4 and in today's main. So `BOX64_DYNACACHE` does nothing in
   `wowbox64.dll`. It would need Win32 file mapping and relocation work upstream. For the Steins;Gate shader compile the
-  cheaper step is to use a preset without `FEX_SMCCHECKS=full` (finding already in CLAUDE.md).
+  cheaper step is to use a preset without `FEX_SMCCHECKS=full` (finding already in docs/FINDINGS.md).
 - **esync/fsync** [guess]: the runtime is vanilla Wine, which has neither; `WINEESYNC=1` and `WINE_FAST_YIELD` are Proton
   switches and most likely do nothing. Wine 11 has `ntsync`, which needs `/dev/ntsync`: Android kernels and SELinux are
   unlikely to give it to an app. Not checked in the Android `ntdll.so`.

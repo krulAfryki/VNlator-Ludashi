@@ -1,6 +1,6 @@
-# Branch `experimental`
+# Branch `experimental` (experimental features)
 
-The work branch `ccr-abf9c2bb-2ys1tw` plus features that may break. Every feature is off by default. The APK has the same application id, so it
+`experimental` is now the main integration branch (`AGENTS.md`); features listed here may break. Every feature is off by default. The APK has the same application id, so it
 replaces the normal build and the normal build can be installed over it again.
 
 | Feature | Where to switch it on | Notes |

@@ -68,7 +68,7 @@ Order = how many games it helps x how bad the problem is / work and risk.
 
 ## Corrections to older notes
 
-- `CLAUDE.md` says a full-screen mode smaller than the desktop is stretched with wrong mouse positions. In a virtual desktop the lab
+- `docs/FINDINGS.md` says a full-screen mode smaller than the desktop is stretched with wrong mouse positions. In a virtual desktop the lab
   shows a 1:1 picture at the top left and exact clicks (04 no. 2). Retest before working on it.
 - The default DXVK on Adreno is 2.3.1 (`core/DefaultVersion.java`), not 2.7.1.
 - IPA fonts are not metric-compatible with MS PGothic and MS UI Gothic. A 100x100 dialog-unit box is 175x150 px, not about 150x150.

@@ -88,7 +88,7 @@ pt-BR:
 
 ## Unproven on the phone
 - Everything above ran on native x86 with x86_64 Wine. The phone runs arm64ec Wine with WoWBox64 or FEXCore.
-  Stock WoWBox64 0.4.4 mishandles exceptions that programs raise themselves (CLAUDE.md), which protections often do.
+  Stock WoWBox64 0.4.4 mishandles exceptions that programs raise themselves (docs/FINDINGS.md), which protections often do.
   Which emulator works is unknown.
 - 64-bit `msi`/`imagehlp` as arm64ec builds: not built or tried.
 - The `UCManSvc` service, activation over the network, and any binding to hardware IDs on Android.

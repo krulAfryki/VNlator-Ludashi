@@ -1,5 +1,8 @@
 # Compat Agent Journal
 
+> Historical entries may name retired branches/model names; current workflow is in `AGENTS.md`
+> and `docs/GIT_WORKFLOW.md`. Keep new entries short: what was done, commit, evidence, status.
+
 Keep entries short: what was done, commit, status.
 
 ## Done

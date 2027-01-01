@@ -6,7 +6,7 @@ it has no kana or kanji).
 
 ## Summary
 1. Our IPA substitutes are **not** metric-compatible with MS PGothic / MS UI Gothic. Only 3 of 94 ASCII widths match, lines are taller
-   (GDI tmHeight 17 instead of 16 at 16 px) and `lfHeight>0` text comes out about 8% smaller. CLAUDE.md and `WineFontManager.kt`
+   (GDI tmHeight 17 instead of 16 at 16 px) and `lfHeight>0` text comes out about 8% smaller. docs/FINDINGS.md and `WineFontManager.kt`
    say the opposite. **[tested]**
 2. The free **Ume fonts** match the reference: MS Gothic, MS UI Gothic and MS PGothic Latin/symbol widths and the 220/36 of 256
    ascent/descent. Valve's Proton already ships them renamed to the MS names. **[tested + source]**
@@ -68,7 +68,7 @@ at the U+00A5 glyph. Nothing else is changed; widths and heights already match. 
 | sentence width at 16 px | 257 | 219 | 220 (strike) |
 | tmHeight at -12 / -16 / cell 24 | 13 / 17 / 23 | 12 / 16 / 24 | 12 / 16 / 24 (em = height) |
 
-So CLAUDE.md's "Windows ~150x150" should read 175x150.
+So docs/FINDINGS.md's "Windows ~150x150" should read 175x150.
 
 Two ways to install, both **[tested]** and both give the same metrics:
 - **Recommended:** keep the family names "Ume ..." (or rename to our own) and keep using `HKCU\Software\Wine\Fonts\Replacements`.

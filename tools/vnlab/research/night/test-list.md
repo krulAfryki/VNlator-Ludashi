@@ -1,6 +1,6 @@
 # Phone test list for the owner (2026-12-24)
 
-Titles from `../top300/titles.tsv` (number = place in "most voted"). Owned titles and their last result are in CLAUDE.md "Status".
+Titles from `../top300/titles.tsv` (number = place in "most voted"). Owned titles and their last result are in docs/STATUS.md "Status".
 "Expected" comes from lab runs and reports, not from a phone [guess unless said]. For every test: note if it starts, if Japanese
 text is right, and send the log when something is wrong (Settings → Logs → VN full debug).
 

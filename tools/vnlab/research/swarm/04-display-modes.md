@@ -11,7 +11,7 @@
 ## Findings
 
 ### 1. The mode list is the screen size plus smaller standard sizes
-- Breaks: games that need a mode taller than the desktop (QLIE wants 1024x768; known in CLAUDE.md) at the default 1280x720.
+- Breaks: games that need a mode taller than the desktop (QLIE wants 1024x768; known in docs/FINDINGS.md) at the default 1280x720.
 - [tested] `modeclick list` in `explorer /desktop=shell,<size>`:
   - 1280x720: 640x480, 800x600, 960x540, 1280x720.
   - 1280x768: the same plus 1024x768 and 1280x768.
@@ -26,7 +26,7 @@
 ### 2. Smaller full-screen modes are not scaled; mouse mapping is correct
 - Affects: every old full-screen VN (640x480 / 800x600) in a larger container: small picture, top-left.
 - [tested] `modeclick gdi 640 480` at 1280x720 and `gdi`/`d3d9 1280 720` at 1600x900: mode change returns success, `SM_CXSCREEN` and the monitor rect follow, the cursor clip follows, the picture is 1:1 at (0,0), and `WM_LBUTTONDOWN` equals the X position (600,440 -> 600,440). In exclusive D3D9/DirectDraw the rest of the desktop turns black.
-- This does **not** reproduce the CLAUDE.md "Open work" note (1280x720 on 1600x900 stretched, mouse not scaled). The old `modeclick.c` no longer exists, so its setup is unknown. It may have run outside the virtual desktop [guess]. The note should be re-checked before anyone works on it.
+- This does **not** reproduce the docs/STATUS.md "Open work" note (1280x720 on 1600x900 stretched, mouse not scaled). The old `modeclick.c` no longer exists, so its setup is unknown. It may have run outside the virtual desktop [guess]. The note should be re-checked before anyone works on it.
 - [source] In virtual desktop mode `apply_display_settings` returns success without calling the driver (`sysparams.c` about 4404); the virtual source takes the new mode as its physical size, so there is no DPI scaling.
 - Outside the virtual desktop one lab try gave only 1280x720@0 and `BADMODE`; not investigated, so it is not offered as an alternative.
 - Fix: the existing "Fit game window" crop already scales the game window and maps touch with the same rect. See finding 3.
@@ -57,7 +57,7 @@
 - [tested] One monitor reported; virtual screen = current mode; work area and cursor clip follow the mode.
 - [tested] Click coordinates are exact in smaller modes (GDI; D3D9 and DirectDraw 8-bit one click each at 640x480).
 - [source] RandR mode emulation settings in the registry are irrelevant inside the virtual desktop.
-- Borderless or captioned windows larger than the screen: already analysed in CLAUDE.md (Ever17); nothing new.
+- Borderless or captioned windows larger than the screen: already analysed in docs/FINDINGS.md (Ever17); nothing new.
 
 ## Open questions
 - Lab only, one run: DirectDraw 8-bit after the switch from 1280x720 showed only rows 240-479 of 640x480 (240 = 720-480, so perhaps a stale GL drawable height). D3D9 showed white instead of the clear colour. Both may be llvmpipe/Xvfb effects; on the phone the path is Zink/DXVK through X++. Worth one look with an 8-bit DirectDraw title.

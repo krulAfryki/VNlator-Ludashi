@@ -49,7 +49,7 @@
 - **[source]** File Manager runs `.exe/.msi/.bat` through a temporary shortcut (`FileManagerController.java:716,922`), so the automatic Japanese locale applies only if the installer's own resources are Japanese. **[guess]** Japanese ANSI installers with an English/neutral stub run in code page 1252 and create mojibake folder names; cheap fix: also treat an exe as Japanese when the folder holds Shift-JIS/kana file names, or ask.
 
 ### F8. Japanese archives and self-extractors
-- **[tested]** zip with cp932 names (no UTF-8 flag) and the same data as `.exe` self-extractor: `7z` 23.01 on Linux writes the raw cp932 bytes as names, with or without `-mcp=932`. Names like that cannot be opened by Wine (already noted in CLAUDE.md).
+- **[tested]** zip with cp932 names (no UTF-8 flag) and the same data as `.exe` self-extractor: `7z` 23.01 on Linux writes the raw cp932 bytes as names, with or without `-mcp=932`. Names like that cannot be opened by Wine (already noted in docs/FINDINGS.md).
 - **[source]** `GameArchiveImport.kt` handles only `.zip`/`.7z` with a chosen charset: good. Missing: `.rar` (common for Japanese downloads, often as `partN.exe` + `.rar` volumes), `.lzh`, and zip-SFX `.exe`. Running an SFX inside Wine with the Japanese locale is the workaround today. A RAR/LZH path through `lib7zz` must fix names afterwards (re-decode bytes as cp932), medium size; RAR extraction is allowed by 7-Zip's unRAR restriction licence (no RAR *compression*).
 
 ### F9. Shop activation and wrappers: recognise and say so (no workarounds)
@@ -58,8 +58,8 @@
 | DMM/FANZA client DRM | **[reported]** one user: no DMM-sold game they tried runs ([post](https://lemmy.imagisphe.re/post/119096/419403)); anecdotal | **[guess]** no verified file signature; do not auto-detect |
 | DLsite wrappers | **[reported]** same thread: PlayDRM works, other DLsite DRM does not; DLsite also sells DRM-free | **[guess]** no verified signature |
 | Disc checks on a disc image | **[reported]** kernel-driver/physical-disc checks fail ([CodeWeavers](https://support.codeweavers.com/my-cd-is-in-the-drive-and-the-game-doesnt-see-it)); our virtual CD gives type, label, serial only | **[guess]** SafeDisc: `secdrv.sys`, `drvmgt.dll`, `00000001.TMP` in the folder |
-| Steam DRM stub | **[source]** the app ships no Steam client (CLAUDE.md, Slim APK), so a stubbed exe cannot pass its check; not tested here | **[guess]** PE section `.bind` plus `steam_api*.dll` |
-| Protectors (Themida etc.) | **[reported]** (CLAUDE.md, phone logs) a packed/patched BGI copy fails under FEX and WoWBox64; Themida itself not tested | `VnDebugInfo` already flags unusual PE sections |
+| Steam DRM stub | **[source]** the app ships no Steam client (docs/FINDINGS.md, Slim APK), so a stubbed exe cannot pass its check; not tested here | **[guess]** PE section `.bind` plus `steam_api*.dll` |
+| Protectors (Themida etc.) | **[reported]** (docs/FINDINGS.md, phone logs) a packed/patched BGI copy fails under FEX and WoWBox64; Themida itself not tested | `VnDebugInfo` already flags unusual PE sections |
 | AlphaROM, SoftDenchi, MangaGamer, JAST, Denpasoft | no usable source found (two searches); unknown | none |
 
 - Fix (app, ~60 lines): one "this copy has copy protection / needs a shop client; if it does not start, that is the likely reason" line on the game page next to `Engine:`. Word it as a possibility, never block the start, give no bypass advice.

@@ -43,11 +43,16 @@ VN Probe.
 2. Turn on Settings → Logs → **VN full debug**, start the game once, then use **Share logs** on the same page.
    Turn the debug log off again afterwards: it slows games down.
 
-## For developers
+## For developers / agents
 
-[`CLAUDE.md`](CLAUDE.md) describes the architecture, the findings behind each patch and the state of every tested game.
-`tools/vnprobe` is the Windows test program, `tools/vnlab` runs our Wine on a Linux PC, and the native X server is tested
-with `app/src/main/cpp/ludashix11/tests`.
+Start with [`AGENTS.md`](AGENTS.md) (rules, workflow, repo map). The technical docs are split into
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md), [`docs/FINDINGS.md`](docs/FINDINGS.md),
+[`docs/STATUS.md`](docs/STATUS.md), [`docs/VERIFICATION.md`](docs/VERIFICATION.md),
+[`docs/INTEGRATIONS.md`](docs/INTEGRATIONS.md) and [`docs/GIT_WORKFLOW.md`](docs/GIT_WORKFLOW.md).
+`tools/vnprobe` is the Windows test program, `tools/vnlab` runs our Wine on a Linux PC, and the
+native X server is tested with `app/src/main/cpp/ludashix11/tests`.
+Compatibility data lives in [VNlator-Compatibility-list](https://github.com/krulAfryki/VNlator-Compatibility-list)
+and the automatic test mode in [VNlator-Test-Suite](https://github.com/krulAfryki/VNlator-Test-Suite).
 
 # Credits and Third-party apps
 

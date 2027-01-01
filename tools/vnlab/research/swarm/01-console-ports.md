@@ -82,7 +82,7 @@ No game was downloaded or run. Nothing was tested on the phone. ProtonDB reports
 | Danganronpa 1/2 (32-bit DX9) | run fine; DR2 needs d3dx11_42/43, d3dcompiler_43 | expected (in `direct3d` component) |
 | Danganronpa V3 (64-bit D3D11) | many reports: opening movie freezes/crashes or green bar on Proton 10/11; old GE builds work | unknown (Proton media code differs); watch the first movie |
 | planetarian HD (Luca System) | popup: font Consolas missing, pick another font in settings (2022) | likely same here (our Consolas replacement was removed by owner decision) |
-| Summer Pockets / Siglus | MS Gothic required | covered by our font replacements; works on phone (CLAUDE.md) |
+| Summer Pockets / Siglus | MS Gothic required | covered by our font replacements; works on phone (docs/FINDINGS.md) |
 | LOOPERS (64-bit D3D11), Little Busters EN (D3D11) | run; Little Busters fails with WineD3D ("DirectX11 initialization failed") | expected to work, keep DXVK |
 | Root Double (DX9) | only the videos need GE on Proton | expected to work |
 | Clannad / Rewrite+ (WMV movies) | codec-only video failures | expected to work (WMV) |

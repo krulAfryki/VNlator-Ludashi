@@ -1,5 +1,5 @@
 import sys,os
-sys.path.insert(0,'/tmp/claude-0/s/669247409856/scratchpad/swarm/5/py')
+# Needs fontTools on PYTHONPATH (pip install fonttools) and the Ume font tree below.
 from fontTools.ttLib import TTFont
 from fontTools.ttLib.tables._g_a_s_p import table__g_a_s_p
 U='../fonts/x/fonts-horai-umefont/usr/share/fonts/truetype/horai-umefont/'

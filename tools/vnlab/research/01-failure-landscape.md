@@ -1,7 +1,7 @@
 # 01 - Why Windows VNs break under Wine/Proton/Winlator: failure landscape
 
 Date 2026-12-18. Method: ~8 web searches + 2 page fetches (WineHQ bug list, ProtonDB/Steam threads, learnjapanese.moe,
-krkrwine README, itch.io JoiPlay threads) combined with the repo's own findings (CLAUDE.md). **Limits:** search snippets
+krkrwine README, itch.io JoiPlay threads) combined with the repo's own findings (docs/FINDINGS.md). **Limits:** search snippets
 only; no bugzilla page was read in full; no Winlator/r/winlator/JoiPlay-specific source was reachable (only generic itch.io
 comments). Claims marked **[own]** come from this repo's evidence or general knowledge and have no external URL.
 Frequency numbers are rough judgement, not measured. Treat as a hypothesis list to be validated in the lab.
@@ -42,7 +42,7 @@ Frequency numbers are rough judgement, not measured. Treat as a hypothesis list 
   https://steamcommunity.com/sharedfiles/filedetails/?id=3081015374 . learnjapanese.moe states MF "not fully implemented in
   upstream Wine" and suggests mf-fix/K-Lite/wmp/lavfilters/ffdshow https://learnjapanese.moe/vn-linux .
   Caveat from a Grisaia report: LAVFilters fixed picture but lost sound and froze after the video (bug 43367 above).
-- Our status: most engines replicated in lab (CLAUDE.md). This is also our biggest lever; every engine family that
+- Our status: most engines replicated in lab (docs/FINDINGS.md). This is also our biggest lever; every engine family that
   plays movies needs a lab replication (see engines/*.md).
 - General fix: yes, already the project's core approach (small patches in wine-patches/).
 
@@ -54,7 +54,7 @@ Frequency numbers are rough judgement, not measured. Treat as a hypothesis list 
   Wine forum: LC_ALL=ja_JP.UTF-8 side effects on other games https://forum.winehq.org/viewtopic.php?p=127513 ;
   learnjapanese.moe: LC_ALL=ja_JP.UTF-8 + TZ=Asia/Tokyo, `chcp 65001` for batch files.
 - Windows analogue: AppLocale/Locale Emulator or system locale = Japanese. Wine has no per-process ACP; community sets LC_ALL per game.
-- Risk: English/Unicode releases break under ja-JP (CLAUDE.md: IMHHW Steam crashes with Japanese locale). Detection heuristics needed
+- Risk: English/Unicode releases break under ja-JP (docs/FINDINGS.md: IMHHW Steam crashes with Japanese locale). Detection heuristics needed
   (already: `JapaneseGame`). **Open question:** games that are ANSI but with Latin resources; games that check TZ (learnjapanese.moe says some do).
 - General fix: done; remaining work = detection quality + per-game override UI.
 

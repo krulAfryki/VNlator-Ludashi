@@ -4,7 +4,7 @@ Method: written from documentation and open-source knowledge (Microsoft Learn, R
 Wine/ReactOS source and conformance tests, mingw-w64 headers, community tool docs). **No Microsoft
 binary was downloaded or disassembled.** No web fetches were run while writing: URLs are
 the canonical locations I know; claims marked **(unverified)** are from memory and should be
-checked against the cited source before acting. Items already solved in CLAUDE.md "Key findings"
+checked against the cited source before acting. Items already solved in docs/FINDINGS.md "Key findings"
 are referenced, not repeated.
 
 Legend: **W** = what Windows does, **Wine** = difference, **VN** = what VNs rely on,
@@ -39,7 +39,7 @@ exactly what we do (`JapaneseGame`). Bionic's `setlocale` always says `C.UTF-8` 
 Consequences:
  * Whole-prefix locale, including Wine's own UI and *every child process* (installers, launchers) -
    Windows+AppLocale would only change the one process. English-only helper exes (e.g. Steam
-   launchers) then get cp932 (IMHHW crash with ja-JP, CLAUDE.md).
+   launchers) then get cp932 (IMHHW crash with ja-JP, docs/FINDINGS.md).
  * User locale vs system locale split is impossible (Wine takes both from one source) -> `GetLocaleInfo
    (LOCALE_USER_DEFAULT)` returns ja-JP date/number formats; harmless mostly.
  * Registry NLS keys: Wine writes `HKLM\System\CurrentControlSet\Control\Nls\CodePage` at wineboot from
@@ -132,7 +132,7 @@ Raymond Chen "Why do bitmap fonts look bad / what's the deal with MS Gothic embe
    vs its own renderer. Typical VN draws char by char with advance from `GetCharABCWidths`/`GetGlyphOutline.gmCellIncX` so consistent per font.
  * Embedded bitmap strikes: Wine supports `FT_LOAD_...` with strike selection (`pick_bitmap_strike`) - for real MS Gothic the bitmap strikes
    are used at matching ppem (test `test_bitmap_font_metrics`); with IPAGothic (no strikes) it renders outlines: edges soft, lines of text
-   one px different in height. The owner's real font pack avoids this (CLAUDE.md).
+   one px different in height. The owner's real font pack avoids this (docs/FINDINGS.md).
  * Substitution when fonts missing: Wine falls back to default face (Tahoma/Arial equivalents); with JP names and ACP 1252 resolve to Arial (Key findings). Wine
    matches face by *family name table of any language*? win32u reads only `FT_Get_Sfnt_Name` for English (and, since ~7.x, locale-specific names
    `add_font_list`/`get_face_name... ` `(unverified)`). Real `msgothic.ttc` has both names; the substitute set must provide `ＭＳ ゴシック` as family.

@@ -22,7 +22,7 @@ KiriKiri 2 SDK 2.32r2 `krkr.exe` + `krmovie.dll` (`/opt/vnlab/dl/krkr2sdk`), krk
 
 KAG3 `Movie.tjs` (the stock movie plugin most games ship) tries **mixer mode first** and falls back to
 overlay. Layer mode is used by games that composite movies with layers (OP with text, animated
-backgrounds, `MoviePlayer` plugins). Senren＊Banka's MP4 opening is the krkrz MF path (CLAUDE.md: `evr/0001`).
+backgrounds, `MoviePlayer` plugins). Senren＊Banka's MP4 opening is the krkrz MF path (docs/FINDINGS.md: `evr/0001`).
 
 ## Source side (all DirectShow modes, `dsmovie.cpp` `BuildMPEGGraph`/`BuildAVIGraph`/WMV)
 

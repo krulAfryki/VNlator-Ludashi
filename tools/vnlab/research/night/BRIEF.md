@@ -2,7 +2,7 @@
 
 Project: VNlator, an Android app (Winlator fork) that runs Windows visual novels (VNs) with Wine 11.9 arm64ec. Goal: make almost any commercial
 VN that runs on Windows run here. Prefer GENERAL fixes (Wine behaves like Windows) that help many games over per-game hacks.
-Read first: `/home/user/VNlator-Ludashi/CLAUDE.md` (architecture, findings), `tools/vnlab/README.md`, `wine-patches/README.md`,
+Read first: `~/projects/VNlator-Ludashi/AGENTS.md` (architecture, findings), `tools/vnlab/README.md`, `wine-patches/README.md`,
 `tools/vnlab/research/top300/README.md`. Earlier research is in `tools/vnlab/research/`; do not repeat it, build on it.
 
 ## Where you work

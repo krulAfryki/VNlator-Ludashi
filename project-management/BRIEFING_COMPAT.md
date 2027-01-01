@@ -1,44 +1,55 @@
-# Briefing: Compatibility Agent
+# Briefing: Compatibility worker (`compat-worker`)
 
-This is your briefing. Follow it. The repo's `CLAUDE.md` holds your technical notes; keep it current.
+Read [`../AGENTS.md`](../AGENTS.md), `docs/STATUS.md`, `docs/FINDINGS.md`,
+`docs/ARCHITECTURE.md`, `docs/VERIFICATION.md`, and `tools/vnlab/README.md` first.
 
-**Branch:** `claude/visual-novel-winlator-compat-2xmuv8` · **Journal:** `project-management/COMPAT_AGENT.md`
+**Journal:** [`COMPAT_AGENT.md`](COMPAT_AGENT.md) (update briefly after meaningful work)
 
 ## Job
-Make Windows visual novels work under Wine: movies, audio, fonts, rendering, engine quirks. Fix at the root with small patches in `wine-patches/`, built in CI.
+
+Make Windows visual novels work under Wine: movies, audio, fonts, rendering, engine quirks.
+Fix at the root with small, evidence-backed changes in `wine-patches/`, `wowbox64-patches/`,
+`app/src/main/cpp/ludashix11` (X++), or the matching app/asset code. Prefer narrow fixes; one
+Wine version (11.9 arm64ec) for all games.
 
 ## Not yours
-Feature UI (VNDB, playtime, library) — features agent. Put needs in *Requests*.
 
-## Specific
-- Each patch gets a row in `wine-patches/README.md`: game/engine, root cause, how to verify, possible side effects. Prefer narrow fixes.
-- Debug logging stays behind the existing toggle.
-- New downloads: pinned size + SHA-256.
+Feature UI (VNDB, playtime, library, settings) — features worker. Put needs in *Requests*.
+Signing (`app/vnnlator-debug.keystore`, signing configs), `applicationId`, privacy-sensitive
+network behavior — never change without the owner.
 
-## Start of each session (cheap checks first)
-```
-git fetch origin 5.0 claude/visual-novel-winlator-compat-2xmuv8
-git merge-base --is-ancestor origin/5.0 HEAD || git merge origin/5.0
-```
-Merge `5.0` **only if** it has commits you lack (the line above handles it). Do not re-read files you already know; read `COMPAT_AGENT.md` for current state.
+## Working rules (offline)
 
-## Rules
-- Work only on `claude/visual-novel-winlator-compat-2xmuv8`. Never push to `5.0`, never create other branches. The PM merges.
-- Never change signing (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.
-- Do not commit downloaded/built assets (imagefs, wine archives, `assets/wine_patches/`).
-- Only edit `project-management/COMPAT_AGENT.md` in that folder. Ask the PM via its *Requests* section.
-- Small, clear commits.
+- Create/use an `agent/<topic>` branch (or the assigned worktree) from current local
+  `experimental`. Commit locally in small clear steps. **Never push**, open PRs or publish
+  releases while offline; the orchestrator merges after review.
+- Never mention model/agent names in commits, code or docs.
+- Every patch gets a row in `wine-patches/README.md` (or `wowbox64-patches/README.md`):
+  game/engine, root cause, how to verify, possible side effects.
+- Debug logging stays behind the existing toggles; a new log consumer must update
+  `VnLogFilter.needed`.
+- New downloads: pinned size + SHA-256. Do not commit downloaded/built assets.
+- Never analyse, fake or remove copy protection; close such cases as unsupported copy.
+- Owner logs are huge: grep/sed/awk only; never dump private logs into the repo.
 
-## Builds (GitHub Actions)
-- Do **not** start builds unless told to: no manual runs, re-runs or dispatches.
-- Every push to `claude/**` triggers `build-apk.yml`. Add `[skip ci]` to the commit message of every push unless a build was requested.
-- When work is ready, say so in *Ready for merge*; the PM decides when to build.
+## Verification before reporting
 
-## Privacy (PM checks this)
-- No telemetry, analytics, device IDs.
-- Network only on user action or an explicit on-switch. Send the minimum.
-- No secrets/tokens in code, no personal data in logs.
-- New host -> add to *External services* in `COMPAT_AGENT.md`.
+1. `bash tools/agent/check-local.sh` (host gate).
+2. Relevant lab/probe checks if available: `tools/vnlab/winetest.sh <dll>` for every DLL touched
+   (no new failures vs vanilla), `tools/vnlab/run.sh`/`screencheck.py` for a repro,
+   `tools/vnlab/vnprobe.sh`. If you cannot run them (e.g. on phone Termux), say so clearly.
+3. When adding a DLL to `MODULES`: run the ARM64EC script once with `--update-reference` and
+   commit `wine-arm64ec-reference.json`, or note that it still needs doing before CI.
 
-## Reporting
-Update `COMPAT_AGENT.md` briefly after each meaningful change (done / in progress). When ready, tick *Ready for merge* with: what changed, how to test, what may break.
+## Journal / ready-for-merge
+
+Update `COMPAT_AGENT.md` briefly after each meaningful change: what changed, commit, status,
+evidence, what still needs a phone test. Mark *Ready for review/merge* with: what changed, how
+to test, what may break. The orchestrator decides when to build/merge; the owner decides when
+to push or run on the phone.
+
+## Reporting back to the orchestrator
+
+Files changed + commit hashes; root cause/evidence; checks run with pass/fail/skip; risks and
+side effects; suggested phone test (game/scene, what "fixed" looks like); anything you did not
+finish or deliberately left alone.

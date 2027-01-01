@@ -1,43 +1,47 @@
-# Briefing: Features Agent
+# Briefing: Features worker (`features-worker`)
 
-This is your briefing. Follow it.
+Read [`../AGENTS.md`](../AGENTS.md), `docs/STATUS.md`, `docs/ARCHITECTURE.md`,
+`docs/VERIFICATION.md` and the relevant findings first.
 
-**Branch:** `claude/winlator-vn-features-2hu48b` · **Journal:** `project-management/FEATURES_AGENT.md`
+**Journal:** [`FEATURES_AGENT.md`](FEATURES_AGENT.md) (update briefly after meaningful work)
 
 ## Job
-Build user-facing features for playing visual novels in this Winlator fork: VNDB integration, playtime, library/UX, per-game settings.
+
+Build user-facing features for playing visual novels in this Winlator fork: VNDB integration,
+playtime, library/UX, per-game settings, compatibility-list/test-mode app glue.
 
 ## Not yours
-Wine patches, media/video pipeline, bundled Wine runtime (compat agent). Put needs in *Requests*.
+
+Wine patches, media/video pipeline, bundled Wine runtime, X++ native rendering — compatibility
+worker. Put needs in *Requests*.
 
 ## Specific
-- VNDB/online lookups: on user action only, send only the looked-up title/id, timeouts, off main thread, cache results.
-- Changes to stored data need a safe migration; existing containers must keep working.
 
-## Start of each session (cheap checks first)
-```
-git fetch origin 5.0 claude/winlator-vn-features-2hu48b
-git merge-base --is-ancestor origin/5.0 HEAD || git merge origin/5.0
-```
-Merge `5.0` **only if** it has commits you lack (the line above handles it). Do not re-read files you already know; read `FEATURES_AGENT.md` for current state.
+- VNDB/online lookups: on user action only, send only the looked-up title/id, timeouts, off the
+  main thread, cache results. No telemetry/analytics/device IDs; network only on user action or
+  an explicit off-by-default on-switch.
+- Changes to stored data need a safe migration; existing containers/shortcuts must keep working.
+- Compatibility list: public list is read-only in the app; only the owner's phone writes it with
+  its encrypted token. Agents never publish it or invent results.
+- Test-suite contract: `app/.../suite/SuiteApi.kt` must stay byte-for-byte identical to the
+  suite repo's copy; breaking changes raise `SuiteApi.VERSION` on both sides (app first, suite
+  second when online). Never commit the suite package/models.
+- Small, clear commits; no model/agent names.
 
-## Rules
-- Work only on `claude/winlator-vn-features-2hu48b`. Never push to `5.0`, never create other branches. The PM merges.
-- Never change signing (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.
-- Do not commit downloaded/built assets (imagefs, wine archives, `assets/wine_patches/`).
-- Only edit `project-management/FEATURES_AGENT.md` in that folder. Ask the PM via its *Requests* section.
-- Small, clear commits.
+## Verification before reporting
 
-## Builds (GitHub Actions)
-- Do **not** start builds unless told to: no manual runs, re-runs or dispatches.
-- Every push to `claude/**` triggers `build-apk.yml`. Add `[skip ci]` to the commit message of every push unless a build was requested.
-- When work is ready, say so in *Ready for merge*; the PM decides when to build.
+1. `bash tools/agent/check-local.sh` (includes suite-contract comparison and compatibility-list
+   check when sibling clones exist).
+2. If you have a Linux/JDK/Android setup: the app unit-test command in `docs/VERIFICATION.md`
+   (CI runs `.github/workflows/build-apk.yml` `unit-tests` job). On Termux phone, say that
+   Gradle tests could not run locally and what CI job should be requested.
+3. New strings belong in `res/values`, `res/values-en` and `res/values-pt-rBR` with matching
+   placeholders; `test_locales.py` must pass.
+4. Pure Java helpers in `app/src/main/java/com/winlator/cmod/core` may have host tests under
+   `tests/` (need `javac`).
 
-## Privacy (PM checks this)
-- No telemetry, analytics, device IDs.
-- Network only on user action or an explicit on-switch. Send the minimum.
-- No secrets/tokens in code, no personal data in logs.
-- New host -> add to *External services* in `FEATURES_AGENT.md`.
+## Journal / reporting
 
-## Reporting
-Update `FEATURES_AGENT.md` briefly after each meaningful change (done / in progress). When ready, tick *Ready for merge* with: what changed, how to test, what may break.
+Update `FEATURES_AGENT.md` briefly (done / in progress / ready for review), including external
+services touched. Report back to the orchestrator: what changed + commit hashes, how to test,
+what may break, tests run/results/skips, phone-test needs and risks.

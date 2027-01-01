@@ -33,7 +33,7 @@ Screen size: only titles noted 1024x768 matter, and all fit in 1280x720 width bu
 |---|---|---|---|---|
 | -/1 | Saya no Uta ~ The Song of Saya | Nitro+ (N2System, NScripter editions) | works | owner has it working |
 | 2/5 | Steins;Gate | MAGES. [source] | see other report | listed in protection only |
-| 3/59 | WHITE ALBUM2 | Leaf engine [source] | works | owner runs WA2 on the phone (CLAUDE.md status); Soft-Denchi retail copies: see protection |
+| 3/59 | WHITE ALBUM2 | Leaf engine [source] | works | owner runs WA2 on the phone (docs/FINDINGS.md status); Soft-Denchi retail copies: see protection |
 | 4/38 | Full Metal Daemon Muramasa | N2System / Nitroplus System [source] | unknown | trial exists, not run; Soft-Denchi on some editions; 2560x1440 edition: bigger screen |
 | 216/8 | Danganronpa 2: Goodbye Despair | Spike Chunsoft own | likely works | ProtonDB platinum; needs Steam client |
 | 11/- | Shigatsu Youka | LiveMaker [source] | works in the lab | freeware (freem.ne.jp 19917). Full screen switches to 960x540; in the lab the picture stays top left with a white strip below (taskbar); on the phone check that it is enlarged |
@@ -83,7 +83,7 @@ Screen size: only titles noted 1024x768 matter, and all fit in 1280x720 width bu
 | -/147 | Edelweiss | BGI [source] | likely works |  |
 | -/152 | Eiyuu Senki | FFD [source] | likely works | ProtonDB platinum |
 | -/153 | Bible Black | A98SYS / Ren'Py | likely works (new) |  |
-| -/157 | Sharin no Kuni, Yuukyuu no Shounen | KiriKiri 2 [tested] | works | lab: trial-era KiriKiri 2 Sharin no Kuni ran (CLAUDE.md) |
+| -/157 | Sharin no Kuni, Yuukyuu no Shounen | KiriKiri 2 [tested] | works | lab: trial-era KiriKiri 2 Sharin no Kuni ran (docs/FINDINGS.md) |
 | -/159 | The Great Ace Attorney: Adventures | see v19987 | likely works |  |
 | -/161 | Phenomeno | Nitro+ (NPA) [source] | unknown | no report |
 | -/166 | Tsujidou-san no Jun'ai Road | Whale [source] | unknown |  |
@@ -169,7 +169,7 @@ Result for the app: no component should be offered. A game that asks for the run
 - List titles first released before 2003: ONE (1998), Bible Black and YU-NO old port (2000), Kisaku, Sakura Taisen 2, Never7, Kazoku Keikaku (2001), Hello world, Kikokugai, Discipline, Sakura Taisen 3, Melty Blood (2002). Whether their discs use a 16-bit stub is **not verified** (no discs).
 - Easiest route for almost all: a later edition (Steam/JAST/download: ONE, Never7, YU-NO, Bible Black, Discipline, Melty Blood, Kikokugai). Sakura Taisen 2/3 and Hello world have SafeDisc/StarForce: the retail disc cannot work even if the installer does.
 - Where only the installer is the problem: install on a PC and copy the folder, then use `.reg import` if the game wants registry keys (worked for Muv-Luv).
-- Multi-disc installs: the virtual CD drive and "Put in E:" swap work (School Days). Installers that check the volume label after a swap are still open (CLAUDE.md).
+- Multi-disc installs: the virtual CD drive and "Put in E:" swap work (School Days). Installers that check the volume label after a swap are still open (docs/FINDINGS.md).
 - InstallShield 5/6/7 and Wise: not tested by anyone yet. The Soft-Denchi InstallShield (recent version) stopping at its licence page is a lead, not a finding.
 
 ## Proposed fixes

@@ -28,7 +28,7 @@ changed it late 2024 https://info.eisys.co.jp/dlsite/59a19eb11cf6ba92 ):
 | `Phdid.exe` (packed with Enigma) makes a 20 character hardware ID | unknown Windows calls | not testable without a title |
 | POST `https://play.dlsite.com/api/playdrm/registration` (key, hardware ID, host name, OS, memory, CPU, drives, screen) | TLS, internet | Chromium `fetch` of the host: 200 [tested] |
 | key saved in the registry or `%APPDATA%\PlayDRM\key\...` | - | fine |
-| game exe packed with Enigma, checks the saved key | self-handled exceptions | on the phone stock WoWBox64 0.4.4 can hang on such code (CLAUDE.md); 0.4.4-vn or FEXCore |
+| game exe packed with Enigma, checks the saved key | self-handled exceptions | on the phone stock WoWBox64 0.4.4 can hang on such code (docs/FINDINGS.md); 0.4.4-vn or FEXCore |
 | only some titles re-check online at each start | - | - |
 | 16 character key from the DLsite download page; device limit https://erobench.com/dlsite-auth.html | - | - |
 

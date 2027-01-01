@@ -1,6 +1,6 @@
 # AdvHD / Willplus and other "own renderer filter" engines
 
-Evidence (owner logs, CLAUDE.md "IMHHW on FEXCore"): If My Heart Had Wings (AdvHD) plays `.DAT`
+Evidence (owner logs, docs/FINDINGS.md "IMHHW on FEXCore"): If My Heart Had Wings (AdvHD) plays `.DAT`
 MPEG-1 system streams through DirectShow: source → MPEG-I Stream Splitter → MPEG Video Decoder →
 **the game's own renderer filter, which refuses YV12/YUY2/UYVY and accepts RGB24** (1280x720); loops
 short clips with `SetPositions(0)` + Pause + Run on EC_COMPLETE.
