@@ -1,0 +1,1286 @@
+{
+  "schema": 1,
+  "generated": "2027-01-02",
+  "batches": [
+    {
+      "id": 1,
+      "theme": "Artemis, QLIE, Malie, CMVS and Softpal: engines run in the lab but not yet proven on the phone",
+      "games": [
+        {
+          "title": "Sakura no Uta -Sakura no Mori no Ue o Mau-",
+          "alt": "Sakura no Uta -To Dance Over the Cherry Blossoms-",
+          "vndb": "v562",
+          "engine": "Artemis Engine / BGI/Ethornell",
+          "priority": "P1",
+          "why": "Artemis is popular on Steam and only reached story text in the lab; this title has Artemis and BGI editions and a DRM-free release.",
+          "watch": "Artemis movie/Lua path, Japanese locale, 1920x1080, pick the DRM-free edition (Soft-Denchi releases cannot run)",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi editions"
+        },
+        {
+          "title": "Sakura no Toki -Sakura no Mori no Shita o Ayumu-",
+          "alt": "",
+          "vndb": "v20431",
+          "engine": "Artemis Engine",
+          "priority": "P1",
+          "why": "Recent Artemis release at 1920x1080; newer Artemis builds can be 64-bit and no movie path has been judged on the phone.",
+          "watch": "movies, Japanese locale, 64-bit Artemis / arm64ec patch gap, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi editions"
+        },
+        {
+          "title": "Hentai Prison",
+          "alt": "HENPRI: HENTAI PRISON",
+          "vndb": "v31055",
+          "engine": "Artemis Engine",
+          "priority": "P1",
+          "why": "Steam-era Artemis title; lab only started the free Harmonica sample, never this kind of full release.",
+          "watch": "movies/Artemis decode path, Japanese vs English locale, 1600x900",
+          "source": "DRM-free release (VNDB); other editions carry Johren activation"
+        },
+        {
+          "title": "Nukige Mitai na Shima ni Sunderu Watashi wa Dou Surya Ii Desu ka?",
+          "alt": "NUKITASHI",
+          "vndb": "v22899",
+          "engine": "Artemis Engine / Shiina Rio",
+          "priority": "P1",
+          "why": "Nukitashi is the key recent Artemis movie test called out in the phone-test list; movie playback has never been judged.",
+          "watch": "opening/in-game movies, 1600x900, DRM-free edition",
+          "source": "DRM-free download (VNDB; research/night/test-list.md)"
+        },
+        {
+          "title": "Nukige Mitai na Shima ni Sunderu Watashi wa Dou Surya Ii Desu ka? 2",
+          "alt": "NUKITASHI 2",
+          "vndb": "v23741",
+          "engine": "Artemis Engine / Shiina Rio",
+          "priority": "P2",
+          "why": "Sequel on the same Artemis engine, 1600x900; useful after the first title proves Artemis movies on the phone.",
+          "watch": "movies, 1600x900, locale, DRM-free vs Steam/Johren editions",
+          "source": "DRM-free release (VNDB); Steam/Johren editions exist"
+        },
+        {
+          "title": "Kara no Shoujo - The Second Episode",
+          "alt": "Kara no Shojo - The Second Episode",
+          "vndb": "v5922",
+          "engine": "Artemis Engine / InnocentGrey / Luca System / Unity",
+          "priority": "P1",
+          "why": "Sequel to Kara no Shoujo (works on the phone), so it isolates the newer Artemis/Innocent Grey engine path.",
+          "watch": "Japanese locale, opening movie, 1280x720/1920x1080, edition engine detection",
+          "source": "DRM-free download (VNDB; research/night/test-list.md)"
+        },
+        {
+          "title": "Kara no Shoujo - The Last Episode",
+          "alt": "The Shell Part III: Paradiso",
+          "vndb": "v17012",
+          "engine": "Artemis Engine / InnocentGrey",
+          "priority": "P2",
+          "why": "Third entry in the series; tests the newer Artemis engine at 1280x720/1920x1080.",
+          "watch": "Japanese locale, movies, multi-edition engine detection",
+          "source": "DRM-free download (VNDB)"
+        },
+        {
+          "title": "AMNESIA",
+          "alt": "Amnesia: Memories",
+          "vndb": "v7803",
+          "engine": "Artemis Engine",
+          "priority": "P2",
+          "why": "Otome Artemis port at 1920x1080; Artemis is a lab-only engine on our device so far.",
+          "watch": "D3D9/Artemis movie, 1920x1080, Japanese/English text",
+          "source": "DRM-free release (VNDB); Steam/GOG editions where sold"
+        },
+        {
+          "title": "Collar x Malice",
+          "alt": "",
+          "vndb": "v18160",
+          "engine": "Artemis Engine",
+          "priority": "P2",
+          "why": "Another Artemis otome release, 1920x1080; checks the engine on a second brand.",
+          "watch": "movies, 1920x1080, Japanese locale if Japanese release",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Amakano 3",
+          "alt": "AMAKANO 3",
+          "vndb": "v50215",
+          "engine": "Artemis Engine",
+          "priority": "P3",
+          "why": "Newer Artemis title; Amakano series uses 1024x768 on CatSystem2 but this entry is Artemis.",
+          "watch": "1920x1080, movies, DRM-free edition vs Soft-Denchi",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi editions"
+        },
+        {
+          "title": "Ryuusei World Actor",
+          "alt": "Meteor World Actor",
+          "vndb": "v24110",
+          "engine": "Artemis Engine",
+          "priority": "P3",
+          "why": "DRM-free Artemis release at 1920x1080; broadens Artemis coverage beyond Steam-only titles.",
+          "watch": "movies, 1920x1080, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Harmonica no Yoru",
+          "alt": "ハルモニカの夜",
+          "vndb": "",
+          "engine": "Artemis Engine",
+          "priority": "P1",
+          "why": "Freeware full Artemis game used in the lab (title, text, vertical text, audio init); asks for held clicks and its movie was not in the zip.",
+          "watch": "held taps/input timing, caption mojibake on en locale, movie path not present in free zip",
+          "source": "Freeware full game (souslepaulownia.net; see research/trials/artemis.md)"
+        },
+        {
+          "title": "Sekai no Hajimari Gokko",
+          "alt": "",
+          "vndb": "",
+          "engine": "Artemis Engine",
+          "priority": "P2",
+          "why": "Second freeware Artemis full game verified in research/03-new-trials.json; good fallback if Harmonica's movie is missing.",
+          "watch": "Artemis movie path, input timing, Japanese locale",
+          "source": "Freeware full game (yorunohitsuji.xii.jp; in research/03-new-trials.json)"
+        },
+        {
+          "title": "Koiken Otome",
+          "alt": "",
+          "vndb": "v10608",
+          "engine": "QLIE",
+          "priority": "P1",
+          "why": "QLIE was only run in the lab (Osanazuma trial); no QLIE title has been verified on the owner's phone.",
+          "watch": "desktop at least 1024x768 / QLIE 1280x960 hint, D3D9/DDraw, movies, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Ten'yoku no Asklein trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "QLIE",
+          "priority": "P1",
+          "why": "Official QLIE trial from research/03-new-trials.json with a likely OP movie; QLIE pack*.pack path never ran on the phone.",
+          "watch": "QLIE pack archives, movie path, 1280x960 screen hint, Japanese locale",
+          "source": "Official trial (route2.co.jp trial zip; URL in research/03-new-trials.json); 18+ brand"
+        },
+        {
+          "title": "Chinkamo Twins! trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "Softpal ADV System",
+          "priority": "P1",
+          "why": "Softpal lab trial reached the title but never accepted input; the real phone is the only way to tell tap/held-tap behaviour.",
+          "watch": "input polling/held tap, first-run window-mode dialog, GDI/gdiplus drawing, Japanese locale",
+          "source": "Official/mirror trial (suezou link in research/03-new-trials.json); 18+ brand"
+        },
+        {
+          "title": "Tensei Maou-sama wa Yuusha ni K... trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "Softpal ADV System",
+          "priority": "P2",
+          "why": "2024 Softpal trial, possibly a newer D3D11 Softpal build than the GDI-era Chinkamo trial.",
+          "watch": "renderer (D3D11?), OP movie, input/taps, Japanese locale",
+          "source": "Publisher trial (kumanomi-soft.amusecraft.com; URL in research/03-new-trials.json)"
+        },
+        {
+          "title": "Kajiri Kamui Kagura",
+          "alt": "",
+          "vndb": "v5844",
+          "engine": "Malie",
+          "priority": "P1",
+          "why": "Malie on the phone is only proven by Dies irae; this is a major 1920x1080 Malie title never run on device.",
+          "watch": "D3D9/DirectShow movies, Japanese locale, 1920x1080",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Soushuu Senshinkan Gakuen: Hachimyoujin",
+          "alt": "",
+          "vndb": "v12455",
+          "engine": "Malie",
+          "priority": "P2",
+          "why": "Second Malie title at 1920x1080; checks the engine beyond Dies irae.",
+          "watch": "movies, 1920x1080, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Silverio Trinity",
+          "alt": "",
+          "vndb": "v19223",
+          "engine": "Malie",
+          "priority": "P2",
+          "why": "Malie title with 3840x2160 assets; checks large-window/fullscreen handling.",
+          "watch": "4K assets/fullscreen, movies, 16:9 window",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Silverio Vendetta",
+          "alt": "",
+          "vndb": "v16134",
+          "engine": "Malie",
+          "priority": "P3",
+          "why": "Malie title with a DRM-free release alongside protected editions; tests 1080p/4K.",
+          "watch": "use DRM-free edition (Alpha-ROM/DMM/Soft-Denchi cannot run), movies",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Haru Uso -Passing Memories- trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "Malie",
+          "priority": "P2",
+          "why": "Official/mirror Malie trial from research/03-new-trials.json with a likely OP movie.",
+          "watch": "DirectShow OP movie, Japanese locale, input",
+          "source": "Official/mirror trial (suezou link in research/03-new-trials.json)"
+        },
+        {
+          "title": "Amatsutsumi",
+          "alt": "Amatsutsumi",
+          "vndb": "v18852",
+          "engine": "CMVS",
+          "priority": "P1",
+          "why": "CMVS closes at start without the Japanese locale (lab: Nora 2 trial); Amatsutsumi is the phone-test-list DRM-free CMVS check.",
+          "watch": "Japanese locale detection ([locale] line), TheoraLib/mv movies, startup dialogs, 1280x720",
+          "source": "DRM-free download (VNDB; research/night/test-list.md)"
+        },
+        {
+          "title": "Hapymaher",
+          "alt": "HAPYMAHER",
+          "vndb": "v10957",
+          "engine": "CMVS",
+          "priority": "P1",
+          "why": "Another CMVS title, 1280x720/1920x1080; CMVS is still lab-only on our device.",
+          "watch": "Japanese locale, TheoraLib/mv movies, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi editions"
+        },
+        {
+          "title": "Nora to Oujo to Noraneko Heart 2 trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "CMVS",
+          "priority": "P2",
+          "why": "The exact CMVS trial run in the lab: reaches story/CG in ja locale, movie path (TheoraLib.dll) never seen playing.",
+          "watch": "startup dialogs, Japanese locale required, TheoraLib movie, 800x450/960x540 window",
+          "source": "Official/mirror trial (suezou link in research/03-new-trials.json; see research/trials/cmvs.md); 18+ brand"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "theme": "KiriKiri 2 / KiriKiri Z: 64-bit engines, movie paths, gdiplus flowcharts and krmovie regressions",
+      "games": [
+        {
+          "title": "Café Stella to Shinigami no Chou",
+          "alt": "Café Stella and the Reapers' Butterflies",
+          "vndb": "v26414",
+          "engine": "KiriKiri Z",
+          "priority": "P1",
+          "why": "64-bit KiriKiri Z movies lacked our patches (evr/quartz/winegstreamer); Proton reports ending-movie crashes and a gdiplus flowchart.",
+          "watch": "64-bit engine vs engine32 fallback, OP/ending movies and -vomstyle=layer, flowchart arrows/gdiplus, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi/Steam-client-only copies"
+        },
+        {
+          "title": "DRACU-RIOT!",
+          "alt": "",
+          "vndb": "v8213",
+          "engine": "KiriKiri Z",
+          "priority": "P1",
+          "why": "64-bit Z title with Proton reports of skipped/crashed OP; best test of the 32-bit fallback strategy.",
+          "watch": "engine.exe 64-bit vs engine32.exe, OP/ED movies, gdiplus flowchart",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "LimeLight Lemonade Jam",
+          "alt": "",
+          "vndb": "v56650",
+          "engine": "KiriKiri Z",
+          "priority": "P1",
+          "why": "Recent Yuzusoft Z title; known version.dll proxy and -vomstyle=layer movie workaround, neither judged on phone.",
+          "watch": "PatchDlls version.dll, -vomstyle=layer movie path, 64-bit engine, flowchart",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Tenshi☆Souzou RE-BOOT!",
+          "alt": "Angelic☆Chaos RE-BOOT!",
+          "vndb": "v40520",
+          "engine": "KiriKiri Z",
+          "priority": "P2",
+          "why": "64-bit Z title with the same movie workaround as Senren; lab cannot judge presentation.",
+          "watch": "OP movie/-vomstyle=layer, 64-bit engine, flowchart, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kin'iro Loveriche -Golden Time-",
+          "alt": "Kinkoi: Golden Time",
+          "vndb": "v24717",
+          "engine": "KiriKiri Z",
+          "priority": "P2",
+          "why": "1080p KiriKiri title with no protection listed; good clean movie/fullscreen check.",
+          "watch": "krmovie/VMR9 movie, 1920x1080 fullscreen, flowchart if present",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "G-senjou no Maou",
+          "alt": "G-senjou no Maou - The Devil on G-String",
+          "vndb": "v211",
+          "engine": "KiriKiri 2",
+          "priority": "P1",
+          "why": "Open issue: krmovie.dll not loaded on the phone / Steam reports movie and stutter trouble; needs a device log.",
+          "watch": "krmovie.dll presence and load warnings, movie, 1280x720/800x600, plugin folder layout",
+          "source": "DRM-free release (VNDB); Steam edition also exists (check krmovie.dll under plugin/ or next to exe)"
+        },
+        {
+          "title": "Ooe",
+          "alt": "Ooe",
+          "vndb": "v30925",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "1280x720 DRM-free KiriKiri title; checks windowed/fullscreen modes on the default 720p screen.",
+          "watch": "1280x720 framed window, fullscreen scaling, text rendering",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Fata Morgana no Yakata",
+          "alt": "The House in Fata Morgana",
+          "vndb": "v12402",
+          "engine": "KiriKiri 2 / Unity",
+          "priority": "P2",
+          "why": "800x600 original KiriKiri build and a Unity edition both exist; tests edition detection and old 800x600 scaling.",
+          "watch": "edition detection, 800x600 scaling/fonts, English text, movies if present",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "Fata Morgana no Yakata -Another Episodes-",
+          "alt": "The House in Fata Morgana: A Requiem for Innocence",
+          "vndb": "v18397",
+          "engine": "KiriKiri 2 / Unity",
+          "priority": "P3",
+          "why": "Sequel/fan-disc with the same KiriKiri/Unity split; low-risk follow-up.",
+          "watch": "edition detection, 800x600 scaling, English fonts",
+          "source": "Steam/GOG editions (DRM-free where available)"
+        },
+        {
+          "title": "Amatsukaze ~Kugutsu Jinpuu-chou~",
+          "alt": "",
+          "vndb": "v1046",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "Old 800x600 KiriKiri 2 title; covers the DirectDraw/GDI drawer and old krmovie path.",
+          "watch": "DirectDraw/GDI drawer, old krmovie, Japanese locale, 800x600",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Rui wa Tomo o Yobu",
+          "alt": "",
+          "vndb": "v776",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "800x600 KiriKiri title with no protection; old-engine regression check.",
+          "watch": "old drawer/movies, 800x600, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Clover Day's",
+          "alt": "Clover Day's",
+          "vndb": "v13325",
+          "engine": "KiriKiri 2 / Unity",
+          "priority": "P3",
+          "why": "Plus/edition split where WineD3D is suggested if it does not start; checks edition detection.",
+          "watch": "edition detection, D3D9 vs WineD3D start, 1280x720",
+          "source": "Steam release (Plus edition); DRM-free where available"
+        },
+        {
+          "title": "Maitetsu",
+          "alt": "",
+          "vndb": "v18131",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "Known locale issue (Invalid character/black screen without ja locale); verify the app's Japanese detection.",
+          "watch": "Japanese locale line, 1280x720, DRM-free vs Steam-client edition",
+          "source": "DRM-free release (VNDB); Steam edition may need the Steam client"
+        },
+        {
+          "title": "Hitotsu Yane no, Tsubasa no Shita de",
+          "alt": "Under One Wing",
+          "vndb": "v17827",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "1280x720 DRM-free KiriKiri title; broadens recent KiriKiri coverage.",
+          "watch": "movies, 1280x720, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "D.C.5 ~Da Capo 5~",
+          "alt": "",
+          "vndb": "v36687",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "Newer entry in a long series; DRM-free release exists alongside Soft-Denchi.",
+          "watch": "OP/ED movies, 1280x720, Japanese locale, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Tokyo 24-ku",
+          "alt": "",
+          "vndb": "v25712",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "KiriKiri title with no protection listed; fills a gap in recent KiriKiri coverage.",
+          "watch": "movies, fullscreen, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Tokeijikake no Ley Line -Tasogaredoki no Kyoukaisen-",
+          "alt": "A Clockwork Ley-Line: The Borderline of Dusk",
+          "vndb": "v10016",
+          "engine": "KiriKiri 2",
+          "priority": "P2",
+          "why": "Proton reports launcher/CONFIG.exe and WMV trouble; the fix lead is running LayLine.exe directly.",
+          "watch": "launcher vs direct LayLine.exe, WMV opening, 1280x720, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Tokeijikake no Ley Line -Zan'ei no Yoru ga Akeru Toki-",
+          "alt": "A Clockwork Ley-Line: Daybreak of Remnants Shadow",
+          "vndb": "v11093",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "Third Ley-Line title; same launcher/WMV risk, good regression partner.",
+          "watch": "direct exe launch, WMV movie, 1280x720",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "SeaBed",
+          "alt": "",
+          "vndb": "v19273",
+          "engine": "KiriKiri 2 / Unity",
+          "priority": "P3",
+          "why": "1440x1080 KiriKiri build plus a Unity Steam build; one report says black until full screen is toggled.",
+          "watch": "fullscreen toggle/zoom, edition detection, 1440x1080 scaling",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "Suki to Suki to de Sankaku Ren'ai",
+          "alt": "Sankaku Renai: Love Triangle Trouble",
+          "vndb": "v19444",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "DRM-free edition available; 1280x720 movie/text check.",
+          "watch": "movies, 1280x720, Japanese/English text, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "11eyes -Tsumi to Batsu to Aganai no Shoujo-",
+          "alt": "11eyes -Tsumi to Batsu to Aganai no Shoujo-",
+          "vndb": "v729",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "Older KiriKiri title with a DRM-free release; 800x600/1280x720 split.",
+          "watch": "old drawer, 800x600/1280x720, movies, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Ren'ai, Karichaimashita",
+          "alt": "Renai Karichaimashita: Koikari - Love For Hire",
+          "vndb": "v25366",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "DRM-free 720p/1440p KiriKiri title; tests high-resolution window vs host screen.",
+          "watch": "1280x720/2560x1440 window scaling, movies, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Hello Lady!",
+          "alt": "Hello Lady!",
+          "vndb": "v13631",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "DRM-free release exists alongside a Johren-activation edition; 1080p movie check.",
+          "watch": "OP movie, 1920x1080, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Wagamama High Spec",
+          "alt": "WAGAMAMA HIGH SPEC",
+          "vndb": "v17823",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "DRM-free 1280x720 KiriKiri title; cheap regression for text/movies.",
+          "watch": "movies, 1280x720, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Koi ga Saku Koro Sakura Doki",
+          "alt": "Saku Saku: Love Blooms with the Cherry Blossoms",
+          "vndb": "v10304",
+          "engine": "KiriKiri 2",
+          "priority": "P3",
+          "why": "Proton reports movie/stutter trouble (silver tier); DRM-free release avoids Soft-Denchi.",
+          "watch": "krmovie movie/stutter, 1280x720, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "theme": "64-bit modern engines: MAGES., AQUAPLUS, Unity VideoPlayer, Spike/HuneX/Media.Vision and D3D11/D3D12",
+      "games": [
+        {
+          "title": "STEINS;GATE 0",
+          "alt": "",
+          "vndb": "v17102",
+          "engine": "MAGES. Engine",
+          "priority": "P1",
+          "why": "MAGES. 64-bit-capable D3D11 port; needs the 60 fps cap and tests WMV/MP4 movies outside Steins;Gate 1.",
+          "watch": "60 fps cap, opening movie, XAudio/voices, CoZ-style dinput8 patch if used, 1920x1080",
+          "source": "Steam release (research/night/test-list.md)"
+        },
+        {
+          "title": "CHAOS;CHILD",
+          "alt": "",
+          "vndb": "v14018",
+          "engine": "MAGES. Engine",
+          "priority": "P1",
+          "why": "Second MAGES. title; DRM-free/Steam release exists and small text on a phone is a known concern.",
+          "watch": "60 fps cap, opening movie, small text/1080p, DRM-free edition",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "CHAOS;HEAD NOAH",
+          "alt": "CHAOS;HEAD NOAH",
+          "vndb": "v22505",
+          "engine": "MAGES. Engine / N2System / Nitrosharp",
+          "priority": "P1",
+          "why": "MAGES. engine with multiple editions/engines (N2System, Nitrosharp); DRM-free release.",
+          "watch": "engine detection (.mpk etc.), 60 fps cap, movies, 1024x600/1920x1080",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "ROBOTICS;NOTES",
+          "alt": "",
+          "vndb": "v5883",
+          "engine": "MAGES. Engine",
+          "priority": "P2",
+          "why": "MAGES. science-adventure title; DaSH cousin crashes on Proton, try WineD3D if needed.",
+          "watch": "opening movie, 60 fps cap, 1920x1080, WineD3D fallback if crash",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "STEINS;GATE: Hiyoku Renri no Darling",
+          "alt": "STEINS;GATE: My Darling’s Embrace",
+          "vndb": "v6618",
+          "engine": "MAGES. Engine / Ren'Py",
+          "priority": "P2",
+          "why": "MAGES. spin-off with 1024x576/1920x1080 releases; tests MAGES. movie/speed again.",
+          "watch": "60 fps cap, movie, 1024x576/1080p, engine detection",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "Never7 -the end of infinity-",
+          "alt": "Never 7 - The End of Infinity",
+          "vndb": "v248",
+          "engine": "MAGES. Engine / LOVE",
+          "priority": "P2",
+          "why": "MAGES. remaster with a DRM-free release alongside Soft-Denchi; 1600x1200/1920x1080.",
+          "watch": "remaster engine, 1600x1200/1080p, movie, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kono Yo no Hate de Koi o Utau Shoujo YU-NO",
+          "alt": "YU-NO - The Girl that Chants Love at the Edge of the World",
+          "vndb": "v1377",
+          "engine": "AI5WIN / MAGES. Engine",
+          "priority": "P2",
+          "why": "MAGES. remake (old release was AI5WIN); ProtonDB gold, 1920x1080.",
+          "watch": "remake engine detection, movies, 1920x1080",
+          "source": "Steam release (ProtonDB gold per research/top300/05); DRM-free where sold"
+        },
+        {
+          "title": "Utawarerumono: Futari no Hakuoro",
+          "alt": "Utawarerumono: Mask of Truth",
+          "vndb": "v18717",
+          "engine": "AQUAPLUS Engine",
+          "priority": "P1",
+          "why": "64-bit D3D11 AQUAPLUS remaster; 720p with 3D/battle scenes, never run on the phone.",
+          "watch": "64-bit D3D11 rendering, battle/3D performance, movies, 1280x720",
+          "source": "Steam/DLsite (per research/night/test-list.md for the series)"
+        },
+        {
+          "title": "Utawarerumono: Itsuwari no Kamen",
+          "alt": "Utawarerumono: Mask of Deception",
+          "vndb": "v7721",
+          "engine": "AQUAPLUS Engine",
+          "priority": "P1",
+          "why": "64-bit D3D11 remaster and first part of the duology; battle tutorial is the stress point.",
+          "watch": "battle/3D performance, movies, 1280x720, 64-bit build",
+          "source": "Steam/DLsite (research/night/test-list.md)"
+        },
+        {
+          "title": "Dangan Ronpa: Kibou no Gakuen to Zetsubou no Koukousei",
+          "alt": "Danganronpa: Trigger Happy Havoc",
+          "vndb": "v7014",
+          "engine": "Spike (Unity port / 32-bit D3D9)",
+          "priority": "P1",
+          "why": "First Spike Chunsoft title; pre-rendered movies and 3D on D3D9, many votes.",
+          "watch": "opening/class-trial movies, direct3d component (default on), 3D performance",
+          "source": "Steam/GOG (research/night/test-list.md)"
+        },
+        {
+          "title": "Super Dangan Ronpa 2 Sayonara Zetsubou Gakuen",
+          "alt": "Danganronpa 2: Goodbye Despair",
+          "vndb": "v7679",
+          "engine": "Spike (own engine)",
+          "priority": "P2",
+          "why": "Sequel with the same pre-rendered movie path; needs Steam client on some editions.",
+          "watch": "movies, direct3d component, 3D, Steam client check",
+          "source": "Steam (may need Steam client) / GOG if owned (research/night/test-list.md)"
+        },
+        {
+          "title": "New Dangan Ronpa V3 Minna no Koroshiai Shingakki",
+          "alt": "Danganronpa V3: Killing Harmony",
+          "vndb": "v18334",
+          "engine": "Spike (64-bit D3D11)",
+          "priority": "P1",
+          "why": "Heavy 64-bit 3D Spike title; opening movie freeze or green bar reported on Proton 10/11.",
+          "watch": "opening movie, FEX vs WoWBox64 performance, 3D frame rate",
+          "source": "Steam/GOG (research/night/test-list.md)"
+        },
+        {
+          "title": "Kyokugen Dasshutsu - 9-Jikan 9-Nin 9 no Tobira",
+          "alt": "999: Nine Hours, Nine Persons, Nine Doors",
+          "vndb": "v3112",
+          "engine": "Zero Escape (own)",
+          "priority": "P2",
+          "why": "DirectShow WMV movies inside a console port; Deck marks it unsupported although ProtonDB is platinum.",
+          "watch": "intro WMV movie, escape-room input, Steam client check",
+          "source": "Steam release (Steam client may be required; research/night/test-list.md)"
+        },
+        {
+          "title": "Kyokugen Dasshutsu ADV - Zennin Shibou Desu",
+          "alt": "Zero Escape: Virtue's Last Reward",
+          "vndb": "v7809",
+          "engine": "Zero Escape (own)",
+          "priority": "P2",
+          "why": "Second Zero Escape port; same WMV/DirectShow path.",
+          "watch": "WMV movies, 3D/input, Steam client check",
+          "source": "Steam release (Steam client may be required)"
+        },
+        {
+          "title": "AI: Somnium Files",
+          "alt": "AI: THE SOMNIUM FILES",
+          "vndb": "v26532",
+          "engine": "Unity (64-bit)",
+          "priority": "P1",
+          "why": "64-bit Unity VN with many videos; key test of the Unity VideoPlayer fix and 64-bit patch coverage.",
+          "watch": "Unity video vendor fix (AMD GPU report), movies, 64-bit Unity, 1920x1080",
+          "source": "Steam/GOG (DRM-free GOG preferred; Steam edition may need client)"
+        },
+        {
+          "title": "AI: Somnium Files - nirvanA Initiative",
+          "alt": "AI: THE SOMNIUM FILES - nirvanA Initiative",
+          "vndb": "v31469",
+          "engine": "Unity (64-bit)",
+          "priority": "P2",
+          "why": "Sequel on the same 64-bit Unity path; broadens Unity VideoPlayer evidence.",
+          "watch": "Unity video fix, movies, 64-bit Unity, 1920x1080",
+          "source": "Steam/GOG (DRM-free GOG preferred)"
+        },
+        {
+          "title": "NEEDY GIRL OVERDOSE",
+          "alt": "NEEDY STREAMER OVERLOAD",
+          "vndb": "v33493",
+          "engine": "Unity",
+          "priority": "P1",
+          "why": "Small 64-bit Unity VN that uses many video clips; best low-cost Unity VideoPlayer proof on the phone.",
+          "watch": "Unity video vendor fix, video clips, 1920x1080, short session",
+          "source": "Steam/GOG (DRM-free where available; research/night/test-list.md)"
+        },
+        {
+          "title": "Gyakuten Saiban",
+          "alt": "Phoenix Wright: Ace Attorney",
+          "vndb": "v711",
+          "engine": "Unity (Capcom)",
+          "priority": "P2",
+          "why": "Capcom's 64-bit Unity port from another studio; checks Unity build outside visual-novel-specific engines.",
+          "watch": "64-bit Unity, title/options/first trial, text scaling, Steam client check",
+          "source": "Steam (Ace Attorney Trilogy)"
+        },
+        {
+          "title": "Gyakuten Kenji 2",
+          "alt": "Ace Attorney Investigations 2: Prosecutor's Gambit",
+          "vndb": "v6639",
+          "engine": "Unity (Capcom; D3D12, Enigma)",
+          "priority": "P2",
+          "why": "D3D12 collection with Enigma Protector; tests VKD3D 2.14.1 and packer under FEX/WoWBox64.",
+          "watch": "VKD3D 2.14.1 setting, D3D12 on Turnip, Enigma/packer hang under emulator, Steam client",
+          "source": "Steam (Ace Attorney Investigations Collection)"
+        },
+        {
+          "title": "Dai Gyakuten Saiban 2 -Naruhodou Ryuunosuke no Kakugo-",
+          "alt": "The Great Ace Attorney 2: Resolve",
+          "vndb": "v19987",
+          "engine": "Capcom (D3D11)",
+          "priority": "P3",
+          "why": "1080p D3D11 console-port bundle; ProtonDB gold/Deck verified but needs Steam client.",
+          "watch": "D3D11 1080p performance, Steam client check, text rendering",
+          "source": "Steam (The Great Ace Attorney Chronicles)"
+        },
+        {
+          "title": "HUNDRED LINE -Saishuu Bouei Gakuen-",
+          "alt": "The Hundred Line -Last Defense Academy-",
+          "vndb": "v54897",
+          "engine": "Media.Vision Game Library",
+          "priority": "P2",
+          "why": "64-bit D3D11 game by Media.Vision; April 2026 update crashed on Proton 10, fine on Proton 9.",
+          "watch": "D3D11 performance, start/update crash, Steam client check",
+          "source": "Steam release"
+        },
+        {
+          "title": "Mahoutsukai no Yoru",
+          "alt": "Witch on the Holy Night",
+          "vndb": "v777",
+          "engine": "HuneX (64-bit D3D11) / KiriKiri",
+          "priority": "P1",
+          "why": "HuneX 64-bit console port; Proton reports error loop, artifacts and skipped opening movie.",
+          "watch": "opening movie, error loop, D3D artifacts/WineD3D fallback, 1024x576/1920x1080",
+          "source": "Steam release (research/night/test-list.md); avoid Disc-check-only copies"
+        },
+        {
+          "title": "Rei-Jin-G-Lu-P",
+          "alt": "Raging Loop",
+          "vndb": "v21289",
+          "engine": "Unity",
+          "priority": "P2",
+          "why": "Unity release with 1280x720/3840x2160; tests Unity VideoPlayer and Steam client behaviour.",
+          "watch": "Unity video fix if movies play, 720p/4K scaling, Steam client check",
+          "source": "Steam release (Steam DRM listed on VNDB; may need client)"
+        },
+        {
+          "title": "Corpse Party: Blood Covered",
+          "alt": "Corpse Party",
+          "vndb": "v2632",
+          "engine": "Unity (2021)",
+          "priority": "P3",
+          "why": "Unity 2021 port at 640x480 with DRM-free release; tests old aspect/Unity video.",
+          "watch": "Unity video fix, 640x480 scaling, text/fonts",
+          "source": "DRM-free release (VNDB); Steam/GOG"
+        },
+        {
+          "title": "PARANORMASIGHT FILE23: Honjo Nanafushigi",
+          "alt": "PARANORMASIGHT: The Seven Mysteries of Honjo",
+          "vndb": "v42561",
+          "engine": "Unity",
+          "priority": "P3",
+          "why": "Square Enix Unity title, Deck verified; low-risk 1080p Unity video check.",
+          "watch": "Unity video fix, 1920x1080, text/fonts",
+          "source": "Steam/GOG (DRM-free where available)"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "theme": "Classic DirectDraw and old-era engines: RealLive/AVG32, NScripter, YU-RIS, AliceSoft, Majiro, Ikura, LiveMaker, plus small engines",
+      "games": [
+        {
+          "title": "CLANNAD",
+          "alt": "CLANNAD",
+          "vndb": "v4",
+          "engine": "RealLive",
+          "priority": "P1",
+          "why": "RealLive 800x600 DirectDraw/AVI/MPEG; movies fail on Proton reports and strict Japanese locale is required.",
+          "watch": "Japanese locale detection, DirectDraw mode, movies, 800x600 fonts",
+          "source": "GOG/Steam (DRM-free edition preferred; Steam also listed)"
+        },
+        {
+          "title": "planetarian ~Chiisana Hoshi no Yume~",
+          "alt": "planetarian ~Dream of Little Star~",
+          "vndb": "v34",
+          "engine": "RealLive / SiglusEngine",
+          "priority": "P1",
+          "why": "Breaks without Japanese locale (reported); classic RealLive 800x600 test.",
+          "watch": "Japanese locale line, DirectDraw 800x600, fonts, movie",
+          "source": "Steam release (may need client); use DRM-free release where available"
+        },
+        {
+          "title": "Little Busters!",
+          "alt": "Little Busters!",
+          "vndb": "v5",
+          "engine": "RealLive / Luca System",
+          "priority": "P2",
+          "why": "RealLive 1280x720/800x600, but retail discs are Alpha-ROM; test a download/English Edition instead.",
+          "watch": "Japanese/English locale, movies, 1280x720 window, avoid Alpha-ROM disc",
+          "source": "Steam English Edition (Steam DRM; Alpha-ROM retail disc cannot run)"
+        },
+        {
+          "title": "Sayonara o Oshiete ~Comment te Dire Adieu~",
+          "alt": "",
+          "vndb": "v1200",
+          "engine": "AVG32 / SiglusEngine",
+          "priority": "P2",
+          "why": "Old AVG32 640x480 title with DRM-free release; DirectDraw/scaling and audio are the risks.",
+          "watch": "640x480 scaling/taps, DirectDraw, MIDI/CD audio, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Umineko no Naku Koro ni",
+          "alt": "Umineko When They Cry - Question Arcs",
+          "vndb": "v24",
+          "engine": "NScripter",
+          "priority": "P1",
+          "why": "Original NScripter release (Steam editions are Unity); 640x480/1280x960 scaling and movie path.",
+          "watch": "NScripter vs Unity edition detection, 640x480 scaling, wcmpg movie, Japanese locale",
+          "source": "DRM-free release (VNDB; 07th Expansion); Steam edition is Unity"
+        },
+        {
+          "title": "Umineko no Naku Koro ni Chiru",
+          "alt": "Umineko When They Cry - Answer Arcs",
+          "vndb": "v2153",
+          "engine": "NScripter",
+          "priority": "P1",
+          "why": "Original NScripter answer arcs; same scaling/movie path as Question Arcs.",
+          "watch": "edition detection, 640x480/1280x960 scaling, wcmpg movie",
+          "source": "DRM-free release (VNDB; 07th Expansion); Steam edition is Unity"
+        },
+        {
+          "title": "Higurashi no Naku Koro ni",
+          "alt": "Higurashi When They Cry - Question Arcs",
+          "vndb": "v67",
+          "engine": "NScripter / BGI/Ethornell",
+          "priority": "P2",
+          "why": "Original NScripter release mixed with BGI/Unity editions; tests old cp932 and movie path.",
+          "watch": "edition detection, MCI/wcmpg movie, 640x480 scaling, Japanese locale",
+          "source": "DRM-free release (VNDB; 07th Expansion); Steam edition is Unity"
+        },
+        {
+          "title": "Higanbana no Saku Yoru ni - Dai Ichi Ya",
+          "alt": "Higanbana no Saku Yoru ni - The First Night",
+          "vndb": "v7576",
+          "engine": "NScripter",
+          "priority": "P2",
+          "why": "640x480 NScripter title with an official trial/SFX; good old-scaling and installer test.",
+          "watch": "self-extracting installer, 640x480 scaling, Japanese locale, movie if any",
+          "source": "Free trial (07th-expansion.net, research/catalog.md); DRM-free full release"
+        },
+        {
+          "title": "Ciconia no Naku Koro ni",
+          "alt": "Ciconia When They Cry",
+          "vndb": "v24770",
+          "engine": "NScripter / ONScripter-family",
+          "priority": "P2",
+          "why": "ONScripter-family original with engine-internal video and 1280x720; tests video decode outside Wine media DLLs.",
+          "watch": "engine-internal video path, SFX installer, 1280x720, Japanese/English text",
+          "source": "Free trial (07th-expansion.net, research/catalog.md); DRM-free release"
+        },
+        {
+          "title": "STARLESS",
+          "alt": "Starless: Nymphomaniac's Paradise",
+          "vndb": "v3161",
+          "engine": "Majiro",
+          "priority": "P2",
+          "why": "Old Majiro engine (DDraw/D3D) at 1024x768; Majiro's WMV scene movies were never judged on the phone.",
+          "watch": "1024x768 larger screen offer, WMV scene movies, Japanese locale, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi/PlayDRM-only copies"
+        },
+        {
+          "title": "euphoria",
+          "alt": "euphoria",
+          "vndb": "v6540",
+          "engine": "YU-RIS",
+          "priority": "P1",
+          "why": "YU-RIS MCI \"MPEGVideo\" movies and 1024x768 screen requirement; named in the phone-test list.",
+          "watch": "MCI movie playback, 1024x768 screen offer/full screen, Japanese locale",
+          "source": "MangaGamer DRM-free release (research/night/test-list.md)"
+        },
+        {
+          "title": "Rance 03 - Leazas Kanraku",
+          "alt": "Rance 03 - The Fall of Leazas",
+          "vndb": "v17642",
+          "engine": "AliceSoft System4.X",
+          "priority": "P1",
+          "why": "System4 1024x768 title; checks the larger-screen offer and AliceSoft movies on device.",
+          "watch": "1024x768 clipping / larger screen offer, movies, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Rance 01 - Hikari o Motomete -",
+          "alt": "Rance 01 - Quest for Hikari",
+          "vndb": "v14022",
+          "engine": "AliceSoft System4.X",
+          "priority": "P1",
+          "why": "System4 1024x768; MangaGamer release named in test-list as the larger-screen test.",
+          "watch": "1024x768 fullscreen/larger screen offer, DDraw/D3D, Japanese locale",
+          "source": "DRM-free release (VNDB; MangaGamer per research/night/test-list.md)"
+        },
+        {
+          "title": "Rance IX - Helman Kakumei -",
+          "alt": "Rance IX - The Helmanian Revolution",
+          "vndb": "v13802",
+          "engine": "AliceSoft System4.X",
+          "priority": "P2",
+          "why": "DrawMovie3 .alm movies fail on Proton 8; test AliceSoft's newer movie path on our Wine.",
+          "watch": "DrawMovie3/.alm movies, 1280x720, Japanese locale",
+          "source": "DRM-free release (VNDB); owner copy per research/top300/03"
+        },
+        {
+          "title": "Kichikuou Rance",
+          "alt": "",
+          "vndb": "v2045",
+          "engine": "AliceSoft System3.X",
+          "priority": "P2",
+          "why": "Free-distribution System3 640x480 game; likely exercises DirectDraw palette, MIDI/CD audio and CD checks.",
+          "watch": "640x480 scaling, palette DirectDraw, MIDI/CD audio, Japanese locale",
+          "source": "Free-distribution release (AliceSoft; research/catalog.md)"
+        },
+        {
+          "title": "Kana ~Imouto~",
+          "alt": "Kana -Little Sister-",
+          "vndb": "v2",
+          "engine": "Ikura GDL / KiriKiri / NScripter",
+          "priority": "P2",
+          "why": "Ikura GDL old-era title at 1152x864 with DRM-free release; high yield for old display modes.",
+          "watch": "1152x864 full screen/larger screen, DirectDraw, AVI movie, Japanese locale",
+          "source": "DRM-free release (VNDB); avoid Buddy/Ring-Protect discs"
+        },
+        {
+          "title": "Shigatsu Youka",
+          "alt": "",
+          "vndb": "v27916",
+          "engine": "LiveMaker",
+          "priority": "P1",
+          "why": "LiveMaker works in the lab but never ran on the phone; click/tap polling and 960x540 full screen are unproven.",
+          "watch": "held taps/mouse move before click, fullscreen 960x540 picture position, Japanese locale",
+          "source": "Freeware (freem.ne.jp 19917; research/top300/02 and 05)"
+        },
+        {
+          "title": "EXTRAVAGANZA ~Mushi Mederu Shoujo~",
+          "alt": "",
+          "vndb": "v324",
+          "engine": "System-NNN",
+          "priority": "P2",
+          "why": "System-NNN lab trial reached story text; 800x600 with movie/*.wmv, no phone run.",
+          "watch": "WinRAR SFX Japanese folder names, DirectShow movie/*.wmv, 800x600",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi/PlayDRM-only editions"
+        },
+        {
+          "title": "Gore Screaming Show",
+          "alt": "",
+          "vndb": "v933",
+          "engine": "System-NNN",
+          "priority": "P1",
+          "why": "Known compatibility lead: letters far apart needs a ddraw.dll proxy from the game folder (PatchDlls covers ddraw).",
+          "watch": "ddraw.dll proxy loading, letter spacing/fonts, Japanese locale, 800x600",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi editions"
+        },
+        {
+          "title": "Nanairo Reincarnation",
+          "alt": "Nanairo Reincarnation",
+          "vndb": "v15473",
+          "engine": "Silky Engine",
+          "priority": "P2",
+          "why": "Silky Engine D3D9+d3dx9_43 lab trial; window 1280x720+frame is cut on default 720p screen.",
+          "watch": "launcher start.exe, 1280x720 framed window/larger screen offer, movies",
+          "source": "Official demo (silkysplus.jp in research/03-new-trials.json); DRM-free release"
+        },
+        {
+          "title": "Imouto Paradise! ~Onii-chan to Gonin no Imouto no Ecchi Shimakuri na Mainichi~",
+          "alt": "Imouto Paradise!",
+          "vndb": "v5295",
+          "engine": "ExHibit",
+          "priority": "P2",
+          "why": "ExHibit lab trial worked; 1024x600 and window taller than 720p with caption, never run on phone. (Princess Evangile is already in tested.json as Evangile.)",
+          "watch": "1024x600 title/first choice, window/frame fit, movies, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid PlayDRM-only copies"
+        },
+        {
+          "title": "Yosuga no Sora",
+          "alt": "",
+          "vndb": "v1194",
+          "engine": "EntisGLS / KiriKiri / Godot",
+          "priority": "P1",
+          "why": "EntisGLS old engine (800x600) with KiriKiri/Godot editions; EntisGLS image/movie DLLs never judged on device.",
+          "watch": "edition detection, EntisGLS ERI/MIO decoding, 800x600, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Ane Club trial",
+          "alt": "Anebu trial",
+          "vndb": "",
+          "engine": "SystemC (Marble/Candy Soft)",
+          "priority": "P2",
+          "why": "Lab coped with 'may not be installed' and the installer never completed; phone test checks installer and SystemC startup.",
+          "watch": "IHS.exe installer completion, publisher path, Japanese locale, startup",
+          "source": "Official/mirror trial (suezou link in research/03-new-trials.json; details in research/04-trial-results.md)"
+        },
+        {
+          "title": "Shojo Mama trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "Shiina Rio",
+          "priority": "P2",
+          "why": "Shiina Rio self-extracting DirectDraw-era trial downloaded in the lab but never run; tests SFX unpack and old visuals.",
+          "watch": "self-extracting exe, DirectDraw 640x480/800x600, movie in path, Japanese locale",
+          "source": "Official trial (raidsys.sakura.ne.jp; URL in research/03-new-trials.json)"
+        },
+        {
+          "title": "Tsubasa o Kudasai trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "EntisGLS",
+          "priority": "P3",
+          "why": "Older EntisGLS official trial (2009) that reached story text in lab; complements Yosuga no Sora's old EntisGLS path.",
+          "watch": "EntisGLS own movie DLL, DirectDraw, 1280x720 framed window, Japanese locale",
+          "source": "Official trial (skysphere.jp; URL in research/03-new-trials.json)"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "theme": "Siglus, BGI, CatSystem2, FVP, codeX, NeXAS, Musica and remaining small engines: movies, fonts and audio",
+      "games": [
+        {
+          "title": "anemoi",
+          "alt": "",
+          "vndb": "v47937",
+          "engine": "SiglusEngine",
+          "priority": "P1",
+          "why": "Siglus WMV + .omv movie path reported broken on newer Wine; official free trial avoids the retail protection.",
+          "watch": "WMV opening movie, Siglus font-by-name lookup, 1920x1080, use free trial only (retail is DRM-protected)",
+          "source": "Official trial (va-trialdist.azureedge.net; research/catalog.md); retail PlayDRM/Soft-Denchi not usable"
+        },
+        {
+          "title": "Kin'iro Loveriche",
+          "alt": "Kinkoi: Golden Loveriche",
+          "vndb": "v21852",
+          "engine": "SiglusEngine / Unity",
+          "priority": "P1",
+          "why": "Siglus/Unity 1080p title; patch 1.13 needed for full screen and DRM-free edition exists.",
+          "watch": "fullscreen switching/patch level, OP movie, 1920x1080, edition detection",
+          "source": "DRM-free release (VNDB); Steam/GOG editions"
+        },
+        {
+          "title": "LOOPERS",
+          "alt": "LOOPERS",
+          "vndb": "v29445",
+          "engine": "SiglusEngine / Luca System",
+          "priority": "P2",
+          "why": "Official DLsite trial with .omv/WMV movies; retail release is protected so test the free trial.",
+          "watch": ".omv/WMV movie decode, 1920x1080, Japanese locale, trial versus retail DRM",
+          "source": "Official DLsite trial (trial.dlsite.com; research/03-new-trials.json); retail PlayDRM/Soft-Denchi/Steam"
+        },
+        {
+          "title": "Ao no Kanata no Four Rhythm",
+          "alt": "Aokana - Four Rhythms Across the Blue",
+          "vndb": "v12849",
+          "engine": "BGI/Ethornell / Unity",
+          "priority": "P1",
+          "why": "BGI movies show test-pattern on stock Proton; DRM-free release avoids Soft-Denchi/Steam issues.",
+          "watch": "BGI movie/test-pattern, 1280x720/1080p, edition detection, DRM-free edition",
+          "source": "DRM-free release (VNDB); Steam/GOG editions exist"
+        },
+        {
+          "title": "Kudan no Folklore trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "BGI/Ethornell",
+          "priority": "P2",
+          "why": "BGI official trial with OP movie; BGI retail/trials need Setup.exe first (lab finding).",
+          "watch": "run Setup.exe/installer, OP movie, Japanese locale, fonts",
+          "source": "Official trial (sukerasparo.com; URL in research/03-new-trials.json)"
+        },
+        {
+          "title": "Ikinari Anata ni Koishiteiru",
+          "alt": "",
+          "vndb": "v5240",
+          "engine": "CatSystem2",
+          "priority": "P1",
+          "why": "CatSystem2 lab trial (ikikoi_trial) works; phone still lacks a movie.int/CatSystem2 font test.",
+          "watch": "CatSystem2 D3D9+GDI, movie.int playback, property-sheet/font metrics, 1024x576",
+          "source": "DRM-free release (VNDB); official trial documented in research/catalog.md"
+        },
+        {
+          "title": "Amakano",
+          "alt": "",
+          "vndb": "v15679",
+          "engine": "CatSystem2",
+          "priority": "P2",
+          "why": "CatSystem2 at 1024x768, needs larger-screen offer; DRM-free release exists alongside Soft-Denchi.",
+          "watch": "1024x768 clipping/larger screen offer, CatSystem2 movies, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Newton to Ringo no Ki",
+          "alt": "Newton and the Apple Tree",
+          "vndb": "v20330",
+          "engine": "CatSystem2",
+          "priority": "P2",
+          "why": "CatSystem2 1280x720 DRM-free; broadens CatSystem2 coverage beyond Grisaia/Cyanotype.",
+          "watch": "CatSystem2 D3D9+GDI, movies, 1280x720, text/fonts",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Himawari",
+          "alt": "Himawari - The Sunflower -",
+          "vndb": "v210",
+          "engine": "CatSystem2 / KiriKiri",
+          "priority": "P2",
+          "why": "Double CatSystem2/KiriKiri editions and a report of black screen after the opening movie.",
+          "watch": "edition detection, black-after-OP report, movie, 800x600/960x544",
+          "source": "Steam/GOG (DRM-free where available)"
+        },
+        {
+          "title": "Sakura, Moyu. -as the Night's, Reincarnation-",
+          "alt": "Sakura, Moyu -as the Night's, Reincarnation-",
+          "vndb": "v22313",
+          "engine": "FVP (Favorite)",
+          "priority": "P1",
+          "why": "FVP requires Japanese locale (app picks it by engine); WMV movie and 1280x720 never phone-tested.",
+          "watch": "[locale] Japanese program line, WMV movie, 1280x720, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid Soft-Denchi discs"
+        },
+        {
+          "title": "Irotoridori no Hikari",
+          "alt": "The Colorful Light -The Eternal Chapter In World's End Tale-",
+          "vndb": "v10028",
+          "engine": "FVP (Favorite)",
+          "priority": "P2",
+          "why": "FVP 1024x640/1920x1080 release; tests locale-by-engine and WMV/MPEG movies.",
+          "watch": "Japanese locale detection, movie, 1024x640/1080p, DRM-free edition",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kagerou Touryuuki",
+          "alt": "",
+          "vndb": "v835",
+          "engine": "codeX RScript (Liar-soft)",
+          "priority": "P2",
+          "why": "Liar-soft codeX 800x600 with DirectDraw/GDI drawing and MPEG DirectShow movies.",
+          "watch": "MPEG movie, 800x600, Japanese locale, DirectDraw/GDI",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kindred Spirits on the Roof demo",
+          "alt": "",
+          "vndb": "",
+          "engine": "codeX RScript",
+          "priority": "P2",
+          "why": "Lab reached the title but START/clicks did nothing; only a real phone tap can prove this path.",
+          "watch": "title input/taps, 800x600, English text, Vorbis ACM audio",
+          "source": "Free demo (MangaGamer S3 URL in research/03-new-trials.json; details in research/04-trial-results.md)"
+        },
+        {
+          "title": "Maji de Watashi ni Koishinasai! A-1",
+          "alt": "",
+          "vndb": "v20598",
+          "engine": "NeXAS",
+          "priority": "P2",
+          "why": "NeXAS 800x600 spin-off with no protection; expands NeXAS beyond Majikoi/Baldr Sky.",
+          "watch": "NeXAS D3D9 movies, 800x600 scaling, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Maji de Watashi ni Koishinasai! A-2",
+          "alt": "",
+          "vndb": "v20599",
+          "engine": "NeXAS",
+          "priority": "P3",
+          "why": "Second NeXAS spin-off; cheap follow-up after A-1.",
+          "watch": "movies, 800x600 scaling, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "eden* They were only two, on the planet.",
+          "alt": "Eden* They Were Only Two, On The Planet",
+          "vndb": "v1286",
+          "engine": "Musica (minori)",
+          "priority": "P1",
+          "why": "minori engine movie path; Proton reports crash after the intro movie on some builds.",
+          "watch": "intro movie/crash after movie, DirectDraw/D3D, audio, 1024x640",
+          "source": "DRM-free release (MangaGamer/GOG; research/night/test-list.md)"
+        },
+        {
+          "title": "Mamagoto ~Mama to Naisho no Ecchi Shimasho~",
+          "alt": "",
+          "vndb": "v26530",
+          "engine": "KaGuYa",
+          "priority": "P3",
+          "why": "KaGuYa D3D9 lab trial only; 1280x720 plus caption needs the larger-screen offer.",
+          "watch": "1280x720 framed window/larger screen, title/text, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kyonyuu Fantasy",
+          "alt": "Funbag Fantasy",
+          "vndb": "v2762",
+          "engine": "NekoSDK",
+          "priority": "P2",
+          "why": "NekoSDK D3D8 lab trial; resolution picker greys out 4:3 modes of 1024x768+ on a 720p screen.",
+          "watch": "D3D8 rendering, resolution picker on 720p screen, Japanese locale, DRM-free edition",
+          "source": "DRM-free release (VNDB); avoid PlayDRM-only editions"
+        },
+        {
+          "title": "Tsujidou-san no Jun'ai Road",
+          "alt": "",
+          "vndb": "v9879",
+          "engine": "Whale",
+          "priority": "P3",
+          "why": "Whale engine D3D9 with TheoraLib/own video path; lab trial succeeded, phone never.",
+          "watch": "TheoraLib movie path, 1920x1080, title/text, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Ken ga Kimi",
+          "alt": "Ken ga Kimi: The Name of the Sword",
+          "vndb": "v11472",
+          "engine": "Rejet Engine / Unity",
+          "priority": "P2",
+          "why": "Rejet 1024x576 otome title; lab trial reached name entry, vertical text and ruby (MPEG logo movie).",
+          "watch": "name entry, vertical text/ruby fonts, MPEG movie, 1024x576, Japanese locale",
+          "source": "DRM-free release (VNDB); Steam/GOG editions where sold"
+        },
+        {
+          "title": "Putrika 2nd.cut:For the Exquisite Attire",
+          "alt": "",
+          "vndb": "v57718",
+          "engine": "Light.vn (64-bit)",
+          "priority": "P3",
+          "why": "Recent Light.vn 64-bit D3D11 release; Light.vn free sample passed in lab, phone never.",
+          "watch": "64-bit Light.vn rendering, mouse/taps, text, Japanese locale",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Kitto, Sumiwataru Asairo Yori mo,",
+          "alt": "",
+          "vndb": "v1483",
+          "engine": "Stuff Script Engine",
+          "priority": "P2",
+          "why": "Stuff Script lab trial reached title/text/particles; full release may carry PlayDRM.",
+          "watch": "use free trial if possible, PlayDRM activation risk on full copy, 800x600, Japanese locale",
+          "source": "Free trial / full copy may carry PlayDRM (research/top300/05)"
+        },
+        {
+          "title": "MUSICUS!",
+          "alt": "",
+          "vndb": "v22783",
+          "engine": "Yox ADV+++",
+          "priority": "P2",
+          "why": "Yox D3D9 lab trial played a WMV logo movie on wined3d and DXVK 2.3.1; Deck verified.",
+          "watch": "WMV logo movie, D3D9/720p, DRM-free edition vs Soft-Denchi",
+          "source": "DRM-free release (VNDB)"
+        },
+        {
+          "title": "Tenmei no Conquista trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "Eushully AGE",
+          "priority": "P2",
+          "why": "Eushully AGE lab trial (2020) installed and reached story text with D3D11/Direct2D/DirectWrite/MF; old AGE titles not run and Kamidori is already tracked separately.",
+          "watch": "D3D11/Direct2D/DirectWrite text, Media Foundation movie, larger screen for 1280x720+frame, Japanese locale",
+          "source": "Official trial documented in research/top300/03 round 2 (retail protection varies)"
+        },
+        {
+          "title": "Tengoku no Vinea trial",
+          "alt": "",
+          "vndb": "",
+          "engine": "AdvHD / WillPlus (DX11Effect.arc)",
+          "priority": "P2",
+          "why": "Newer AdvHD with DX11Effect.arc is an unverified gap (IMHHW is the older AdvHD path).",
+          "watch": "DX11Effect.arc/newer AdvHD renderer, D3D11, movie, Japanese locale",
+          "source": "Official trial (willplus-download.com/ensemble/tengoku; research/catalog.md)"
+        }
+      ]
+    }
+  ]
+}
