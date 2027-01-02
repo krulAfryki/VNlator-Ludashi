@@ -36,6 +36,18 @@ Termux `aapt2`, Robolectric 4.18.1 + Conscrypt 2.10.0. New screenshot tests: use
 `UiShots.capture(activity, "name")` and `@Config(sdk = [28])` (SDK 34 native graphics currently
 fails inside Robolectric on ARM64 Linux).
 
+## `vnlog.py`
+
+Fast triage digest for huge VN logs (`winlator/logs/<game>/`), stdlib-only Python 3:
+
+```sh
+python3 tools/agent/vnlog.py "/path/to/winlator/logs/<game>/"
+python3 tools/agent/vnlog.py --json --top 10 log.txt      # or --full, --sections, --tail
+```
+
+See [`../../docs/LOG_TRIAGE.md`](../../docs/LOG_TRIAGE.md) for the section meanings, raw
+grep/sed/awk cheat-sheet, symptom→layer map and what evidence to hand a worker packet.
+
 ## `device-slot.sh`
 
 Only one visual novel (and one device batch) can run on the owner's phone at a time:
