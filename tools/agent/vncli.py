@@ -499,11 +499,16 @@ def print_run_summary(out, result):
         run = result
     else:
         run = None
+    cli_request = result.get("cliRequest") if isinstance(result.get("cliRequest"), dict) else {}
     if run is None:
         out.text("No suite run.")
         for key in ("requestId", "requestError", "requestDone"):
             if key in result and result.get(key) not in (None, ""):
                 out.text("%s: %s" % (key, fmt_value(result[key])))
+        if cli_request.get("error"):
+            out.text("last CLI request error: %s" % fmt_value(cli_request.get("error")))
+        if cli_request.get("done"):
+            out.text("last CLI request done: %s" % fmt_value(cli_request.get("done")))
         return
     if not isinstance(run, dict):
         print_generic(out, run)
@@ -546,6 +551,8 @@ def print_run_summary(out, result):
             value = result.get(key)
         if value not in (None, ""):
             out.text("%s: %s" % (key, fmt_value(value)))
+    if cli_request.get("error"):
+        out.text("last CLI request error: %s" % fmt_value(cli_request.get("error")))
     if games:
         headers = ["NAME", "STATE", "ATTEMPTS", "OUTCOME", "SETUP", "REASON"]
         rows = []
