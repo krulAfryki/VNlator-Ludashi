@@ -69,6 +69,12 @@
             android:foregroundServiceType="specialUse"
             android:exported="false" />
 
+        <!-- Local Termux automation CLI; off by default (Settings -> Logs), loopback only. -->
+        <service
+            android:name=".cli.TermuxCliService"
+            android:foregroundServiceType="specialUse"
+            android:exported="false" />
+
         <service
             android:name="com.winlator.cmod.services.NotificationService"
             android:foregroundServiceType="specialUse"

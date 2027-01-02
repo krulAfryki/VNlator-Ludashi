@@ -6,6 +6,7 @@
 Keep entries short: what was done, commit, status.
 
 ## Done
+- (pending APK build + phone test) Termux automation CLI app side: switch Settings → Logs → "Termux automation CLI" (pref `termux_cli`, default off) starts/stops foreground service `cli/TermuxCliService`, loopback-only HTTP `127.0.0.1:47653` (`POST /v1/command` with `X-VNCLI-Token`, `GET /v1/ping`), info file `Download/VNlator/cli.json`; commands ping/help/settings/updates/games/containers/suite/logs/game.launch/app.restart; `MainActivity` starts the service when the pref is on and opens the suite screen on `vncli_open_suite`; pure helpers + `TermuxCliCoreTest`; network only on `updates.*` (existing github.com update code). Client `tools/agent/vncli.py` + docs owned by another work package.
 - (pending test) Reading tab in VNDB screen; per-day tracking in `reading_stats` prefs via `ReadingStats.addTime` hook in `XServerDisplayActivity.savePlaytimeData`; dynamic theme options `WinlatorThemeType.DYNAMIC` / `DYNAMIC_LIGHT` / `DYNAMIC_DARK` (Android 12+); light-mode fixes: in-game sidebar `IngameSidebarTheme_DynamicLight/Dark` (values-v31 system palette), store screens follow the app scheme on light/Material You themes (`StoreStyle.kt`), library header/toolbar icons and orientation popup use theme colours (`WinlatorThemeManager.legacyColors` for Java views)
 - VNDB tab, cover linking, playtime dialog, Wine font/AA setup (`0e67a44`)
 - VNDB live tag suggestions, list label sync fix (`6990dee`)
@@ -25,6 +26,7 @@ Keep entries short: what was done, commit, status.
 ## External services (host: what is sent)
 - api.vndb.org: search text/filters, VN ids, tag search; with a user-pasted API token (stored app-private, never logged) for list read/write. Only on user action, except the opt-in (off by default) "mark as Playing on launch" switch.
 - images.vndb.org: cover image download (user action: link game / match library). Bulk "match covers" sends each unlinked game's title to api.vndb.org, button press only.
+- github.com (existing `VnUpdates`/`VnWowBox64` endpoints): only when the Termux CLI commands `updates.wine` / `updates.wowbox` / `updates.all` are called explicitly; the CLI listens on loopback only and has no telemetry.
 
 ## Requests for PM / compat agent
 - **Keep `wine-patches/gdi32/0001-gdi32-vn-font-scale-face-override-missing-font-report.patch` and `gdi32` in `MODULES`** (merge this branch's wine-patches + build script). The features branch now publishes patch sets too; a compat publish without gdi32 makes the overlay restore vanilla gdi32 and the per-game Text size / Game font stop working.

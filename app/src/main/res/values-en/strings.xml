@@ -207,6 +207,10 @@
     <string name="enable_box64_logs">Enable Box64 logs</string>
     <string name="enable_vn_media_debug">Video/audio log (light: movie and codec messages only)</string>
     <string name="enable_vn_perf_log">Performance log (CPU per thread, low overhead)</string>
+    <string name="enable_termux_cli">Termux automation CLI</string>
+    <string name="enable_termux_cli_summary">Local automation server on 127.0.0.1 for scripts in Termux (testing and patch updates)</string>
+    <string name="termux_cli_notification_title">Termux automation CLI</string>
+    <string name="termux_cli_notification_text">Listening on 127.0.0.1:%1$d</string>
     <string name="update_vn_patches">Update Wine patches, WoWBox64 &amp; VN Probe</string>
     <string name="update_vn_patches_summary">Download the newest Wine fixes, patched WoWBox64 and test app from the latest CI build (no app reinstall)</string>
     <string name="update_vn_patches_checking">Checking for updates…</string>

@@ -451,6 +451,7 @@ public class SettingsFragment extends Fragment {
                 preferences.getBoolean("enable_box64_logs", false),
                 com.winlator.cmod.core.VnMediaDebug.isEnabled(preferences),
                 com.winlator.cmod.core.VnPerfLog.isEnabled(preferences),
+                preferences.getBoolean("termux_cli", false),
                 preferences.getString("downloadable_contents_url", ContentsManager.REMOTE_PROFILES),
                 wineDebugOptions
         );
@@ -550,6 +551,11 @@ public class SettingsFragment extends Fragment {
                 editor.apply();
                 if ("enable_file_provider".equals(key)) {
                     AppUtils.showToast(requireContext(), R.string.take_effect_next_startup);
+                }
+                if ("termux_cli".equals(key)) {
+                    Context appContext = requireContext().getApplicationContext();
+                    if (value) com.winlator.cmod.cli.TermuxCli.start(appContext);
+                    else com.winlator.cmod.cli.TermuxCli.stop(appContext);
                 }
                 refreshCompose();
             }

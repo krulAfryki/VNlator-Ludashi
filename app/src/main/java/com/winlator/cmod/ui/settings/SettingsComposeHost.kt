@@ -129,6 +129,7 @@ data class SettingsModel(
     val box64Logs: Boolean,
     val vnMediaDebug: Boolean,
     val vnPerfLog: Boolean,
+    val termuxCli: Boolean,
     val contentsUrl: String,
     val wineDebugOptions: List<String>
 )
@@ -356,6 +357,12 @@ private fun SettingsScreen(model: SettingsModel, callbacks: SettingsCallbacks) {
                     ToggleRow(stringResource(R.string.enable_vn_media_debug), model.vnMediaDebug) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnMediaDebug.PREF_KEY, it) }
                     GroupDivider()
                     ToggleRow(stringResource(R.string.enable_vn_perf_log), model.vnPerfLog) { callbacks.onBooleanChanged(com.winlator.cmod.core.VnPerfLog.PREF_KEY, it) }
+                    GroupDivider()
+                    ToggleRow(
+                        stringResource(R.string.enable_termux_cli),
+                        model.termuxCli,
+                        stringResource(R.string.enable_termux_cli_summary)
+                    ) { callbacks.onBooleanChanged("termux_cli", it) }
                     GroupDivider()
                     VnLogsExtras()
                     GroupDivider()

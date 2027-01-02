@@ -204,6 +204,16 @@ public class Shortcut {
         catch (JSONException e) {}
     }
 
+    /** All extras of the shortcut as stored in its [Extra Data] section (a copy). */
+    public JSONObject getExtras() {
+        try {
+            return new JSONObject(extraData.toString());
+        }
+        catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
     public void saveData() {
         if (!file.getName().endsWith(".desktop")) return;
 
