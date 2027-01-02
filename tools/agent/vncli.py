@@ -31,8 +31,8 @@ LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "::1")
 ENABLE_HINT = ("Enable Settings \u2192 Logs \u2192 Termux automation CLI and keep the "
                "app open once; check cli.json.")
 TOKEN_HINT = ("Enable Settings \u2192 Logs \u2192 Termux automation CLI, keep the app open once, "
-              "and check cli.json (the token changes when the service restarts; toggle the "
-              "switch off/on if cli.json is stale).")
+              "and check cli.json (the token persists; toggle the switch off/on if cli.json is "
+              "stale or missing).")
 PATH_KEYS = {
     "path", "paths", "file", "files", "zip", "zipPath", "report", "reportJson",
     "reportTxt", "dir", "directory", "out", "destination", "saved", "copied",
@@ -452,8 +452,13 @@ def parse_pairs(pairs, what, value_parser):
 # ---- output formatting for commands ----
 
 def format_settings_result(out, result):
-    if isinstance(result, dict) and isinstance(result.get("values"), dict):
-        values = result["values"]
+    values = None
+    if isinstance(result, dict):
+        if isinstance(result.get("values"), dict):
+            values = result["values"]
+        else:
+            values = result
+    if values is not None:
         if not values:
             out.text("(no settings returned)")
             return
@@ -627,10 +632,15 @@ def copy_to_dir(paths, out_dir):
         if not src.exists():
             raise ApiError("reported path does not exist: %s" % p)
         dest = root / src.name
+        src_r, dest_r = src.resolve(), dest.resolve()
+        if src_r == dest_r:
+            copied.append(str(dest))
+            continue
+        if src_r in dest_r.parents:
+            raise ApiError("--out directory is inside the source path %s; choose another directory" % p)
+        if dest_r in src_r.parents:
+            raise ApiError("--out destination %s is inside its source %s; choose another directory" % (dest, p))
         try:
-            if src.resolve() == dest.resolve():
-                copied.append(str(dest))
-                continue
             if src.is_dir():
                 shutil.copytree(src, dest, dirs_exist_ok=True)
             else:
@@ -675,17 +685,29 @@ def cmd_ping(client, out, args):
     return 0
 
 
+def parse_setting_value(raw):
+    low = raw.lower()
+    if low == "true":
+        return True
+    if low == "false":
+        return False
+    if low == "null":
+        return None
+    raise UsageError("settings values must be true, false or null (got %r)" % raw)
+
+
 def cmd_settings(client, out, args):
     action = args.settings_action
     if action == "get":
         keys = list(args.keys)
-        result = client.call("settings.get", {"keys": keys})
+        payload = {"keys": keys} if keys else {}
+        result = client.call("settings.get", payload)
         if out.json_mode:
             out.print_json(result)
         else:
             format_settings_result(out, result)
         return 0
-    values = parse_pairs(args.pairs, "settings set", parse_scalar)
+    values = parse_pairs(args.pairs, "settings set", parse_setting_value)
     result = client.call("settings.set", {"values": values})
     if out.json_mode:
         out.print_json(result)
@@ -826,6 +848,31 @@ def _run_is_terminal(run):
     return False
 
 
+def _cli_markers(result):
+    if not isinstance(result, dict):
+        return {}
+    markers = result.get("cliRequest")
+    return markers if isinstance(markers, dict) else {}
+
+
+def _done_run_id(markers):
+    if not isinstance(markers, dict):
+        return None
+    value = markers.get("doneRunId")
+    if isinstance(value, str) and value.strip():
+        return value.strip()
+    raw = markers.get("done")
+    if isinstance(raw, str) and raw.strip().startswith("{"):
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            return None
+        run_id = data.get("runId") if isinstance(data, dict) else None
+        if isinstance(run_id, str) and run_id.strip():
+            return run_id.strip()
+    return None
+
+
 def _open_suite_screen():
     command = ["am", "start", "-n", APP_COMPONENT, "--ez", "vncli_open_suite", "true"]
     command_text = " ".join(command)
@@ -940,31 +987,37 @@ def cmd_suite(client, out, args):
         while True:
             result = client.call("suite.status", {})
             run = _suite_run_from(result)
-            if isinstance(run, dict) and _run_is_terminal(run):
+            markers = _cli_markers(result)
+            if markers.get("error"):
+                raise ApiError("the suite did not start the request: %s" % markers.get("error"))
+            target_id = _done_run_id(markers)
+            pending = bool(markers.get("pending"))
+            if pending and not target_id:
+                # A new request is waiting for the suite screen; ignore an old finished run.
+                out.progress("waiting: CLI request pending (not started yet)")
+            elif target_id:
+                if isinstance(run, dict) and run.get("id") == target_id:
+                    if _run_is_terminal(run):
+                        if out.json_mode:
+                            out.print_json(result)
+                        else:
+                            print_run_summary(out, result)
+                        return 0
+                    _print_wait_progress(out, run)
+                else:
+                    current = run.get("id") if isinstance(run, dict) else None
+                    out.progress("waiting: request run %s not started yet (current run: %s)"
+                                 % (target_id, fmt_value(current) if current else "none"))
+            elif isinstance(run, dict) and _run_is_terminal(run):
                 if out.json_mode:
                     out.print_json(result)
                 else:
                     print_run_summary(out, result)
                 return 0
-            if run is None:
+            elif run is None:
                 out.progress("waiting: no suite run yet")
             elif isinstance(run, dict):
-                games = run.get("games") if isinstance(run.get("games"), list) else []
-                done = run.get("done")
-                if done is None:
-                    done = sum(1 for g in games if isinstance(g, dict) and
-                               str(g.get("state", "")).upper() == "DONE")
-                total = run.get("total")
-                if total is None:
-                    total = len(games)
-                current = run.get("current")
-                if isinstance(current, dict):
-                    current = current.get("name") or fmt_value(current)
-                msg = "waiting: run %s %s/%s done" % (run.get("id", "?"), fmt_value(done),
-                                                       fmt_value(total))
-                if current not in (None, ""):
-                    msg += ", current %s" % fmt_value(current)
-                out.progress(msg)
+                _print_wait_progress(out, run)
             elapsed = time.monotonic() - start
             if timeout and elapsed >= timeout:
                 if run is None:
@@ -1011,6 +1064,24 @@ def cmd_suite(client, out, args):
     raise UsageError("unknown suite action")
 
 
+def _print_wait_progress(out, run):
+    games = run.get("games") if isinstance(run.get("games"), list) else []
+    done = run.get("done")
+    if done is None:
+        done = sum(1 for g in games if isinstance(g, dict) and
+                   str(g.get("state", "")).upper() == "DONE")
+    total = run.get("total")
+    if total is None:
+        total = len(games)
+    current = run.get("current")
+    if isinstance(current, dict):
+        current = current.get("name") or fmt_value(current)
+    msg = "waiting: run %s %s/%s done" % (run.get("id", "?"), fmt_value(done), fmt_value(total))
+    if current not in (None, ""):
+        msg += ", current %s" % fmt_value(current)
+    out.progress(msg)
+
+
 def cmd_logs(client, out, args):
     action = args.logs_action
     if action == "list":
@@ -1018,6 +1089,23 @@ def cmd_logs(client, out, args):
         result = client.call("logs.list", payload)
         if out.json_mode:
             out.print_json(result)
+            return 0
+        folders = result.get("folders") if isinstance(result, dict) else None
+        if isinstance(folders, list):
+            root = result.get("root")
+            if root:
+                out.text("root: %s" % root)
+            if not folders:
+                out.text("No log folders.")
+            for folder in folders:
+                if not isinstance(folder, dict):
+                    out.text(fmt_value(folder))
+                    continue
+                files = folder.get("files") if isinstance(folder.get("files"), list) else []
+                size = sum(int(f.get("size", 0) or 0) for f in files if isinstance(f, dict))
+                out.text("%s  (%d file(s), %.1f MB)  %s" % (
+                    folder.get("name", "?"), len(files), size / (1024.0 * 1024.0),
+                    folder.get("path", "")))
             return 0
         records = extract_list(result, "logs")
         if records is not None:
@@ -1119,7 +1207,7 @@ def build_parser():
     sp = add_sub(ssub, "get", help="read settings (all if no keys given)")
     sp.add_argument("keys", nargs="*", metavar="KEY")
     sp.set_defaults(func=cmd_settings)
-    sp = add_sub(ssub, "set", help="set KEY VALUE pairs (true/false/null/int/string)")
+    sp = add_sub(ssub, "set", help="set KEY VALUE pairs (values: true, false or null)")
     sp.add_argument("pairs", nargs="+", metavar="ARG")
     sp.set_defaults(func=cmd_settings)
 

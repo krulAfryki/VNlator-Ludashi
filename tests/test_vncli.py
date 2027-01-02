@@ -64,7 +64,11 @@ class StubState:
             "suite.stop": {"stopped": True},
             "suite.runs": [{"id": "run-old", "finished": True}],
             "suite.pull": {"path": "/placeholder/report.json"},
-            "logs.list": [{"game": "Game A", "path": "/placeholder/log.txt"}],
+            "logs.list": {
+                "root": "/placeholder/logs",
+                "folders": [{"name": "Game A", "path": "/placeholder/logs/Game A",
+                             "files": [{"name": "a.txt", "size": 1024, "mtime": 1}]}],
+            },
             "logs.pull": {"path": "/placeholder/logs"},
             "updates.all": {"result": "updated all"},
             "updates.wine": {"result": "updated wine"},
@@ -75,14 +79,23 @@ class StubState:
 
     def result_for(self, cmd, args):
         if cmd == "settings.get":
-            keys = args.get("keys", [])
+            keys = args.get("keys")
             with self.lock:
-                return {"values": {k: self.settings.get(k) for k in keys}}
+                if not keys:
+                    return dict(self.settings)
+                return {k: self.settings.get(k, False) for k in keys}
         if cmd == "settings.set":
             values = args.get("values", {})
+            for key, value in values.items():
+                if value is not None and not isinstance(value, bool):
+                    return {"__invalid__": key}
             with self.lock:
-                self.settings.update(values)
-            return {"values": values}
+                for key, value in values.items():
+                    if value is None:
+                        self.settings.pop(key, None)
+                    else:
+                        self.settings[key] = value
+                return dict(self.settings)
         if cmd == "suite.status":
             with self.lock:
                 idx = self.suite_calls
@@ -229,30 +242,40 @@ class VncliTest(unittest.TestCase):
                 "extras": {"emulator": "wowbox64_045vn", "cpuOwn": None, "flag": "true"},
             })
 
-    def test_settings_set_types_and_get(self):
+    def test_settings_set_bool_null_and_get(self):
         with StubServer() as stub, tempfile.TemporaryDirectory() as d:
             info = write_info(d, stub.port)
             r = run_cli([
                 "--info", info, "settings", "set",
                 "termux_cli", "true", "test_lab", "false",
-                "enable_vn_full_debug", "null", "enable_wine_debug", "7",
-                "enable_box64_logs", "some string",
+                "enable_vn_full_debug", "null",
             ])
             self.assertEqual(r.returncode, 0, r.stderr)
             req = stub.state.requests[-1]
             self.assertEqual(req["cmd"], "settings.set")
             self.assertEqual(req["args"], {"values": {
                 "termux_cli": True, "test_lab": False,
-                "enable_vn_full_debug": None, "enable_wine_debug": 7,
-                "enable_box64_logs": "some string",
+                "enable_vn_full_debug": None,
             }})
             self.assertIn("termux_cli: true", r.stdout)
-            self.assertIn("enable_vn_full_debug: null", r.stdout)
+            self.assertNotIn("__invalid__", r.stdout)
             r = run_cli(["--info", info, "settings", "get", "termux_cli", "test_lab"])
             self.assertEqual(r.returncode, 0, r.stderr)
             self.assertEqual(stub.state.requests[-1]["args"], {"keys": ["termux_cli", "test_lab"]})
             self.assertIn("termux_cli: true", r.stdout)
             self.assertIn("test_lab: false", r.stdout)
+            # No keys: send {} so the app returns all whitelisted switches.
+            r = run_cli(["--info", info, "settings", "get"])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(stub.state.requests[-1]["args"], {})
+            self.assertIn("termux_cli: true", r.stdout)
+            # The app only accepts booleans or null for settings.
+            for bad in ("7", "some string"):
+                count = len(stub.state.requests)
+                r = run_cli(["--info", info, "settings", "set", "enable_box64_logs", bad])
+                self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
+                self.assertEqual(count, len(stub.state.requests))
+                self.assertIn("true, false or null", r.stderr)
 
     def test_suite_start_arg_mapping(self):
         with StubServer() as stub, tempfile.TemporaryDirectory() as d:
@@ -347,6 +370,69 @@ class VncliTest(unittest.TestCase):
             self.assertIn("run: run-w1 (finished)", r.stdout)
             self.assertIn("PLAYS", r.stdout)
             self.assertIn("REACHES_TITLE", r.stdout)
+
+    def test_suite_wait_ignores_old_terminal_run_while_request_pending(self):
+        with StubServer() as stub, tempfile.TemporaryDirectory() as d:
+            info = write_info(d, stub.port)
+            old_run = {
+                "id": "run-old", "active": False, "finished": True, "stopped": False,
+                "stopReason": "", "startedAt": 1700000000000, "endedAt": 1700000001000,
+                "options": {}, "done": 1, "total": 1,
+                "games": [{"name": "Old", "state": "DONE", "attempts": 1, "outcome": "PLAYS"}],
+            }
+            new_active = dict(old_run, id="run-new", active=True, finished=False, endedAt=0,
+                              done=0, total=2,
+                              games=[{"name": "New", "state": "RUNNING", "attempts": 1}])
+            new_done = dict(old_run, id="run-new", active=False, finished=True, done=1, total=2,
+                            games=[{"name": "New", "state": "DONE", "attempts": 1,
+                                    "outcome": "PLAYS"}])
+            stub.state.suite_status = [
+                {"run": old_run, "cliRequest": {"pending": True, "error": None}},
+                {"run": old_run, "cliRequest": {"pending": False, "doneRunId": "run-new",
+                                                "error": None}},
+                {"run": new_active, "cliRequest": {"pending": False, "doneRunId": "run-new",
+                                                   "error": None}},
+                {"run": new_done, "cliRequest": {"pending": False, "doneRunId": "run-new",
+                                                 "error": None}},
+            ]
+            r = run_cli(["--info", info, "suite", "wait", "--timeout", "5"],
+                        env_extra={"VNCLI_POLL": "0.01"})
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertGreaterEqual(stub.state.suite_calls, 4)
+            self.assertIn("run: run-new (finished)", r.stdout)
+            self.assertNotIn("run: run-old (finished)", r.stdout)
+
+    def test_suite_wait_reports_request_error(self):
+        with StubServer() as stub, tempfile.TemporaryDirectory() as d:
+            info = write_info(d, stub.port)
+            stub.state.suite_status = [
+                {"run": None, "cliRequest": {"error": "unknown game: Nope"}},
+            ]
+            r = run_cli(["--info", info, "suite", "wait", "--timeout", "5"],
+                        env_extra={"VNCLI_POLL": "0.01"})
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("unknown game: Nope", r.stderr)
+
+    def test_logs_list_formats_folders(self):
+        with StubServer() as stub, tempfile.TemporaryDirectory() as d:
+            info = write_info(d, stub.port)
+            r = run_cli(["--info", info, "logs", "list"])
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertIn("root: /placeholder/logs", r.stdout)
+            self.assertIn("Game A", r.stdout)
+            self.assertIn("1 file(s)", r.stdout)
+
+    def test_pull_out_inside_source_is_rejected(self):
+        with StubServer() as stub, tempfile.TemporaryDirectory() as d:
+            info = write_info(d, stub.port)
+            source = os.path.join(d, "logs", "Game A")
+            os.makedirs(source)
+            with open(os.path.join(source, "a.txt"), "w", encoding="utf-8") as f:
+                f.write("log\n")
+            stub.state.responses["logs.pull"] = source
+            r = run_cli(["--info", info, "logs", "pull", "--out", source])
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertIn("inside", r.stderr)
 
     def test_raw_command(self):
         with StubServer() as stub, tempfile.TemporaryDirectory() as d:

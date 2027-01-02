@@ -43,9 +43,10 @@ UI.
    python3 tools/agent/vncli.py ping --json
    ```
 
-If the app process restarts, the foreground service writes a new `cli.json` (and may choose a
-new port/token); rerun `ping` after the app is open again. If the file is stale, toggle the switch
-off/on in the app.
+If the app process restarts, the foreground service writes `cli.json` again (the token is
+generated once and persists in app preferences; the configured port also persists); rerun `ping`
+after the app is open again. If the file is stale or missing, toggle the switch off/on in the
+app.
 
 ## Security notes
 
@@ -111,10 +112,10 @@ python3 tools/agent/vncli.py help
 
 ### Settings
 
-`settings get` with no keys asks for all; `settings set` accepts `KEY VALUE` pairs. Values are
-parsed as `true`/`false`/`null`/integer/string. Whitelisted keys: `termux_cli`, `test_lab`,
-`enable_vn_full_debug`, `enable_winlator_logs`, `enable_box64_logs`, `enable_wine_debug`,
-`enable_vn_perf_log`.
+`settings get` with no keys asks for all; `settings set` accepts `KEY VALUE` pairs. Settings are
+booleans, so values are `true`/`false`/`null` (null removes the preference); other values are
+rejected. Whitelisted keys: `termux_cli`, `test_lab`, `enable_vn_full_debug`,
+`enable_winlator_logs`, `enable_box64_logs`, `enable_wine_debug`, `enable_vn_perf_log`.
 
 ```sh
 python3 tools/agent/vncli.py settings get enable_vn_full_debug test_lab
@@ -160,7 +161,7 @@ python3 tools/agent/vncli.py container get 1
 python3 tools/agent/vncli.py container set 1 screenSize 1600x900
 ```
 
-`container set ID KEY VALUE ...` parses values like settings (`true`/`false`/`null`/int/string).
+`container set ID KEY VALUE ...` parses values as `true`/`false`/`null`/integer/string.
 
 ### Compatibility test suite
 
@@ -240,7 +241,7 @@ protocol command can be called this way.
 - Response: JSON, normally HTTP 200:
   - success: `{"ok":true,"result":...}`
   - error: `{"ok":false,"error":"..."}`
-  - non-200 (for example 401 for a bad token) is handled as an error with a hint.
+  - non-200 (403 for a bad token) is handled as an error with a hint.
 
 Example with the Python standard library (reads the token without echoing it):
 
@@ -271,8 +272,8 @@ curl -sS -X POST "http://127.0.0.1:${PORT:-47653}/v1/command" \
 |---|---|---|
 | `ping` | `{}` | `{build, commit, patches, wowbox, suiteEnabled, suiteInstalled, termuxCli, port, ...}` |
 | `help` | `{}` | command list |
-| `settings.get` | `{"keys":[...]}` | requested values |
-| `settings.set` | `{"values":{"key":true\|false\|"str"\|null}}` | updated values / ok |
+| `settings.get` | `{"keys":[...]}` (omitted/empty = all) | flat map `{key: bool}` |
+| `settings.set` | `{"values":{"key":true\|false\|null}}` | flat map of current values |
 | `updates.wine`, `updates.wowbox`, `updates.all` | `{}` | `{"result":"human readable update result"}` (allow 180 s) |
 | `games.list` | `{"name": optional}` | list of `{name, shortcutPath, containerId, containerName, exe, gameDir, engineId, engineName, vndb, status, protection, extras}` |
 | `games.get` | `{"name"}` or `{"shortcutPath","containerId"}` | game object |
@@ -280,7 +281,7 @@ curl -sS -X POST "http://127.0.0.1:${PORT:-47653}/v1/command" \
 | `containers.list` | `{}` | container list |
 | `containers.get` | `{"id":n}` | container object |
 | `containers.set` | `{"id":n,"values":{...}}` | result |
-| `suite.status` | `{}` | `{"run": null \| {id, active, finished, stopped, stopReason, startedAt, endedAt, options, done, total, current, games:[{name, shortcutPath, containerId, state, attempts, setup, outcome, reason}], requestError?, requestDone?}}` |
+| `suite.status` | `{}` | `{"run": null \| {id, active, finished, stopped, stopReason, startedAt, endedAt, options, done, total, current, games:[{name, shortcutPath, containerId, state, attempts, setup, outcome, reason}]}, "cliRequest": {pending, error, errorAt, done, doneAt, doneRunId}}` |
 | `suite.start` | `{"games":[names or {name,shortcutPath,containerId}], "options":{"minutes":10,"tries":3,"afterMovie":"NEXT_GAME"\|"GO_ON","dimScreen":false}}` | `{"requestId":"...", "games":[...], "options":{...}, "launched":true\|false}` |
 | `suite.stop` | `{}` | result |
 | `suite.runs` | `{}` | past run list |
@@ -352,9 +353,9 @@ python3 tools/agent/vncli.py logs pull "Game Name" --out ~/vncli-logs
 |---|---|
 | App/server absent or old APK | An APK build containing the CLI service is required. Older builds have no switch, no service and no `cli.json`; build via GitHub Actions when the owner asks. |
 | `connection refused` / `cannot reach` (exit 2) | Switch Settings → Logs → "Termux automation CLI" is OFF, app not opened since boot/force-stop, foreground service stopped by Android, or the app restarted and changed the port. Open the app once, check `~/storage/shared/Download/VNlator/cli.json` (port/token), rerun `ping`. Keep the app open (the service is a foreground service); consider disabling battery optimization for VNlator. |
-| Bad token / 401 / `ok:false` token error (exit 1) | `cli.json` is stale or you passed `--token` for another port. Toggle the switch off/on in the app so the service rewrites `cli.json`, then retry. Never print or paste the token. |
+| Bad token / 403 / `ok:false` token error (exit 1) | `cli.json` is stale/missing, the app data was cleared, or you passed `--token` for another port. Toggle the switch off/on in the app so the service rewrites `cli.json`, then retry. Never print or paste the token. |
 | `no CLI info file found` / invalid info file (exit 2) | Enable the switch and open the app once; confirm the file exists at `~/storage/shared/Download/VNlator/cli.json` (or `/sdcard/Download/VNlator/cli.json`). Pass `--info PATH`, or `--url`/`--token`. Delete a corrupt `cli.json` by toggling the switch. Looked-in paths are listed in the error. |
-| Service restarts / app restarts | The foreground service rewrites `cli.json`; port/token may change. Rerun `ping`. A pending suite request lives in app files; check `suite status` rather than assuming it survived. |
+| Service restarts / app restarts | The foreground service rewrites `cli.json`; the port and token persist (rerun `ping` after the app is open again). A pending suite request lives in app files; check `suite status` rather than assuming it survived. |
 | `suite start` fails or suite commands error | `ping` shows `suiteEnabled`/`suiteInstalled`. Turn on Compatibility test mode (`test_lab`), download/verify the test suite in Settings, and ensure storage/notification/overlay permissions are granted (`docs/VERIFICATION.md`). Only one suite run at a time; check `suite status` before starting. |
 | `suite start` says `launched:false`, suite screen doesn't appear | The client tries `am start -n com.winlator.cmod/.MainActivity --ez vncli_open_suite true` unless `--no-open`. If `am` is missing, run the printed command from Termux. If `am` is blocked, bring VNlator to the foreground manually, allow background activity/overlay permissions, and avoid starting from a frozen/background state. Do not treat a failed `am` as a failed request; the request file was written. |
 | `suite wait` hangs / times out | Confirm the run is actually active (`suite status`); check the phone is awake/on, not thermal-paused (<43 °C), permissions granted, and the suite screen is open. Adjust `--timeout` (0 = wait forever) and poll with `--interval`/`VNCLI_POLL`. Exit `1` on timeout. |

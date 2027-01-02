@@ -6,7 +6,8 @@ description: Use when picking the next visual novels to test, planning a phone c
 # VN compatibility queue and test batches
 
 How to choose new games to test, run them on the owner's phone (one VN at a time, batches of
-**at most 20 VNs/day**), record honest results and feed owner logs back into triage and batch
+**about 20-25 VNs/day**; the 5-day queue is 5 batches of 25, which may be split across
+sittings), record honest results and feed owner logs back into triage and batch
 planning. Read first: `AGENTS.md`, `docs/VERIFICATION.md`, `docs/INTEGRATIONS.md`,
 `docs/GIT_WORKFLOW.md`, `docs/STATUS.md`, `project-management/AGENT_BRIEFING.md`,
 `project-management/TEST_RUNS.md`, `tools/vnlab/catalog.md` (free/official trials by engine).
@@ -70,7 +71,7 @@ handle its token.
 - **No copy-protected or cracked copies.** Skip/close titles with DRM wrappers, patched exes,
   cracks, keygens or "abandonware" rips. `core/Protection.kt` only informs; never analyse,
   fake or remove protection. Ask for an original/retail copy or official trial.
-- Batch size: **<=20 VNs per day**, with one VN running at a time. Keep a small regression set
+- Batch size: **20-25 VNs per day** (queue batches are 25; split if time is short), with one VN running at a time. Keep a small regression set
   (games that worked before) plus the new failures/changes; put the cheapest/highest-value
   cases first.
 - Every batch line states: game/title, why it is in the batch, expected "fixed" result, build
