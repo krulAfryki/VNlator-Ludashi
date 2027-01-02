@@ -68,9 +68,10 @@ is a read-only input for agents (only the owner's phone writes it).
   `SuiteApi.VERSION` on both sides. The app only loads a suite whose manifest `api` equals its
   own `VERSION`; old apps keep their old suite. While offline, make both edits locally and note
   the cross-repo order in the owner report.
-- Suite CI cross-checks the contract, but currently fetches the app file from the legacy branch
-  `ccr-abf9c2bb-2ys1tw` (`.github/workflows/build.yml`). **Deferred until going online:** point
-  that URL at `experimental` and consider an app-side CI check too.
+- Suite CI cross-checks the contract; `.github/workflows/build.yml` fetches the app file from
+  the app's `experimental` branch since 2027-01-02 (updated on the suite `experimental`
+  branch; the old legacy branch URL is replaced when that branch is merged to `main`/
+  published). Consider an app-side CI check too.
 
 ### Local offline suite work and CLI runs (2027-01-02)
 
@@ -118,10 +119,10 @@ is a read-only input for agents (only the owner's phone writes it).
   types without a contract check. When contracts change, keep both sides compatible and consider
   adding a shared fixture or moving schema constants into `SuiteApi.kt` (raise `VERSION`).
 
-### Deferred cross-repo cleanups (not done in this offline batch)
+### Deferred cross-repo cleanups
 
-- Update suite `.github/workflows/build.yml` contract fetch URL from `ccr-abf9c2bb-2ys1tw` to
-  `experimental` when app repo goes online.
+- Suite `experimental` branch carries the updated contract fetch URL (`experimental`); merge
+  it into suite `main` (owner call) so CI builds/publishes the new suite package.
 - Decide whether the suite repo's `CLAUDE.md` becomes `AGENTS.md` (same migration as this repo).
 - Add app-side suite-contract check in CI and a shared report-schema fixture if needed.
 

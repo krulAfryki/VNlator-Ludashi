@@ -1,11 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
 
-  // Offline phase (owner's order): the default primary agent orchestrates local work only.
-  // Remove the deny rules below only when the owner explicitly moves the repo online.
+  // Online phase (owner's order 2027-01-02): pushing to the experimental branch is allowed;
+  // keep work on experimental / agent/* branches and do not open PRs or publish releases
+  // without the owner's explicit ask (the release/PR deny rules below stay in place).
   "default_agent": "orchestrator",
   "permissions": [
-    { "action": "shell", "resource": "*git push*", "effect": "deny" },
     { "action": "shell", "resource": "*gh pr create*", "effect": "deny" },
     { "action": "shell", "resource": "*gh release create*", "effect": "deny" },
     { "action": "shell", "resource": "*gh release upload*", "effect": "deny" }

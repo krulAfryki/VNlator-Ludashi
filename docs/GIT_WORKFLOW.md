@@ -1,24 +1,23 @@
 # Git workflow and repo hygiene
 
 This is the working agreement for the owner, the main (orchestrator) agent and all subagents.
-It is written for the current **offline/local phase**: everything stays in the local clone until
-the owner explicitly says to push.
 
-## Current state (2026-01 rework)
+## Current state (online since 2027-01-02, experimental branch only)
 
-- `experimental` is the integration branch and the future `main` branch. Work lands there locally.
-- **Do not push, open PRs, publish releases or trigger remote CI while offline.** Project config
-  denies `git push*` in OpenCode; do not work around it.
+- `experimental` is the integration branch and the future `main` branch. Work lands there
+  locally; pushing it to `origin/experimental` is allowed when the owner asks (this triggers
+  the existing CI build on `experimental`).
+- **Stay on `experimental` / `agent/<topic>`.** Do not push `main` or other branches, open PRs,
+  publish releases or trigger remote workflows unless the owner explicitly asks. Project
+  config denies `gh pr create`/`gh release *`; do not work around it.
+- The suite repo mirrors this: its local work is pushed to the suite repo's `experimental`
+  branch; merging that into suite `main` (which publishes `suite-latest`) is the owner's call.
+  Its CI now fetches `SuiteApi.kt` from the app's `experimental` branch.
 - The remote still has old `claude/*`, `ccr-*`, `5.0`, `compat-data` branches. They are legacy
   and are **not** cleaned up yet (owner's call). Do not use them as a model for new branches.
-- The migration to the new workflow is in place locally. When the owner decides to go online:
-  1. review `git status` and the batch commits on `experimental`;
-  2. push `experimental` (owner instruction only);
-  3. update the sibling repos only then: `VNlator-Test-Suite/.github/workflows/build.yml`
-     fetches `SuiteApi.kt` from the app branch `ccr-abf9c2bb-2ys1tw`; change that URL to
-     `experimental`;
-  4. enable branch protection for `experimental` on GitHub and retire old branches in a
-     separate cleanup pass.
+- Remaining owner tasks when ready: enable branch protection for `experimental` on GitHub,
+  merge suite `experimental` → `main` to publish a new suite package, and retire old branches
+  in a separate cleanup pass.
 
 ## Branch model
 

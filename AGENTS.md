@@ -55,9 +55,12 @@ orchestrator.
 
 ## Hard rules (non-negotiable)
 
-1. **Offline for now.** Work only in the local clone on `experimental` and short-lived
-   `agent/<topic>` branches. **Never `git push`, open PRs, publish releases or start remote CI**
-   unless the owner explicitly asks. OpenCode's project config denies `git push*`; do not bypass.
+1. **Online since 2027-01-02 (experimental branch only).** Work lands on local `experimental`
+   (and short-lived `agent/<topic>` branches) and may be pushed to `origin/experimental` when
+   the owner asks; do not push `main`, other branches, open PRs, publish releases or start
+   remote workflows unless the owner explicitly asks. OpenCode's project config denies
+   `gh pr create`/`gh release *`; do not bypass. The suite repo keeps its work on its
+   `experimental` branch until the owner merges/publishes.
 2. **Builds only in GitHub Actions.** Never try to build the APK on the owner's phone. If a
    build is needed, say so in *Ready for build* / your report; the owner or orchestrator decides.
 3. **Never change signing** (`app/vnnlator-debug.keystore`, signing configs) or `applicationId`.

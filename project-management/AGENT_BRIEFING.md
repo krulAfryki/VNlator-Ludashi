@@ -10,9 +10,11 @@ manual for the team. Keep this file and role briefings in sync with reality.
 
 ## Current phase (read this before acting)
 
-- **Offline/local only.** Work lands in the local clone on branch `experimental` via merged
-  `agent/<topic>` branches. Never push, open PRs, publish releases or start remote CI. The
-  OpenCode project config denies `git push*`; do not try to bypass it.
+- **Online, experimental branch only (owner order 2027-01-02).** Work lands on branch
+  `experimental` via merged `agent/<topic>` branches and may be pushed to
+  `origin/experimental` when the owner asks. Never push `main`/other branches, open PRs,
+  publish releases or trigger remote workflows unless the owner explicitly asks; the OpenCode
+  project config still denies `gh pr create`/`gh release *`.
 - `experimental` is the future main branch. The remote's old `claude/*`, `ccr-*`, `5.0`,
   `compat-data` branches are legacy. Leave the historical mess alone for now (owner asked not
   to clean it up yet); new work follows [`../docs/GIT_WORKFLOW.md`](../docs/GIT_WORKFLOW.md).
