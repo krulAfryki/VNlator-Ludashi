@@ -21,7 +21,17 @@ movies play, Japanese text renders, games start with minimal per-game fiddling.
 - Guiding rule: patch a strong base with small, evidence-backed fixes in `wine-patches/`; do not
   switch Wine versions per game or bundle other projects.
 - The owner tests games on the phone. Logs arrive as large `.txt`/`.zip` files; use `grep`/`sed`/
-  `awk`, never read them whole.
+  `awk`, never read them whole. Start with `python3 tools/agent/vnlog.py <log-or-folder>`
+  (`docs/LOG_TRIAGE.md`).
+- **Project skills** live in `.opencode/skills/<name>/SKILL.md` (auto-loaded by OpenCode). Before
+  a task, read the matching skill: `vn-batch-orchestrator`, `vn-log-triage`,
+  `wine-patch-workflow`, `wowbox64-patch-workflow`, `vn-test-suite-workflow`,
+  `vn-compat-queue`, `termux-app-cli`. When a skill disagrees with `AGENTS.md`/`docs/`, the docs
+  win and the skill should be fixed.
+- Next test candidates live in `docs/TEST_QUEUE.md` / `docs/test-queue.json`
+  (`python3 tools/agent/test_queue.py summary`). The app can be driven from Termux (switch
+  Settings → Logs → "Termux automation CLI") with `python3 tools/agent/vncli.py` (see
+  `docs/TERMUX_CLI.md`).
 
 ## Reference docs (authoritative unless a newer explicit owner order says otherwise)
 
@@ -84,8 +94,10 @@ orchestrator.
 | `tools/vnprobe/` | Windows VN compatibility/API test app (`vnprobe.exe` / `vnprobe64.exe`) and engine call-sequence docs |
 | `tools/winref/` | Windows reference runs for comparing real Windows vs our Wine |
 | `tools/devicetest/` | Android emulator/device smoke tests (`smoke.py`, `device.py`, `fake_adb.py`) |
-| `tools/agent/` | Local helper scripts for agents: local checks, one-device-slot lock, UI screenshot runner/setup |
+| `tools/agent/` | Local helper scripts for agents: `check-local.sh`, one-device-slot lock, UI screenshot runner/setup, `vnlog.py` (log digest), `vncli.py` (Termux app CLI client), `test_queue.py` (testing queue checker/summary). README there. |
 | `docs/UI_SCREENSHOTS.md` | Local Robolectric UI screenshots (`VN_SHOTS`) for reviewing UI changes before an APK build |
+| `docs/LOG_TRIAGE.md`, `docs/TERMUX_CLI.md`, `docs/TEST_QUEUE.md` | Log digest workflow, Termux app automation CLI, 125-game test queue |
+| `.opencode/skills/` | Project skills for orchestrator/workers (batch loop, log triage, patches, suite, queue, Termux CLI) |
 | `app/src/test/java/com/winlator/cmod/UiShots.kt` | Test helper: `capture(view/activity, name)` saves a PNG when `VN_SHOTS` is set |
 | `tests/` | Host Python tests for pure Java helpers (`test_reg_import.py`, `test_reg_path_fix.py`, FEX env defaults) |
 | `app/src/test/` | JVM/Gradle unit tests, Compose screenshot tests, `scripts/test_locales.py` |

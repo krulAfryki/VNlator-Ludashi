@@ -146,6 +146,7 @@ object TermuxCliCore {
     fun settingsKeys(args: Map<String, Any?>): List<String> {
         val raw = args["keys"] ?: return SETTINGS
         val list = raw as? List<*> ?: throw CliError("keys must be an array of setting names")
+        if (list.isEmpty()) return SETTINGS
         val out = ArrayList<String>()
         for (item in list) {
             val key = item as? String ?: throw CliError("keys must be strings")
@@ -337,11 +338,20 @@ object TermuxCliCore {
         }
         val error = read(SUITE_ERROR)
         val done = read(SUITE_DONE)
+        val doneRunId = done.first?.let { text ->
+            try {
+                ((Json.parse(text) as? Map<*, *>)?.get("runId") as? String)?.takeIf { it.isNotBlank() }
+            } catch (e: Exception) {
+                null
+            }
+        }
         return linkedMapOf(
+            "pending" to File(dir, SUITE_REQUEST).isFile,
             "error" to error.first,
             "errorAt" to error.second,
             "done" to done.first,
-            "doneAt" to done.second
+            "doneAt" to done.second,
+            "doneRunId" to doneRunId
         )
     }
 

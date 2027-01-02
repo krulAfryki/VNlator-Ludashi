@@ -113,7 +113,9 @@ object TermuxCli {
         return try {
             val info = android.app.ActivityManager.RunningAppProcessInfo()
             android.app.ActivityManager.getMyMemoryState(info)
-            info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+            // IMPORTANCE_FOREGROUND_SERVICE (125) does not allow starting activities; only a
+            // genuinely foreground app (100) does. Anything else falls back to `am start`.
+            info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
         } catch (e: Exception) {
             false
         }

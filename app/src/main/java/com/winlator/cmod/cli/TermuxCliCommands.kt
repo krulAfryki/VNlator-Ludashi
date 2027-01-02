@@ -485,10 +485,11 @@ object TermuxCliCommands {
             val request = TermuxCliCore.buildSuiteRequest(id, resolved, options)
             val dataDir = SuiteLoader.dataDir(app)
             if (!dataDir.isDirectory && !dataDir.mkdirs()) throw CliError("cannot create ${dataDir.path}")
-            // A new request replaces the markers of the previous one.
+            // A new request replaces the markers of the previous one. The stop marker is left to
+            // the suite: RunController.create/RunStore.delete clears it when a new run starts,
+            // so a pending stop of an active run is not lost here.
             File(dataDir, TermuxCliCore.SUITE_ERROR).delete()
             File(dataDir, TermuxCliCore.SUITE_DONE).delete()
-            File(dataDir, TermuxCliCore.SUITE_STOP).delete()
             val target = File(dataDir, TermuxCliCore.SUITE_REQUEST)
             val tmp = File(dataDir, "${TermuxCliCore.SUITE_REQUEST}.tmp")
             try {
@@ -616,14 +617,19 @@ object TermuxCliCommands {
                 val folder = File(root, LogView.folderFor(game))
                 if (!folder.isDirectory) throw CliError("log folder not found: ${folder.name}")
                 val destination = File(destRoot, folder.name)
-                if (!isUnder(folder, destRoot)) copyDirectoryAtomically(folder, destination)
+                if (!samePath(folder, destination)) {
+                    if (isUnder(destination, folder)) throw CliError("logs destination is inside its source")
+                    copyDirectoryAtomically(folder, destination)
+                }
                 return destination.path
             }
             val folders = root.listFiles { file -> file.isDirectory }.orEmpty().sortedBy { it.name }
             if (!destRoot.isDirectory && !destRoot.mkdirs()) throw CliError("cannot create ${destRoot.path}")
             for (folder in folders) {
-                if (isUnder(folder, destRoot)) continue
-                copyDirectoryAtomically(folder, File(destRoot, folder.name))
+                val destination = File(destRoot, folder.name)
+                if (samePath(folder, destination)) continue
+                if (isUnder(destination, folder)) throw CliError("logs destination is inside its source")
+                copyDirectoryAtomically(folder, destination)
             }
             return destRoot.path
         }
@@ -705,6 +711,12 @@ object TermuxCliCommands {
         c == p || c.startsWith(p + File.separator)
     } catch (e: IOException) {
         false
+    }
+
+    private fun samePath(a: File, b: File): Boolean = try {
+        a.canonicalPath == b.canonicalPath
+    } catch (e: IOException) {
+        a.absolutePath == b.absolutePath
     }
 
     /** Copies [source] to [dest] through a temp sibling and replaces [dest] only on success. */

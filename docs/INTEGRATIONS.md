@@ -1,7 +1,9 @@
 # External integrations: compatibility list and test suite
 
-VNlator is split across three repositories. Only the app repo is being reworked in this batch;
-the other two are read-only inputs/companions for now.
+VNlator is split across three repositories, all cloned locally under `~/projects/`. Offline
+phase: app work merges into local `experimental`; suite work uses local `agent/<topic>`
+branches merged into local `main` (never pushed until the owner asks); the compatibility list
+is a read-only input for agents (only the owner's phone writes it).
 
 | Repo | Local sibling clone | Role |
 |---|---|---|
@@ -70,6 +72,20 @@ the other two are read-only inputs/companions for now.
   `ccr-abf9c2bb-2ys1tw` (`.github/workflows/build.yml`). **Deferred until going online:** point
   that URL at `experimental` and consider an app-side CI check too.
 
+### Local offline suite work and CLI runs (2027-01-02)
+
+- Work in `~/projects/VNlator-Test-Suite` on short-lived `agent/<topic>` branches based on local
+  `main`; the orchestrator reviews diffs and merges into local `main` (never push/publish while
+  offline). Keep `SuiteApi.kt` byte-identical to the app copy.
+- Termux CLI runs without a SuiteApi change: the app writes
+  `files/testlab/cli-request.json` (`{schema:1,id,games:[{name,shortcutPath,containerId}],options:{minutes,tries,afterMovie,dimScreen}}`)
+  and opens `SuiteActivity`; suite `CliRun` resolves the games, calls `RunController.create` and
+  answers `cli-request.done` (with `runId`) or `cli-request.error`, removing the request. App
+  `suite.status` reads `run.json`; `tools/agent/vncli.py` drives it.
+- Recent suite changes (all local, not yet released/phone-tested): better movie detection
+  (DirectShow/MF/MCI/WM/GStreamer/own-player files/picture, dedup/merge), opening/story movie
+  60 s minimum test window, adaptive skip ladder, picture-button choices and wider layouts.
+
 ### How it runs (summary)
 
 - The APK contains no player/OCR models/ONNX Runtime. Settings → "Compatibility test mode"
@@ -95,7 +111,9 @@ the other two are read-only inputs/companions for now.
   device OCR speed, real GPU/media decode.
 - Movie judgment is heuristic (Wine log + open files + picture); real codec/render bugs still
   need real runs / VNprobe / lab.
-- Vertical Japanese menus are a known OCR weak spot; `EngineSkip.TABLE` is currently empty.
+- Vertical Japanese menus are a weak OCR spot (vertical/staggered choice layouts are capped to
+  weak score and need hover confirmation); `EngineSkip.TABLE` is empty, so the adaptive skip
+  ladder learns per game instead.
 - **Hidden schema risk:** app `testlab/{TestReport,Status,TestLabApi}.kt` duplicate suite report
   types without a contract check. When contracts change, keep both sides compatible and consider
   adding a shared fixture or moving schema constants into `SuiteApi.kt` (raise `VERSION`).

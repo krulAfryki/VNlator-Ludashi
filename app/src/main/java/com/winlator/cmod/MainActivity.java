@@ -152,6 +152,7 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
 
         // A script in Termux can open the suite screen through MainActivity when a background start is blocked.
         if (getIntent().getBooleanExtra("vncli_open_suite", false)
+                && com.winlator.cmod.suite.SuiteLoader.isEnabled(this)
                 && com.winlator.cmod.suite.SuiteLoader.INSTANCE.install(this).installed() != null) {
             getIntent().removeExtra("vncli_open_suite");
             com.winlator.cmod.suite.SuiteActivity.open(this);

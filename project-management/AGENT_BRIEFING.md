@@ -43,13 +43,20 @@ One writer per worktree/file set. Put independent packets on separate `agent/<to
 with `git worktree add ../wt/<topic> -b agent/<topic> experimental` (on the Linux lab:
 `/opt/wt/<topic>`). Merge only in the orchestrator checkout.
 
+**Project skills** (`.opencode/skills/<name>/SKILL.md`, auto-loaded by OpenCode):
+`vn-batch-orchestrator` (this loop), `vn-log-triage`, `wine-patch-workflow`,
+`wowbox64-patch-workflow`, `vn-test-suite-workflow`, `vn-compat-queue`, `termux-app-cli`.
+Mention the matching skill in every worker packet; skills are the concise repeatable form of
+this briefing (if they disagree, fix the skill).
+
 ## Batch workflow (default for bugs and fixes)
 
 ### 0. Intake
 
 - Collect the owner's reports, logs, screenshots, compatibility-list entries and open items in
   `docs/STATUS.md`.
-- Never read huge logs whole; use `grep`/`sed`/`awk` on them. First commands:
+- Never read huge logs whole; use `python3 tools/agent/vnlog.py <log-or-folder>` first (compact
+  digest; see `vn-log-triage` skill / `docs/LOG_TRIAGE.md`), then targeted `grep`/`sed`/`awk`:
   - `grep -a -m1 "config:" log` (emulator, presets, dxwrapper, driver)
   - `grep -aE "Loaded L" log` (DLLs, builtin vs native)
   - `grep -aE "err:|warn:module|fixme:" log | sed 's/^....://' | sort | uniq -c | sort -rn | head`

@@ -62,3 +62,32 @@ bash tools/agent/device-slot.sh release
 The lock is a directory under `$TMPDIR` (override with `VNLATOR_DEVICE_LOCK`). Release it even
 when a batch fails. `acquire` exits 1 when the slot is held. The script is only a coordination
 guard; it does not start or control games itself.
+
+## `vncli.py`
+
+Termux client for the app's switch-gated local automation API (Settings → Logs → "Termux
+automation CLI", off by default; requires an APK build containing `com.winlator.cmod.cli`).
+Reads the token/port from `~/storage/shared/Download/VNlator/cli.json`:
+
+```sh
+python3 tools/agent/vncli.py ping
+python3 tools/agent/vncli.py games
+python3 tools/agent/vncli.py suite start --minutes 10 --games "Game A" "Game B"
+python3 tools/agent/vncli.py suite wait
+python3 tools/agent/vncli.py suite pull
+python3 tools/agent/vncli.py logs pull "Game A"
+```
+
+Full command reference and protocol: [`../../docs/TERMUX_CLI.md`](../../docs/TERMUX_CLI.md);
+agent workflow: `.opencode/skills/termux-app-cli/SKILL.md`. Never print/commit the token.
+
+## `test_queue.py`
+
+Preview/validate the 5-batch, 125-game device testing queue (`docs/TEST_QUEUE.md` +
+`docs/test-queue.json`):
+
+```sh
+python3 tools/agent/test_queue.py summary
+python3 tools/agent/test_queue.py batch 1
+python3 tools/agent/test_queue.py check --tested ../VNlator-Compatibility-list/tested.json docs/test-queue.json
+```

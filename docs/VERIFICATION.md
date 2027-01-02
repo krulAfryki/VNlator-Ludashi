@@ -93,7 +93,12 @@ the screenshot subset above is the part that runs locally on the phone:
   ```
   Covers AutoPlayer, choices, movie judging, crash/hang rules, report, OCR logic, session HUD,
   run state. Add `VN_SHOTS=<dir>` to render screen PNGs; `RealMovieTest` is manual/env-gated
-  (`VN_MOVIES`, `VN_STILLS`, needs ffmpeg).
+  (`VN_MOVIES`, `VN_STILLS`, needs ffmpeg). On the phone's Debian proot the pure-JVM suite tests
+  run through Gradle (`ANDROID_HOME=~/android-sdk`, aapt2 override), but Robolectric-based tests
+  (`TestRunTest`, `RunControllerTest`, `TestScreensTest`, `TestSessionTest`, `SessionHudTest`,
+  `CliRunTest`) fail in setup with `UnsatisfiedLinkError: conscrypt_openjdk_jni-linux-aarch_64`
+  (no ARM64 conscrypt native in the cache); run those on CI/Linux and report them NOT RUN with
+  that reason.
 - **Suite package check (CI):** `./check-package.sh` then `./package.sh` after
   `:suite:assembleRelease`; verifies only suite/ONNX classes are packaged and emits
   `vn-test-suite.zip` + manifest with SHA-256. Do not commit the output.
@@ -129,7 +134,9 @@ the screenshot subset above is the part that runs locally on the phone:
 **When to do it:** Android-only behavior (DexClassLoader, Compose screens, PixelCopy/pointer
 mapping, permissions, watchdog restarts, real GPU/media decode, real OCR timing), or confirming
 a fix in the app on the owner's device. Do not request a run to answer something a host test or
-lab run can answer.
+lab run can answer. With an APK that has the Termux CLI switch (Settings → Logs → "Termux
+automation CLI"), `python3 tools/agent/vncli.py` can start/status/pull suite runs and logs
+without taps; one VN at a time and the slot lock still apply.
 
 **One VN at a time.** Use the suite run (games sequentially with app restart per game) or one
 game at a time with the lock:

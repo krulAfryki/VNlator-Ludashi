@@ -47,6 +47,7 @@ class TermuxCliCoreTest {
 
     @Test fun settingsWhitelistIsStrict() {
         assertEquals(TermuxCliCore.SETTINGS, TermuxCliCore.settingsKeys(emptyMap()))
+        assertEquals(TermuxCliCore.SETTINGS, TermuxCliCore.settingsKeys(mapOf("keys" to emptyList<String>())))
         assertEquals(listOf("termux_cli", "test_lab"), TermuxCliCore.settingsKeys(mapOf("keys" to listOf("termux_cli", "test_lab", "termux_cli"))))
         try {
             TermuxCliCore.settingsKeys(mapOf("keys" to listOf("layout")))
@@ -197,13 +198,22 @@ class TermuxCliCoreTest {
         assertNull(empty["error"])
         assertNull(empty["done"])
 
+        assertEquals(false, empty["pending"])
+        assertNull(empty["doneRunId"])
+
+        val request = java.io.File(dir, TermuxCliCore.SUITE_REQUEST)
+        request.writeText("{}")
+        assertEquals(true, TermuxCliCore.cliRequestInfo(dir)["pending"])
+        request.delete()
+
         val error = java.io.File(dir, TermuxCliCore.SUITE_ERROR)
         error.writeText("bad request: nope\n")
         val done = java.io.File(dir, TermuxCliCore.SUITE_DONE)
-        done.writeText("1700000000000-1")
+        done.writeText("{\"schema\":1,\"id\":\"r1\",\"runId\":\"run-42\",\"at\":1}")
         val info = TermuxCliCore.cliRequestInfo(dir)
         assertEquals("bad request: nope", info["error"])
-        assertEquals("1700000000000-1", info["done"])
+        assertEquals("{\"schema\":1,\"id\":\"r1\",\"runId\":\"run-42\",\"at\":1}", info["done"])
+        assertEquals("run-42", info["doneRunId"])
         assertTrue((info["errorAt"] as Long) > 0)
     }
 
