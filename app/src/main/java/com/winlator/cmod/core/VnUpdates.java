@@ -157,6 +157,11 @@ public final class VnUpdates {
         return "Wine patches & VN Probe: " + updatePatches(context) + (wowbox == null ? "" : "\n\n" + wowbox);
     }
 
+    /** Downloads what is newer of the Wine patches with VN Probe only. Returns a user-readable result. Run off the UI thread. */
+    public static String updateWinePatches(Context context) {
+        return "Wine patches & VN Probe: " + updatePatches(context);
+    }
+
     private static String updatePatches(Context context) {
         try {
             JSONObject remote = new JSONObject(new String(download(BASE + MANIFEST, 1L << 20), StandardCharsets.UTF_8));

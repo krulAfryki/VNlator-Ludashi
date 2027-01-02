@@ -138,8 +138,22 @@ public class MainActivity extends AppCompatActivity implements NavigationView.On
             return;
         }
 
+        // Local Termux automation CLI: the foreground service runs only while the switch is on.
+        if (sharedPreferences.getBoolean("termux_cli", false)) {
+            com.winlator.cmod.cli.TermuxCli.start(this);
+        }
+
         // A compatibility test run restarts the app after every game: back to it, before anything asks a question.
         if (savedInstanceState == null && com.winlator.cmod.suite.SuiteLoader.needsScreen(this)) {
+            com.winlator.cmod.suite.SuiteActivity.open(this);
+            finish();
+            return;
+        }
+
+        // A script in Termux can open the suite screen through MainActivity when a background start is blocked.
+        if (getIntent().getBooleanExtra("vncli_open_suite", false)
+                && com.winlator.cmod.suite.SuiteLoader.INSTANCE.install(this).installed() != null) {
+            getIntent().removeExtra("vncli_open_suite");
             com.winlator.cmod.suite.SuiteActivity.open(this);
             finish();
             return;

@@ -93,6 +93,12 @@ public final class VnWowBox64 {
         return TarCompressorUtils.extract(TarCompressorUtils.Type.ZSTD, context, ASSET, destination);
     }
 
+    /** Downloads the published build when it is newer; never null (unlike {@link #update}). Run off the UI thread. */
+    public static String updateNow(Context context) {
+        String result = update(context);
+        return result != null ? result : "WoWBox64 " + DefaultVersion.WOWBOX64_VN + ": no published build found yet.";
+    }
+
     /** Downloads the published build when it is newer. Returns a user-readable result, or null when none is published. */
     static String update(Context context) {
         String name = "WoWBox64 " + DefaultVersion.WOWBOX64_VN;
