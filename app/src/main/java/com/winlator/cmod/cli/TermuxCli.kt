@@ -101,6 +101,24 @@ object TermuxCli {
         0L
     }
 
+    /**
+     * Whether starting an activity from this (background) service is likely to work. Android blocks
+     * background activity starts unless the app is visible or holds the overlay permission, and a
+     * blocked start still returns without an exception — so callers must not assume success.
+     */
+    @JvmStatic
+    fun canStartActivity(context: Context): Boolean {
+        val app = context.applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && android.provider.Settings.canDrawOverlays(app)) return true
+        return try {
+            val info = android.app.ActivityManager.RunningAppProcessInfo()
+            android.app.ActivityManager.getMyMemoryState(info)
+            info.importance <= android.app.ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /** Starts the foreground service when the switch is on; safe to call from activity startup. */
     @JvmStatic
     fun start(context: Context) {

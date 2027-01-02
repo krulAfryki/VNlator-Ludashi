@@ -505,8 +505,10 @@ object TermuxCliCommands {
                 throw CliError("cannot write ${target.path}: ${e.message}")
             }
 
+            // Android silently drops background activity starts; only claim success when one can work.
+            // Otherwise the client opens the screen with `am start` (the MainActivity extra).
             var launched = false
-            try {
+            if (TermuxCli.canStartActivity(app)) try {
                 app.startActivity(Intent(app, SuiteActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 launched = true
             } catch (e: Exception) {
@@ -643,7 +645,7 @@ object TermuxCliCommands {
             putExtra("native_rendering", nativeRendering)
         }
         var launched = false
-        try {
+        if (TermuxCli.canStartActivity(app)) try {
             app.startActivity(intent)
             launched = true
         } catch (e: Exception) {
