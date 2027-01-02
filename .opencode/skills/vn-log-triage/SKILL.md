@@ -50,10 +50,12 @@ header + `config:`, error histogram, notable signals (`[locale]`, `[protect]`, `
 performance (`[vnperf]`) and movie/DirectShow/MF lines. Options (verify with `--help`):
 
 - `--json` — machine-readable digest for scripts/notes;
-- `--full` — full (untruncated) lines/examples;
-- `--sections` — select sections to print (header, errors, signals, perf, movies, ...);
-- `--top N` — cap histogram entries (default small);
-- `--tail N` — inspect the last N lines (end of session, crashes, `[vnsummary]`).
+- `--full` — more lines/templates/details (default output is bounded to ~200 lines);
+- `--sections a,b,c` — subset of: `files`, `header`, `windows`, `perf`, `errors`, `notable`, `tail`
+  (e.g. `--sections errors,notable --top 30`);
+- `--top N` — error-template histogram size (default 20);
+- `--tail N` — distinct last lines (default 15; end of session, crashes, `[vnsummary]`).
+  Movie/media lines are grouped under `notable` (media/movies) and in the error histogram.
 
 If `tools/agent/vnlog.py` is missing in this checkout, use the fallback commands below and mention
 that the helper was unavailable. The helper summarises; for exact line-number evidence still run

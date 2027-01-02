@@ -22,31 +22,23 @@ planning. Read first: `AGENTS.md`, `docs/VERIFICATION.md`, `docs/INTEGRATIONS.md
 | `project-management/COMPAT_AGENT.md`, `FEATURES_AGENT.md`, `PM_LOG.md` | Role journals | Each role updates its own journal |
 
 **Queue files** (`docs/TEST_QUEUE.md`, `docs/test-queue.json`) are maintained as a reviewed
-doc pair. Expected entry fields (confirm the actual keys/schema in the file once present):
-`title` (unique, matching the public list title), optional `aliases`, `vndb`, `engine` (e.g.
-KiriKiri, BGI, Siglus, Unity, CatSystem2, AdvHD, NScripter, AliceSoft), `priority`
-(high/normal/low or numeric), `batch` (batch id or `next`), `status`
-(queued/in-progress/tested/blocked/skip), plus `reason`/`notes`/`source` to justify the pick.
-Filter by batch, priority and engine; inspect keys first instead of assuming a top-level shape:
+doc pair. Schema (125 games, 5 batches of 25; `check` validates it):
+`{"schema":1,"generated":"YYYY-MM-DD","batches":[{"id":1,"theme":"...","games":[...]}]}`;
+each game has `title` (unique), optional `alt` (English/alternate title), `vndb` (may be `""`),
+`engine`, `priority` (`P1`/`P2`/`P3`), `why`, `watch`, `source`. Use the helper (stdlib only):
 
 ```sh
-python3 - <<'PY'
-import json
-q = json.load(open("docs/test-queue.json"))
-rows = q if isinstance(q, list) else next((v for v in q.values() if isinstance(v, list)), [])
-print("top-level:", list(q) if isinstance(q, dict) else "list", "entries:", len(rows))
-if rows: print("keys:", sorted(rows[0]))
-batch, want_engine = "next", "BGI"   # change as needed
-for r in rows:
-    status = str(r.get("status", "")).lower()
-    if r.get("batch") == batch and r.get("engine") == want_engine and status in ("queued", "open", "pending"):
-        print(r.get("priority"), r.get("engine"), r.get("title"))
-PY
+python3 tools/agent/test_queue.py summary
+python3 tools/agent/test_queue.py batch 1
+python3 tools/agent/test_queue.py list
+python3 tools/agent/test_queue.py check --tested ../VNlator-Compatibility-list/tested.json docs/test-queue.json
 ```
 
-If the queue files are not present yet, build the candidate list from `docs/STATUS.md` open work
-and `tested.json` entries with `status` `untested`/`broken`/`minor`; still record the batch in
-`TEST_RUNS.md`.
+Pick P1 first inside a day's batch, then P2; P3 is overflow. Filter the JSON directly for a
+specific engine/priority when clustering logs by root cause. The `[ ]` checkboxes in
+`docs/TEST_QUEUE.md` are the owner/testing ledger; tests already in `tested.json` are excluded
+by `check --tested`, and the public list is never edited by agents. If files change, keep the
+MD and JSON in sync and re-run `check` + `tests/test_test_queue.py`.
 
 **Public list checks** (read-only):
 
